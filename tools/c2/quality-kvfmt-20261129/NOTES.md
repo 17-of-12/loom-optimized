@@ -65,3 +65,52 @@ max/median — to pick the regime; (2) implement the int8+block store path for t
 matching QK dot with rotation; (3) L1 bit-exactness of `dot(Rq,RK) = q·K` in the emulator; (4) KL gate
 against f16 on the same corpus as the fp8 measurement, with the coding suite alongside, because 12 tasks
 at 11/12 both arms cannot resolve the difference this change is meant to produce.
+
+---
+
+## Toolchain check (2026-11-29, same session)
+
+The int8+block quantizer already exists in the deployed program as `g_quant_q8`, so the block-scale
+path did not need to be invented — only verified on our own toolchain:
+
+```
+loom-compile evidence/programs/llm.v0.1.2-deployed.loom --target=amdgpu:gfx1201 \
+    --format=amdgpu-hsaco --root=@g_quant_q8 --output=kernel.hsaco     (13,264 B, 0.1 s)
+gen_q8_inputs.py <wd> 64 256 --grid-x 8 --block-x 32                    (lean-kernel bridge)
+run_bridge.sh <wd> <wd>/spec.json 90                                    (rocjitsu gfx1201)
+verify_q8_on_toolchain.py <wd>
+```
+
+`results/toolchain-check.txt`:
+
+| check | result |
+|---|---|
+| kernel ran on the emulator | rc=0, grid [8,64,1] block [32,1,1] |
+| scales == f16(amax/127) | yes, all 512 groups |
+| codes agree with numpy | 98.82 % (differences are f32-vs-f64 tie rounding, ±1 LSB) |
+| score error, e4m3 scheme | 0.01890 |
+| score error, int8 + block | 0.00310 |
+| **int8 advantage** | **6.10×** |
+
+That is the same direction as the modelled study, on inputs pushed through the real kernel and read
+back from device memory: 2.5–6× depending on the distribution, never less than 2.5×.
+
+**A labelling bug was caught here and is worth recording.** The first version of the verify script
+assigned `e8, e4 = score_err(e4m3_deq), score_err(int8_deq)` — the names were swapped, and the
+script duly reported that e4m3 was 6× better and that int8 was "0.16× better". The numbers were real;
+the labels were not. Fixed in place with a comment, and the failure mode is the same one this
+repository has hit twice before: a plausible figure attached to the wrong row.
+
+## What is left
+
+1. Capture real K statistics (per-head kurtosis, max/median) from the deployed model. The 2.5×–6×
+   spread is entirely about tail weight, so this decides whether the change is worth 6 % of the KV
+   budget.
+2. Rewire the store path for the 4 global layers to int8+block, with an 8-byte scale plane per head
+   per plane (4 blocks × f16) — this changes the pool layout and `g_kv_offset8`, and with it the
+   capacity arithmetic.
+3. Rotation, on top of int8 only. It needs a 7-stage butterfly across 32 lanes in the store and the
+   same on q in the QK dot; `kernel.subgroup.shuffle` is available (471 uses in the deployed program)
+   but this is real kernel work, not a text patch.
+4. L1 bit-exactness of `dot(Rq,RK) = q·K` in the emulator, then the KL gate on the card with the
+   coding suite beside it.
