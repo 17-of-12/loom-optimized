@@ -209,4 +209,4 @@ the card; it is pre-registered so the run can't be post-hoc rationalised.
 - `e2lds/gen_partial_inputs.py`, `run_census.sh`, `extract_census.py`
 - `e2lds/records/census.json` — full census (per-shape ledgers, fits, equivalence)
 - `e2lds/card-plan.md` — the card plan (not run)
-- HSACOs: `~/e2/{base,variant}/` (partial 53c2cbbc… / 3938c4f8…)
+- HSACOs: `[home]e2/{base,variant}/` (partial 53c2cbbc… / 3938c4f8…)

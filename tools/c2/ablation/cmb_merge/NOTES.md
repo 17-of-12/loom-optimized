@@ -151,13 +151,13 @@ against 75.8 µs measured) prices.
 ## Re-running the emulator side (commands)
 
 ```bash
-BRIDGE=~/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge
-ABL=~/projects/inkling/tools/c2/ablation
-LOOM=~/loom-0.3.0/.venv/bin/loom-compile   # 0.3.0 = production
-QUAL=~/rocjitsu
+BRIDGE=[home]projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge
+ABL=[home]projects/inkling/tools/c2/ablation
+LOOM=[home]loom-0.3.0/.venv/bin/loom-compile   # 0.3.0 = production
+QUAL=[home]rocjitsu-[emulator-host]
 
 python3 $ABL/make_cmb_merge.py --selftest
-python3 $ABL/make_cmb_merge.py $WORK ~/projects/inkling/tmp/reproduce/guarded.loom
+python3 $ABL/make_cmb_merge.py $WORK [home]projects/inkling/tmp/reproduce/guarded.loom
 $LOOM <base.loom>    --target=amdgpu:gfx1201 --format=amdgpu-hsaco \
     --root=@g_ink_attn_combine --output=$WORK/base/kernel.hsaco
 $LOOM $WORK/llm.cmbmerge.loom --target=amdgpu:gfx1201 --format=amdgpu-hsaco \
@@ -231,7 +231,7 @@ C=256 geometry, t=16, L=4 live rows (`make_cmb_live.py`, the audit's
 ## Result — card window, 2026-11-25 (RESULTS.md §30)
 
 Pre-registered plan as written; A = `3037bff8…`, B = `d4b98b13…`, card
-`amdgpu://GPU-[id]`, 184,000 depth, C=256, t=16, L=4 live rows,
+`amdgpu://GPU-df296ae94fa9916a`, 184,000 depth, C=256, t=16, L=4 live rows,
 full 1024-key window, 3 interleaved pairs, median of 5 profiled replays per run.
 
 | pair | A s_eff=256 µs | B s_eff=256 µs | A/B | A s_eff=128 µs | B s_eff=128 µs | A/B | control Δ |
@@ -253,7 +253,7 @@ latency-bound launch (~165 GB/s effective, not the 640 GB/s roof). B lands at
 partials + 4-way merge2) remains the audit's real lever; this read-once structure is
 its substrate, and the variant retires the two-traversal claim at a measured cost.
 
-Provenance: results `~/c2/cmbmerge/results/` on [gpu-host] (A0_oracle,
+Provenance: results `[home]c2/cmbmerge/results/` on [gpu-host] (A0_oracle,
 B0_oracle, A1–A3, B1–B3, pair_master.log), compile gate `compile-gate/`, variant
 `llm.cmbmerge.loom` (`d4b98b13…`). Service restored to `3037bff8…` (new PID,
 sha256 re-verified, model ready, completion OK). Card time 2 m 32 s.

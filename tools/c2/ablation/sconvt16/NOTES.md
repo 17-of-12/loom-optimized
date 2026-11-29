@@ -104,7 +104,7 @@ chain is meaningful.
 
 ## Card A/B measurement — DONE (card window 3, 2026-11-25)
 
-Measured on the card (gfx12, `amdgpu://GPU-[id]`), quiet window, batch 1,
+Measured on the card (gfx12, `amdgpu://GPU-df296ae94fa9916a`), quiet window, batch 1,
 5 replays x 3 runs = 15 chain-span samples per case (device ticks, 10 ns/tick). The unit
 is the CHAIN span (what the model pays per SWA visit), not a single kernel.
 
@@ -174,8 +174,8 @@ stage and a GPU page fault; RESULTS.md §31).
   (`make_sconvt_cardmods → run_sconvt_pair → gen_sc16_fixtures refs … OUT <program>`)
   so the stamp is real; `gen_sc16_fixtures.py` takes the program as its 5th arg
   (or `C2_PROGRAM`).
-- The existing [gpu-host] fixture dirs (`~/c2/fixtures`,
-  `…/scratch/fixtures25`, `~/c25/fixtures25`, the `swa_*` dirs) have
+- The existing [gpu-host] fixture dirs (`[home]c2/fixtures`,
+  `…/scratch/fixtures25`, `[home]c25/fixtures25`, the `swa_*` dirs) have
   no stamp and are therefore REFUSED by `run_c2.sh` / `measure_span.py` until
   backfilled — that refusal is the gate working, not a regression. Backfill is
   `python3 fixture_program.py --write DIR --program PROG` (or without `--program`

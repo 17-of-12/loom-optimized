@@ -28,6 +28,18 @@ Patch table (counts are per base, see BASES):
   6. x24x64x32x4xf32              -> x24x{C}x32x4xf32           (po view types, loads/stores)
   7. %pm_bytes = index.constant 6144      -> 24*C*4    (decode scratch, per token: 24 heads x C x f32)
   8. %po_bytes = index.constant 786432    -> 24*C*128*4 (decode scratch, per token: 24 x C x 128 x f32)
+  9.  range(%chunk1_raw, 1, 2097216) -> range(%chunk1_raw, 1, 2097152+C)
+  10. range(%chunk1_raw, 1, 1088)   -> range(%chunk1_raw, 1, 1024+C)
+  11. range(%ch1_r, 1, 1048640)     -> range(%ch1_r, 1, 1048576+C)
+  12. range(%ch1_r, 1, 1092)        -> range(%ch1_r, 1, 1028+C)
+      9-12 are the chunk1/ch1 numerator assumes (n_keys + s_eff - 1, s_eff
+      capped at C). The base emitted n_max + 64 on each path — sound at the
+      C=64 base, refuted for every larger C (the stale 2097216 bound is the
+      one WP-048 refuted at n_keys 2096962..2097152). Each replacement is
+      derived from the tile count in force: n_max + C, where n_max is the
+      path's own n_keys bound (2097152 / 1024 / 1048576 / 1028). The one-of-
+      slack form (true max is n_max + C - 1) reproduces the base at C=64,
+      keeping the byte-identity invariant.
 
 Note: pattern 7's earlier form was "12288 * 64" (12288 = 24*128*... no: the
 po bytes 786432 = 12288*64). The toolchain constant-folds both allocations in
@@ -68,6 +80,17 @@ def PATCHES(C):
          f"%pm_bytes = index.constant {24 * C * 4}"),
         ("%po_bytes = index.constant 786432",
          f"%po_bytes = index.constant {24 * C * 128 * 4}"),
+        # chunk1/ch1 numerator assumes, bound derived from the tile count in
+        # force (n_max + C per path; see the patch-table note 9-12). The
+        # base's literals (2097216/1088/1048640/1092) are n_max + 64.
+        ("range(%chunk1_raw, 1, 2097216)",
+         f"range(%chunk1_raw, 1, {2097152 + C})"),
+        ("range(%chunk1_raw, 1, 1088)",
+         f"range(%chunk1_raw, 1, {1024 + C})"),
+        ("range(%ch1_r, 1, 1048640)",
+         f"range(%ch1_r, 1, {1048576 + C})"),
+        ("range(%ch1_r, 1, 1092)",
+         f"range(%ch1_r, 1, {1028 + C})"),
     ]
 
 
@@ -75,10 +98,10 @@ def PATCHES(C):
 # row (or more than one row) is rejected: the mapping may be stale.
 BASES = {
     # u4: 5 span-family kernels + g_ink_attn_split_span_l1 (adds 2 cS, 1
-    # sp_id range, 1 s_eff assume, 6 pm views, 3 po views).
-    "u4": (11, 5, 6, 2, 55, 27, 2, 2),
+    # sp_id range, 1 s_eff assume, 6 pm views, 3 po views, 1 ch1 assume).
+    "u4": (11, 5, 6, 2, 55, 27, 2, 2, 1, 1, 2, 1),
     # prod: the same file without the _l1 kernel.
-    "prod": (9, 4, 5, 2, 49, 24, 2, 2),
+    "prod": (9, 4, 5, 2, 49, 24, 2, 2, 1, 1, 1, 1),
 }
 
 PINNED_SHAS = {

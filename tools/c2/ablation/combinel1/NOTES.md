@@ -15,7 +15,7 @@ gated on the emulator. Not on the card. Not deployed.**
 
 ## 1. Re-derivation of the arithmetic (independent of the lost scratch)
 
-The scratch plan (`~/l1fals`) no longer exists on this
+The scratch plan (`[home]l1fals`) no longer exists on this
 machine; every number below is re-derived from the campaign record
 (RESULTS.md §30) and the kernel source, not copied from the plan.
 
@@ -159,7 +159,7 @@ separately (§5.3).
 | base (pinned input) | `9bcdfe186111f89a68fa7e1a3755c7cdf0b08e0f4d1bbab1292a0c729d7672fb`, 5,844,674 B — deployed, regenerated with `tools/c2/reproduce_program.sh <outdir> fullc2304` |
 | patched program | `llm.comb_l1.loom`, sha256 `13762314b8c0693dc5ee09068a180e6a808c9515a5972096dc2211fccfeaa3e6`, +336 lines, 96/96 launch sites rewired, net scratch 49,920 B/token·launch (49,152 a + 768 ml) |
 | patcher | `make_comb_l1.py` (text-exact, fail-closed, `--selftest` green) |
-| SDK / target | hrx-loom 0.3.0 (`~/loom-0.3.0/.venv/bin/loom-compile`), `amdgpu:gfx1201` |
+| SDK / target | hrx-loom 0.3.0 (`[home]loom-0.3.0/.venv/bin/loom-compile`), `amdgpu:gfx1201` |
 
 Compile gate (standalone `--root` compiles, gfx1201):
 
@@ -208,7 +208,7 @@ instruction-bound (§1.2–1.3), and the per-wave serial chain drops
 256→64 / 128→32 iterations (17,472→4,837+451 / 8,896→2,469+451 wave
 instrs per (row, head) of the critical path). The merge's 173,184 is
 shape-independent (always folds 4 partials) ✓. Records:
-`~/t1/combl1/bridge/chain.json` + per-run
+`[home]t1/combl1/bridge/chain.json` + per-run
 `logs_{base,l1,merge}_s{0,1}/counters.json`.
 
 ## 5. Correctness on the bridge
@@ -295,8 +295,8 @@ re-verified (campaign convention, §30 provenance).
 
 ## 7. Provenance
 
-- Patched program + HSACOs: `~/t1/combl1/` (scratch, trap 22);
-  bridge workdirs `~/t1/combl1/bridge/s{0,1}/{base,l1,merge}/`,
+- Patched program + HSACOs: `[home]t1/combl1/` (scratch, trap 22);
+  bridge workdirs `[home]t1/combl1/bridge/s{0,1}/{base,l1,merge}/`,
   logs `…/logs_{base,l1,merge}_s{0,1}/`, chain census `…/chain.json`,
   eq records `…/eq_s{0,1}.json`; diagnostic `…/diag/`.
 - Patcher + harness + checkers committed in this repo:
@@ -364,7 +364,7 @@ Boundary verification (all after the trap restore): unit active;
 verified; VRAM 18.2 GB = model-resident baseline; no new GPU page
 faults (last dmesg fault 2026-11-25 19:32:58, pre-window).
 
-Provenance: `~/c2/combwin-20261127/results/` (`A0_oracle`,
+Provenance: `[home]c2/combwin-20261127/results/` (`A0_oracle`,
 `B0_oracle` incl. `eq_*.json`, `A1..A3`, `B1..B3`, `analysis.json`),
 driver `tools/c2/combwin-20261127/driver.sh` (d997190), logs
 `pair_master.log`, `driver_realrun.nohup`.

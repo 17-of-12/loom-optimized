@@ -80,7 +80,7 @@ wave-granularity corner:
 
 ## Harness ([emulator-host] emulator, no card)
 
-Everything lives in `~/moepad/` on [emulator-host] (687 GB scratch;
+Everything lives in `[home]moepad/` on [emulator-host] (687 GB scratch;
 the earlier attempt died on EDQUOT by writing multi-GB fixtures to
 /tmp — do not move these to /tmp).
 
@@ -189,13 +189,13 @@ Notes on the counters:
 ## Reproduce
 
 ```
-cd ~/moepad
+cd [home]moepad
 python3 gen_fixtures.py          # t=64/256/512 under fixtures/
 python3 run_moe_pad.py all       # compile (5 kernels x 2 arms) + run chains + extract counters
 for t in 64 256 512; do python3 compare.py $t; done
 ```
 
-Artifacts under `~/moepad/`: `hsaco/{base,variant}/`,
+Artifacts under `[home]moepad/`: `hsaco/{base,variant}/`,
 `logs/{arm}/t{t}/`, `run/{arm}/t{t}/*.bin`, `counters/{arm}/t{t}.json`.
 
 ## Boundaries / not claimed
@@ -249,4 +249,4 @@ max_tiles/max_rows, [emulator-host] fixtures, 5 replays, medians.
 Reproduce: `tools/c2/moepad-win-20261127/README.md` (evidence/ holds
 the copied summaries, raw logs, analyzer output and dump diffs; the
 ~400 MB of dump .npy files stay on [gpu-host] under
-`~/c2/moepad-win-20261127/runs/*/`).
+`[home]c2/moepad-win-20261127/runs/*/`).

@@ -27,7 +27,7 @@ away (plan below).
    `programs.source.inputs` in `model.json` (origin `@document`, pinned HF
    revision `ea0c79b2…` of `unsloth/Inkling-2-Mini-GGUF`), says
    `"sliding_window": 1024` with 40 `sliding_layers`.
-3. **The proof** (`~/projects/lean-kernel/tmp/lark`, commit `5161dc6`,
+3. **The proof** (`[home]projects/lean-kernel/tmp/lark`, commit `5161dc6`,
    `lean/Lark/SwaSpanPartition.lean`): with the kernel's own assumption
    `nk_min ∈ [1, 1024]`, `s_need = (nk_min + 7) / 8 ≤ 128`
    (`spanNeed_bound`, tight at 1024 by `spanNeed_1024`), so

@@ -27,6 +27,11 @@ jobs:
         run: |
           for f in tools/*.sh; do bash -n "$f" || exit 1; done
 
+      - name: Every published Python file compiles
+        run: |
+          find . -name '*.py' -not -path './.git/*' -print0 |
+            xargs -0 -n1 python3 -m py_compile
+
       - name: Every JSON file parses
         run: |
           find . -name '*.json' -not -path './.git/*' -print0 |

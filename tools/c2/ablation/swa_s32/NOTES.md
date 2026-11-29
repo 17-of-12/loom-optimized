@@ -74,7 +74,7 @@ bytes) is untouched — it is the model's 1024-key window in f16.
 
 ## Equivalence gate (emulator, end-to-end)
 
-Harness (`~/swa/`): the bridge runs each program's **own**
+Harness (`[home]swa/`): the bridge runs each program's **own**
 `g_ink_attn_split_swa*` kernel on crafted fixtures, then each program's own
 `g_ink_attn_combine_l1` + `g_ink_attn_combine_l1_merge` on its own partials;
 final products compared. No reimplementation of the `mfx` dialect

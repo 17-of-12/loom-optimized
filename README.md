@@ -192,6 +192,20 @@ The 5.8 MB built program is also in `evidence/programs/` if you would rather ser
 
 Model weights and the SDK are not distributed here; the derived Loom programs are, under the upstream Apache-2.0 terms recorded in NOTICE.md. Large binary test fixtures are not: they are regenerable and carry a program stamp. See [NOTICE.md](NOTICE.md) for provenance and redistribution boundaries. Inspect deployment tooling and adapt it to a dedicated test environment before running service-changing commands.
 
+## Testing it the way it was tested
+
+`docs/TOOLING.md` is the methodology, and the harnesses ship with it. The rule that shapes every
+measurement is that **only interleaved A/B ratios are trustworthy** — absolute throughput drifts up to
+20% across sessions on this card — followed by pre-registered decision rules, fixture provenance stamps,
+and bounded windows that restore production from a trap.
+
+Every window directory under `tools/c2/` carries its own question, its pre-registered `rules.json`, its
+analyzer and the JSON its verdict was computed from. If a number in `docs/RESULTS.md` has no window
+behind it, that is a defect worth reporting.
+
+What is not here is listed in `docs/NOT-PUBLISHED.md` — third-party material, other people's private
+data, and 95 MB of regenerable fixtures. Nothing is withheld for advantage.
+
 ## Scope, roadmap and how to cite this
 
 `ROADMAP.md` lists what is next (independent reconstruction, a same-regime baseline comparison), what
