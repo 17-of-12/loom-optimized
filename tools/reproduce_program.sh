@@ -250,7 +250,16 @@ python3 "$ROOT/tools/c2/ablation/make_unroll.py" prog "$BASE" "$OUT/L1_U4.loom" 
 chk "$OUT/u4.loom" "$WANT_SPLICED" "spliced program"
 
 echo "[2/4] apply the C=256 split geometry"
-python3 "$ROOT/tools/c2/make_splits.py" "$OUT/s256" "$OUT/u4.loom" 256 >/dev/null
+# The pin: this chain replays artifacts produced BEFORE 2026-11-27's 2baa677, which changed how
+# chunk-1 assume bounds are derived and therefore the emitted bytes. tools/c2/make_splits.py is the
+# current development revision and is published for reference; the pinned copy is what the chain
+# calls, and its hash is asserted in CI. See docs/PATCHERS.md.
+SPLITS="$ROOT/tools/c2/pinned/make_splits_pre-2baa677.py"
+if [ ! -f "$SPLITS" ]; then
+    printf 'reproduce_program: pinned patcher missing: %s\n' "$SPLITS" >&2
+    exit 3
+fi
+python3 "$SPLITS" "$OUT/s256" "$OUT/u4.loom" 256 >/dev/null
 chk "$OUT/s256/llm.s256.loom" "$WANT_S256" "C=256 program"
 
 echo "[3/4] retarget the 16 span dispatch sites to the _l1 kernel"

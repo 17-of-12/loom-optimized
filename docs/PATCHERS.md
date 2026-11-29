@@ -13,15 +13,19 @@ better. This file records the one place that matters.
 | `reference/inkling-package/prepare.loom` | prepare program, `3a111c8a…`, 16,155 B |
 | `tools/c2/bodies/L1_specialized.loom` | the specialised attention body the campaign produced |
 | `tools/c2/ablation/make_*.py`, `mk_guarded.py` | one patcher per optimisation |
-| `tools/c2/make_splits.py` | split geometry, **pinned revision** — see below |
+| `tools/c2/pinned/make_splits_pre-2baa677.py` | split geometry, **the pinned revision the chain calls** — see below |
+| `tools/c2/make_splits.py` | the current development revision, published for reference |
 | `tools/c2/ablation/*/manifest.json` | per-variant artifact identities |
 | `evidence/programs/llm.v0.1.2-deployed.loom` | the built result, `113c95b7…`, 5,849,037 B |
 
 ## The pin
 
-`tools/c2/make_splits.py` here is the revision **before commit `2baa677`** ("make_splits: derive chunk1
-assume bounds from the tile count in force", 2026-11-27). Using the later revision, the chain stops at
-stage 2:
+`tools/c2/pinned/make_splits_pre-2baa677.py` is the revision **before commit `2baa677`** ("make_splits:
+derive chunk1 assume bounds from the tile count in force", 2026-11-27), sha256 `8fa6b336…`. That is the
+copy the chain calls. `tools/c2/make_splits.py` is the current development revision and is published so
+you can see what changed.
+
+Using the later revision, the chain stops at stage 2:
 
 ```
 [2/4] apply the C=256 split geometry
@@ -31,10 +35,11 @@ stage 2:
 That is not a bug in either revision. The later one emits different bytes for the same arguments, by
 design, and the artifacts this project deployed — `cc5fabc1…`, then `3567ad8f…`, then the guarded
 program `3037bff8…` — were produced before it existed. Replaying a historical build needs the
-historical tool.
+historical tool, which is why the pin has its own path, its own hash assertion in CI, and a check that
+the two files are not accidentally identical.
 
-If you want the behaviour of the newer patcher, take it from the upstream project; it is the right one
-for building *new* variants, and the wrong one for reproducing these.
+If you want the behaviour of the newer patcher, use `make_splits.py`; it is the right tool for building
+*new* variants and the wrong one for reproducing these.
 
 ## What the chain does not need
 

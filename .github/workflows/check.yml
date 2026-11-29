@@ -40,6 +40,12 @@ jobs:
       - name: Every relative link in the documentation resolves
         run: python3 .github/check_links.py
 
+      - name: The pinned split patcher is the historical revision, not the current one
+        run: |
+          echo "8fa6b3361d4173f0aac8badd2e82109767d1d2d605ef1c0045d34146c2cec64b  tools/c2/pinned/make_splits_pre-2baa677.py" | sha256sum -c -
+          # the development revision must remain distinguishable, or the pin is meaningless
+          ! cmp -s tools/c2/make_splits.py tools/c2/pinned/make_splits_pre-2baa677.py
+
       - name: The published inputs reproduce the deployed program byte for byte
         run: |
           ./tools/reproduce_program.sh /tmp/rep normquant | tee /tmp/rep.log
