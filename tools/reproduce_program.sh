@@ -105,7 +105,12 @@ else
 fi
 OUT="${1:-${TMPDIR:-/tmp}/reproduce}"
 
-BASE="$ROOT/dist/pkg/inkling-kernel-handoff/programs/llm.fp8.loom"
+# Public layout ships the base under programs/base/; the development tree keeps it under dist/pkg/.
+if [ -f "$ROOT/programs/base/llm.fp8.loom" ]; then
+    BASE="$ROOT/programs/base/llm.fp8.loom"
+else
+    BASE="$ROOT/dist/pkg/inkling-kernel-handoff/programs/llm.fp8.loom"
+fi
 L1BODY="$ROOT/tools/c2/bodies/L1_specialized.loom"
 WANT_BASE=d30ae3eba6cc097e6c12c28e840888232251ca181b41a8237b897751e7402877
 WANT_U4BODY=11456243920d
@@ -543,10 +548,10 @@ if [ "${2:-}" = "comb-l1" ]; then
     python3 "$ROOT/tools/c2/ablation/combinel1/make_comb_l1.py" "$OUT/comb_l1" "$DF" >/dev/null
   chk "$OUT/comb_l1/llm.comb_l1.loom" "$WANT_COMB_L1" "COMB_L1 COMPOSITE (deployed + T1 combine)"
 
-  python3 - "$OUT" "$ROOT" <<'PYEOF'
+  python3 - "$OUT" "$ROOT" "$BASE" <<'PYEOF'
 import hashlib, json, os, sys, datetime
 
-OUT, ROOT = sys.argv[1:3]
+OUT, ROOT, BASE = sys.argv[1:4]
 
 def rec(path, want=None):
     with open(path, "rb") as f:
@@ -558,9 +563,9 @@ def rec(path, want=None):
 
 chain = [
     dict(step="pinned base",
-         file="dist/pkg/inkling-kernel-handoff/programs/llm.fp8.loom",
+         file=os.path.relpath(BASE, ROOT),
          note="the committed FP8 handoff program (WANT_BASE)",
-         **rec(os.path.join(ROOT, "dist/pkg/inkling-kernel-handoff/programs/llm.fp8.loom"), "d30ae3eba6cc")),
+         **rec(BASE, "d30ae3eba6cc")),
     dict(step="guarded (rollback #2)",
          file="<outdir>/guarded.loom",
          note="body splice + C=256 splits + span retarget + guard (WANT_FINAL)",
