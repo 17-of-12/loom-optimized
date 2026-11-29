@@ -40,6 +40,5 @@ per-window summaries are published; the per-case dumps are not.
 
 ## 5. Published after checking, not before
 
-Nothing here is held back for security reasons. Kernel optimisations are not exploits and the deployed
-program is public. If you think an omission above is unjustified — particularly in category 3 — open an
+Nothing here is held back for security reasons. If you think an omission above is unjustified — particularly in category 3 — open an
 issue: the default is publish, and category 3 is a judgement about repository quality, not rights.

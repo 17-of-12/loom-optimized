@@ -215,7 +215,7 @@ Two repositories, one research programme:
 - **this repository** — the kernels, the harness and the evidence.
 
 Nothing here is for sale. `PUBLISHING.md` states the rule that governs what ships: publish by default,
-withhold only for third-party rights, third-party privacy, regenerable bulk data, or live harm — never
+withhold only for third-party rights, third-party privacy, or regenerable bulk data — never
 for competitive advantage, because there is none to protect.
 
 ## Scope, roadmap and how to cite this

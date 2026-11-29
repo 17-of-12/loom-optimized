@@ -5,7 +5,7 @@ default is **publish**, and the burden is on anyone who wants to withhold someth
 
 ## The rule
 
-Publish by default. Withhold a file only if it falls into one of four cases, and name the case:
+Publish by default. Withhold a file only if it falls into one of three cases, and name the case:
 
 1. **Third-party rights.** We cannot re-license what we do not own: model weights, the `hrx_loom` SDK,
    the upstream generator, the emulator.
@@ -13,8 +13,6 @@ Publish by default. Withhold a file only if it falls into one of four cases, and
    card host runs a co-tenant's model whose configuration is not ours to publish.
 3. **Bulk regenerable data.** Fixtures and per-case dumps where the generator is published and the
    bytes are reproducible by anyone who wants them.
-4. **Live harm.** Nothing in this repository qualifies. A working exploit against a host still running
-   vulnerable software would, and that is a third-party case again.
 
 **"This is our edge" is not a case.** There is no edge to defend: the numbers, the failures and the
 corrections are all already public, and a reader who cannot rerun the harness cannot check any of them.
