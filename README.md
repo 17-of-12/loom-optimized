@@ -206,6 +206,18 @@ behind it, that is a defect worth reporting.
 What is not here is listed in `docs/NOT-PUBLISHED.md` — third-party material, other people's private
 data, and 95 MB of regenerable fixtures. Nothing is withheld for advantage.
 
+## Where this work sits
+
+Two repositories, one research programme:
+
+- **[report-001](https://github.com/17-of-12/report-001)** — the technical report on the autonomous
+  engineering methodology that produced this optimisation work, including the measurements that failed.
+- **this repository** — the kernels, the harness and the evidence.
+
+Nothing here is for sale. `PUBLISHING.md` states the rule that governs what ships: publish by default,
+withhold only for third-party rights, third-party privacy, regenerable bulk data, or live harm — never
+for competitive advantage, because there is none to protect.
+
 ## Scope, roadmap and how to cite this
 
 `ROADMAP.md` lists what is next (independent reconstruction, a same-regime baseline comparison), what
