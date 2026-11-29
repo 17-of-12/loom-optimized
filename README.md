@@ -24,6 +24,7 @@ The goal is not just faster inference. It is to understand **where performance c
 | Aggregate decode, four streams at ~32K context each | 131.73 tokens/s |
 | Individual stream decode at ~124K | 31.3–36.1 tokens/s |
 | Configured concurrent session capacity | **4 × 196,608 tokens** |
+| Measured resident context, one GPU | **772,560 tokens across four sessions** (4 × 193,140, earlier FP8 capacity run) |
 | Full-attention KV storage | **16 KiB/token (FP8)** |
 | Full-attention effective memory bandwidth | 575 GB/s |
 | Fraction of measured bandwidth reference | **89.4%** |
@@ -52,6 +53,14 @@ These values describe the long-context KV allocation, not total VRAM consumption
 
 Numerical testing of the FP8 KV implementation reported KL divergence of 0.00304 against FP16 and 99.72% top-1 agreement on the tested inputs. These are distribution-level checks, not a general guarantee of unchanged model capability.
 
+### What that buys in practice: four sessions actually resident
+
+The allocation table above is arithmetic. The capacity experiment is a measurement, and it is the more useful number: four sessions reached **193,140 resident tokens each — 772,560 tokens in total — on one 32 GB card**, all four admitted, with 27.16 GiB accounted against a 28.0 GiB pool budget and 25.04 GiB of VRAM in use.
+
+![Capacity comparison](docs/figs/fig2-capacity.svg)
+
+*From `docs/FP8-RESULTS.md`: the earlier FP8 capacity run (4 rows to 193,140 tokens), not the November 28 throughput runs, which were measured at roughly 124K depth. Capacity and measured throughput are different facts and this repository keeps them apart.*
+
 Further reading: [FP8 results](docs/FP8-RESULTS.md) and [memory accounting](docs/MODEL-GEOMETRY.md).
 
 ## Kernel optimization
@@ -70,7 +79,12 @@ Loom Optimized studies program transformations individually and in combination, 
 | Sliding-window attention repartitioning | 5.7% improvement in the measured kernel chain |
 | Normalization and quantization fusion | 304 static launch sites eliminated across advance and verify paths; no resolved end-to-end speedup |
 
-The first attention campaign improved aggregate throughput by 33.6% in a four-stream greedy-decoding test at 121,709 prompt tokens per stream. A guard-disabled control supports attribution of the unrolling improvement to the specialized kernel. That early benchmark used different sampling settings from the November 28 deployment tests, so their absolute results are not directly comparable.
+The first attention campaign improved aggregate throughput by 33.6% in a four-stream greedy-decoding test at 121,709 prompt tokens per stream. A guard-disabled control supports attribution of the unrolling improvement to the specialized kernel.
+
+![Controlled four-session comparison](docs/figs/fig1-throughput.svg)
+
+*Base, guard-disabled control and the deployed guarded kernel, same session, temperature 0 throughout (`docs/RESULTS.md` §28). The control isolates the unrolled body: it is indistinguishable from base, so the gain is the kernel and not the harness.*
+ That early benchmark used different sampling settings from the November 28 deployment tests, so their absolute results are not directly comparable.
 
 Kernel-level timing improvements and reductions in launch count should not be read as equivalent percentage improvements in end-to-end generation speed.
 
@@ -80,7 +94,9 @@ See [Results §28 and subsequent experiments](docs/RESULTS.md#28-end-to-end-the-
 
 The project investigates why individual optimizations succeed or fail, not merely whether a benchmark becomes faster.
 
-At the measured long-context operating point, a decode iteration takes approximately 32.1 ms. The eight full-attention layer visits account for 14.18 ms, or about 44% of that interval. Effective bandwidth reaches 575 GB/s against an empirical 643 GB/s bandwidth reference. The 40 sliding-window visits reach 89.3% of their corresponding reference.
+At the measured long-context operating point, a decode iteration takes approximately 32.1 ms. The eight full-attention layer visits account for 14.18 ms, or about 44% of that interval. Effective bandwidth reaches 575 GB/s against an empirical 643 GB/s reference, which is 89.4% of that ceiling.
+
+![Achieved versus measured bandwidth reference](docs/figs/fig3-bandwidth.svg)
 
 These measurements suggest that further arithmetic optimizations to the measured attention kernels have limited headroom unless they also reduce memory traffic. They do not establish a universal ceiling for the engine, GPU or model.
 
@@ -153,6 +169,12 @@ The reference environment is Linux, an AMD Radeon AI PRO R9700 (`gfx1201`), `hrx
 **Reproduction packaging is incomplete in this snapshot.** The script still expects paths and inputs from the original development tree, including a pinned FP8 base program and helper files not present in the public repository. A fresh clone is therefore not sufficient to rebuild the deployed program, even with the upstream model package installed. Independent end-to-end reproduction remains an open milestone.
 
 Model weights, the SDK, derived model programs and large binary test fixtures are not distributed here. See [NOTICE.md](NOTICE.md) for provenance and redistribution boundaries. Inspect deployment tooling and adapt it to a dedicated test environment before running service-changing commands.
+
+## Scope, roadmap and how to cite this
+
+`ROADMAP.md` lists what is next (independent reconstruction, a same-regime baseline comparison), what
+would extend the work (other RDNA4 parts, Strix Halo) and what is deliberately not planned. `CITATION.cff`
+is at the root, so GitHub offers **Cite this repository** if you reference these measurements.
 
 ## Scope and future work
 

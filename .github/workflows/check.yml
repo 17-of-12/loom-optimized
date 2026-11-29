@@ -1,0 +1,46 @@
+name: check
+
+# Everything here runs without a GPU, the model package or the Loom SDK, so a visitor can verify
+# that the repository is internally consistent before trusting a single number in it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SHA-256 manifest verifies against the tree
+        run: sha256sum -c SHA256SUMS
+
+      - name: Fixture-provenance gate self-test
+        run: python3 tools/fixture_program.py --selftest
+
+      - name: Shell scripts parse
+        run: |
+          for f in tools/*.sh; do bash -n "$f" || exit 1; done
+
+      - name: Every JSON file parses
+        run: |
+          find . -name '*.json' -not -path './.git/*' -print0 |
+            xargs -0 -n1 python3 -c 'import json,sys; json.load(open(sys.argv[1]))'
+
+      - name: Every relative link in the documentation resolves
+        run: python3 .github/check_links.py
+
+      - name: Reproduction script refuses cleanly instead of failing mid-chain
+        run: |
+          set +e
+          ./tools/reproduce_program.sh > /tmp/rp.out 2>&1
+          rc=$?
+          set -e
+          cat /tmp/rp.out
+          test "$rc" -eq 3 || { echo "expected exit 3 (missing pinned inputs), got $rc"; exit 1; }
+          grep -q "required input(s) absent" /tmp/rp.out
