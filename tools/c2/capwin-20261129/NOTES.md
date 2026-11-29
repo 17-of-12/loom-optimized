@@ -49,6 +49,26 @@ entry count from 2 to 8 changed nothing. **Prefix retention at depth is bounded 
 `/v1/models` is empty and every request returns 503. Elastic-pool backing beyond ~28 GiB is not available
 here, so 28 GiB is the practical ceiling and "use every drop of RAM" stops at the card.
 
+## How many deep heads stay warm (same session)
+
+One head, repeated with idle gaps, `parameter_idle_ms=15000`, pool 28 GiB:
+
+| gap before the turn | TTFT |
+|---|---:|
+| cold | 48.7 s |
+| 0 s | 0.6 s |
+| 30 s | 6.7 s |
+| 60 / 120 / 300 s | 6.7 s |
+
+So a single deep head survives at least five minutes idle, and the warm-turn cost after an idle gap is
+**6.7 s**, not the 43 s cold prefill. Two distinct heads: one stays warm (0.6 s), one does not (42.2 s).
+Three and four distinct heads: **none** stay warm — every turn pays ~43 s.
+
+That is the number that matters for planning, and it revises the earlier explanation in this file: the
+budget is not the whole pool (four rows at 124 K used 7.6 GiB of 28 GiB and still missed), and it is not
+`prefix_cache_capacity` (2 and 8 behave identically). It behaves like a small fixed retention budget of
+roughly one deep head.
+
 **Outage, recorded because it happened.** A ladder run installed a drop-in pointing at a variant doc that
 did not exist (`ctx196k-pfx4.json`; the built file was `ctx262k-pfx4.json`). The service crash-looped, and
 the restore trap never fired because an outer `timeout` killed the script before its EXIT handler. The
