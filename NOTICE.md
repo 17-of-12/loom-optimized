@@ -36,3 +36,21 @@ repository alone, by design.
 
 If you believe material here is misattributed, open an issue; corrections are recorded rather than
 quietly applied.
+
+## 4. The model and the Loom programs (added 2026-11-29)
+
+The programs in `dist/pkg/`, `reference/` and `evidence/programs/` are *derived* artifacts: Loom IR
+generated from the Inkling 2 Mini weights by the upstream `gen_llm.py` generator, then transformed by
+this project.
+
+- Upstream weights: `thinkingmachines/Inkling-2-Mini` and the `unsloth/Inkling-2-Mini-GGUF`
+  conversion, both **Apache-2.0** as published on Hugging Face (checked 2026-11-29).
+- Generator: `gen_llm.py` from the upstream `loom-port-llm` starter (Apache-2.0 with LLVM exceptions),
+  identified in `dist/pkg/.../skills/loom-skills/.../starter/gen_llm.py`.
+- The transform scripts in `tools/c2/` are authored here and licensed MIT like the rest of the code.
+
+They are redistributed here under Apache-2.0 with that attribution, on the view that generated program
+text derived from Apache-2.0 weights by an Apache-2.0 generator is itself Apache-2.0. **Weights are
+still not distributed** — 30 GB of them, obtainable from the sources above. If you believe a specific
+file here is misattributed, open an issue and it will be corrected in `CORRECTIONS` rather than
+quietly removed.

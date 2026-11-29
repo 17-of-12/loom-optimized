@@ -88,7 +88,7 @@ The first attention campaign improved aggregate throughput by 33.6% in a four-st
 
 Kernel-level timing improvements and reductions in launch count should not be read as equivalent percentage improvements in end-to-end generation speed.
 
-See [Results §28 and subsequent experiments](docs/RESULTS.md#28-end-to-end-the-u4-body-in-production-four-sessions-2026-11-24), the [kernel specification](docs/KERNEL-SPEC.md) and [ablation notes](tools/ablation/).
+See [Results §28 and subsequent experiments](docs/RESULTS.md#28-end-to-end-the-u4-body-in-production-four-sessions-2026-11-24), the [kernel specification](docs/KERNEL-SPEC.md) and [ablation notes](tools/c2/ablation/).
 
 ## Understanding the memory-bandwidth limit
 
@@ -142,7 +142,7 @@ See the [full experimental record](docs/RESULTS.md) and [prefix-cache investigat
 | [Benchmark methodology](docs/BENCHMARK-METHOD.md) | Measurement procedures, controls and limitations |
 | [Methodology audit](docs/METHODOLOGY.md) | Lessons from measurement errors and automated safeguards |
 | [Model geometry](docs/MODEL-GEOMETRY.md) | Architecture, tensor shapes and KV memory accounting |
-| [Ablation tools and notes](tools/ablation/) | Selected program transformations and investigation notes |
+| [Ablation tools and notes](tools/c2/ablation/) | Selected program transformations and investigation notes |
 | [Evidence](evidence/) | Selected measurements, verdicts, rules and deployment records |
 | [Program manifest](programs/MANIFEST.md) | Identities of the deployed and historical artifacts |
 | [Reproduction notes](docs/REPRODUCE.md) | Original deployment environment and reconstruction procedure |
@@ -166,9 +166,31 @@ The fixture-provenance self-test does not require the model, GPU or Loom SDK.
 
 The reference environment is Linux, an AMD Radeon AI PRO R9700 (`gfx1201`), `hrx_loom` 0.3.0 and the matching upstream Inkling 2 Mini model package. The published [reproduction script](tools/reproduce_program.sh) and [deployment notes](docs/REPRODUCE.md) record the original transformation sequence and expected artifacts.
 
-**Reproduction packaging is incomplete in this snapshot.** The script still expects paths and inputs from the original development tree, including a pinned FP8 base program and helper files not present in the public repository. A fresh clone is therefore not sufficient to rebuild the deployed program, even with the upstream model package installed. Independent end-to-end reproduction remains an open milestone.
+**Reconstruction works from a clone.** The pinned FP8 base program, the specialised attention body and
+every patcher the chain calls are published here, so the deployed program can be rebuilt from the
+repository and a CPU:
 
-Model weights, the SDK, derived model programs and large binary test fixtures are not distributed here. See [NOTICE.md](NOTICE.md) for provenance and redistribution boundaries. Inspect deployment tooling and adapt it to a dedicated test environment before running service-changing commands.
+```bash
+git clone https://github.com/17-of-12/loom-optimized.git
+cd loom-optimized
+./tools/reproduce_program.sh /tmp/out normquant     # ~2 minutes, no GPU, no SDK
+# sha256 113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224
+# bytes  5849037   == the program this project deployed on 2026-11-28
+```
+
+Omitting the `normquant` argument stops earlier in the chain, at the guarded kernel
+(`3037bff8d13c…`, 6,054,850 B). Every intermediate artifact hash is pinned, so a mismatch aborts
+rather than producing something plausible-looking from the wrong input.
+
+Two caveats, both deliberate. The chain pins `tools/c2/make_splits.py` to its pre-2026-11-27 revision,
+because a later change to how chunk-1 assume bounds are derived alters the emitted bytes; a byte-exact
+replay needs the patcher of the day, not the newest one. And one optional stage needs
+`reference/inkling-package/prepare.loom`, which is published — the prepare stage is what retargets the
+head to `head_weights.loom`.
+
+The 5.8 MB built program is also in `evidence/programs/` if you would rather serve it than build it.
+
+Model weights and the SDK are not distributed here; the derived Loom programs are, under the upstream Apache-2.0 terms recorded in NOTICE.md. Large binary test fixtures are not: they are regenerable and carry a program stamp. See [NOTICE.md](NOTICE.md) for provenance and redistribution boundaries. Inspect deployment tooling and adapt it to a dedicated test environment before running service-changing commands.
 
 ## Scope, roadmap and how to cite this
 
