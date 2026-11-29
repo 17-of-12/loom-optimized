@@ -69,6 +69,30 @@ budget is not the whole pool (four rows at 124 K used 7.6 GiB of 28 GiB and stil
 `prefix_cache_capacity` (2 and 8 behave identically). It behaves like a small fixed retention budget of
 roughly one deep head.
 
+## Cold cost by depth, and a threshold that fooled me (same session)
+
+Four distinct heads, two rounds, at three depths:
+
+| depth per head | KV per head | cold prefill (round 1) | round 2 | retained |
+|---|---:|---|---|---|
+| 48 K | 0.75 GiB | 12.5–18.5 s | 12.6 s every head | **none** |
+| 96 K | 1.5 GiB | 30.4–30.5 s | 30.5 s every head | **none** |
+| 124 K | 1.9 GiB | 42.9–43.2 s | 43.2 s every head | **none** |
+
+At 48 K the script's "warm (<15 s)" test reported 4/4 because the **cold** prefill is itself 12.6 s.
+The heads were not warm; the threshold could not tell a hit from a miss. Two earlier measurement bugs in
+this same file have the same shape — accepting HTTP 200 as residency, and four "concurrent" requests with
+different prefixes. The general rule: a probe must have a *separation* it can demonstrate, not a threshold
+it assumes.
+
+**What the retention budget actually is:** one deep head, independent of depth (48 K, 96 K, 124 K all
+behave the same) and independent of total bytes (4 × 48 K = 3 GiB of a 28 GiB pool still misses) and of
+`prefix_cache_capacity` (2 and 8 identical). Additional heads are not retained.
+
+**What a hit is worth:** 0.6 s immediately after a request, 6.7 s after an idle gap of 30 s to 5 min.
+So the per-turn cost is 0.6–6.7 s for the one warm head and the full cold prefill for every other:
+12.6 s at 48 K, 30.5 s at 96 K, 43 s at 124 K.
+
 **Outage, recorded because it happened.** A ladder run installed a drop-in pointing at a variant doc that
 did not exist (`ctx196k-pfx4.json`; the built file was `ctx262k-pfx4.json`). The service crash-looped, and
 the restore trap never fired because an outer `timeout` killed the script before its EXIT handler. The
