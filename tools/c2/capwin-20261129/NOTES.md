@@ -29,7 +29,34 @@ plausible.
 4 × 393,216 = **1,572,864 tokens** of configured capacity, 2× the deployed per-row depth, inside the
 28 GiB pool (1.57 M × 16 KiB = 24 GiB).
 
-**What this does not establish.** Capacity is an admission ceiling, not an allocation: the pool fills
+## Prefix reuse under load (same session, later)
+
+Four DISTINCT ~124K-token heads, each requested twice, measured as time to first token.
+
+| config | round 1 (cold) | round 2 (repeat) | hits |
+|---|---|---|---:|
+| prefix 2, pool 28 GiB (production) | 42.9 43.2 43.2 43.2 | 43.2 43.2 43.2 43.2 | **0/4** |
+| prefix 8, pool 28 GiB | 49.0 43.2 43.2 43.3 | 43.2 43.2 43.4 43.3 | **0/4** |
+| prefix 8, pool 56 GiB | — | — | refused, see below |
+
+Single head repeated back-to-back *does* hit: 40.8 s cold → **0.6 s** at both capacities. So the cache
+works; what it cannot do is hold four deep heads at once. Four heads × 124K × 16 KiB = 7.9 GiB, and with
+four rows reserving 12 GiB of a 28 GiB pool the spare budget covers roughly two, which is why raising the
+entry count from 2 to 8 changed nothing. **Prefix retention at depth is bounded by pool bytes, not by
+`prefix_cache_capacity`.**
+
+**`memory_bytes=56gib` does not work on this host.** The service starts, reports `ready … models: 1`, then
+`/v1/models` is empty and every request returns 503. Elastic-pool backing beyond ~28 GiB is not available
+here, so 28 GiB is the practical ceiling and "use every drop of RAM" stops at the card.
+
+**Outage, recorded because it happened.** A ladder run installed a drop-in pointing at a variant doc that
+did not exist (`ctx196k-pfx4.json`; the built file was `ctx262k-pfx4.json`). The service crash-looped, and
+the restore trap never fired because an outer `timeout` killed the script before its EXIT handler. The
+service was down for roughly seven minutes and was restored by hand, then verified: active, one model
+resident, program `113c95b7adade76d…`. Two rules earned: check the variant doc exists before installing
+it, and trap `EXIT INT TERM` — a trap that only handles EXIT is not a restore.
+
+## What this does not establish. Capacity is an admission ceiling, not an allocation: the pool fills
 as tokens arrive, and no deep prefill was run — 393 K tokens per row would take hours, and the deepest
 *served* operating point with evidence remains 4 × 124 K (soak) and the 4 × 193,140 capacity
 measurement. Cap 8's earlier failure was load- or soak-dependent; residency under load is still
