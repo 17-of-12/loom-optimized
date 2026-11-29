@@ -35,12 +35,20 @@ jobs:
       - name: Every relative link in the documentation resolves
         run: python3 .github/check_links.py
 
-      - name: Reproduction script refuses cleanly instead of failing mid-chain
+      - name: The published inputs reproduce the deployed program byte for byte
+        run: |
+          ./tools/reproduce_program.sh /tmp/rep normquant | tee /tmp/rep.log
+          grep -q 113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224 /tmp/rep.log
+          test "$(stat -c%s /tmp/rep/normquant/llm.normquant.loom)" -eq 5849037
+
+      - name: The preflight still refuses when an input is missing
         run: |
           set +e
-          ./tools/reproduce_program.sh > /tmp/rp.out 2>&1
+          mv programs/base/llm.fp8.loom /tmp/held.loom
+          ./tools/reproduce_program.sh /tmp/rep2 > /tmp/rep2.log 2>&1
           rc=$?
+          mv /tmp/held.loom programs/base/llm.fp8.loom
           set -e
-          cat /tmp/rp.out
-          test "$rc" -eq 3 || { echo "expected exit 3 (missing pinned inputs), got $rc"; exit 1; }
-          grep -q "required input(s) absent" /tmp/rp.out
+          cat /tmp/rep2.log
+          test "$rc" -eq 3
+          grep -q "required input(s) absent" /tmp/rep2.log
