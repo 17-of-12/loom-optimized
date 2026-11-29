@@ -96,5 +96,21 @@ project's own record:
 ```
 
 Every intermediate hash is pinned in the script; a mismatch aborts rather than producing a
-plausible-looking artifact from the wrong input. The script needs a base program as its input, which is
-why it cannot run from a fresh clone — see `programs/MANIFEST.md`.
+plausible-looking artifact from the wrong input.
+
+The script needs a base program plus three patcher sources that this snapshot does not redistribute,
+so a fresh clone stops at the preflight with the full list and an exit code of 3:
+
+```
+$ ./tools/reproduce_program.sh
+  missing: pinned FP8 base program       .../dist/pkg/inkling-kernel-handoff/programs/llm.fp8.loom
+  missing: specialised attention body    .../tools/c2/bodies/L1_specialized.loom
+  ...
+reproduce_program: 5 required input(s) absent. ...
+Base program expected sha256: d30ae3eba6cc097e6c12c28e840888232251ca181b41a8237b897751e7402877
+```
+
+That refusal is the intended behaviour of a v0.1.0 snapshot, not a packaging accident: making the
+chain runnable needs the base program and the body sources to be redistributable, which is a licensing
+question about derived model artifacts (see `NOTICE.md` section 3). What is reproduced end-to-end
+today is the artifact identity and the gates, not the program build.

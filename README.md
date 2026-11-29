@@ -1,112 +1,175 @@
-# loom-optimized — AMD Loom inference optimisation and qualification (R9700 / gfx1201)
+# Loom Optimized
 
-**Status: v0.1.0, experimental research release.** This is a reproducible snapshot of an optimisation
-and qualification effort on one consumer-adjacent workstation card, not a supported product. It pins a
-known-good hardware and engine configuration and makes no promise about other GPUs or future engine
-releases.
+**Long-context, multi-session LLM inference on AMD RDNA4 — optimized at the kernel level, measured on real hardware, and qualified for deployment.**
 
-What it is: a set of Loom IR program transformations, RDNA4 kernel ablations, deployment gates and
-measurement evidence for running a 27 B-scale mixture-of-experts model at long context, four
-concurrent sessions, on a single 32 GB Radeon AI PRO R9700.
+A research project by **[17 of 12](https://github.com/17-of-12)**.
 
-What it is not: an inference engine, a fork of one, or a benchmark suite that competes on a single
-number. Nothing here requires patching the upstream SDK — every shipped change is program-level or
-kernel-level, and the engine (`hrx_loom 0.3.0`) was never modified.
+![Status](https://img.shields.io/badge/status-experimental%20research-blue)
+![GPU](https://img.shields.io/badge/GPU-Radeon%20AI%20PRO%20R9700-ED1C24)
+![Architecture](https://img.shields.io/badge/architecture-RDNA4%20%7C%20gfx1201-ED1C24)
+![Loom](https://img.shields.io/badge/hrx__loom-0.3.0-555)
+![Code license](https://img.shields.io/badge/code-MIT-green)
 
-## The interesting part is the floor, not the multiplier
+Loom Optimized explores how much useful inference performance can be extracted from a single 32 GB AMD Radeon AI PRO R9700. Its first target is [Thinking Machines Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini), a looped mixture-of-experts language model with 26.4 billion total parameters and approximately 3.4 billion active per token.
 
-The headline is a cumulative decode improvement of about **1.42×**, reached by two independent routes:
-a chain of paired ratios (1.073 × 1.245 × 1.057 × 1.03 ≈ 1.42) and same-session endpoints
-(90.67 → 127.59 tok/s = 1.41). It is reported that way rather than as a single number because
-cross-day absolute timings on this card drift up to ~20 %, and only interleaved A/B ratios survive that.
+The project combines FP8 KV caching, RDNA4-specific attention optimizations, kernel fusion, memory-traffic reduction and numerical qualification to support multiple independent, long-running inference sessions on one GPU. It works at the Loom program and kernel layers; the upstream `hrx_loom` engine itself was not modified.
 
-The more useful result is why the gains stopped. A decode step at 124K depth is ~32.1 ms. The eight
-full-attention layers are 14.18 ms — 44 % of the step — running at 575 GB/s, which is **89.4 % of the
-measured 643 GB/s DRAM floor**. The 40 sliding-window layers are 1.63 ms at **89.3 %** of their floor.
-The remaining lever on those families is halving KV bytes, and the 4-bit route to that is closed on
-quality (see the negative results below). Someone else repeating that analysis saves a fortnight.
+The goal is not just faster inference. It is to understand **where performance comes from, where optimization stops paying off, and how to establish confidence in changes before deployment.**
 
-## What is here
+## Results at a glance
 
-| path | contents |
-|---|---|
-| `docs/` | the measurement record: `RESULTS.md` (all numbered results), `ATTN-153-EXPLAINED.md` and `DECODE-ATTN-BOTTLENECK.md` (the floor analysis), `BENCHMARK-METHOD.md` (the rules that make numbers honest), `KERNEL-SPEC.md`, `MODEL-GEOMETRY.md`, `METHODOLOGY.md`, plus the PaITON static-analysis notes |
-| `tools/reproduce_program.sh` | the fail-closed patcher chain: every intermediate hash pinned, a mismatch aborts |
-| `tools/ablation/` | the individual transforms, each with its `NOTES.md` and `manifest.json` |
-| `tools/serve-variant.sh` | safe variant switching with refusal paths and a hermetic selftest |
-| `tools/fixture_program.py` | the fixture-provenance gate: refuses a case whose fixtures were built for a different program |
-| `evidence/` | pre-registered rules and verdict JSONs for ten windows (normquant, swas32, combl1, fullc2304, headp40, moe_pad, moe16, fuse, cap8) |
+| Metric | Observed result |
+| :--- | ---: |
+| Aggregate decode, four streams at ~124K context each | **129.20–134.84 tokens/s** |
+| Aggregate decode, four streams at ~32K context each | 131.73 tokens/s |
+| Individual stream decode at ~124K | 31.3–36.1 tokens/s |
+| Configured concurrent session capacity | **4 × 196,608 tokens** |
+| Full-attention KV storage | **16 KiB/token (FP8)** |
+| Full-attention effective memory bandwidth | 575 GB/s |
+| Fraction of measured bandwidth reference | **89.4%** |
+| GPU | 1 × Radeon AI PRO R9700 (32 GB) |
 
-**Not included:** model weights, the upstream SDK, the Loom programs themselves, and fixture bytes.
-Programs are identified by hash in `programs/MANIFEST.md`; they are derived artifacts of the upstream
-model package and are not redistributed here. Fixtures are regenerable and are 900 MB.
+Throughput figures are from internal hardware tests on the November 28, 2026 deployment. The ~124K results are two post-deployment runs, not a confidence interval or a guaranteed sustained rate. The 196,608-token figure describes session capacity, not the depth at which these throughput figures were measured.
 
-## What was deployed
+See the [deployment results](evidence/normquant3-card-20261128/RESULTS.md), [machine-readable verdict](evidence/normquant3-card-20261128/results/deploy_verdict.json) and [model geometry](docs/MODEL-GEOMETRY.md).
 
-| change | class | measured | in production |
-|---|---|---|---|
-| U4 four-key body + C=256 geometry | decode attention | 96.97 → 121.12 tok/s (1.25×), guard-off control isolates the body | yes |
-| bundle: SWA z-extent, single-pass combine, sconv 5→2, 32-lane quant grid, dead code | five changes | +5.7 % drift-corrected | yes, no per-change attribution |
-| fullc2304 | conv-chain fusion | −112 dispatches per decode step | yes |
-| T1 level-1 combine | combine | 54.04 → 20.72 µs at s_eff 256 | yes |
-| moe_pad | MoE dead stores | 102.7 MB removed at t=64 | yes |
-| head p40 | 4-bit head | −42.7 % head dispatch (≈1.1 % of step) | yes |
-| SWA s32 | partial-store repartition | −5.7 % on that chain | yes |
-| normquant | norm+quant fusion | −304 launches, bit-exact, `measurably_faster: false` | yes |
-| prefix cache capacity 2 → 8 | residency | 15.8 s → 0.19 s TTFT on a shared head | **reverted** |
+## Why this matters
 
-## Negative results, kept deliberately
+Long-context inference becomes increasingly expensive as each generated token requires access to a growing KV cache. Running several agents at once makes both memory capacity and bandwidth critical. A system that fits model weights into VRAM may still be unable to serve useful concurrent contexts.
 
-- **4-bit KV fails the quality gate** — 3–300× over the calibrated KL limit across 30 of 30
-  plausible-corpus cells. The 8→4 margin does not exist for this model.
-- **E1 dot4** (packed Q·K): bit-exact, not perf-positive on the pre-registered rule; the kernel is
-  DRAM-bound at 81–85 % of peak, so removing ALU work does not buy time.
-- **M16 row tile**: emulator bit-exact, NEUTRAL on card (~2 % chain, below the −5 % bar); wave
-  reduction does not translate to device time because `gu`/`dn` are not wave-issue-bound.
-- **Prefill MoE**: the "63 ms vs 39 ms floor" premise was wrong twice; the lane closed by erratum,
-  not by a win.
+This work targets that problem directly: maintaining independent sessions, reducing KV memory consumption, improving attention throughput and eliminating avoidable GPU work. The results are relevant to local coding agents, parallel research workloads, and other applications where context capacity and aggregate throughput matter more than a short single-user benchmark.
 
-Publishing these is the point. Each one is a direction that now has a measured stop reason.
+### FP8 KV caching
 
-## Measured configuration
+The deployed model uses E4M3 FP8 storage for its long-context attention cache. Compared with the earlier FP16 program, the full-attention KV footprint is halved:
 
-| item | value |
-|---|---|
-| card | Radeon AI PRO R9700, gfx1201, 64 CUs, 32,624 MB |
-| engine | `hrx_loom` 0.3.0, `loom-serve`, elastic pool 28 GiB |
-| sessions | 4 rows × 196,608 token capacity, 16 KiB/token fp8 KV |
-| aggregate, 4 × ~124K depth | 134.84 / 129.20 tok/s (same session, post-soak 1 / 2) |
-| aggregate, 4 × ~32K | 131.73 tok/s |
-| per-stream at 124K | 31.3–36.1 tok/s |
-| quality | KL 0.00304 vs f16, top-1 99.72 %; head p40 KL 0.00117 |
+| KV format | Bytes per token | Full-attention KV for 4 × 196,608 tokens |
+| :--- | ---: | ---: |
+| FP16 | 32 KiB | 24 GiB |
+| FP8 E4M3 | 16 KiB | 12 GiB |
 
-Throughput is measured at ~124K depth. Capacity is 196,608 per row. Those are different facts and this
-project reports them separately on purpose.
+These values describe the long-context KV allocation, not total VRAM consumption; model weights, sliding-window state and workspace also consume memory. The engine uses an elastic memory pool.
 
-## Reproducing
+Numerical testing of the FP8 KV implementation reported KL divergence of 0.00304 against FP16 and 99.72% top-1 agreement on the tested inputs. These are distribution-level checks, not a general guarantee of unchanged model capability.
 
-`docs/REPRODUCE.md` is the bring-up procedure, written from the deployment ledger rather than from
-memory. It assumes you already have the upstream engine, the model package, and the card. If you do
-not have the model package you can still read every measurement and run the gates against the
-evidence JSONs; you cannot rebuild the programs.
+Further reading: [FP8 results](docs/FP8-RESULTS.md) and [memory accounting](docs/MODEL-GEOMETRY.md).
 
-The patcher chain is hash-pinned at every step. Its default invocation reproduces the **guarded U4**
-program (`3037bff8…`), not the live one; `normquant` is the argument that reaches live
-(`113c95b7…`). That asymmetry is documented here because it has already cost time.
+## Kernel optimization
 
-## Licence and provenance
+Loom Optimized studies program transformations individually and in combination, using hardware measurements and numerical checks to qualify the resulting artifacts.
 
-Code and tooling: MIT. Documents and evidence: CC BY 4.0. The Loom programs these transforms act on
-are derived from the upstream model package and are not redistributed; the SDK is Apache-2.0 with LLVM
-exceptions. See `NOTICE.md` for the three-way split between upstream material, derived artifacts and
-work authored here.
+| Optimization | Observed effect |
+| :--- | :--- |
+| Specialized multi-session attention and split geometry | 90.67 → 121.12 aggregate tokens/s in an early four-session test |
+| Four-key attention unrolling | 96.97 → 121.12 tokens/s against a guard-disabled control at the same split geometry |
+| Attention, quantization and convolution optimization bundle | 5.7% drift-adjusted aggregate gain; individual contributions not isolated |
+| Attention partial-result reduction | 54.04 → 20.72 µs in the measured kernel case |
+| Convolution-chain fusion | 112 dispatches removed from the reported decode path |
+| MoE padding elimination | Avoids computations and stores for unused expert rows |
+| Four-bit output projection | 42.7% reduction in measured head dispatch time |
+| Sliding-window attention repartitioning | 5.7% improvement in the measured kernel chain |
+| Normalization and quantization fusion | 304 static launch sites eliminated across advance and verify paths; no resolved end-to-end speedup |
 
-## What this release is not claiming
+The first attention campaign improved aggregate throughput by 33.6% in a four-stream greedy-decoding test at 121,709 prompt tokens per stream. A guard-disabled control supports attribution of the unrolling improvement to the specialized kernel. That early benchmark used different sampling settings from the November 28 deployment tests, so their absolute results are not directly comparable.
 
-- Not that 1.42× is a record, or comparable to any other package's number measured under different
-  depth, concurrency, quantisation or engine revision.
-- Not that the last three deployments improved performance. Their soaks demonstrate health; the
-  normquant gate returns `measurably_faster: false`, and four pairs at 50 % power cannot exclude a
-  1.6 % regression.
-- Not that the sub-1 % changes are net positive. They are deployed because they are bit-exact and free,
-  not because they are shown to be faster.
+Kernel-level timing improvements and reductions in launch count should not be read as equivalent percentage improvements in end-to-end generation speed.
+
+See [Results §28 and subsequent experiments](docs/RESULTS.md#28-end-to-end-the-u4-body-in-production-four-sessions-2026-11-24), the [kernel specification](docs/KERNEL-SPEC.md) and [ablation notes](tools/ablation/).
+
+## Understanding the memory-bandwidth limit
+
+The project investigates why individual optimizations succeed or fail, not merely whether a benchmark becomes faster.
+
+At the measured long-context operating point, a decode iteration takes approximately 32.1 ms. The eight full-attention layer visits account for 14.18 ms, or about 44% of that interval. Effective bandwidth reaches 575 GB/s against an empirical 643 GB/s bandwidth reference. The 40 sliding-window visits reach 89.3% of their corresponding reference.
+
+These measurements suggest that further arithmetic optimizations to the measured attention kernels have limited headroom unless they also reduce memory traffic. They do not establish a universal ceiling for the engine, GPU or model.
+
+- [Attention bandwidth analysis](docs/ATTN-153-EXPLAINED.md)
+- [Decode bottleneck investigation](docs/DECODE-ATTN-BOTTLENECK.md)
+
+## Qualification and numerical correctness
+
+A faster kernel is useful only when it preserves the required behavior. The engineering workflow combines:
+
+- Numerical reference implementations, differential testing and exact comparisons where the transform requires exactness.
+- KL divergence and token-agreement checks for changes that intentionally alter numerical representation.
+- Artifact and fixture identity checks using SHA-256.
+- Paired A/B measurements, clock-state controls, and explicit handling of sampling and prefix-cache effects.
+- Recorded acceptance criteria, deployment health checks, and rollback verification.
+
+The accompanying research also uses Lean and the LARK verifier to establish selected kernel properties, such as bounds on sliding-window partitioning. The formal verification toolchain and proof artifacts are maintained separately; this repository does not establish formal correctness of the complete model or engine.
+
+The project documents measurement errors and changes to its qualification process so that others can understand both the evidence and its limitations. For example, the final normalization fusion passed its deployment checks, but its measured +0.45% median throughput difference was below the experiment's stated 1.62% resolution. It is not claimed as a demonstrated service speedup.
+
+Read the [benchmark methodology](docs/BENCHMARK-METHOD.md), [measurement audit and safeguards](docs/METHODOLOGY.md) and [published evidence](evidence/).
+
+## Negative results are research results
+
+Not every promising optimization survives testing. The release preserves rejected experiments so future work can build on the evidence instead of repeating the same investigations.
+
+| Approach | Finding |
+| :--- | :--- |
+| Four-bit KV cache | Failed the numerical quality threshold in all 30 tested cells; the measured divergences exceeded the limit by 3–300×. This rejects the evaluated implementation, not every possible 4-bit KV method. |
+| Packed Q·K dot-product operations | Passed exactness checks but did not deliver a qualified performance improvement in the tested bandwidth-bound kernel. |
+| Alternative MoE row tiling | Hardware improvement was below the experiment's acceptance threshold. |
+| Prefill MoE rewrite | The original estimate of available headroom was incorrect; the proposed optimization path was closed after re-analysis. |
+| Larger prefix-cache residency | Dramatically improved shared-prefix TTFT in one test, but was reverted when it interfered with model residency on a shared host. |
+
+See the [full experimental record](docs/RESULTS.md) and [prefix-cache investigation](evidence/cap8-deploy-20261128/RESULTS.md).
+
+## Explore the repository
+
+| Start here | Purpose |
+| :--- | :--- |
+| [Research results](docs/RESULTS.md) | Detailed performance and correctness findings |
+| [FP8 results](docs/FP8-RESULTS.md) | Cache representation, capacity and quality experiments |
+| [Benchmark methodology](docs/BENCHMARK-METHOD.md) | Measurement procedures, controls and limitations |
+| [Methodology audit](docs/METHODOLOGY.md) | Lessons from measurement errors and automated safeguards |
+| [Model geometry](docs/MODEL-GEOMETRY.md) | Architecture, tensor shapes and KV memory accounting |
+| [Ablation tools and notes](tools/ablation/) | Selected program transformations and investigation notes |
+| [Evidence](evidence/) | Selected measurements, verdicts, rules and deployment records |
+| [Program manifest](programs/MANIFEST.md) | Identities of the deployed and historical artifacts |
+| [Reproduction notes](docs/REPRODUCE.md) | Original deployment environment and reconstruction procedure |
+
+## Getting started
+
+This is an experimental research snapshot (v0.1.0), not a standalone inference engine or ready-to-install model package. You can inspect the published research without owning an AMD GPU.
+
+Clone the repository and check the distributed artifacts:
+
+```bash
+git clone https://github.com/17-of-12/loom-optimized.git
+cd loom-optimized
+sha256sum -c SHA256SUMS
+python3 tools/fixture_program.py --selftest
+```
+
+The fixture-provenance self-test does not require the model, GPU or Loom SDK.
+
+### Hardware reproduction
+
+The reference environment is Linux, an AMD Radeon AI PRO R9700 (`gfx1201`), `hrx_loom` 0.3.0 and the matching upstream Inkling 2 Mini model package. The published [reproduction script](tools/reproduce_program.sh) and [deployment notes](docs/REPRODUCE.md) record the original transformation sequence and expected artifacts.
+
+**Reproduction packaging is incomplete in this snapshot.** The script still expects paths and inputs from the original development tree, including a pinned FP8 base program and helper files not present in the public repository. A fresh clone is therefore not sufficient to rebuild the deployed program, even with the upstream model package installed. Independent end-to-end reproduction remains an open milestone.
+
+Model weights, the SDK, derived model programs and large binary test fixtures are not distributed here. See [NOTICE.md](NOTICE.md) for provenance and redistribution boundaries. Inspect deployment tooling and adapt it to a dedicated test environment before running service-changing commands.
+
+## Scope and future work
+
+The demonstrated target is one R9700 running Inkling 2 Mini with Loom 0.3.0. Other models, RDNA architectures, driver versions and SDK releases are not yet qualified by this release. The reported results are internal measurements, not independent benchmarks or a comparative ranking against other inference engines.
+
+Useful next steps include packaging a clean reconstruction workflow, repeating the baseline-to-current comparison under identical sampling and clock conditions, expanding correctness coverage for the attention producer-to-combine interface, and evaluating portability of the transformations and qualification methods.
+
+## Contributing
+
+Independent reproductions, benchmark corrections, alternative kernel implementations and portability experiments are welcome. When reporting performance, please include GPU and software versions, program identity, model and cache formats, sampling settings, actual context depth, concurrency and whether the prefix cache was active.
+
+Open an [issue](https://github.com/17-of-12/loom-optimized/issues) or submit a pull request. Measurements that challenge the existing findings are as valuable as measurements that confirm them.
+
+## License and acknowledgments
+
+Project-authored code and tools are released under the MIT license; documentation and evidence are designated CC BY 4.0. Third-party components retain their respective terms. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for details.
+
+This independent project builds on the work of the AMD Loom ecosystem, the Inkling 2 Mini model developers, and the Lean and LARK verification communities. It is not an official AMD or Thinking Machines release.
+
+Developed by **[17 of 12](https://github.com/17-of-12)**.

@@ -89,8 +89,21 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$HERE/../.." && pwd)"
-OUT="${1:-$ROOT/tmp/reproduce}"
+
+# Locate the repository root from either layout. Public release: this script sits at tools/.
+# Development tree: it sits at tools/c2/. Guessing one level wrong previously pointed ROOT outside
+# the clone, and every input below then failed with a misleading "no such file".
+if [ -f "$HERE/../SHA256SUMS" ] && [ -d "$HERE/../docs" ]; then
+    ROOT="$(cd "$HERE/.." && pwd)"
+elif [ -f "$HERE/../../SHA256SUMS" ] && [ -d "$HERE/../../docs" ]; then
+    ROOT="$(cd "$HERE/../.." && pwd)"
+elif [ -d "$HERE/../../kernel-autotune" ]; then
+    ROOT="$(cd "$HERE/../.." && pwd)"
+else
+    printf 'reproduce_program: cannot locate the repository root from %s\n' "$HERE" >&2
+    exit 2
+fi
+OUT="${1:-${TMPDIR:-/tmp}/reproduce}"
 
 BASE="$ROOT/dist/pkg/inkling-kernel-handoff/programs/llm.fp8.loom"
 L1BODY="$ROOT/tools/c2/bodies/L1_specialized.loom"
@@ -99,6 +112,28 @@ WANT_U4BODY=11456243920d
 WANT_SPLICED=0822c935ecae
 WANT_S256=cc5fabc150d7
 WANT_RETARGET=3567ad8fbc31
+
+# Fail closed on the whole input set before touching anything, and say what is missing in one pass.
+# This snapshot does not ship the pinned FP8 base program or the body/patcher sources, so a fresh
+# clone stops here with an explanation instead of three steps into the chain.
+missing=0
+need() {
+    if [ ! -e "$2" ]; then
+        printf '  missing: %-46s %s\n' "$1" "$2" >&2
+        missing=$((missing + 1))
+    fi
+}
+need "pinned FP8 base program"            "$BASE"
+need "specialised attention body"          "$L1BODY"
+need "patcher: make_unroll.py"             "$ROOT/tools/c2/ablation/make_unroll.py"
+need "patcher: make_splits.py"             "$ROOT/tools/c2/make_splits.py"
+need "patcher: mk_guarded.py"              "$ROOT/tools/c2/ablation/mk_guarded.py"
+if [ "$missing" -ne 0 ]; then
+    printf '\nreproduce_program: %d required input(s) absent. This snapshot identifies artifacts by hash\n' "$missing" >&2
+    printf 'and does not redistribute them; see docs/REPRODUCE.md section 6 and programs/MANIFEST.md.\n' >&2
+    printf 'Base program expected sha256: %s\n' "$WANT_BASE" >&2
+    exit 3
+fi
 WANT_FINAL=3037bff8d13c88a22bb882b91592175bb2f7818f0b3ed5f2efdeb0ff38cf66d2
 WANT_SWAZ128=55269bd29179
 WANT_SWAZ128BOTH=d837b610a044
