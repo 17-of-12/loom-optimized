@@ -114,11 +114,20 @@ the weights leaves the KV:
 | **per token** | **8,700-8,992 B = 8.5-8.8 KiB** |
 
 That is **4 full-attention layers x 2,048 B = 8,192 B**, plus rounding — not the 16,384 B that
-`MODEL-GEOMETRY.md:92` and `RESULTS.md:610` state. The 16 KiB figure multiplies by the **8 global visits per
-token**, but the looped layers reuse the same four KV sets, so the visits add traffic and not storage. The
-measured per-step traffic (~18 GiB at 4x124K, section 4) is consistent with visit-counting; the measured
-*retention* is consistent with layer-counting. Traffic and footprint are different quantities, and the
-documents have been quoting the traffic number for capacity.
+`MODEL-GEOMETRY.md:92` and `RESULTS.md:610` state.
+
+**The measured total excludes the 16 KiB figure on its own, without depending on the weights estimate.**
+The same run accounts 27.16 GiB in total, of which 16.19 GiB is weights and 0.07 GiB storage. Workspace plus
+KV therefore cannot exceed 10.9 GiB, and with the separately stated 2.18 GiB of workspace the KV ceiling is
+**8.72 GiB = 11.8 KiB/token**. A 16 KiB/token footprint would need 11.79 GiB and would push the total to
+30.2 GiB — above the 28 GiB pool it ran in. So retention is at most ~12 KiB/token, and the best estimate from
+the subtraction is 8.5-8.8 KiB.
+
+Both numbers are then self-consistent for different purposes: **16 KiB/token is the admission rate the pool
+charges**, and the deployed storage is about half that, which is why four 193K rows fit with headroom rather
+than by luck. Whether the residual ~0.5 KiB/token above four layers is a partial plane or accounting
+rounding is not resolved by this table; the 32K-versus-124K slope settles it, and nothing here depends on
+that answer.
 
 **Cross-check, independent of the subtraction.** The engine's own admission formula is
 `28 GiB / 1,835,008 capacity tokens = 16,384 B/token` (`FP8-RESULTS.md:63`) — exactly the 16 KiB figure,
