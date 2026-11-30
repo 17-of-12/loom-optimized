@@ -50,7 +50,11 @@ member, and the rdna3 kernels are *unsuffixed* (`@g_ink_attention_flash2_ts2`), 
 `_rdna3`-suffixed root failed. All 15 compile for gfx1151 (260,456 B), `.text` byte-identical across
 gfx1151/gfx11-generic/gfx1100. No new twins needed; see `docs/STRIX-HALO.md`.
 
-**9. gfx1151 emulator config.** `rocjitsu` ships only a gfx1201 preset. Without a gfx1151 config the L1
+**9. ~~gfx1151 emulator config~~ — DONE 2026-11-29.** rocjitsu ships `configs/gfx1151.json` and models RDNA 3.5
+with a full execution backend. A plugin preset plus a mirrored run script ran two kernels byte-exactly
+(`arch=gfx1151`, outputs identical across reruns). Caveat: Loom emits ELF MACH `0x4a`, absent from
+rocjitsu's tables, which is irrelevant on the standalone path because ROCR enforces MACH. The Strix Halo
+arm is now L1-capable without hardware. Detail in `docs/STRIX-HALO.md`. `rocjitsu` ships only a gfx1201 preset. Without a gfx1151 config the L1
 rung of the ladder is unavailable and the arm stops at compile.
 
 **10. Roofline prediction** before any machine is touched: 17 GB of weights against ~256 GB/s is ~66 ms

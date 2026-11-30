@@ -55,10 +55,25 @@ Verified 2026-11-29 by resolving the scope names from the program header and com
 
 So there is **no new-twin work in this arm**: the port is runtime validation and tuning, not codegen.
 
-**The emulator does not cover gfx1151.** `rocjitsu` is built and configured for gfx1201
-(`config-gfx1201_r9700-plugins.json`); no gfx1151 config exists. So the L1 emulator rung of our
-verification ladder is unavailable until one is added, and that is a prerequisite, not a detail.
+**The emulator does cover gfx1151, and this was the item I expected to be the blocker.**
+Verified 2026-11-29, twice — once by a subagent and once by me re-running its artifact:
 
+- rocjitsu models RDNA 3.5 as a first-class ISA with a full *execution* backend
+  (`isa/arch/amdgpu/generated/rdna3_5/`, `supports_execution=true`) and **ships `configs/gfx1151.json`**
+  (gpu_id 5510, `gfx_target_version` 110501, 64 CUs, 51.5 GB, 2700 MHz). It is used by the project's own
+  tests (`tests/kfd_ioctl_test.cpp` KfdNativePm4Target gfx1151).
+- A plugin preset is `configs/gfx1151.json` plus the same `plugins`/`sinks` block the R9700 preset carries.
+  Built at `/home/austinsr/strix-emu-gfx1151/`, with a mirrored `run.sh` (the stock `run_bridge.sh`
+  hard-codes the R9700 preset and writes into the emulator tree).
+- **Two kernels ran byte-exactly.** A hand-written i32 vector copy and the bridge's reduced
+  `g_ink_slot_to_slot` fixture: `DEVICE arch=gfx1151 cus=16`, `harness: ok`, outputs byte-identical across
+  reruns, and the slot-copy output byte-identical to the gfx1201 run.
+- One caveat worth knowing before writing a gate: Loom 0.3.0 emits **ELF MACH 0x4a** for gfx1151, which
+  rocjitsu's own tables do not list (they know 0x43/gfx1150 and 0x4e/gfx1201). That table is not on the
+  standalone execution path — ROCR, not the VM, enforces MACH, and it accepts 0x4a against the agent
+  derived from `gfx_target_version`. It matters only for DBT guest mode and the code-object-API tooling.
+  Negative controls confirm the gate is real: a gfx1150 object on a gfx1151 agent (and the reverse) fail
+  with `hsaco_load_failed`.
 ## The verification ladder for this arm
 
 Mirrors the card ladder, with the same refusal paths:
