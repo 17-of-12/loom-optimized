@@ -29,6 +29,7 @@ jobs:
       - name: Shell scripts parse
         run: |
           for f in tools/*.sh; do bash -n "$f" || exit 1; done
+          python3 -c 'import ast,sys; [ast.parse(open(f).read(), f) for f in sys.argv[1:]]' .github/*.py
 
       - name: Every published Python file compiles
         run: |
