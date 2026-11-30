@@ -1,0 +1,120 @@
+# FINDINGS — an append-only ledger
+
+Every durable finding lands here **as it is made**, newest first, one entry per fact. The detail lives in the
+document named under "detail"; this file is the index that survives compaction, handoff and reorganisation.
+
+Three rules, learned the hard way in this project:
+
+1. **A finding is only a finding once it is written down with its provenance.** Measured / documented /
+   assumed are different words and the entry says which. A number with no provenance is not a finding.
+2. **Corrections are appended, never edited away.** The entry that was wrong stays, with the entry that
+   supersedes it pointing at it. Three of the entries below exist only because an earlier one was wrong.
+3. **Write it when you learn it, not when the work ends.** Two findings in this project were lost for hours
+   because they were held for a report that compaction ate.
+
+Status vocabulary: `measured` (a command produced it, quoted), `documented` (recorded elsewhere in the repo),
+`assumed` (an input we chose, not observed), `open` (a question with a named test).
+
+---
+
+## 2026-11-30
+
+### The model is gfx1151-ready as shipped — no compiler or program work
+`measured`. 164 `kernel.def` = 134 target-agnostic + 15 `@rdna3` + 15 `@rdna4`. All 15 rdna3 compile for
+`--target=amdgpu:gfx1151` with `.text` byte-identical to the gfx1100 build; 120 of 134 agnostic kernels compile
+standalone, and the 14 failures are pre-existing properties (9 sconv `TARGET/005`, 5 `SUBRANGE/009`) that also
+fail on the card. `libloomc.so` carries 22 `gfx1151` references including per-target LDS scheduling tables.
+Detail: `docs/STRIX-HALO-DEPLOY.md` §1.
+
+### fp8 is not a compute problem on RDNA 3.5 — it is a conversion problem
+`measured` by disassembly. Zero fp8 MMA instructions in 135 compiled kernels; the only matrix instruction is
+`v_wmma_f32_16x16x16_f16`, identical on both architectures. The single RDNA4-only feature used is
+`v_cvt_pk_f32_fp8_e32`; the gfx1151 build substitutes ~96 `v_bfi_b32` + 72 `v_perm_b32` per site in the KV
+store/read path. Corrected later the same day: this is cheap at 10K context and expensive at 127K (below).
+Detail: `docs/STRIX-HALO-DEPLOY.md` §2.
+
+### The rocjitsu emulator covers gfx1151 — L1 without hardware
+`measured`. rocjitsu ships `configs/gfx1151.json` with a full RDNA 3.5 execution backend; a plugin preset plus
+a mirrored run script ran two kernels byte-exactly, and `g_quant_q8` from the deployed program runs
+byte-identically under gfx1151 and gfx1201. Caveat: Loom emits ELF MACH `0x4a`, absent from rocjitsu's tables,
+which does not matter on the standalone path because ROCR enforces MACH (negative controls confirm).
+Detail: `docs/STRIX-HALO.md`.
+
+### It runs on Strix Halo: bring-up passed both rungs
+`measured` on balthasar, 2026-11-30. SDK 0.3.0 installed; 17 GB package copied from casper with program
+sha256 `113c95b7…` re-verified on the copy; `--list-devices` offers `amdgpu://id/<32hex>` because KFD
+`unique_id` is 0. Rung 0 served a correct completion; rung 1 served a 126,849-token context and recovered a
+midpoint needle exactly. Detail: `docs/STRIX-HALO-BALTHASAR.md` §2b.
+
+### Warm decode on the APU: 25.8 tok/s at 10K, 7.06 tok/s at 127K
+`measured`, streaming-derived, four runs at 10K with a 0.2 % spread. Prefill 1,050 tok/s at 10K against
+633 tok/s at 127K; one 127K session holds 24.8 GiB. Four concurrent 127K sessions: 6.5-8.3 tok/s each,
+**29.56 tok/s aggregate**, 27.7 GiB. Detail: `docs/STRIX-HALO-BALTHASAR.md` §2b.
+
+### Cold start is 4x in decode and 5x in TTFT — discard the first two requests
+`measured`. First request after a launch: TTFT 27 s, decode 6.59 tok/s; second 14.6; then stable at 25.8.
+Two of my own earlier claims (a "14.04 tok/s baseline" and a "+55 % from `completion_spin_ns`") were this
+transient compared against a warm run. Detail: `docs/STRIX-HALO-BALTHASAR.md` §2b.
+
+### `completion_spin_ns` is worth 0.7 % here, not the 10-45 % our notes claim
+`measured` warm-to-warm: flag off 25.78 / 25.78 / 25.80 / 25.82; flag on (two discarded warmups)
+25.94 / 25.98 / 26.00 / 22.78. Keep the flag, do not budget it as a speedup. Supersedes the flag
+recommendation in `docs/STRIX-HALO-BALTHASAR.md` §2.
+Detail: `docs/STRIX-HALO-BALTHASAR.md` §2b.
+
+### The depth cost on the APU is not bandwidth — it is per-token attention work
+`measured` step times imply ~250 GB/s effective at 10K (the LPDDR5X ceiling, which validates the bandwidth
+model where it was built) but only ~76 GB/s at 127K, which no traffic model produces. The term that scales like
+the measurement is attention work per token, and on gfx1151 the e4m3 conversion is software.
+`open`: falsify with an f16-KV or int8-KV build at 127K — if the diagnosis holds both beat e4m3 at depth and are
+indistinguishable from it at 10K. Detail: `docs/STRIX-HALO-DEPLOY.md` §4.
+
+### Prefix reuse on the APU is a configuration fact, not a device bug
+`measured` + `correction`. `cached_tokens` is quantised to the prefill epoch (4,096) and
+`prefix_cache_capacity` is a **record-slot budget, not bytes**. At capacity 2 the **card itself** reports
+exactly 4,096 (probe 1c cap2), which is what the APU reported — the APU was reproducing the card's signature on
+a document that had not caught up with the card's cap-8 fix. At capacity 8 on a fresh server the APU caches
+**139,264 of 139,781 tokens**: repeat 285.92 s → **3.19 s (90x)**, streaming TTFT 2.76 s, ~2.6 GiB pin; and at
+34,916 tokens 58.80 s → 9.08 s with the needle still recovered. Supersedes the same-day claim that prefix reuse
+was "the open problem". Detail: `docs/PREFIX-CACHE-1151.md`, `-MEASURE.md`, `-CARD-BASELINE.md`.
+
+### Two device-specific limits worth knowing
+`measured`. (a) `prefill_capacity >= 8192` does not compile for this program on gfx1151: 8192 rejected by a
+`pool_arg` range check (`llm.loom:20752`, 2,359,296 outside [16, 2,097,152]), 16384 by `@llm.tokens`
+(`:50833`); the boundary is 8191, which registers, and 7168 is slower than 4096. (b) `X-Loom-Session` is inert
+on this build — `session_cache_endpoints` stays 0 — so multi-agent reuse rests on shared prefixes, not pinning.
+Detail: `docs/PREFIX-CACHE-1151-MEASURE.md`.
+
+### The card is currently in the same 4,096 regime as the APU was
+`measured` read-only on casper. The live drop-in points at
+`draft195/arm-docs/deploy-fp8-4x192k-big.draft2.json` (`prefix_cache_capacity 2`, `draft_depth 2`), not at
+`/opt/loom/deploy-fp8-4x192k-big.json`. The cap-8 deep-reuse configuration was rolled back after the 28 Nov
+soak, so card-side deep agent turns also pay full prefill today, except same-session repeats.
+`open`: re-test cap 8 on the card with the resid-20261129 soak discipline — a rejected deep round terminally
+kills registration. Detail: `docs/PREFIX-CACHE-CARD-BASELINE.md`.
+
+---
+
+## 2026-11-29
+
+### KV footprint is ~8.8 KiB/token; 16 KiB/token is the admission rate
+`measured` from `docs/FP8-RESULTS.md:74-82`: 24.91 GiB retained for 772,560 tokens, less weights, workspace and
+storage ⇒ 8,700-8,992 B/token. The cap argument does not depend on the weights estimate: total 27.16 GiB with
+16.19 GiB of weights caps KV at 8.72 GiB = 11.8 KiB/token, so a 16 KiB footprint is excluded outright. 16 KiB
+is what the pool charges at admission (28 GiB / 1,835,008 = 16,384 B), which is why four 193K rows fit with
+headroom. Corrected model reproduces the card's 4x124K commit to within 4 % (24.6 vs ~25.6 GiB).
+Detail: `docs/STRIX-HALO-DEPLOY.md` §5.
+
+### int8 + block scale beats e4m3 by 6.10x on score error, and the store path is emulator-verified
+`measured`. Offline study 0.01890 (e4m3) vs 0.00310 (int8+block); then on the real toolchain the patched
+`g_ink_kv_prep_store` compiles from the 5.8 MB program and runs with K codes 100 % within ±1 LSB (8192/8192),
+scales 100 % bit-exact (256/256), V unchanged. Two measured semantics: `vector.roundf` is half-away-from-zero,
+`vector.fptosi` saturates in the f16-underflow corner.
+Detail: `tools/c2/kvint8-spec-20261129/SPEC.md`.
+
+### The outcome instrument exists, with three families and a stop rule
+`measured`. 60 tasks (26 repair, 22 Lean, 12 retrieval); scorer grades by execution, requires a repair task's
+buggy source to fail, and `--selftest` reports 38 pass / 22 skip (`LEAN_BINARY_MISSING`) / 0 fail. `depth.py`
+builds deterministic prompts at 8K/32K/124K with placement variants; `run.py` drives an OpenAI-compatible
+endpoint with the residency trap handled and rows written before scoring.
+Detail: `docs/INSTRUMENT.md`, `instrument/README.md`.

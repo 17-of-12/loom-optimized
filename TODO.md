@@ -74,6 +74,10 @@ still holds under the current sampler (top_k 20), one clean arm at depth 1 readi
 #5640 merged **off by default**. The question is not "can we implement it" (the loop is unrolled IR and
 `h2`/`h3` are adjacent SSA values) but "why is it off by default in the engine that shipped it".
 
+**0. Record findings in `FINDINGS.md` as they are made.** One entry per fact, newest first, with provenance
+and a pointer to the document holding the detail. Corrections are appended, never edited away — three entries
+there exist only because an earlier one was wrong.
+
 ## Method rules earned the hard way (2026-11-29)
 
 - A variant deploy doc must exist before the drop-in points at it; a missing doc crash-loops the service.

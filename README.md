@@ -63,6 +63,8 @@ The allocation table above is arithmetic. The capacity experiment is a measureme
 
 Further reading: [FP8 results](docs/FP8-RESULTS.md) and [memory accounting](docs/MODEL-GEOMETRY.md).
 
+**The running ledger is [FINDINGS.md](FINDINGS.md)** — append-only, newest first, every entry tagged `measured` / `documented` / `assumed` / `open` and pointing at the document that carries the detail. It is written as findings are made rather than at the end, because two findings in this project were lost to a compaction in between.
+
 ## Kernel optimization
 
 Loom Optimized studies program transformations individually and in combination, using hardware measurements and numerical checks to qualify the resulting artifacts.
