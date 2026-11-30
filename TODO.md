@@ -40,9 +40,10 @@ at depth. If it does not, item 5 ships nothing, which is the outcome most likely
 
 ## Strix Halo arm (`docs/STRIX-HALO.md`)
 
-**8. Resolve the arch-scoped twins.** `@rdna3` roots do not resolve under `--target=amdgpu:gfx1151`
-(`root symbol ... was not found`). `gfx11-generic` is the likely profile — Loom's docs list RDNA 3.5
-(`gfx1150`–`gfx1153`) as a **tuned** primary target, so think "measure our geometry there", not "port".
+**8. ~~Resolve the arch-scoped twins~~ — DONE 2026-11-29.** `@rdna3` = `gfx11-generic`, gfx1151 is a
+member, and the rdna3 kernels are *unsuffixed* (`@g_ink_attention_flash2_ts2`), which is why my
+`_rdna3`-suffixed root failed. All 15 compile for gfx1151 (260,456 B), `.text` byte-identical across
+gfx1151/gfx11-generic/gfx1100. No new twins needed; see `docs/STRIX-HALO.md`.
 
 **9. gfx1151 emulator config.** `rocjitsu` ships only a gfx1201 preset. Without a gfx1151 config the L1
 rung of the ladder is unavailable and the arm stops at compile.
@@ -52,9 +53,13 @@ per token at batch 1, so the Strix proposition is capacity, not speed.
 
 ## Investigate before spending a week
 
-**11. Why is speculation off?** The deploy doc sets `draft_depth = 0`. At 89.4 % of the DRAM floor,
-fewer passes per token is the only route through the bandwidth wall, and the looped-Qwen work trained an
-810 MB MTP head specifically to recover it. Ten minutes of reading beats a fortnight of kernel work.
+**11. ~~Why is speculation off?~~ — answered 2026-11-29.** It was measured, not overlooked:
+`docs/FP8-RESULTS.md:622-643` — acceptance 0.53 (depth 1) → 1.15 (depth 4), decode +5 % at depth 1,
++3.6 % at 2, **regression at 4**, and `draft_depth=2 + continuation_epochs=2` crashes the server with no
+log line. The drafter ships inline (~0.65 GB of weights) and its KV is f16 at 4 KiB/token pre-committed
+against the pool. Verdict on record: leave it at 0. Residual question for a future arm: whether ~5 %
+still holds under the current sampler (top_k 20), one clean arm at depth 1 reading
+`/metrics draft_accepted_inputs`.
 
 **12. LoopCD — read the other engines first.** `arXiv:2610.02185`, official `byeonghoyu/LoopCD`, oMLX PR
 #5640 merged **off by default**. The question is not "can we implement it" (the loop is unrolled IR and
