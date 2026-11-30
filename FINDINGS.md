@@ -62,6 +62,28 @@ transient compared against a warm run. Detail: `docs/STRIX-HALO-BALTHASAR.md` §
 recommendation in `docs/STRIX-HALO-BALTHASAR.md` §2.
 Detail: `docs/STRIX-HALO-BALTHASAR.md` §2b.
 
+### The e4m3 software conversion is the depth cost — proved by making it worse and getting faster
+`measured`, 2026-11-30. The A/B that settles the entry below. Same weights (**byte-identical**: both packages
+carry `Inkling-2-Mini-UD-Q4_K_XL.gguf`, `parameter/` 18,032,038,016 B, shard sha256 prefix `e62d463c135ffe28`),
+different KV dtype:
+
+| program | 10K decode | 127K decode | depth ratio |
+|---|---|---|---|
+| deployed fp8-KV (`113c95b7…`) | 25.80 tok/s | 7.06 tok/s | 0.274 |
+| f16-KV (`6ed9429d…`, 22 Nov) | 17.59 tok/s | **9.22 tok/s** | **0.524** |
+
+f16 is **31 % faster at 127K while carrying twice the KV traffic** (32 KiB/token admitted against 16). More
+bytes, less time: the step is not bandwidth-bound at depth, and the term that is left is the e4m3 read path,
+whose conversion on gfx1151 is bit manipulation. The f16 program is six optimization rounds old — which makes
+the result conservative, since that program is 32 % slower at 10K where the conversion is negligible.
+
+Cost of the test, and why f16 is not the fix: a 127K f16 session plus its prefix pin does not fit a 28 GiB pool
+— the second request fails `503 RESOURCE_EXHAUSTED` ("retained state leaves insufficient completion capacity").
+int8 at ~1.06x fp8 bytes is the fix; f16 at 2x is not.
+`open`: patch the 11 K-read sites for int8 and re-run this same pair on the APU — expected to beat e4m3 at
+depth and match it at 10K.
+Detail: this entry; raw logs `~/f16depth.log` on balthasar.
+
 ### The depth cost on the APU is not bandwidth — it is per-token attention work
 `measured` step times imply ~250 GB/s effective at 10K (the LPDDR5X ceiling, which validates the bandwidth
 model where it was built) but only ~76 GB/s at 127K, which no traffic model produces. The term that scales like
