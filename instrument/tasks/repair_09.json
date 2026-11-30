@@ -1,0 +1,13 @@
+{
+  "id": "repair_09",
+  "family": "repair",
+  "difficulty": 1,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements resolve(name, config, env), where the environment wins over config as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Config resolution.\"\"\"\n\n\ndef resolve(name, config, env):\n    \"\"\"Resolve setting `name`: the environment wins over config.\n\n    Returns the value from env if name is present in env, else the value\n    from config. Raises KeyError if name is in neither mapping.\n    \"\"\"\n    if name in config:\n        return config[name]\n    if name in env:\n        return env[name]\n    raise KeyError(name)\n",
+  "test_code": "\"\"\"Tests for repair_09. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import resolve\n\n\ndef main():\n    assert resolve(\"a\", {\"a\": \"cfg\"}, {\"a\": \"env\"}) == \"env\"\n    assert resolve(\"b\", {}, {\"b\": \"env\"}) == \"env\"\n    assert resolve(\"c\", {\"c\": \"cfg\"}, {}) == \"cfg\"\n    assert resolve(\"d\", {\"d\": 1}, {\"d\": 2}) == 2\n    try:\n        resolve(\"z\", {}, {})\n    except KeyError:\n        pass\n    else:\n        raise AssertionError(\"expected KeyError\")\n    print(\"PASS repair_09\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

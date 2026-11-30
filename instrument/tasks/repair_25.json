@@ -1,0 +1,13 @@
+{
+  "id": "repair_25",
+  "family": "repair",
+  "difficulty": 2,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements round_money(value), money rounding of a decimal string to two places as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Money rounding.\"\"\"\n\n\ndef round_money(value):\n    \"\"\"Round a decimal string to 2 places with ROUND_HALF_UP (the money rule)\n    and return the result as a string with exactly two decimals.\n\n        round_money(\"1.005\") == \"1.01\"\n        round_money(\"2.675\") == \"2.68\"\n        round_money(\"3\")     == \"3.00\"\n    \"\"\"\n    return \"%.2f\" % round(float(value), 2)\n",
+  "test_code": "\"\"\"Tests for repair_25. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import round_money\n\n\ndef main():\n    assert round_money(\"1.005\") == \"1.01\"\n    assert round_money(\"2.675\") == \"2.68\"\n    assert round_money(\"3\") == \"3.00\"\n    assert round_money(\"0.004\") == \"0.00\"\n    assert round_money(\"10.005\") == \"10.01\"\n    assert round_money(\"-1.005\") == \"-1.01\"\n    print(\"PASS repair_25\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

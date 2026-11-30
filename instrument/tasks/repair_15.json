@@ -1,0 +1,13 @@
+{
+  "id": "repair_15",
+  "family": "repair",
+  "difficulty": 1,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements sum_decimal(values), an exact base-10 sum of decimal strings as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Exact decimal sums.\"\"\"\n\n\ndef sum_decimal(values):\n    \"\"\"Sum base-10 decimal strings EXACTLY and return the sum as a string.\n\n    The result must be the exact base-10 sum with the combined scale:\n        sum_decimal([\"0.1\", \"0.2\"])     == \"0.3\"\n        sum_decimal([\"19.99\", \"0.01\"])  == \"20.00\"\n        sum_decimal([])                 == \"0\"\n    \"\"\"\n    return str(sum(float(v) for v in values))\n",
+  "test_code": "\"\"\"Tests for repair_15. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import sum_decimal\n\n\ndef main():\n    assert sum_decimal([\"0.1\", \"0.2\"]) == \"0.3\"\n    assert sum_decimal([\"19.99\", \"0.01\"]) == \"20.00\"\n    assert sum_decimal([\"1.005\", \"2.005\"]) == \"3.010\"\n    assert sum_decimal([]) == \"0\"\n    assert sum_decimal([\"-2.50\", \"1.25\", \"1.25\"]) == \"0.00\"\n    print(\"PASS repair_15\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

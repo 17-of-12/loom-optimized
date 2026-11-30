@@ -1,0 +1,13 @@
+{
+  "id": "repair_24",
+  "family": "repair",
+  "difficulty": 1,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements normalize(text), whitespace normalisation that keeps significant punctuation as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Whitespace normalisation.\"\"\"\nimport re\n\n\ndef normalize(text):\n    \"\"\"Trim leading/trailing whitespace and collapse interior runs of\n    whitespace to single spaces.\n\n    Only whitespace is removed; other characters (including commas,\n    semicolons and colons) are significant and must survive at the ends:\n        normalize(\"  1,  2,  \") == \"1, 2,\"\n    \"\"\"\n    text = text.strip(\" \\t\\n,;:.\")\n    return re.sub(r\"\\s+\", \" \", text)\n",
+  "test_code": "\"\"\"Tests for repair_24. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import normalize\n\n\ndef main():\n    assert normalize(\"  1,  2,  \") == \"1, 2,\"\n    assert normalize(\"  a\\t\\tb \") == \"a b\"\n    assert normalize(\"x\") == \"x\"\n    assert normalize(\"   \") == \"\"\n    assert normalize(\"a : b ; c .\") == \"a : b ; c .\"\n    assert normalize(\"  keep.  tail. \") == \"keep. tail.\"\n    print(\"PASS repair_24\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "repair_10",
+  "family": "repair",
+  "difficulty": 3,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements splitline(line, sep), honouring single and double quotes as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Line splitting with quotes.\"\"\"\n\n\ndef splitline(line, sep=\",\"):\n    \"\"\"Split line on sep, honouring single and double quotes.\n\n    - A sep inside a quoted span is literal (not a separator).\n    - The quote characters themselves are removed from the output.\n    - Surrounding whitespace around each field is stripped.\n    - An unterminated quote extends to the end of the line.\n    - sep may be any single character.\n\n    Examples:\n        splitline('a, b')         == ['a', 'b']\n        splitline('a, \"x,y\", b')  == ['a', 'x,y', 'b']\n        splitline(\"'p,q',r\")      == ['p,q', 'r']\n    \"\"\"\n    return [part.strip() for part in line.split(sep)]\n",
+  "test_code": "\"\"\"Tests for repair_10. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import splitline\n\n\ndef main():\n    assert splitline(\"a, b\") == [\"a\", \"b\"]\n    assert splitline('a, \"x,y\", b') == [\"a\", \"x,y\", \"b\"]\n    assert splitline(\"'p,q',r\") == [\"p,q\", \"r\"]\n    assert splitline(\"a,,b\") == [\"a\", \"\", \"b\"]\n    assert splitline(\"one;two;three\", sep=\";\") == [\"one\", \"two\", \"three\"]\n    assert splitline('  \" a , b \"  ') == [\"a , b\"]\n    assert splitline(\"trail, 'unterminated\") == [\"trail\", \"unterminated\"]\n    assert splitline(\"x\") == [\"x\"]\n    print(\"PASS repair_10\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

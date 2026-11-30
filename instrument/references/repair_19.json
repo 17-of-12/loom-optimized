@@ -1,0 +1,3 @@
+{
+  "solution.py": "\"\"\"Retrying with backoff.\"\"\"\nimport time\n\n\ndef retry_call(fn, attempts, base_delay=1.0, sleep=time.sleep):\n    \"\"\"Call fn() until it returns; retry on Exception with exponential backoff.\n\n    After failed attempt k (1-based), sleep base_delay * 2**(k-1) before the\n    next attempt. There is no sleep after the final failed attempt. Returns\n    fn's result; raises the last exception after `attempts` failures. The\n    `sleep` function is injectable for testing.\n    \"\"\"\n    last = None\n    for k in range(1, attempts + 1):\n        try:\n            return fn()\n        except Exception as e:\n            last = e\n            if k < attempts:\n                sleep(base_delay * (2 ** (k - 1)))\n    raise last\n"
+}

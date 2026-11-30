@@ -1,0 +1,13 @@
+{
+  "id": "repair_12",
+  "family": "repair",
+  "difficulty": 3,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements walk_files(root), a directory walk that must terminate on symlink cycles as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Directory walking.\"\"\"\n\n\ndef walk_files(root):\n    \"\"\"Return sorted '/'-separated relative paths of all regular files under root.\n\n    Symlinked directories are followed, but no real directory is ever visited\n    twice: a symlink cycle must terminate, and each file is reported once.\n    \"\"\"\n    import os\n\n    def _walk(d):\n        out = []\n        for entry in sorted(os.listdir(d)):\n            p = os.path.join(d, entry)\n            if os.path.isdir(p):\n                out.extend(_walk(p))\n            elif os.path.isfile(p):\n                out.append(os.path.relpath(p, root))\n        return out\n\n    return sorted(_walk(root))\n",
+  "test_code": "\"\"\"Tests for repair_12. Exit 0 iff all pass.\"\"\"\nimport sys\n\nimport os\nimport shutil\nimport sys\nimport tempfile\n\nfrom solution import walk_files\n\n\ndef main():\n    tmp = tempfile.mkdtemp(prefix=\"wf_\")\n    try:\n        os.makedirs(os.path.join(tmp, \"sub\"))\n        with open(os.path.join(tmp, \"a.txt\"), \"w\") as fh:\n            fh.write(\"a\")\n        with open(os.path.join(tmp, \"sub\", \"b.txt\"), \"w\") as fh:\n            fh.write(\"b\")\n        assert walk_files(tmp) == [\"a.txt\", \"sub/b.txt\"]\n        os.symlink(os.path.join(tmp, \"sub\"), os.path.join(tmp, \"sub\", \"loop\"))\n        os.symlink(tmp, os.path.join(tmp, \"self\"))\n        got = walk_files(tmp)\n        assert got == [\"a.txt\", \"sub/b.txt\"], f\"cycle handling wrong: {got}\"\n    finally:\n        shutil.rmtree(tmp, ignore_errors=True)\n    print(\"PASS repair_12\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

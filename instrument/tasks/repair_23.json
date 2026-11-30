@@ -1,0 +1,13 @@
+{
+  "id": "repair_23",
+  "family": "repair",
+  "difficulty": 3,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements collect_all(fetch), a pagination collector as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Page collection.\"\"\"\n\n\ndef collect_all(fetch):\n    \"\"\"Collect every page from fetch(page_no).\n\n    fetch returns (items, is_last). Pages are 1-based and must each be\n    fetched exactly once, in order. Returns the concatenated items.\n    \"\"\"\n    page = 1\n    out = []\n    while True:\n        items, last = fetch(page)\n        out.extend(items)\n        if last:\n            out.extend(items)\n            break\n        page += 1\n    return out\n",
+  "test_code": "\"\"\"Tests for repair_23. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import collect_all\n\n\ndef main():\n    pages = {1: ([\"a\"], False), 2: ([\"b\"], False), 3: ([\"c\"], True)}\n    seen = []\n\n    def fetch(p):\n        seen.append(p)\n        return pages[p]\n\n    got = collect_all(fetch)\n    assert got == [\"a\", \"b\", \"c\"], f\"last page repeated: {got}\"\n    assert seen == [1, 2, 3], f\"pages fetched out of order / twice: {seen}\"\n    single = {1: ([\"only\"], True)}\n    assert collect_all(lambda p: single[p]) == [\"only\"]\n    print(\"PASS repair_23\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

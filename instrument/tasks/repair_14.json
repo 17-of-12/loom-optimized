@@ -1,0 +1,13 @@
+{
+  "id": "repair_14",
+  "family": "repair",
+  "difficulty": 2,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements Machine.send(event), a state machine over the TRANSITIONS table as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Machine states: idle -> armed -> firing -> cooldown -> idle.\"\"\"\n\nTRANSITIONS = {\n    (\"idle\", \"arm\"): \"armed\",\n    (\"armed\", \"fire\"): \"firing\",\n    (\"armed\", \"disarm\"): \"idle\",\n    (\"firing\", \"done\"): \"cooldown\",\n    (\"cooldown\", \"reset\"): \"idle\",\n}\n\n\nclass Machine:\n    def __init__(self):\n        self.state = \"idle\"\n\n    def send(self, event):\n        \"\"\"Apply event and return the new state.\n\n        Only the (state, event) pairs in TRANSITIONS are legal. Any other\n        pair must raise ValueError.\n        \"\"\"\n        if event not in (\"arm\", \"fire\", \"disarm\", \"done\", \"reset\"):\n            raise ValueError(\"unknown event: %r\" % (event,))\n        self.state = {\n            \"arm\": \"armed\", \"fire\": \"firing\", \"disarm\": \"idle\",\n            \"done\": \"cooldown\", \"reset\": \"idle\",\n        }[event]\n        return self.state\n",
+  "test_code": "\"\"\"Tests for repair_14. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import Machine\n\n\ndef main():\n    m = Machine()\n    assert m.send(\"arm\") == \"armed\"\n    assert m.send(\"fire\") == \"firing\"\n    assert m.send(\"done\") == \"cooldown\"\n    assert m.send(\"reset\") == \"idle\"\n    m2 = Machine()\n    m2.send(\"arm\")\n    assert m2.send(\"disarm\") == \"idle\"\n    for bad in (\"fire\", \"done\", \"reset\"):\n        m3 = Machine()\n        try:\n            m3.send(bad)\n        except ValueError:\n            pass\n        else:\n            raise AssertionError(\"idle + %r must be illegal\" % bad)\n    m4 = Machine()\n    m4.send(\"arm\")\n    try:\n        m4.send(\"arm\")\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(\"armed + arm must be illegal\")\n    m5 = Machine()\n    m5.send(\"arm\")\n    m5.send(\"fire\")\n    try:\n        m5.send(\"arm\")\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(\"firing + arm must be illegal\")\n    print(\"PASS repair_14\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

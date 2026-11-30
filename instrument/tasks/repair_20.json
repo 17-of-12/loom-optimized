@@ -1,0 +1,13 @@
+{
+  "id": "repair_20",
+  "family": "repair",
+  "difficulty": 2,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements TemplateCache.render(template, name, bold), a memoising template renderer as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Template rendering with a cache.\"\"\"\n\n\nclass TemplateCache:\n    \"\"\"Render templates with a memoising cache.\n\n    render(template, name, bold) substitutes {name} into template; when bold\n    is true the substituted value is wrapped in **...**. Identical argument\n    triples must hit the cache (hits counter); different triples must miss.\n    \"\"\"\n\n    def __init__(self):\n        self._cache = {}\n        self.hits = 0\n        self.misses = 0\n\n    def render(self, template, name, bold):\n        key = (template, name)\n        if key in self._cache:\n            self.hits += 1\n            return self._cache[key]\n        self.misses += 1\n        value = name\n        if bold:\n            value = \"**\" + name + \"**\"\n        out = template.replace(\"{name}\", value)\n        self._cache[key] = out\n        return out\n",
+  "test_code": "\"\"\"Tests for repair_20. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import TemplateCache\n\n\ndef main():\n    c = TemplateCache()\n    assert c.render(\"hi {name}\", \"Ann\", bold=False) == \"hi Ann\"\n    assert c.render(\"hi {name}\", \"Ann\", bold=True) == \"hi **Ann**\"\n    assert c.render(\"hi {name}\", \"Ann\", bold=True) == \"hi **Ann**\"\n    assert c.hits == 1 and c.misses == 2, f\"cache wrong: hits={c.hits} misses={c.misses}\"\n    assert c.render(\"yo {name}\", \"Ann\", bold=True) == \"yo **Ann**\"\n    assert c.hits == 1 and c.misses == 3, f\"cache wrong: hits={c.hits} misses={c.misses}\"\n    print(\"PASS repair_20\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

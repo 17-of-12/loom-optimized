@@ -1,0 +1,13 @@
+{
+  "id": "repair_26",
+  "family": "repair",
+  "difficulty": 1,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements set_port(port), port-number input validation as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Port validation.\"\"\"\n\n\ndef set_port(port):\n    \"\"\"Validate and return a TCP/UDP port number.\n\n    Valid: an int in [1, 65535] (bools are NOT valid). Invalid input must\n    raise ValueError. Validation must not rely on `assert`: asserts are\n    stripped by `python -O` and raise AssertionError, which callers do not\n    catch.\n    \"\"\"\n    assert isinstance(port, int) and 1 <= port <= 65535, \"invalid port: %r\" % (port,)\n    return port\n",
+  "test_code": "\"\"\"Tests for repair_26. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import set_port\n\n\ndef main():\n    assert set_port(80) == 80\n    assert set_port(1) == 1\n    assert set_port(65535) == 65535\n    for bad in (0, 65536, -1, \"80\", 80.0, True, None):\n        try:\n            set_port(bad)\n        except ValueError:\n            pass\n        else:\n            raise AssertionError(\"set_port(%r) must raise ValueError\" % (bad,))\n    print(\"PASS repair_26\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

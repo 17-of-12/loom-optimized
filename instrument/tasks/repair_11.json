@@ -1,0 +1,13 @@
+{
+  "id": "repair_11",
+  "family": "repair",
+  "difficulty": 1,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements BoundedBuffer, a fixed-capacity buffer that evicts the oldest as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Bounded FIFO buffer.\"\"\"\n\n\nclass BoundedBuffer:\n    \"\"\"Keeps the most recent `capacity` items.\n\n    push() beyond capacity must evict the OLDEST item so the buffer always\n    holds the newest window. list(buf) returns items oldest -> newest.\n    \"\"\"\n\n    def __init__(self, capacity):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self.items = []\n\n    def push(self, x):\n        self.items.append(x)\n        while len(self.items) > self.capacity:\n            self.items.pop()\n\n    def __len__(self):\n        return len(self.items)\n\n    def __iter__(self):\n        return iter(self.items)\n",
+  "test_code": "\"\"\"Tests for repair_11. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import BoundedBuffer\n\n\ndef main():\n    b = BoundedBuffer(2)\n    b.push(1)\n    b.push(2)\n    assert list(b) == [1, 2]\n    b.push(3)\n    assert list(b) == [2, 3], f\"newest item dropped: {list(b)}\"\n    b.push(4)\n    assert list(b) == [3, 4]\n    assert len(b) == 2\n    c = BoundedBuffer(1)\n    c.push(\"a\")\n    c.push(\"b\")\n    assert list(c) == [\"b\"]\n    d = BoundedBuffer(5)\n    d.push(9)\n    assert list(d) == [9] and len(d) == 1\n    print(\"PASS repair_11\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

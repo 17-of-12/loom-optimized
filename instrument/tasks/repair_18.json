@@ -1,0 +1,13 @@
+{
+  "id": "repair_18",
+  "family": "repair",
+  "difficulty": 3,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements to_csv(rows), an RFC 4180 subset serialiser as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"CSV serialisation (RFC 4180 subset).\"\"\"\n\n\ndef to_csv(rows):\n    \"\"\"Serialise rows (list of list of str) to a CSV string.\n\n    Contract:\n    - A field containing a comma, a double quote, or a newline is quoted;\n      embedded quotes are doubled.\n    - Every row ends with '\\n' (no carriage returns anywhere).\n    - Parsing the output with csv.reader must reproduce the input rows.\n    \"\"\"\n    out = []\n    for row in rows:\n        out.append(\",\".join(row))\n    return \"\\r\\n\".join(out) + (\"\\r\\n\" if out else \"\")\n",
+  "test_code": "\"\"\"Tests for repair_18. Exit 0 iff all pass.\"\"\"\nimport sys\n\nimport csv\nimport io\n\nfrom solution import to_csv\n\n\ndef roundtrip(rows):\n    return list(csv.reader(io.StringIO(to_csv(rows))))\n\n\ndef main():\n    rows = [[\"a\", \"b\"], [\"c\", \"d\"]]\n    s = to_csv(rows)\n    assert \"\\r\" not in s, f\"carriage returns present: {s!r}\"\n    assert s == \"a,b\\nc,d\\n\", f\"bad lineterminator: {s!r}\"\n    assert roundtrip(rows) == rows\n    tricky = [[\"x\", \"has, comma\"], ['q\"uote', \"n\\nl\"]]\n    assert roundtrip(tricky) == tricky, f\"quoted roundtrip failed: {to_csv(tricky)!r}\"\n    assert \"\\r\" not in to_csv(tricky)\n    assert to_csv([]) == \"\"\n    print(\"PASS repair_18\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

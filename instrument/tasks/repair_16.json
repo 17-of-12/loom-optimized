@@ -1,0 +1,13 @@
+{
+  "id": "repair_16",
+  "family": "repair",
+  "difficulty": 1,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements join_path(base, *parts), with os.path.join semantics as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Path joining.\"\"\"\nimport os\n\n\ndef join_path(base, *parts):\n    \"\"\"Join path segments with os.path.join semantics.\n\n    A part that is absolute discards everything before it:\n        join_path(\"/a/b\", \"c\")           == \"/a/b/c\"\n        join_path(\"/a/b\", \"/etc/passwd\") == \"/etc/passwd\"\n        join_path(\"/a/b\", \"x\", \"/y\")     == \"/y\"\n    \"\"\"\n    path = base\n    for p in parts:\n        path = os.path.normpath(path + \"/\" + p)\n    return path\n",
+  "test_code": "\"\"\"Tests for repair_16. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import join_path\n\n\ndef main():\n    assert join_path(\"/a/b\", \"c\") == \"/a/b/c\"\n    assert join_path(\"/a/b\", \"/etc/passwd\") == \"/etc/passwd\"\n    assert join_path(\"/a/b\", \"x\", \"/y\") == \"/y\"\n    assert join_path(\"\", \"x\") == \"x\"\n    assert join_path(\"/a\") == \"/a\"\n    print(\"PASS repair_16\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

@@ -1,0 +1,3 @@
+{
+  "solution.py": "\"\"\"CSV serialisation (RFC 4180 subset).\"\"\"\nimport csv\nimport io\n\n\ndef to_csv(rows):\n    \"\"\"Serialise rows (list of list of str) to a CSV string.\n\n    Contract:\n    - A field containing a comma, a double quote, or a newline is quoted;\n      embedded quotes are doubled.\n    - Every row ends with '\\n' (no carriage returns anywhere).\n    - Parsing the output with csv.reader must reproduce the input rows.\n    \"\"\"\n    buf = io.StringIO()\n    w = csv.writer(buf, lineterminator=\"\\n\")\n    w.writerows(rows)\n    return buf.getvalue()\n"
+}

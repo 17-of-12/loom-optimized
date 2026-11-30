@@ -13,7 +13,7 @@ The fact is buried around document mid-depth, with the distractors adjacent
 (1-2 blocks around it) so retrieval actually has to disambiguate.
 
 Usage:
-  python3 instrument/docgen.py --build     # materialise instrument/tasks/retrieval_0{1..4}.json
+  python3 instrument/docgen.py --build     # materialise instrument/tasks/retrieval_0{1..12}.json
   python3 instrument/docgen.py --selftest  # determinism + occurrence + length checks
 """
 from __future__ import annotations
@@ -163,7 +163,7 @@ def generate_document(seed: int, target_chars: int, fact_sentence: str,
 
 
 # ---------------------------------------------------------------------------
-# the four retrieval tasks
+# the retrieval task specs
 # ---------------------------------------------------------------------------
 
 def _task_spec(task_id: str, seed: int, fact: str, distractors: list[str],
@@ -233,6 +233,92 @@ def task_specs() -> list[dict]:
             "The rebalance procedure divides that limit across 4 parallel chargers. "
             "What is the per-charger number?",
             "Locate the single sentence naming the BS-4 battery string charge limit: 1532 W.",
+        ),
+        _task_spec(
+            "retrieval_05", 505,
+            "The hall-b CRAC-5 supply-air temperature setpoint is 12.8 C.",
+            ["The hall-b CRAC-2 supply-air temperature setpoint is 11.5 C.",
+             "The hall-b CRAC-9 supply-air temperature setpoint is 14.2 C."],
+            "12.8", "*", "9",
+            "The document states a single supply-air temperature setpoint for the hall-b CRAC-5 unit. "
+            "The comfort model sums that setpoint across the 9 cabinets in the hall. "
+            "What is the resulting number?",
+            "Locate the single sentence naming the hall-b CRAC-5 supply-air temperature setpoint: 12.8 C.",
+        ),
+        _task_spec(
+            "retrieval_06", 606,
+            "The RP-6 redundancy panel failover budget is 4.5 s.",
+            ["The RP-2 redundancy panel failover budget is 3.8 s."],
+            "4.5", "/", "4",
+            "The document states a single failover budget for the RP-6 redundancy panel. "
+            "The migration runbook divides that budget across 4 sequential failover steps. "
+            "What is the per-step number of seconds?",
+            "Locate the single sentence naming the RP-6 redundancy panel failover budget: 4.5 s.",
+        ),
+        _task_spec(
+            "retrieval_07", 707,
+            "The CL-4 cooling loop nominal flow is 1850 L/min.",
+            ["The CL-1 cooling loop nominal flow is 1720 L/min."],
+            "1850", "*", "0.5",
+            "The document states a single nominal flow for the CL-4 cooling loop. "
+            "The maintenance plan assumes half the nominal flow for single-sided operation. "
+            "What is the resulting number?",
+            "Locate the single sentence naming the CL-4 cooling loop nominal flow: 1850 L/min.",
+        ),
+        _task_spec(
+            "retrieval_08", 808,
+            "The PDU-15 neutral bus current under audit load is 6.8 A.",
+            ["The PDU-3 neutral bus current under audit load is 5.9 A.",
+             "The PDU-7 neutral bus current under audit load is 7.6 A.",
+             "The PDU-11 neutral bus current under audit load is 4.9 A."],
+            "6.8", "*", "12",
+            "The document states a single neutral bus current for the PDU-15 under audit load. "
+            "The audit multiplies that current by 12 (one feed per cabinet in the new hall). "
+            "What is the resulting number?",
+            "Locate the single sentence naming the PDU-15 neutral bus current under audit load: 6.8 A.",
+        ),
+        _task_spec(
+            "retrieval_09", 909,
+            "The BS-9 battery string per-cell internal resistance is 2.4 mOhm.",
+            ["The BS-2 battery string per-cell internal resistance is 2.1 mOhm.",
+             "The BS-4 battery string per-cell internal resistance is 2.7 mOhm."],
+            "2.4", "*", "40",
+            "The document states a single per-cell internal resistance for the BS-9 battery string. "
+            "The acceptance test sums that resistance across the 40 cells of one string. "
+            "What is the resulting number?",
+            "Locate the single sentence naming the BS-9 battery string per-cell internal resistance: 2.4 mOhm.",
+        ),
+        _task_spec(
+            "retrieval_10", 1010,
+            "The SR-19 sensor ring segment resistance is 1530 ohm.",
+            ["The SR-7 sensor ring segment resistance is 1480 ohm.",
+             "The SR-12 sensor ring segment resistance is 1585 ohm."],
+            "1530", "/", "3",
+            "The document states a single segment resistance for the SR-19 sensor ring. "
+            "The calibration routine divides that resistance across 3 matched segments. "
+            "What is the per-segment number?",
+            "Locate the single sentence naming the SR-19 sensor ring segment resistance: 1530 ohm.",
+        ),
+        _task_spec(
+            "retrieval_11", 1111,
+            "The hall-a CRAC-2 vibration limit is 4.2 mm/s.",
+            ["The hall-a CRAC-5 vibration limit is 4.8 mm/s.",
+             "The hall-a CRAC-9 vibration limit is 3.9 mm/s."],
+            "4.2", "*", "10",
+            "The document states a single vibration limit for the hall-a CRAC-2 unit. "
+            "The trend report scales that limit by 10 for display on the operations board. "
+            "What is the resulting number?",
+            "Locate the single sentence naming the hall-a CRAC-2 vibration limit: 4.2 mm/s.",
+        ),
+        _task_spec(
+            "retrieval_12", 1212,
+            "The UPS-A static switch transfer window is 0.25 ms.",
+            ["The UPS-B static switch transfer window is 0.30 ms."],
+            "0.25", "/", "2",
+            "The document states a single transfer window for the UPS-A static switch. "
+            "The diagnostic halves that window to set the trip threshold. "
+            "What is the resulting number?",
+            "Locate the single sentence naming the UPS-A static switch transfer window: 0.25 ms.",
         ),
     ]
 
@@ -318,7 +404,7 @@ def _selftest() -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Deterministic document generator for retrieval tasks.")
     ap.add_argument("--build", action="store_true",
-                    help=f"materialise the four retrieval task JSON files in {TASKS_DIR}")
+                    help=f"materialise the twelve retrieval task JSON files in {TASKS_DIR}")
     ap.add_argument("--selftest", action="store_true",
                     help="run determinism, occurrence, and length checks")
     args = ap.parse_args(argv)

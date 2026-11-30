@@ -1,0 +1,13 @@
+{
+  "id": "repair_21",
+  "family": "repair",
+  "difficulty": 1,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements merge(options, extra), a dict overlay that leaks no state as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Config merging.\"\"\"\n\n\ndef merge(options, extra={}):\n    \"\"\"Return a NEW dict: `options` overlaid with `extra`.\n\n    Neither input may be mutated, and no state may leak between calls:\n        merge({\"a\": 1})            == {\"a\": 1}\n        merge({\"a\": 1}, {\"b\": 2})  == {\"a\": 1, \"b\": 2}\n        merge({}, {\"c\": 3})        == {\"c\": 3}\n    \"\"\"\n    extra.update(options)\n    return extra\n",
+  "test_code": "\"\"\"Tests for repair_21. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import merge\n\n\ndef main():\n    assert merge({\"a\": 1}) == {\"a\": 1}\n    assert merge({\"b\": 2}) == {\"b\": 2}, \"state leaked between calls\"\n    e = {\"y\": 2}\n    assert merge({\"x\": 1}, e) == {\"x\": 1, \"y\": 2}\n    assert e == {\"y\": 2}, \"extra was mutated\"\n    o = {\"z\": 9}\n    merge(o)\n    assert o == {\"z\": 9}, \"options was mutated\"\n    assert merge({}, {\"c\": 3}) == {\"c\": 3}\n    assert merge({\"d\": 4}) == {\"d\": 4}\n    print(\"PASS repair_21\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

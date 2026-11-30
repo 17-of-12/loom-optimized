@@ -1,0 +1,13 @@
+{
+  "id": "repair_19",
+  "family": "repair",
+  "difficulty": 3,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements retry_call(fn, attempts, base_delay, sleep), retrying with exponential backoff as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Retrying with backoff.\"\"\"\nimport time\n\n\ndef retry_call(fn, attempts, base_delay=1.0, sleep=time.sleep):\n    \"\"\"Call fn() until it returns; retry on Exception with exponential backoff.\n\n    After failed attempt k (1-based), sleep base_delay * 2**(k-1) before the\n    next attempt. There is no sleep after the final failed attempt. Returns\n    fn's result; raises the last exception after `attempts` failures. The\n    `sleep` function is injectable for testing.\n    \"\"\"\n    last = None\n    for k in range(1, attempts + 1):\n        try:\n            return fn()\n        except Exception as e:\n            last = e\n            if k < attempts:\n                sleep(base_delay)\n    raise last\n",
+  "test_code": "\"\"\"Tests for repair_19. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import retry_call\n\n\ndef main():\n    sleeps = []\n    calls = {\"n\": 0}\n\n    def flaky():\n        calls[\"n\"] += 1\n        if calls[\"n\"] < 3:\n            raise RuntimeError(\"boom\")\n        return \"ok\"\n\n    assert retry_call(flaky, 5, base_delay=1.0, sleep=sleeps.append) == \"ok\"\n    assert sleeps == [1.0, 2.0], f\"backoff wrong: {sleeps}\"\n\n    def always_fail():\n        raise ValueError(\"nope\")\n\n    sleeps2 = []\n    try:\n        retry_call(always_fail, 4, base_delay=0.5, sleep=sleeps2.append)\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(\"expected ValueError\")\n    assert sleeps2 == [0.5, 1.0, 2.0], f\"backoff wrong: {sleeps2}\"\n\n    sleeps3 = []\n    assert retry_call(lambda: 7, 3, base_delay=1.0, sleep=sleeps3.append) == 7\n    assert sleeps3 == []\n    print(\"PASS repair_19\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

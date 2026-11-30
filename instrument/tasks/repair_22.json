@@ -1,0 +1,13 @@
+{
+  "id": "repair_22",
+  "family": "repair",
+  "difficulty": 2,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements parse_ts(text), an ISO-8601 timestamp with explicit UTC offset to epoch seconds as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py — same public interface, stdlib only — so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Timestamp parsing.\"\"\"\nimport calendar\nfrom datetime import datetime\n\n\ndef parse_ts(text):\n    \"\"\"Parse an ISO-8601 timestamp with an explicit UTC offset to epoch\n    seconds (UTC).\n\n        parse_ts(\"1970-01-01T01:00:00+01:00\") == 0\n        parse_ts(\"1970-01-01T00:30:00-05:00\") == 19800\n\n    A trailing 'Z' means UTC. The offset MUST be honoured.\n    \"\"\"\n    dt = datetime.fromisoformat(text.replace(\"Z\", \"+00:00\"))\n    return calendar.timegm(dt.timetuple())\n",
+  "test_code": "\"\"\"Tests for repair_22. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import parse_ts\n\n\ndef main():\n    assert parse_ts(\"1970-01-01T00:00:00+00:00\") == 0\n    assert parse_ts(\"1970-01-01T01:00:00+01:00\") == 0\n    assert parse_ts(\"1970-01-01T00:30:00-05:00\") == 19800\n    assert parse_ts(\"1970-01-01T01:00:00Z\") == 3600\n    assert parse_ts(\"1969-12-31T23:00:00+02:00\") == -10800\n    assert parse_ts(\"2000-01-01T00:00:00+00:00\") == 946684800\n    print(\"PASS repair_22\")\n    sys.exit(0)\n\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

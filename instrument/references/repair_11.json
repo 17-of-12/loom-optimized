@@ -1,0 +1,3 @@
+{
+  "solution.py": "\"\"\"Bounded FIFO buffer.\"\"\"\n\n\nclass BoundedBuffer:\n    \"\"\"Keeps the most recent `capacity` items.\n\n    push() beyond capacity must evict the OLDEST item so the buffer always\n    holds the newest window. list(buf) returns items oldest -> newest.\n    \"\"\"\n\n    def __init__(self, capacity):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self.items = []\n\n    def push(self, x):\n        self.items.append(x)\n        while len(self.items) > self.capacity:\n            self.items.pop(0)\n\n    def __len__(self):\n        return len(self.items)\n\n    def __iter__(self):\n        return iter(self.items)\n"
+}
