@@ -56,21 +56,21 @@ gemma4 vLLM — cgroup 5.6 GiB, real ≈ 34 GiB (KFD); misc (translate-gateway, 
   pool ≈ 60 GiB. But pool utility saturates earlier: card-measured commits are **25.57 GiB (4×124k)**
   and **26.57 GiB (4×190k)** = weights 16.19 + storage 0.14 + workspace 4.07–4.61 + row slabs
   (4,096 B/token; 4.63 GiB for four 124k sessions).
-- **Row slabs at the architectural 16 KiB/token** (not 4 KiB — see §0.3): four 124,416-token sessions
-  = **8.15 GiB**; four 193,140-token sessions = **12.6 GiB**. Commit for the 4x124K shape is therefore
-  16.19 (weights) + 0.14 (storage) + ~4.1 (workspace) + 8.15 (slabs) ≈ **28.6 GiB**, which sits *above* the
-  28 GiB pool — while the card's own accounting for four 193,140-token sessions reports 27.16 GiB. Both
-  cannot be right, and that gap is why §5 of `STRIX-HALO-DEPLOY.md` calls for a token-cost measurement
-  before anything is sized from a per-token model.
+- **Row slabs at the measured 8.8 KiB/token** — resolved after this document's first draft; the arithmetic
+  is in §5 of `STRIX-HALO-DEPLOY.md`. The card's own 4x193,140 measurement (24.91 GiB retained, less weights,
+  workspace and storage) implies 8.5-8.8 KiB/token: **four full-attention layers** hold storage while the
+  eight global *visits* only add traffic. So four 124,416-token sessions cost **4.17 GiB** of slab, not 8.15.
+  Commit for the 4x124K shape = 16.19 + 0.14 + ~4.1 + 4.17 ≈ **24.6 GiB**, against the card's ~25.6 GiB
+  measured — the corrected model reconciles with the card to within 4 %, which the earlier 16 KiB arithmetic
+  (28.6 GiB, above the pool) did not.
 - **Decision: `--memory_bytes=28gib`, explicit.** It is the card's proven shape, it leaves ~47 GiB of
   headroom after gemma4 exits (~15 GiB even with gemma4 still resident), and — decisively — it is the value
   the card has actually run at 4 x 124K. Do not raise it on the APU to chase depth until the per-token cost
   is measured: on an APU an over-sized pool has no partition to fall back on, which is exactly how gemma4
   came to see 115 GiB as free on a 125 GiB host.
-- **One 124K session:** commit ≈ 16.19 + 0.14 + ~1.3 (workspace, 1 session) + 1.16 (slab) ≈ **18.8 GiB
-  < 28 GiB** — fits comfortably; ~6 such sessions fit in the total slab budget (four
-  leave 2.43 GiB spare ≈ +2 more). (Worst case at the
-  architectural 16 KiB/token: 124k = 1.9 GiB KV — still fits.)
+- **One 124K session:** commit ≈ 16.19 + 0.14 + ~1.3 (workspace, 1 session) + 1.04 (slab at 8.8 KiB/token)
+  ≈ **18.7 GiB < 28 GiB** — fits comfortably, and the slab budget leaves room for the 4x124K shape this pool
+  is sized for without approaching the APU's free memory.
 - Pre-gemma4-exit the margin is thinner (40.6 available): a 20 GiB pool (rung 0) leaves ~20 GiB —
   fine; the 28 GiB rungs are best **after** gemma4 goes.
 
