@@ -96,7 +96,7 @@ of ~215 GB/s circulates. At 205-230 GB/s:
 them.** What is not in doubt is the direction: the APU trades roughly 2.5x decode speed for about 4x the
 memory, which buys resident depth rather than throughput.
 
-## 5. Bytes per token: the documented 16 KiB is 2x too high, and the record already proves it
+## 5. Bytes per token: 16 KiB is the admission rate, the footprint is about half
 
 Three figures for KV cost per token circulate in this repo. One measurement table settles which is right.
 
