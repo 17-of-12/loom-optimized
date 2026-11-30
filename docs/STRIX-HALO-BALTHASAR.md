@@ -118,6 +118,28 @@ per token that is the only term that scales like the measurement. The prediction
 `STRIX-HALO-DEPLOY.md` said this conversion was "extra VALU next to 18 GiB of traffic"; at depth that judgement
 is wrong, and the correction is recorded there.
 
+**Four concurrent deep sessions, measured.** `max_sessions 4`, `rows 4`, same depth (~127K each), four
+streaming requests in parallel, one per session id:
+
+| sessions | TTFT | per-session decode | aggregate |
+|---|---|---|---|
+| 2 (batched together) | 423.9 s | 6.49 tok/s each | 13.0 tok/s |
+| 2 more (queued behind them) | 1141.8 s | 8.29 tok/s each | 16.6 tok/s |
+| **all four** | - | 6.5-8.3 tok/s | **29.56 tok/s** |
+
+Batching recovers near-linear decode (4.2x the single-session 7.06 tok/s), which is the useful shape for
+several agents at once. **Prefill, not decode, is the operational cost:** the first pair took 424 s and the
+second pair waited 712 s behind it before its own prefill, so bringing four 127K sessions warm costs ~20 min.
+KFD held 27.7 GiB for the four.
+
+**Prefix reuse is the open problem for agent workloads.** In the single-session runs `cached_tokens` came back
+as 0 on a cold call and only 4096 on an immediate repeat of the identical 126,839-token prompt, against the
+card's behaviour where a warm deep head repeats in 0.6 s. Without prefix reuse every agent turn pays the full
+prefill: at 633 tok/s that is **~3.3 minutes per turn on a 127K conversation**, which is the difference
+between a usable deep-context agent host and an unusable one. `prefill_capacity` is 4096 in these docs and the
+card's deployment uses the same; the cache appears to retain only that granularity. This is the next thing to
+measure, and it matters more than decode.
+
 **Implication for the port.** If the diagnosis holds, the APU wants a KV format whose conversion is cheap —
 int8 with a block scale (a plain `cvt`), which is already specified and emulator-verified in
 `tools/c2/kvint8-spec-20261129/`. That work was commissioned for quality; on this hardware it is a
