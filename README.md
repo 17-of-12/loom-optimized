@@ -218,6 +218,12 @@ Nothing here is for sale. `PUBLISHING.md` states the rule that governs what ship
 withhold only for third-party rights, third-party privacy, or regenerable bulk data — never
 for competitive advantage, because there is none to protect.
 
+## What is next
+
+`TODO.md` is the ordered list, with the evidence for each item; `docs/INSTRUMENT.md` specifies the
+outcome instrument that gates the behaviour-change candidates (int8 KV, LoopCD, table swaps). Short
+version: the measurement comes first, because nothing else can be judged without it.
+
 ## Scope, roadmap and how to cite this
 
 `ROADMAP.md` lists what is next (independent reconstruction, a same-regime baseline comparison), what

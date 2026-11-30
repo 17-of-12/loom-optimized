@@ -1,0 +1,71 @@
+# TODO — loom-optimized
+
+Ordered by what unblocks the most, not by size. Every item names its evidence so the next session does
+not re-derive it. Anything not on this list is in `ROADMAP.md` (direction) or `docs/` (findings).
+
+## Now — no card needed
+
+**1. Outcome instrument (`docs/INSTRUMENT.md`).** Design borrowed from the engram-transplant project's
+PopQA probe: base-ignorance screening, several prompt templates per item, whole-string exact match,
+frequency terciles, paired bootstrap with a frozen analyzer, margins pre-registered before the run.
+Until this exists, int8 KV, LoopCD and any table swap are unfalsifiable — the current instrument is 12
+coding tasks at 11/12 on both arms (`docs/FP8-RESULTS.md:220` says so). **Blocking for items 4 and 5.**
+
+**2. Probe harness with separation built in.** Three measurement artifacts on 2026-11-29 came from the
+same defect: a probe that could not demonstrate the thing it claimed.
+`tools/c2/capwin-20261129/NOTES.md` records all three — HTTP 200 accepted as residency, four
+"concurrent" requests with different prefixes, and a 15 s threshold that could not separate a 12.6 s
+cold prefill from a hit. The harness must (a) confirm residency by model count, (b) prove warm-versus-
+cold separation in the same run before reporting either, (c) print the configuration in the output.
+
+**3. Session residency test** — the item most likely to change how the deployment feels. My probes never
+sent `X-Loom-Session`; our own `tools/c2/engine-probes/probe_prefix_reuse.py:108` does. One session,
+two turns, confirm the warm path; then two, then four, watching `/v1/models` after each. The earlier
+four-session attempt knocked the model out of residency and nobody knows why.
+
+**4. `X-Loom-Session` in the serving client** — server needs nothing; the harness that drives
+loom-serve must send a stable per-agent id. Code change now, test with item 3 when the card is free.
+
+**5. int8 KV economics, offline.** Model the 8-bit exponent block scale at 4 × 196,608 and 4 ×
+393,216 (16,896 B/token against 17,408 for an f16 scale). Write the acceptance criterion *before*
+measuring: int8 replaces e4m3 only if the instrument shows fp8 degradation at depth greater than X.
+
+## Next — needs the card
+
+**6. Prefix-cache ladder under load** — the earlier rollback claimed cap 8 could not become resident;
+it becomes resident and serves in 5 s, so that rollback needs re-testing under load, not under a probe.
+
+**7. Long-context instrument run** — the same suite at 32K and 124K, to answer whether fp8 costs anything
+at depth. If it does not, item 5 ships nothing, which is the outcome most likely to save a week.
+
+## Strix Halo arm (`docs/STRIX-HALO.md`)
+
+**8. Resolve the arch-scoped twins.** `@rdna3` roots do not resolve under `--target=amdgpu:gfx1151`
+(`root symbol ... was not found`). `gfx11-generic` is the likely profile — Loom's docs list RDNA 3.5
+(`gfx1150`–`gfx1153`) as a **tuned** primary target, so think "measure our geometry there", not "port".
+
+**9. gfx1151 emulator config.** `rocjitsu` ships only a gfx1201 preset. Without a gfx1151 config the L1
+rung of the ladder is unavailable and the arm stops at compile.
+
+**10. Roofline prediction** before any machine is touched: 17 GB of weights against ~256 GB/s is ~66 ms
+per token at batch 1, so the Strix proposition is capacity, not speed.
+
+## Investigate before spending a week
+
+**11. Why is speculation off?** The deploy doc sets `draft_depth = 0`. At 89.4 % of the DRAM floor,
+fewer passes per token is the only route through the bandwidth wall, and the looped-Qwen work trained an
+810 MB MTP head specifically to recover it. Ten minutes of reading beats a fortnight of kernel work.
+
+**12. LoopCD — read the other engines first.** `arXiv:2610.02185`, official `byeonghoyu/LoopCD`, oMLX PR
+#5640 merged **off by default**. The question is not "can we implement it" (the loop is unrolled IR and
+`h2`/`h3` are adjacent SSA values) but "why is it off by default in the engine that shipped it".
+
+## Method rules earned the hard way (2026-11-29)
+
+- A variant deploy doc must exist before the drop-in points at it; a missing doc crash-loops the service.
+- Trap `EXIT INT TERM`, not `EXIT`. An outer `timeout` kills the script before an EXIT-only handler runs,
+  which is how production was left down for seven minutes.
+- Generate `SHA256SUMS` from the filesystem only after checking every entry is tracked by git: a
+  `.gitignore` hid a 6 MB program from v0.2.0 while every local check passed.
+- A historical patcher gets its own path and hash assertion. A warning in prose is not a pin.
+- Before quoting any figure, name the arm it came from. Three of today's errors were labels, not numbers.
