@@ -1,0 +1,13 @@
+{
+  "id": "repair_03",
+  "family": "repair",
+  "difficulty": 2,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements LRUCache, a fixed-capacity cache that evicts the LEAST recently used key; the class docstrings state the intended recency semantics. The current implementation fails the test suite test_solution.py. Rewrite solution.py \u2014 same public interface, stdlib only \u2014 so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Fixed-capacity LRU cache.\"\"\"\n\nclass LRUCache:\n    \"\"\"Fixed-size cache. put() evicts the LEAST recently used key when capacity\n    is exceeded; both get() and put() count as 'using' a key.\"\"\"\n\n    def __init__(self, capacity):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self._order = []  # oldest first\n        self._data = {}\n\n    def get(self, key):\n        \"\"\"Return the value for key, or None if absent. A hit counts as a use.\"\"\"\n        if key not in self._data:\n            return None\n        return self._data[key]\n\n    def put(self, key, value):\n        \"\"\"Insert or update key. Evicts the least recently used key on overflow.\"\"\"\n        if key in self._data:\n            self._data[key] = value\n            self._touch(key)\n            return\n        if len(self._data) >= self.capacity:\n            self._evict()\n        self._data[key] = value\n        self._order.append(key)\n\n    def __len__(self):\n        return len(self._data)\n\n    def _touch(self, key):\n        self._order.remove(key)\n        self._order.append(key)\n\n    def _evict(self):\n        victim = self._order.pop(0)\n        del self._data[victim]\n",
+  "test_code": "\"\"\"Tests for LRUCache. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import LRUCache\n\n\ndef main():\n    c = LRUCache(2)\n    c.put(\"a\", 1)\n    c.put(\"b\", 2)\n    assert c.get(\"a\") == 1  # 'a' is now the most recently used\n    c.put(\"c\", 3)           # capacity 2: must evict 'b', the least recently used\n    assert c.get(\"b\") is None\n    assert c.get(\"a\") == 1\n    assert c.get(\"c\") == 3\n    c.put(\"a\", 10)          # updating an existing key also counts as a use\n    assert c.get(\"a\") == 10\n    c.put(\"d\", 4)           # must evict 'c'\n    assert c.get(\"c\") is None\n    assert c.get(\"a\") == 10\n    assert c.get(\"d\") == 4\n    assert len(c) == 2\n    try:\n        LRUCache(0)\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(\"expected ValueError for zero capacity\")\n    print(\"PASS repair_03\")\n    sys.exit(0)\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "repair_05",
+  "family": "repair",
+  "difficulty": 2,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements with_retries(fn, max_attempts, on_retry=None), retrying a callable on failure as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py \u2014 same public interface, stdlib only \u2014 so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Retry helper.\"\"\"\n\ndef with_retries(fn, max_attempts, on_retry=None):\n    \"\"\"Call fn() up to max_attempts times, retrying on any Exception.\n\n    Returns fn's result on the first success. After max_attempts failed attempts,\n    raises the last exception. on_retry, if given, is called with the failed attempt\n    number (1-based) before each retry \u2014 never after the final attempt.\n    \"\"\"\n    last = None\n    for attempt in range(1, max_attempts + 1):\n        try:\n            return fn()\n        except Exception as e:\n            last = e\n            if on_retry is not None:\n                on_retry(attempt)\n            break\n    raise last\n",
+  "test_code": "\"\"\"Tests for with_retries. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import with_retries\n\n\ndef main():\n    calls = []\n\n    def flaky():\n        calls.append(1)\n        if len(calls) < 3:\n            raise RuntimeError(\"not yet\")\n        return \"ok\"\n\n    seen = []\n    out = with_retries(flaky, max_attempts=5, on_retry=lambda n: seen.append(n))\n    assert out == \"ok\"\n    assert len(calls) == 3\n    assert seen == [1, 2]\n\n    def always_fails():\n        raise ValueError(\"nope\")\n\n    try:\n        with_retries(always_fails, max_attempts=2)\n    except ValueError as e:\n        assert str(e) == \"nope\"\n    else:\n        raise AssertionError(\"expected ValueError after exhausting retries\")\n\n    first = []\n\n    def first_try():\n        first.append(1)\n        return 42\n\n    out2 = with_retries(first_try, max_attempts=3, on_retry=lambda i: None)\n    assert out2 == 42\n    assert len(first) == 1\n\n    attempts = []\n    hook = []\n\n    def fail_every():\n        attempts.append(1)\n        raise IOError(\"again\")\n\n    try:\n        with_retries(fail_every, max_attempts=2, on_retry=lambda i: hook.append(i))\n    except IOError:\n        pass\n    else:\n        raise AssertionError(\"expected IOError after exhausting retries\")\n    assert len(attempts) == 2\n    assert hook == [1]\n\n    print(\"PASS repair_05\")\n    sys.exit(0)\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

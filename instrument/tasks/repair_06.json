@@ -1,0 +1,13 @@
+{
+  "id": "repair_06",
+  "family": "repair",
+  "difficulty": 3,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements is_leap(year) for the Gregorian calendar as documented in its docstring, including the century-year rule. The current implementation fails the test suite test_solution.py. Rewrite solution.py \u2014 same public interface, stdlib only \u2014 so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Gregorian calendar helpers.\"\"\"\n\ndef is_leap(year):\n    \"\"\"True iff year is a Gregorian leap year.\n\n    Rule: divisible by 4, EXCEPT century years (divisible by 100), which are leap\n    only when divisible by 400.\n\n    Examples:\n        is_leap(2024) is True\n        is_leap(1900) is False\n        is_leap(2000) is True\n    \"\"\"\n    return year % 4 == 0\n",
+  "test_code": "\"\"\"Tests for is_leap. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import is_leap\n\n\ndef days_in_feb(year):\n    return 29 if is_leap(year) else 28\n\n\ndef main():\n    assert is_leap(2024) is True\n    assert is_leap(1996) is True\n    assert is_leap(2000) is True\n    assert is_leap(2400) is True\n    assert is_leap(1600) is True\n    assert is_leap(1900) is False\n    assert is_leap(2100) is False\n    assert is_leap(1800) is False\n    assert is_leap(2023) is False\n    assert is_leap(2022) is False\n    assert days_in_feb(2024) == 29\n    assert days_in_feb(1900) == 28\n    assert days_in_feb(2000) == 29\n    print(\"PASS repair_06\")\n    sys.exit(0)\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

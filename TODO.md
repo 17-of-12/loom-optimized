@@ -5,7 +5,12 @@ not re-derive it. Anything not on this list is in `ROADMAP.md` (direction) or `d
 
 ## Now — no card needed
 
-**1. Outcome instrument (`docs/INSTRUMENT.md`).** Design borrowed from the engram-transplant project's
+**1. Outcome instrument (`docs/INSTRUMENT.md`) — SKELETON BUILT 2026-11-29.** `instrument/` now holds a
+scorer with named errors and a `--selftest`, 16 seed tasks (6 repair, 6 lean, 4 retrieval), known-good
+references kept out of the prompts, base-ignorance screening with a stop rule, and a paired bootstrap
+with a pre-registered margin. `python3 instrument/score.py --selftest` → 10 pass, 6 skip
+(`LEAN_BINARY_MISSING`), 0 fail. Remaining: grow to 60-100 tasks, add the depth axis (32K/124K), and a
+runner that drives the deployed service. The lean family has never executed against a real binary. Design borrowed from the engram-transplant project's
 PopQA probe: base-ignorance screening, several prompt templates per item, whole-string exact match,
 frequency terciles, paired bootstrap with a frozen analyzer, margins pre-registered before the run.
 Until this exists, int8 KV, LoopCD and any table swap are unfalsifiable — the current instrument is 12

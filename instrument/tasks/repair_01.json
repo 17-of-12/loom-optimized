@@ -1,0 +1,13 @@
+{
+  "id": "repair_01",
+  "family": "repair",
+  "difficulty": 1,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements parse_duration(text), converting 'H:MM:SS' (or 'MM:SS' or 'SS') to total seconds as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py \u2014 same public interface, stdlib only \u2014 so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Duration parsing.\"\"\"\n\ndef parse_duration(text):\n    \"\"\"Parse 'H:MM:SS' or 'MM:SS' or 'SS' into total seconds.\n\n    Examples:\n        parse_duration('1:02:03') == 3723\n        parse_duration('02:03')   == 123\n        parse_duration('03')      == 3\n\n    Raises ValueError for more than three components or for non-numeric parts.\n    \"\"\"\n    parts = text.strip().split(\":\")\n    if len(parts) > 3:\n        raise ValueError(\"bad duration: %r\" % (text,))\n    hours = minutes = seconds = 0\n    if len(parts) == 3:\n        hours, minutes, seconds = (int(p) for p in parts)\n    elif len(parts) == 2:\n        minutes, seconds = (int(p) for p in parts)\n    else:\n        seconds = int(parts[0])\n    return hours * 360 + minutes * 60 + seconds\n",
+  "test_code": "\"\"\"Tests for parse_duration. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import parse_duration\n\n\ndef main():\n    assert parse_duration(\"03\") == 3\n    assert parse_duration(\"45\") == 45\n    assert parse_duration(\"02:03\") == 123\n    assert parse_duration(\"1:02:03\") == 3723\n    assert parse_duration(\"0:00:01\") == 1\n    assert parse_duration(\"10:00:00\") == 36000\n    assert parse_duration(\"00:00:00\") == 0\n    try:\n        parse_duration(\"1:2:3:4\")\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(\"expected ValueError for 4-component duration\")\n    try:\n        parse_duration(\"a:b\")\n    except ValueError:\n        pass\n    else:\n        raise AssertionError(\"expected ValueError for non-numeric part\")\n    print(\"PASS repair_01\")\n    sys.exit(0)\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "repair_02",
+  "family": "repair",
+  "difficulty": 1,
+  "source": "authored for this repo",
+  "prompt": "solution.py implements upper_bound(items, x) over a sorted ascending list, as documented in its docstring. The current implementation fails the test suite test_solution.py. Rewrite solution.py \u2014 same public interface, stdlib only \u2014 so the test passes.",
+  "timeout_s": 30,
+  "expected": {
+    "exit_code": 0
+  },
+  "source_code": "\"\"\"Binary search helpers.\"\"\"\n\ndef upper_bound(items, x):\n    \"\"\"Return the smallest index i with items[i] > x, or len(items) if no such i.\n\n    items must be sorted ascending and may contain duplicates.\n    Examples:\n        upper_bound([1, 2, 2, 3], 2) == 3\n        upper_bound([1, 2, 2, 3], 1) == 1\n        upper_bound([1, 2, 2, 3], 0) == 0\n        upper_bound([1, 2, 2, 3], 5) == 4\n    \"\"\"\n    lo, hi = 0, len(items)\n    while lo < hi:\n        mid = (lo + hi) // 2\n        if items[mid] < x:\n            lo = mid + 1\n        else:\n            hi = mid\n    return lo\n",
+  "test_code": "\"\"\"Tests for upper_bound. Exit 0 iff all pass.\"\"\"\nimport sys\n\nfrom solution import upper_bound\n\n\ndef main():\n    assert upper_bound([1, 2, 2, 3], 2) == 3\n    assert upper_bound([1, 2, 2, 3], 1) == 1\n    assert upper_bound([1, 2, 2, 3], 0) == 0\n    assert upper_bound([1, 2, 2, 3], 5) == 4\n    assert upper_bound([], 3) == 0\n    assert upper_bound([7], 7) == 1\n    assert upper_bound([7], 6) == 0\n    assert upper_bound([1, 2, 3], 2) == 2\n    assert upper_bound([2, 2, 2], 2) == 3\n    assert upper_bound([2, 2, 2], 1) == 0\n    print(\"PASS repair_02\")\n    sys.exit(0)\n\n\nif __name__ == \"__main__\":\n    main()\n"
+}

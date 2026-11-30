@@ -1,0 +1,3 @@
+{
+  "solution.py": "\"\"\"Retry helper.\"\"\"\n\ndef with_retries(fn, max_attempts, on_retry=None):\n    \"\"\"Call fn() up to max_attempts times, retrying on any Exception.\n\n    Returns fn's result on the first success. After max_attempts failed attempts,\n    raises the last exception. on_retry, if given, is called with the failed attempt\n    number (1-based) before each retry \u2014 never after the final attempt.\n    \"\"\"\n    last = None\n    for attempt in range(1, max_attempts + 1):\n        try:\n            return fn()\n        except Exception as e:\n            last = e\n            if attempt < max_attempts and on_retry is not None:\n                on_retry(attempt)\n    raise last\n"
+}
