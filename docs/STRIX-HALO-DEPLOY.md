@@ -96,25 +96,50 @@ of ~215 GB/s circulates. At 205-230 GB/s:
 them.** What is not in doubt is the direction: the APU trades roughly 2.5x decode speed for about 4x the
 memory, which buys resident depth rather than throughput.
 
-## 5. Bytes per token is disputed in our own documents — measure it before sizing anything
+## 5. Bytes per token: the documented 16 KiB is 2x too high, and the record already proves it
 
-Three figures for KV cost per token appear in this repo:
+Three figures for KV cost per token circulate in this repo. One measurement table settles which is right.
 
-| figure | where | what it is |
+`docs/FP8-RESULTS.md:74-82` records, for a **single** run of four rows at 193,140 tokens each, a total of
+**24.91 GiB retained committed**, of which **2.18 GiB is workspace** and **0.07 GiB storage**. Subtracting
+the weights leaves the KV:
+
+| term | value |
+|---|---|
+| resident tokens | 4 x 193,140 = 772,560 |
+| retained committed | 26.75e9 B |
+| less weights (16.19-16.40 GiB) | -17.4 to -17.6e9 B |
+| less workspace 2.18 GiB, storage 0.07 GiB | -2.42e9 B |
+| **KV** | **6.26-6.47 GiB** |
+| **per token** | **8,700-8,992 B = 8.5-8.8 KiB** |
+
+That is **4 full-attention layers x 2,048 B = 8,192 B**, plus rounding — not the 16,384 B that
+`MODEL-GEOMETRY.md:92` and `RESULTS.md:610` state. The 16 KiB figure multiplies by the **8 global visits per
+token**, but the looped layers reuse the same four KV sets, so the visits add traffic and not storage. The
+measured per-step traffic (~18 GiB at 4x124K, section 4) is consistent with visit-counting; the measured
+*retention* is consistent with layer-counting. Traffic and footprint are different quantities, and the
+documents have been quoting the traffic number for capacity.
+
+**Cross-check, independent of the subtraction.** The engine's own admission formula is
+`28 GiB / 1,835,008 capacity tokens = 16,384 B/token` (`FP8-RESULTS.md:63`) — exactly the 16 KiB figure,
+i.e. the pool deliberately admits at 1.8x the measured cost. That is why four 193K rows fit in a 28 GiB pool
+with 27.16 GiB accounted instead of overflowing.
+
+**What this changes.** Row slabs for the shapes we deploy, at the measured 8.8 KiB:
+
+| shape | KV at 8.8 KiB (measured) | at 16 KiB (documented) |
 |---|---|---|
-| 16 KiB/token | `docs/MODEL-GEOMETRY.md:92`, `RESULTS.md:610` (`8 x 2,048 B`) | the architectural KV: 8 global visits x 2 planes x 8 KV heads x 128 dims x 1 B |
-| 4,096 B/token | `RESULTS.md:279` | **the drafter's own KV** (`kv_layers 1 x 8 heads x 128 x 2 planes`), not the model's |
-| ~37.7 KB/token | the deployed capacity headline (27.16 GiB accounted / 772,560 resident tokens) | total pool accounting, which includes weights, storage and workspace alongside the slabs |
+| 4 x 124,416 | 4.17 GiB | 7.59 GiB |
+| 4 x 193,140 | 6.47 GiB | 11.79 GiB |
 
-The 4,096 B/token figure is a drafter delta and must not be used for sizing a pool — a claim to that
-effect in an earlier draft of `STRIX-HALO-BALTHASAR.md` cited the deploy json's `options.notes`, which
-does not contain it. Corrected there.
+So the 4x124K commit is ~16.19 + 0.14 + 4.1 + 4.17 = **24.6 GiB**, against the card's ~25.6 GiB measured.
+The corrected model lands within 4 % of the card; the documented one overshoots by 3 GiB.
 
-The remaining gap between 16 KiB/token and the 37.7 KB/token total is not explained by any document here,
-and it decides whether a 28 GiB pool holds four 124K sessions or two. **The measurement that settles it
-costs one session pair on any host:** run one session at 32K and one at 124K with otherwise identical
-settings, read the pool's accounted bytes after each, and take the delta. Until that is done, size the
-pool from the card's measured commit (~25.6 GiB for the 4 x 124K shape) rather than from a per-token model.
+**Residual uncertainty, named.** The subtraction depends on which weights figure is right (16.19 or 16.40
+GiB, a 0.28 KiB/token swing) and on there being no other retained component. The experiment that removes
+both: one session at 32K and one at 124K, read the pool's accounted bytes after each, and take the slope.
+Until then, size pools from the card's measured commit rather than from any per-token figure, and treat
+16 KiB/token as the ingress admission rate, which is what the engine actually uses it for.
 
 ## 6. Verdict
 
