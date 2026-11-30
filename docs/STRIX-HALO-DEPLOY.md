@@ -92,8 +92,20 @@ of ~215 GB/s circulates. At 205-230 GB/s:
 | batch 1 at 124K | 29-33 ms, 30-34 tok/s | - |
 | batch 1 at 8K | 20-22 ms, 45-50 tok/s | - |
 
-**These are predictions with one assumed input (efficiency). The first hardware run exists to falsify
-them.** What is not in doubt is the direction: the APU trades roughly 2.5x decode speed for about 4x the
+**Falsified on 2026-11-30, and by more than the assumed input explains.** Measured on balthasar (single
+session, warm): **25.8 tok/s at ~10K tokens** where this table predicted 45-50, and **7.06 tok/s at 126,839
+tokens** where it predicted 30-34. Implied effective bandwidth is ~250 GB/s at 10K — the LPDDR5X ceiling, so
+the model is right at shallow depth — but ~76 GB/s at 127K, which the traffic model cannot produce. The
+balance of the step time at depth is attention work per token, and on gfx1151 the e4m3 conversion is software
+(`v_cvt_pk_f32_fp8_e32` is RDNA4-only; the gfx1151 build emits ~96 `v_bfi_b32` + 72 `v_perm_b32` per site).
+
+That corrects this document's own earlier judgement that the software conversion was "extra VALU next to
+18 GiB of traffic". At 10K it is; at 127K it is not. Measurement detail and the falsification test (f16-KV and
+int8-KV builds at depth) are in `STRIX-HALO-BALTHASAR.md` §2b. What survives from the model: decode at
+shallow depth is bandwidth-bound at the ceiling, the capacity direction, and the 2.5x-vs-card order of
+magnitude at moderate depth.
+
+**Original predictions, retained as the pre-registered falsifiable form.** What is not in doubt is the direction: the APU trades roughly 2.5x decode speed for about 4x the
 memory, which buys resident depth rather than throughput.
 
 ## 5. Bytes per token: 16 KiB is the admission rate, the footprint is about half

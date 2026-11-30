@@ -74,6 +74,57 @@ gemma4 vLLM — cgroup 5.6 GiB, real ≈ 34 GiB (KFD); misc (translate-gateway, 
 - Pre-gemma4-exit the margin is thinner (40.6 available): a 20 GiB pool (rung 0) leaves ~20 GiB —
   fine; the 28 GiB rungs are best **after** gemma4 goes.
 
+## 2b. BRING-UP RESULT, measured 2026-11-30 (rungs 0 and 1 passed)
+
+The plan below was executed the same day, after gemma4 exited. Everything here is measured on balthasar.
+
+**Setup.** hrx-loom 0.3.0 into `~/loom03` (PyPI, `loom-serve 0.3.0`), model package copied from casper to
+`~/models/Inkling-2-Mini-fp8kv` (17 GB, `program/llm.loom` sha256 `113c95b7…` re-verified on the copy).
+`loom-serve --list-devices` on this host lists `amdgpu://id/000000e200000080ae8bb2b429a187f4` — the
+`id/<32hex>` fallback, because KFD `unique_id` is zero, exactly as predicted.
+
+**Rung 0** (`context_capacity 8192`, rows 1): model registered, `/v1/models` non-empty, real completion
+correct ("17 times 23 is 391"), 18.55 GiB resident (KFD `System mem used 19003M`).
+
+**Rung 1** (`context_capacity 147456`, rows 1): a 126,849-token log excerpt with a needle at its midpoint
+was served and the needle was recovered exactly (`ZQ-4417-K`). Deep context works on the APU.
+
+| measurement | value | method |
+|---|---|---|
+| decode, ~10K tokens, warm | **25.78-25.82 tok/s** (4 runs, 0.2 % spread) | streaming, first reasoning delta to last |
+| decode, 126,839 tokens | **7.06 tok/s** | same |
+| prefill, ~10K tokens | 9.5 s (~1,050 tok/s) | time to first delta |
+| prefill, 126,849 tokens | 200.4 s (**633 tok/s**) | same |
+| resident, one session at 127K | **24.8 GiB** (KFD 25,351 MiB) | `/sys/kernel/debug/kfd/mem_limit` |
+| cold start | first request after launch: TTFT 27 s, decode 6.59 tok/s; second 14.6; then stable | 3 sequential runs |
+
+**The cold-start transient is large and must be discarded.** The first request after a launch is 4x slower
+in decode and 5x slower in TTFT than the warm state, and the second is still ~45 % off. My first report of
+"14.04 tok/s at 8K" and the "spin flag gives +55 %" reading that followed were both this transient being
+compared against a warm run — the flag measurement was repeated properly and is refuted below.
+
+**`completion_spin_ns` does not matter on this box.** Warm-to-warm, flag off: 25.78 / 25.78 / 25.80 / 25.82.
+Flag on, after two discarded warmups: 25.94 / 25.98 / 26.00 / 22.78 (last one an outlier). A ~0.7 % difference
+inside a system whose stable spread is 0.2 % is not the 10-45 % our notes attribute to it. Keep the flag —
+it is harmless — but do not budget it as a speedup, and the doc's earlier reason for recommending it no longer
+holds.
+
+**Where the depth cost comes from — a hypothesis the numbers point at, not yet proved.** Step time implies an
+effective bandwidth of ~250 GB/s at 10K tokens (essentially the LPDDR5X ceiling) but only **~76 GB/s at 127K**.
+Memory traffic does not rise enough to explain that; the attention path's work per token rises linearly with
+context, and on gfx1151 the e4m3 conversion is **software** — `v_cvt_pk_f32_fp8_e32` is RDNA4-only and the
+gfx1151 build substitutes ~96 `v_bfi_b32` + 72 `v_perm_b32` per conversion site. At 127K positions per layer
+per token that is the only term that scales like the measurement. The prediction section of
+`STRIX-HALO-DEPLOY.md` said this conversion was "extra VALU next to 18 GiB of traffic"; at depth that judgement
+is wrong, and the correction is recorded there.
+
+**Implication for the port.** If the diagnosis holds, the APU wants a KV format whose conversion is cheap —
+int8 with a block scale (a plain `cvt`), which is already specified and emulator-verified in
+`tools/c2/kvint8-spec-20261129/`. That work was commissioned for quality; on this hardware it is a
+performance prerequisite as well. The cheap falsification: run the same 127K measurement on an f16-KV build
+and on the int8 build; if the software-conversion hypothesis is right, both should beat e4m3 substantially at
+depth and be indistinguishable from it at 10K.
+
 ## 3. Bandwidth anchor (item 5) — local measured figures exist
 
 `/home/austinsr/strix-halo-sglang/bench/results.md` (on this host, same CPU): "**~240 GB/s peak**";
