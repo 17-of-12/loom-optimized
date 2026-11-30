@@ -132,13 +132,29 @@ several agents at once. **Prefill, not decode, is the operational cost:** the fi
 second pair waited 712 s behind it before its own prefill, so bringing four 127K sessions warm costs ~20 min.
 KFD held 27.7 GiB for the four.
 
-**Prefix reuse is the open problem for agent workloads.** In the single-session runs `cached_tokens` came back
-as 0 on a cold call and only 4096 on an immediate repeat of the identical 126,839-token prompt, against the
-card's behaviour where a warm deep head repeats in 0.6 s. Without prefix reuse every agent turn pays the full
-prefill: at 633 tok/s that is **~3.3 minutes per turn on a 127K conversation**, which is the difference
-between a usable deep-context agent host and an unusable one. `prefill_capacity` is 4096 in these docs and the
-card's deployment uses the same; the cache appears to retain only that granularity. This is the next thing to
-measure, and it matters more than decode.
+**Prefix reuse: not a device bug — our deployment lagged the card, and the size of the lag was the whole
+problem.** This section originally called prefix reuse "the open problem". It is not. Three investigations
+(`PREFIX-CACHE-1151.md`, `PREFIX-CACHE-1151-MEASURE.md`, `PREFIX-CACHE-CARD-BASELINE.md`) found:
+
+- `cached_tokens` is always a multiple of **4,096** — the prefill epoch (`prefill_capacity`), not a device
+  page size. The card behaves identically (61,482-token head → 61,440 cached).
+- `prefix_cache_capacity` is a **record-slot budget, not bytes**. At capacity 1 a single 4,096 leaf exists and
+  any other prefix evicts it; at capacity 2 the card itself reports exactly **4,096** (probe 1c cap2: 6.6 %,
+  0.75 s saved). So the APU's 4,096 was the *card's own cap-2 signature*, reproduced faithfully.
+- With `prefix_cache_capacity=8` on a fresh server, the APU cached **139,264 of 139,781 tokens** and the
+  repeat went **285.92 s → 3.19 s (90x)**, streaming TTFT 2.76 s, for ~2.6 GiB of pin. The 4-slot server's
+  4,096 was a full table silently skipping the deep capture, not a device limit.
+
+Two device-specific facts did fall out, both worth keeping:
+
+- **`prefill_capacity >= 8192 does not compile for this program on gfx1151**: 8192 is rejected by a `pool_arg`
+  range check (`llm.loom:20752`, 2359296 outside [16,2097152]) and 16384 by `@llm.tokens` (`:50833`). The
+  boundary is **8191**, which registers; 7168 is slower than 4096. Our card-side default of 4096 is right.
+- `X-Loom-Session` is inert on this build (`session_cache_endpoints` stays 0); reuse is shared-prefix, not
+  session-pinned.
+
+The winning config on balthasar is `~/pc-p4096-c8.json` (`prefill_capacity 4096`, `prefix_cache_capacity 8`,
+`context_capacity 147456`, 28 GiB pool), running on :8402.
 
 **Implication for the port.** If the diagnosis holds, the APU wants a KV format whose conversion is cheap —
 int8 with a block scale (a plain `cvt`), which is already specified and emulator-verified in
