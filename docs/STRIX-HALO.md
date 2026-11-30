@@ -1,0 +1,92 @@
+# Strix Halo research arm — gfx1151
+
+**Status: scoping, no measurements yet.** This file exists so the arm starts from the facts we already
+have rather than from a blank page, and so the first card-hour on a Strix Halo machine is chosen rather
+than improvised.
+
+## The question
+
+The R9700 work answers "how far can a 32 GB discrete card be pushed on a 26.4 B looped MoE". Strix Halo
+asks a different question, and it is not the same project with a different device string:
+
+| | R9700 (gfx1201) | Strix Halo (gfx1151) |
+|---|---|---|
+| memory | 32 GB GDDR6 | up to 128 GB unified LPDDR5X |
+| bandwidth | **643 GB/s measured** | ~256 GB/s class |
+| CUs | 64 | 40 |
+| wave | 32 | 32 (RDNA3.5) |
+| cost | workstation card | one APU, no card |
+
+So the trade is **capacity against bandwidth**, roughly 4× the memory for a bit under half the
+bandwidth. At batch 1 the weights alone are 17 GB, which is ~26 ms on the card against ~66 ms on the
+APU — a 2.5× decode penalty before any KV traffic. What the APU buys is depth: 16 KiB/token means
+roughly 100 GB of KV headroom, or on the order of 6 M resident tokens against the card's 1.8 M.
+
+The research question is therefore: **does the capacity win beat the bandwidth loss for agent
+workloads?** Not "does it run", and not "is it faster", because it will not be faster at batch 1.
+
+## What we already know, before touching the hardware
+
+**Loom compiles for gfx1151 today.** Verified 2026-11-29 with SDK 0.3.0 from this repository:
+
+```
+loom-compile evidence/programs/llm.v0.1.2-deployed.loom --target=amdgpu:gfx1151 \
+    --format=amdgpu-hsaco --root=@g_quant_q8 --output=q8_1151.hsaco
+→ 13,264 B, sha256 72fae709…, ELF carries "gfx1151"
+```
+
+That is not a fallback: the same root built for gfx1201 gives a different object
+(`6e8f2a32…`, tagged `gfx1201`). So **there is no compiler work in this arm's critical path** — the
+question is which kernels are *correct and fast* on a different CU count, and that is a measurement
+question.
+
+**Architecture-scoped kernels are already declared.** The program carries 39 `target(@rdna4)` and 39
+`target(@rdna3)` twin declarations — the `flash2_*` attention family, the MoE GDN helpers, and others
+(`g_ink_attention_flash2_ts2_rdna4`, `g_moe_gdn_q8_0_k1152_rdna4`, …). gfx1151 is an RDNA3.5 part, so
+the `@rdna3` twins are the ones it will select, and **they have never been measured** — the counter
+records in `docs/RESULTS.md` are for the `_rdna4` side. That is the first real finding available in this
+arm, and it costs one compile plus one emulator run per kernel.
+
+**The emulator does not cover gfx1151.** `rocjitsu` is built and configured for gfx1201
+(`config-gfx1201_r9700-plugins.json`); no gfx1151 config exists. So the L1 emulator rung of our
+verification ladder is unavailable until one is added, and that is a prerequisite, not a detail.
+
+## The verification ladder for this arm
+
+Mirrors the card ladder, with the same refusal paths:
+
+| rung | what | available today |
+|---|---|---|
+| L0 | compiles clean for the target, no warnings | **yes**, SDK-side |
+| L1 | emulator bit-exactness against the f32 reference | **blocked**: no gfx1151 emulator config |
+| L2 | KL and top-1 against the f16 program on the same corpus | needs hardware |
+| L3 | soak: concurrent sessions, health, page faults | needs hardware |
+| L4 | throughput against the roofline, not against the card | needs hardware |
+
+Nothing in this arm may report a number that skips L0/L1 reasoning about *why* the kernel is expected to
+be correct on a different CU count and wave shape.
+
+## First three experiments, in order
+
+1. **Twin audit (CPU only).** For each of the 39 `@rdna4` kernels, compile the `@rdna3` twin for gfx1151
+   and diff the emitted ISA against the rdna4 object: same instruction mix, or does codegen differ in
+   ways that change the memory-access pattern? Output: a table of "portable / suspect".
+2. **gfx1151 emulator config.** Build one from the gfx1201 preset (it is a plugin config plus device
+   description). Until this exists we cannot check bit-exactness anywhere, and the arm stops at L0.
+3. **Roofline on paper, then on the machine.** Compute the decode floor at the APU's actual measured
+   bandwidth, so the first hardware run has a predicted number to falsify rather than an impression.
+
+## Non-goals
+
+- Porting the *tuned* kernels. The transforms in `tools/c2/` are geometry work (split counts, tile
+  shapes) derived from R9700 counters; they need re-derivation, not copying.
+- Beating the card at batch 1. It cannot, and a comparison framed that way will be misread.
+- Touching the engram-transplant work. That project is grafting an engram table from Qwen 3.8 Flash Next
+  into Inkling 2; it will need kernel and verification work on this model when it lands, and this arm is
+  where that verification would live — but the arm does not start by assuming the graft succeeds.
+
+## What this arm is for, in one line
+
+If Strix Halo is going to be the always-on host for this model — 128 GB of unified memory, no card, one
+box per developer — then the question is not whether it is fast, it is **how much resident context it can
+hold before the bandwidth floor makes the answer useless**, and that is a measurement nobody has made.

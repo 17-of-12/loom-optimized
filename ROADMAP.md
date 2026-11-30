@@ -24,8 +24,11 @@ the qualification ladder is thinnest: the stages are checked, the seam between t
 and RDNA3, are untested. What transfers is the method — the floor analysis, the pre-registered rules,
 the refusal paths — not the numbers.
 
-**Strix Halo portability.** A unified-memory APU changes the bandwidth floor by an order of
-magnitude, which makes it a good test of whether the method is a method or a habit.
+**Strix Halo (gfx1151) research arm.** Scoped in `docs/STRIX-HALO.md`. The APU trades bandwidth for
+capacity: roughly four times the memory for a bit under half the bandwidth, so the question is how much
+resident context it can hold before the floor makes the answer useless. Loom already compiles for
+gfx1151 (verified), the program already carries 39 `@rdna3` twins that have never been measured, and the
+emulator has no gfx1151 config — that config is the arm's first prerequisite.
 
 ## Deliberately not on the roadmap
 
