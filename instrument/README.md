@@ -129,6 +129,15 @@ python3 instrument/run.py --selftest
   completion_tokens, finish_reason, score_exit, pass_fail, error, content`.
   The row is written **before** scoring, so a scoring crash never loses the
   completion (covered by the selftest).
+- Artifact extraction: the row's `content` is the model's final content
+  verbatim (the endpoint keeps reasoning in `message.reasoning_content`, a
+  separate field, so reasoning never enters the row or the scorer). Before
+  scoring, `extract_artifact` unwraps the final content: the LAST fenced
+  block whose language tag matches the family (repair: python/py; lean:
+  lean/lean4), else the last fenced block, else the whole content — a
+  markdown wrapper (preamble prose + fence) must not mask a correct answer,
+  and an unterminated trailing fence (a completion cut off by the
+  `max_tokens` cap) still yields its block. Covered by the selftest.
 - Named row errors: `ENDPOINT_UNREACHABLE`, `MODEL_NOT_RESIDENT`,
   `RUN_TIMEOUT`, `SCORE_FAILED`. Scoring FAIL/SKIP is a measurement result,
   not a runner error. Exit 0 iff no row carries a named error.

@@ -62,6 +62,30 @@ transient compared against a warm run. Detail: `docs/STRIX-HALO-BALTHASAR.md` §
 recommendation in `docs/STRIX-HALO-BALTHASAR.md` §2.
 Detail: `docs/STRIX-HALO-BALTHASAR.md` §2b.
 
+### The instrument's first live reading measures budget, not capability
+`measured`, 2026-11-30, against balthasar `:8402`. 8K depth: repair 18/26 (69 %), retrieval 12/12 (100 %),
+lean 22 skipped (no `lean` binary anywhere here). 32K depth: repair 19/26 (73 %), retrieval 12/12. **Every
+repair failure had `finish_reason=length` at `max_tokens 2048` with the model's default `high` reasoning level —
+not one wrong answer was observed; whenever the code block completed, the test passed.**
+
+That is a finding about the deployment and about the instrument: the deployment's 2048 output cap plus a
+reasoning model means a code task can be starved before it writes anything, so a pass rate under this config
+measures budget exhaustion. Per-task results also flipped between depths (`repair_18`/`21` pass only at 32K,
+`repair_25` only at 8K) on a single seed, so no difficulty ordering is claimable. The endpoint accepts
+per-request `max_tokens` and `reasoning_effort`, which is how the next run de-confounds the two.
+Detail: `instrument/runs/RESULTS-20261130.md`.
+
+### The int8 read path exists and is emulator-verified — and my 11-site count was wrong
+`measured`, 2026-11-30. The real census is **8 reader kernels** (4 split-family, 4 flash2 twins), **27 K-dequant
+`extf` lines**, **20 `g_kv_offset8` call sites** and **8 `%pos_bytes 1024` stride constants** — 71 fail-closed
+site operations, not 11 edits. The chain store→read patches, compiles all 10 kernels for gfx1151 and gfx1201
+(gfx1250 correctly fails, so the target is real), and runs on the gfx1151 emulator with **100.0000 %
+agreement** on `g_ink_attn_split` (3312/3312 pm, 3312/3312 pl, 423,936/423,936 po) and on the smallest reader
+`g16_ink_attn_split_listed` (248,832/248,832), single-key tokens bit-exact, inactive slots untouched; negative
+controls fail correctly (wrong scale block 78.6 %, e4m3-era interpretation distinguishable).
+Not verified: silicon execution, performance, and quality — all three need a real run.
+Detail: `tools/c2/kvint8-read-20261130/SPEC-READ.md`.
+
 ### The e4m3 software conversion is the depth cost — proved by making it worse and getting faster
 `measured`, 2026-11-30. The A/B that settles the entry below. Same weights (**byte-identical**: both packages
 carry `Inkling-2-Mini-UD-Q4_K_XL.gguf`, `parameter/` 18,032,038,016 B, shard sha256 prefix `e62d463c135ffe28`),

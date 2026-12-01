@@ -1,0 +1,36 @@
+== 1. patch chain ==
+  store-patched sha ok; read-patched 71 sites, sha 37dd1ea08f2026ac53e5cd51ccdc918cb04df7cfd164464d404bc11de06dd38f
+== 2. compile gate (10 kernels) ==
+  OK   g_ink_kv_prep_store (amdgpu:gfx1151)
+  OK   g_ink_kv_prep_store_lv (amdgpu:gfx1151)
+  OK   g_ink_attn_split (amdgpu:gfx1151)
+  OK   g_ink_attn_split_span (amdgpu:gfx1151)
+  OK   g_ink_attn_split_span_l1 (amdgpu:gfx1151)
+  OK   g_ink_attention_flash2_ts2 (amdgpu:gfx1151)
+  OK   g_ink_attention_flash2_partial (amdgpu:gfx1151)
+  OK   g16_ink_attn_split_listed (amdgpu:gfx1151)
+  OK   g_ink_attention_flash2_ts2_rdna4 (amdgpu:gfx1201)
+  OK   g_ink_attention_flash2_partial_rdna4 (amdgpu:gfx1201)
+  compile gate: 10/10
+== 3a. probe g_ink_attn_split (gfx1151 emulator) ==
+  run g_ink_attn_split ok
+  (model 0s)
+  pm: exact 42.0592%  close 100.0000%  (3312/3312)
+  pl: exact 93.7500%  close 100.0000%  (3312/3312)
+  po: exact 93.1777%  close 100.0000%  (423936/423936)
+  t0 (pos=0): l==1 exact; po==V bit-exact  ok
+  t5 (pos=0): l==1 exact; po==V bit-exact  ok
+  inactive splits untouched: 1910/1910
+== 3b. probe g16_ink_attn_split_listed (gfx1151 emulator) ==
+  run g16_ink_attn_split_listed ok
+  (model 1s)
+  part_ml.m: exact 36.1111%  close 100.0000%  (1944/1944)
+  part_ml.l: exact 95.8333%  close 100.0000%  (1944/1944)
+  part_acc: exact 95.6292%  close 100.0000%  (248832/248832)
+  t0 (pos=0): l==1 exact; acc==V bit-exact  ok
+  inactive splits untouched: 47/47
+== 4. negative controls (offline) ==
+  wrong scale block: po beyond-gate fraction 0.7858 (must be >= 0.5)
+  e4m3-era K interpretation: pm beyond-gate fraction 1.0000 (must be >= 0.5)
+  correct int8 reference: po beyond-gate fraction 0.000000 (must be ~0)
+CHECK_READ PASS  (10s)

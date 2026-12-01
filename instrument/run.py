@@ -13,9 +13,18 @@ Flow per task:
   3. WRITE THE ROW (task id, family, depth, placement, wall time, completion
      tokens, finish_reason, content) to the results file BEFORE scoring — a
      scoring crash never loses the completion;
-  4. score the completion via score.py <task_id> --output-dir DIR and fill in
-     score_exit / pass_fail (PASS rc 0, FAIL rc 1, SKIP rc 3, SCORE_FAILED
-     otherwise).
+  4. extract the family artifact from the final content (extract_artifact:
+     last fenced block with a family-matching language tag, else the last
+     fenced block, else the whole content) and score it via
+     score.py <task_id> --output-dir DIR; fill in score_exit / pass_fail
+     (PASS rc 0, FAIL rc 1, SKIP rc 3, SCORE_FAILED otherwise).
+
+Reasoning handling: the live endpoint reports the model's reasoning in
+message.reasoning_content, a separate field from message.content. The runner
+only ever reads content — the reasoning never enters the row or the scorer —
+but the final content itself is often a markdown wrapper (preamble prose
+around a fenced code block), which is why step 4 extracts rather than
+writing the raw content to the artifact file.
 
 Model residency is checked ONCE before any task runs, against GET /v1/models:
 an empty `data` array (the capwin-20261129 trap) or a model id that is not
@@ -132,8 +141,11 @@ def guard(call):
 # scoring
 # ---------------------------------------------------------------------------
 
-def score_completion(task_id: str, content: str, timeout_s: float = 600.0) -> int:
-    """Write the completion to the family artifact and run score.py on it.
+def score_completion(task_id: str, artifact: str, timeout_s: float = 600.0) -> int:
+    """Write the extracted artifact to the family answer file and run score.py.
+
+    `artifact` is the output of extract_artifact() — the raw final content is
+    NEVER written verbatim (a markdown wrapper is not a valid solution.py).
 
     Returns score.py's exit code (0 PASS, 1 FAIL, 3 environment skip, 2 named
     input error). Raises ScoreCrash when the scorer itself cannot run."""
@@ -145,7 +157,7 @@ def score_completion(task_id: str, content: str, timeout_s: float = 600.0) -> in
     if fam not in ARTIFACT:
         raise ScoreCrash(ERR_SCORE, f"no artifact mapping for family {fam!r}")
     with tempfile.TemporaryDirectory(prefix="run_score_") as td:
-        (Path(td) / ARTIFACT[fam]).write_text(content, encoding="utf-8")
+        (Path(td) / ARTIFACT[fam]).write_text(artifact, encoding="utf-8")
         try:
             cp = subprocess.run(
                 [sys.executable, str(SCORE_PY), task_id, "--output-dir", td],
@@ -155,6 +167,74 @@ def score_completion(task_id: str, content: str, timeout_s: float = 600.0) -> in
         except OSError as e:
             raise ScoreCrash(ERR_SCORE, f"could not run score.py: {e}") from e
     return cp.returncode
+
+
+# ---------------------------------------------------------------------------
+# artifact extraction
+# ---------------------------------------------------------------------------
+
+# Lowercased fence language tags that identify each family's artifact when
+# the model wraps its answer in a fenced code block.
+FENCE_LANGS = {
+    "repair": ("python", "py"),
+    "lean": ("lean", "lean4"),
+    "retrieval": (),  # plain-text answer: no family tag
+}
+
+_FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})[ \t]*(\S*)[ \t]*")
+
+
+def fenced_blocks(content: str) -> list[tuple[str, str]]:
+    """Parse fenced code blocks out of content.
+
+    Returns [(language, text), ...] in document order; language is the
+    lowercased first word of the opening fence's info string ("" when absent).
+    A fence that is never closed (e.g. a completion cut off by the max_tokens
+    cap) still yields its block, extending to the end of content."""
+    blocks: list[tuple[str, str]] = []
+    open_fence: tuple[str, int, str] | None = None  # (char, len, language)
+    lines: list[str] = []
+    for line in content.splitlines():
+        m = _FENCE_RE.match(line)
+        if open_fence is None:
+            if m:
+                open_fence = (m.group(1)[0], len(m.group(1)), m.group(2).lower())
+                lines = []
+        else:
+            fc, flen, _lang = open_fence
+            # Closing fence: same character, at least as long, no info string.
+            if (m and m.group(1)[0] == fc and len(m.group(1)) >= flen
+                    and not m.group(2)):
+                blocks.append((_lang, "\n".join(lines)))
+                open_fence = None
+            else:
+                lines.append(line)
+    if open_fence is not None:  # unterminated trailing fence
+        blocks.append((open_fence[2], "\n".join(lines)))
+    return blocks
+
+
+def extract_artifact(content: str | None, family: str) -> str:
+    """Extract the family's artifact from a completion's final content.
+
+    The endpoint keeps the model's reasoning in message.reasoning_content
+    (separate from content), so reasoning never enters here; but the final
+    content itself is often a markdown wrapper — preamble prose around a
+    fenced code block — and a wrapped module is not a valid solution.py.
+    Preference: the LAST fenced block whose language tag matches the family
+    (repair: python/py; lean: lean/lean4), else the last fenced block, else
+    the whole content. Result is stripped of surrounding whitespace."""
+    if not content:
+        return ""
+    blocks = fenced_blocks(content)
+    wanted = FENCE_LANGS.get(family, ())
+    if wanted:
+        for lang, text in reversed(blocks):
+            if lang in wanted:
+                return text.strip()
+    if blocks:
+        return blocks[-1][1].strip()
+    return content.strip()
 
 
 # ---------------------------------------------------------------------------
@@ -248,7 +328,7 @@ def run_tasks(base_url: str, model: str, task_ids: list[str], depth: int,
 
         try:
             choice = resp["choices"][0]
-            content = choice["message"]["content"]
+            content = choice["message"].get("content") or ""
         except (KeyError, IndexError, TypeError) as e:
             row["wall_time_s"] = round(time.monotonic() - t0, 3)
             row["error"] = ERR_ENDPOINT
@@ -269,7 +349,7 @@ def run_tasks(base_url: str, model: str, task_ids: list[str], depth: int,
         flush_rows(out_path, rows)
 
         try:
-            rc = score_completion(tid, content)
+            rc = score_completion(tid, extract_artifact(content, task["family"]))
         except RunError as e:
             row["error"] = e.code
             flush_rows(out_path, rows)
@@ -381,7 +461,7 @@ def _selftest() -> int:
         orig_score = score_completion
         out_b = td / "b.jsonl"
 
-        def crashing_score(task_id, content, timeout_s=600.0):
+        def crashing_score(task_id, artifact, timeout_s=600.0):
             raise RunError(ERR_SCORE, "simulated scoring crash")
 
         globals()["score_completion"] = crashing_score
@@ -452,6 +532,69 @@ def _selftest() -> int:
               f"{make_headers('sid-42')}")
         check("f: no session id -> no session header",
               "X-Loom-Session" not in make_headers(None))
+
+        # (g) artifact extraction: the final content is a markdown wrapper
+        # (preamble prose + fenced block); only the artifact may reach
+        # score.py, and the wrapper must not mask a correct answer.
+        ref_solution = json.loads(
+            (HERE / "references" / "repair_01.json").read_text())["solution.py"]
+        wrapped = ("Here is the fixed module.\n\n```python\n"
+                   + ref_solution.rstrip("\n") + "\n```\n\nLet me know if you "
+                   "need anything else.")
+        t_g = StubTransport(chat_response={
+            "choices": [{"message": {"role": "assistant", "content": wrapped,
+                                     "reasoning_content": "...thinking..."},
+                         "finish_reason": "stop"}],
+            "usage": {"completion_tokens": 99},
+        })
+        out_g = td / "g.jsonl"
+        rows_g, rc_g = run_tasks("http://stub.invalid", "stub-model",
+                                 ["repair_01"], 8000, "tail", out_g, t_g,
+                                 None, verbose=False)
+        check("g: markdown-wrapped reference still PASSes (wrapper unwrapped)",
+              rc_g == 0 and rows_g[0]["pass_fail"] == "PASS",
+              f"{rows_g}")
+        check("g: row content keeps the full final content (wrapper included)",
+              rows_g[0]["content"] == wrapped)
+
+        # (g2) extraction unit behaviour.
+        two_fences = ("a\n```json\n{}\n```\nb\n```python\nX = 1\n```\nc")
+        check("g2: last python fence preferred over earlier non-matching",
+              extract_artifact(two_fences, "repair") == "X = 1")
+        check("g2: no family tag -> last fenced block",
+              extract_artifact("intro\n```\nX = 1\n```\nbyline", "repair") == "X = 1")
+        check("g2: no fence -> whole content stripped",
+              extract_artifact("  X = 1\n", "repair") == "X = 1")
+        check("g2: lean matches lean/lean4 tags, python does not",
+              extract_artifact("```lean\nintro n; rfl\n```", "lean") == "intro n; rfl"
+              and extract_artifact("```lean4\nrfl\n```", "lean") == "rfl"
+              and extract_artifact("```python\nrfl\n```", "lean") == "rfl")
+        check("g2: retrieval falls back to whole content when unfenced",
+              extract_artifact("The result is 510.0", "retrieval")
+              == "The result is 510.0")
+        check("g2: unterminated trailing fence still yields its block",
+              extract_artifact("```python\nX = 1\nY = ", "repair") == "X = 1\nY =")
+        check("g2: empty content extracts to empty",
+              extract_artifact("", "repair") == ""
+              and extract_artifact(None, "repair") == "")
+
+        # (h) empty final content (the reasoning consumed the whole
+        # max_tokens budget, finish_reason length) is an empty-answer FAIL —
+        # a measurement result, not a runner error.
+        t_h = StubTransport(chat_response={
+            "choices": [{"message": {"role": "assistant", "content": "",
+                                     "reasoning_content": "..."},
+                         "finish_reason": "length"}],
+            "usage": {"completion_tokens": 2048},
+        })
+        out_h = td / "h.jsonl"
+        rows_h, rc_h = run_tasks("http://stub.invalid", "stub-model",
+                                 ["repair_01"], 8000, "tail", out_h, t_h,
+                                 None, verbose=False)
+        check("h: empty final content -> FAIL (empty answer), no named error",
+              rc_h == 0 and rows_h[0]["pass_fail"] == "FAIL"
+              and rows_h[0]["error"] is None and rows_h[0]["content"] == "",
+              f"{rows_h}")
 
     print(f"selftest: {0 if failures == 0 else failures} failure(s)")
     return 0 if failures == 0 else 1

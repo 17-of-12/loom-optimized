@@ -1,0 +1,59 @@
+================= ACCEPTANCE LOG (2026-11-30) =================
+
+## 1. patch_read.py --selftest
+selftest 1: split fixture sites hit + replaced  ok
+selftest 2: count mismatch refuses  ok
+selftest 3: unpatched-store input refuses  ok
+selftest 4: missing second unit refuses  ok
+SELFTEST PASS
+
+## 2. site count + grep -n before/after
+see work/acceptance-sites.log
+
+## 3. compile gates (read-patched program, loom-compile 0.3.0, timeout 120 each)
+command: /home/austinsr/loom-0.3.0/.venv/bin/loom-compile --target gfx1151 work/work-read-patched.loom --out work/compile/<kernel>.hsaco
+gfx1151 (10/10, all exit 0):
+  g16_ink_attn_split_listed.hsaco
+  g_ink_attention_flash2_partial.hsaco
+  g_ink_attention_flash2_partial_rdna4.hsaco
+  g_ink_attention_flash2_ts2.hsaco
+  g_ink_attention_flash2_ts2_rdna4.hsaco
+  g_ink_attn_split.hsaco
+  g_ink_attn_split_span.hsaco
+  g_ink_attn_split_span_l1.hsaco
+  g_ink_kv_prep_store.hsaco
+  g_ink_kv_prep_store_lv.hsaco
+gfx1201 (10/10, all exit 0): same 10 kernels, --target gfx1201 (logs in work/compile/)
+negative control: --target gfx1250 -> exit 2 (proves per-target compile, not cache)
+
+## 4. emulator runs (gfx1151 preset, run_bridge.sh, timeout 300 each) + numpy reference
+== 3a. probe g_ink_attn_split (gfx1151 emulator) ==
+  run g_ink_attn_split ok
+  (model 0s)
+  pm: exact 42.0592%  close 100.0000%  (3312/3312)
+  pl: exact 93.7500%  close 100.0000%  (3312/3312)
+  po: exact 93.1777%  close 100.0000%  (423936/423936)
+  t0 (pos=0): l==1 exact; po==V bit-exact  ok
+  t5 (pos=0): l==1 exact; po==V bit-exact  ok
+  inactive splits untouched: 1910/1910
+== 3b. probe g16_ink_attn_split_listed (gfx1151 emulator) ==
+  run g16_ink_attn_split_listed ok
+  (model 1s)
+  part_ml.m: exact 36.1111%  close 100.0000%  (1944/1944)
+  part_ml.l: exact 95.8333%  close 100.0000%  (1944/1944)
+  part_acc: exact 95.6292%  close 100.0000%  (248832/248832)
+  t0 (pos=0): l==1 exact; acc==V bit-exact  ok
+  inactive splits untouched: 47/47
+== 4. negative controls (offline) ==
+  wrong scale block: po beyond-gate fraction 0.7858 (must be >= 0.5)
+  e4m3-era K interpretation: pm beyond-gate fraction 1.0000 (must be >= 0.5)
+  correct int8 reference: po beyond-gate fraction 0.000000 (must be ~0)
+CHECK_READ PASS  (10s)
+check_read.py exit code: 0
+
+## 5. files (this directory)
+  454 patch_read.py
+  590 check_read.py
+  227 SPEC-READ.md
+   85 NOTES.md
+ 1356 total

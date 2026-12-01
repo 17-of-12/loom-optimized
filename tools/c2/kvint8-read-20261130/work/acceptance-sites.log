@@ -1,0 +1,29 @@
+## 2. site count + grep -n before/after (before = work-store-patched.loom, after = work-read-patched.loom)
+
+SITE A: g_ink_attn_split near K dequant (4-elem unit, 3 lines -> 9)
+[before]
+23585:              %k4 = vector.extf %kh8 : vector<4xf8E4M3> to vector<4xf32>
+[after]
+23594:              %kx4 = vector.sitofp %kq4 : vector<4xi8> to vector<4xf32>
+
+SITE B: g_ink_attn_split_span_l1 4-way mid-pass extf (4 lines -> 28)
+[before]
+24670:                %k4_0 = vector.extf %kh8_0 : vector<4xf8E4M3> to vector<4xf32>
+[after]
+24717:                %kx4_0 = vector.sitofp %kq4_0 : vector<4xi8> to vector<4xf32>
+
+SITE C: g_ink_attention_flash2_partial{,_rdna4} pass p2 (16-elem pass, 1 line -> 10)
+[before]
+27558:        %kh_p2 = vector.extf %kh8_p2 : vector<16xf8E4M3> to vector<16xf16>
+29806:        %kh_p2 = vector.extf %kh8_p2 : vector<16xf8E4M3> to vector<16xf16>
+[after]
+27697:        %kx16_p2 = vector.sitofp %kh8_p2 : vector<16xi8> to vector<16xf32>
+30001:        %kx16_p2 = vector.sitofp %kh8_p2 : vector<16xi8> to vector<16xf32>
+
+SITE D: stride constant g_ink_attn_split (6-space indent)
+[before]
+23548:      %pos_bytes = index.constant 1024 : offset
+[after]
+23548:      %pos_bytes = index.constant 1088 : offset
+
+patcher report: 71 patch operations (work/patch_hits.txt); output sha 37dd1ea08f2026ac53e5cd51ccdc918cb04df7cfd164464d404bc11de06dd38f
