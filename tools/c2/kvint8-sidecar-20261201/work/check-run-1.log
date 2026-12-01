@@ -1,0 +1,58 @@
+== 1. patch chain ==
+  llm-sidecar sha ok; storage-sidecar sha ok (all stage invariants + diff guards passed inside the patcher)
+== 3. STORE probe g_ink_kv_prep_store (gfx1151 emulator) ==
+  run g_ink_kv_prep_store ok
+  arena size 4456448 (expect 4456448)
+  K codes exact (int8 vs numpy)            : 100.0000%  (8192/8192)
+  K codes within +/-1 LSB (tie rounding)   : 100.0000%  (8192/8192)
+  K scales bit-exact f16(amax/127)         : 100.0000%  (256/256)
+  V e4m3 (device vs numpy model)           : 100.0000%  (8192/8192)
+  cross-check: V plane byte-identical to 1088 arena: yes
+  geometry: side planes 1..15 + code planes 2..15 keep 0xA5 fill: yes
+  cross-check: K codes byte-identical to 1088 arena: yes
+== 2. compile gate (3 probe kernels, gfx1151) ==
+  OK   g_ink_kv_prep_store (amdgpu:gfx1151)
+  OK   g_ink_attn_split (amdgpu:gfx1151)
+  OK   g16_ink_attn_split_listed (amdgpu:gfx1151)
+== 4a. probe g_ink_attn_split (gfx1151 emulator) ==
+  run g_ink_attn_split ok
+  (model 1s)
+  pm: exact 0.0000%  close 0.0000%  (0/3312)
+    bad flat#0 dev np.float32(-3.4028235e+38) ref np.float64(206.95138549804688) diff 3.4028234663852886e+38 rel 1.6442622300865934e+36
+    bad flat#1 dev np.float32(-3.4028235e+38) ref np.float64(253.13821411132812) diff 3.4028234663852886e+38 rel 1.344255144696863e+36
+    bad flat#2 dev np.float32(-3.4028235e+38) ref np.float64(-124.7243423461914) diff 3.4028234663852886e+38 rel 2.7282753329259767e+36
+    bad flat#3 dev np.float32(-3.4028235e+38) ref np.float64(36.600154876708984) diff 3.4028234663852886e+38 rel 9.297292532908713e+36
+    bad flat#4 dev np.float32(-3.4028235e+38) ref np.float64(46.3412971496582) diff 3.4028234663852886e+38 rel 7.342961193761894e+36
+    bad flat#5 dev np.float32(-3.4028235e+38) ref np.float64(46.64976119995117) diff 3.4028234663852886e+38 rel 7.294407042728549e+36
+  pl: exact 28.7440%  close 32.3068%  (1070/3312)
+    bad flat#0 dev np.float32(nan) ref np.float64(1.0) diff nan rel nan
+    bad flat#1 dev np.float32(nan) ref np.float64(1.0) diff nan rel nan
+    bad flat#2 dev np.float32(nan) ref np.float64(1.0) diff nan rel nan
+    bad flat#3 dev np.float32(nan) ref np.float64(1.0) diff nan rel nan
+    bad flat#4 dev np.float32(nan) ref np.float64(1.0) diff nan rel nan
+    bad flat#5 dev np.float32(nan) ref np.float64(1.0) diff nan rel nan
+  po: exact 4.8769%  close 5.3942%  (22868/423936)
+    bad flat#0 dev np.float32(nan) ref np.float64(1.5) diff nan rel nan
+    bad flat#1 dev np.float32(nan) ref np.float64(0.625) diff nan rel nan
+    bad flat#2 dev np.float32(nan) ref np.float64(1.25) diff nan rel nan
+    bad flat#3 dev np.float32(nan) ref np.float64(1.25) diff nan rel nan
+    bad flat#4 dev np.float32(nan) ref np.float64(-0.625) diff nan rel nan
+    bad flat#5 dev np.float32(nan) ref np.float64(0.34375) diff nan rel nan
+FAIL: split t0 exact sub-gate
+FAIL: split t5 exact sub-gate
+  inactive splits untouched: 1910/1910
+FAIL: split probe gates
+== 4b. probe g16_ink_attn_split_listed (gfx1151 emulator, smallest reader) ==
+  run g16_ink_attn_split_listed ok
+  (model 1s)
+  part_ml.m: exact 36.1111%  close 100.0000%  (1944/1944)
+  part_ml.l: exact 95.8333%  close 100.0000%  (1944/1944)
+  part_acc: exact 95.6292%  close 100.0000%  (248832/248832)
+  t0 (pos=0): l==1 exact; acc==V bit-exact  ok
+  inactive splits untouched: 47/47
+== 5. negative controls (offline) ==
+  wrong scale block: po beyond-gate fraction 0.9436 (must be >= 0.5)
+  e4m3-era K interpretation: pm beyond-gate fraction 0.9928 (must be >= 0.5)
+  correct int8 reference: po beyond-gate fraction 0.946058 (must be ~0)
+FAIL: negative control: correct reference deviates
+CHECK_SIDECAR FAIL (4): ['split t0 exact sub-gate', 'split t5 exact sub-gate', 'split probe gates', 'negative control: correct reference deviates']
