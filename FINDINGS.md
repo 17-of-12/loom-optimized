@@ -62,6 +62,24 @@ transient compared against a warm run. Detail: `docs/STRIX-HALO-BALTHASAR.md` §
 recommendation in `docs/STRIX-HALO-BALTHASAR.md` §2.
 Detail: `docs/STRIX-HALO-BALTHASAR.md` §2b.
 
+### The scale arena is a 17th plane, and the geometry record only knows 16
+`measured`, 2026-11-30. The 1088-stride diagnosis said the host commits only to the extent the pool geometry
+record describes. The side-arena build removed the stride change (code region stays 1024 B/position, fp8 page
+geometry untouched) and moved the block scales into a region *after* the 16 code planes. Result: **registration
+succeeds** — the parameter phase, which is where the 1088 build died, is clean — and the fault moves to the first
+real inference request (`DATA_LOSS(15)` at `gpu.event_wait`, same `GCVM_L2` signature).
+
+The arithmetic explains it: 16 planes x 64 B of scales per position = exactly **1,024 B per position**, i.e. the
+scale region is precisely one extra plane at the existing stride. It sits at byte `pool x 16384`, outside the
+`geometry_view[0] = 16` planes the record describes, so the host never commits it.
+
+So the fix is not a new layout, it is a one-value geometry agreement: describe **17 planes** (the scale region
+being the 17th) and address the scales as plane 16, or find the field that currently bounds commit extent and
+extend it by `pool x 1024`. `open`: test the 17-plane variant; if `geometry_view[0]` also drives kernel plane
+addressing, a separate extent field is needed instead.
+Detail: `tools/c2/kvint8-sidecar-20261201/`, `~/sc-load.log` on balthasar. APU restored to fp8 and verified
+("hello", 3.3 s).
+
 ### int8 KV will not load on the APU, and the trigger is the 1088-byte stride
 `measured`, 2026-11-30, seven attempts. The patched int8 program (store → read → storage, all fail-closed
 patchers passing, 1,587 kernels compiled with 0 errors 0 warnings) dies at registration with a GPU protection
