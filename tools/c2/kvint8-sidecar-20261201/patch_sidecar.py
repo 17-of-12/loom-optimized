@@ -28,8 +28,11 @@ Chain (every stage fail-closed, exact sha256 pin at every stage):
                int8 codes from the 1024 B slot and f16 scales from the side
                arena.
   3. storage : declare the side arena (pool x 1024 B) in storage.loom arena
-               sizing; code-region stride and %plane_bytes geometry store
-               unchanged.
+               sizing, and describe it to the host as a second cache region of
+               the geometry record (allocation 1, origin pool x 16384, 16 slot
+               planes of pool x 64 B, 1024 B per page); the drafter's region
+               moves from offset 104 to 144, record grows 104/144 -> 144/184.
+               Code-region stride and %plane_bytes geometry store unchanged.
 
 Usage:
   python3 patch_sidecar.py --selftest
@@ -48,7 +51,7 @@ PRISTINE_STORAGE_SHA = "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151
 # See SPEC-SIDECAR.md "Chain pins".
 SIDECAR_STORE_SHA = "427a9b7be9eda23ee375987d92c2c12fc70dede0c7dacf5a9e1cbcda0e675030"
 SIDECAR_READ_SHA = "37e60bdc04e146625f046edc40bae0b0ca06d8fad178429783dd0a83873ebd36"
-SIDECAR_STORAGE_SHA = "41b3c7b91821ccdc534a61c8eecec545f3b7a5ec76f7d59e0e757ecf2a1a6fd2"
+SIDECAR_STORAGE_SHA = "02d7ffbb8b9d6ac0bd1c8273439e624fc29dc7f09118a13c8e00fdc6e8b28364"
 
 LOOM_COMPILE = "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile"
 
@@ -727,6 +730,42 @@ STORAGE_SIZE_NEW = (
     "  %pool_plus_sca = scalar.addi %pool_bytes, %sca_bytes : i64\n"
     "  %biased_pool = scalar.addi %pool_plus_sca, %alignment_bias : i64"
 )
+STORAGE_GEO_OLD = (
+    "  %geometry_one = index.constant 104 : offset\n"
+    "  %geometry_two = index.constant 144 : offset"
+)
+STORAGE_GEO_NEW = (
+    "  %geometry_one = index.constant 144 : offset\n"
+    "  %geometry_two = index.constant 184 : offset"
+)
+STORAGE_SIDE_OLD = (
+    "  %block_bytes = scalar.constant 16384 : i64\n"
+    "  view.store %block_bytes, %geometry_view[12] : i64, view<13xi64>"
+)
+STORAGE_SIDE_NEW = (
+    "  %block_bytes = scalar.constant 16384 : i64\n"
+    "  view.store %block_bytes, %geometry_view[12] : i64, view<13xi64>\n"
+    "  // The host parses this record's cache regions -- one (allocation, origin,\n"
+    "  // plane count, plane stride, per-page bytes) tuple each -- and builds its\n"
+    "  // demand-backing, eviction, fork and snapshot ranges from them. The side\n"
+    "  // arena must be one of those regions or its scale pages are never\n"
+    "  // demand-committed and the first store faults. Region: allocation 1 (the KV\n"
+    "  // arena), origin at byte pool x 16384 (right after the 16-plane code\n"
+    "  // region), 16 slot planes of pool x 64 B (slot plane p mirrors code plane p;\n"
+    "  // V slots reserved, unused), 16 positions x 64 B = 1024 B per page, the\n"
+    "  // g_kv_offset8s geometry. The drafter's region moves to offset 144.\n"
+    "  %c64_i64 = scalar.constant 64 : i64\n"
+    "  %sca_plane_bytes = scalar.muli %pool, %c64_i64 : i64\n"
+    "  %side_at = index.constant 104 : offset\n"
+    "  %side_view = buffer.view %geometry[%side_at] : buffer -> view<5xi64>\n"
+    "  view.store %c1_i64, %side_view[0] : i64, view<5xi64>\n"
+    "  view.store %pool_bytes, %side_view[1] : i64, view<5xi64>\n"
+    "  view.store %plane_count, %side_view[2] : i64, view<5xi64>\n"
+    "  view.store %sca_plane_bytes, %side_view[3] : i64, view<5xi64>\n"
+    "  view.store %sca_pos_bytes, %side_view[4] : i64, view<5xi64>"
+)
+STORAGE_DRAFT_OLD = "    %region_at = index.constant 104 : offset"
+STORAGE_DRAFT_NEW = "    %region_at = index.constant 144 : offset"
 
 
 def stage_storage(text):
@@ -735,6 +774,11 @@ def stage_storage(text):
     text = replace_once(text, STORAGE_COMMENT_OLD, STORAGE_COMMENT_NEW,
                         "stage_storage/comment")
     text = replace_once(text, STORAGE_SIZE_OLD, STORAGE_SIZE_NEW, "stage_storage/sizing")
+    text = replace_once(text, STORAGE_GEO_OLD, STORAGE_GEO_NEW, "stage_storage/geo-size")
+    text = replace_once(text, STORAGE_SIDE_OLD, STORAGE_SIDE_NEW,
+                        "stage_storage/side-region")
+    text = replace_once(text, STORAGE_DRAFT_OLD, STORAGE_DRAFT_NEW,
+                        "stage_storage/draft-offset")
     inv_storage(text, pre)
     return text
 
@@ -749,14 +793,33 @@ def inv_storage(text, pre):
         "%pool_slots = scalar.divui %biased_pool, %slot_stride : i64",
         "%private_origin = scalar.muli %pool_slots, %slot_stride : i64",
         "view.store %plane_bytes, %geometry_view[11]",
+        "  %geometry_one = index.constant 144 : offset",
+        "  %geometry_two = index.constant 184 : offset",
+        "  %side_at = index.constant 104 : offset",
+        "  view.store %c1_i64, %side_view[0] : i64, view<5xi64>",
+        "  view.store %pool_bytes, %side_view[1] : i64, view<5xi64>",
+        "  view.store %plane_count, %side_view[2] : i64, view<5xi64>",
+        "  view.store %sca_plane_bytes, %side_view[3] : i64, view<5xi64>",
+        "  view.store %sca_pos_bytes, %side_view[4] : i64, view<5xi64>",
+        "    %region_at = index.constant 144 : offset",
     ]:
         if text.count(needle) != 1:
             die("inv_storage: invariant line missing/duplicated: %s" % needle)
     if "scalar.constant 1088" in text:
         die("inv_storage: 1088 stride leaked into sidecar variant")
-    diff_guard(pre, text, STORAGE_COMMENT_OLD.split("\n") + STORAGE_SIZE_OLD.split("\n"),
-               STORAGE_COMMENT_NEW.split("\n") + STORAGE_SIZE_NEW.split("\n"),
-               "inv_storage")
+    for needle in [
+        "  %side_view = buffer.view %geometry[%side_at] : buffer -> view<5xi64>",
+        "    %region = buffer.view %geometry[%region_at] : buffer -> view<5xi64>",
+    ]:
+        if text.count(needle) != 1:
+            die("inv_storage: region view declaration missing/duplicated: %s" % needle)
+    old_lines = (STORAGE_COMMENT_OLD.split("\n") + STORAGE_SIZE_OLD.split("\n")
+                 + STORAGE_GEO_OLD.split("\n") + STORAGE_SIDE_OLD.split("\n")
+                 + [STORAGE_DRAFT_OLD])
+    new_lines = (STORAGE_COMMENT_NEW.split("\n") + STORAGE_SIZE_NEW.split("\n")
+                 + STORAGE_GEO_NEW.split("\n") + STORAGE_SIDE_NEW.split("\n")
+                 + [STORAGE_DRAFT_NEW])
+    diff_guard(pre, text, old_lines, new_lines, "inv_storage")
 
 
 # --------------------------------------------------------------------------
@@ -857,8 +920,23 @@ FIXTURE_STORAGE = (
     "  %private_origin = scalar.muli %pool_slots, %slot_stride : i64\n"
     "  %recurrent_origin = scalar.addi %private_origin, %recurrent_offset : i64\n"
     "  %arena_bytes = scalar.addi %private_origin, %private_bytes : i64\n"
-    "  %geometry_view = buffer.view %out[%c0] : buffer -> view<12xi64>\n"
-    "  view.store %plane_bytes, %geometry_view[11] : i64, view<12xi64>\n"
+    "  %c1_i64 = scalar.constant 1 : i64\n"
+    "  %geometry_one = index.constant 104 : offset\n"
+    "  %geometry_two = index.constant 144 : offset\n"
+    "  %geometry_bytes = scf.select %pinned, %geometry_two, %geometry_one : offset\n"
+    "  %geometry = buffer.alloca<private> align(8) %geometry_bytes : buffer\n"
+    "  %geometry_view = buffer.view %geometry[%c0] : buffer -> view<13xi64>\n"
+    "  view.store %plane_bytes, %geometry_view[11] : i64, view<13xi64>\n"
+    "  %block_bytes = scalar.constant 16384 : i64\n"
+    "  view.store %block_bytes, %geometry_view[12] : i64, view<13xi64>\n"
+    "  // second cache region: the drafter's K/V planes (allocation 9), same page geometry\n"
+    "  %draft_origins = scf.if %pinned -> (buffer) {\n"
+    "    %region_at = index.constant 104 : offset\n"
+    "    %region = buffer.view %geometry[%region_at] : buffer -> view<5xi64>\n"
+    "    scf.yield %geometry : buffer\n"
+    "  } else {\n"
+    "    scf.yield %geometry : buffer\n"
+    "  }\n"
     "}\n"
 )
 
@@ -998,6 +1076,25 @@ def selftest():
             die("selftest: anchor rejection exit code %r" % e.code)
     ok += 1
     print("selftest: site-missing rejection (Q4_K anchor gone): PASS")
+
+    # 7. storage site-drift rejection: the geometry block_bytes anchor altered
+    #    (pin disabled so the site check, not the sha, must reject)
+    global PRISTINE_STORAGE_SHA
+    old_pin = PRISTINE_STORAGE_SHA
+    PRISTINE_STORAGE_SHA = None
+    try:
+        bad = FIXTURE_STORAGE.replace("scalar.constant 16384",
+                                      "scalar.constant 16385", 1)
+        try:
+            stage_storage(bad)
+            die("selftest: storage site-drift patch was accepted")
+        except SystemExit as e:
+            if e.code != 1:
+                die("selftest: storage site-drift rejection exit code %r" % e.code)
+    finally:
+        PRISTINE_STORAGE_SHA = old_pin
+    ok += 1
+    print("selftest: site-drift rejection (storage block_bytes anchor altered): PASS")
 
     print("selftest: %d checks passed" % ok)
     return 0

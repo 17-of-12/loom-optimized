@@ -1,0 +1,38 @@
+== 1. patch chain ==
+  llm-sidecar sha ok; storage-sidecar sha ok (all stage invariants + diff guards passed inside the patcher)
+== 3. STORE probe g_ink_kv_prep_store (gfx1151 emulator) ==
+  run g_ink_kv_prep_store ok
+  arena size 4456448 (expect 4456448)
+  K codes exact (int8 vs numpy)            : 100.0000%  (8192/8192)
+  K codes within +/-1 LSB (tie rounding)   : 100.0000%  (8192/8192)
+  K scales bit-exact f16(amax/127)         : 100.0000%  (256/256)
+  V e4m3 (device vs numpy model)           : 100.0000%  (8192/8192)
+  cross-check: V plane byte-identical to 1088 arena: yes
+  geometry: side planes 1..15 + code planes 2..15 keep 0xA5 fill: yes
+  cross-check: K codes byte-identical to 1088 arena: yes
+== 2. compile gate (3 probe kernels, gfx1151) ==
+  OK   g_ink_kv_prep_store (amdgpu:gfx1151)
+  OK   g_ink_attn_split (amdgpu:gfx1151)
+  OK   g16_ink_attn_split_listed (amdgpu:gfx1151)
+== 4a. probe g_ink_attn_split (gfx1151 emulator) ==
+  run g_ink_attn_split ok
+  (model 1s)
+  pm: exact 42.0592%  close 100.0000%  (3312/3312)
+  pl: exact 93.7500%  close 100.0000%  (3312/3312)
+  po: exact 93.1777%  close 100.0000%  (423936/423936)
+  t0 (pos=0): l==1 exact; po==V bit-exact  ok
+  t5 (pos=0): l==1 exact; po==V bit-exact  ok
+  inactive splits untouched: 1910/1910
+== 4b. probe g16_ink_attn_split_listed (gfx1151 emulator, smallest reader) ==
+  run g16_ink_attn_split_listed ok
+  (model 1s)
+  part_ml.m: exact 36.1111%  close 100.0000%  (1944/1944)
+  part_ml.l: exact 95.8333%  close 100.0000%  (1944/1944)
+  part_acc: exact 95.6292%  close 100.0000%  (248832/248832)
+  t0 (pos=0): l==1 exact; acc==V bit-exact  ok
+  inactive splits untouched: 47/47
+== 5. negative controls (offline) ==
+  wrong scale block: po beyond-gate fraction 0.7858 (must be >= 0.5)
+  e4m3-era K interpretation: pm beyond-gate fraction 1.0000 (must be >= 0.5)
+  correct int8 reference: po beyond-gate fraction 0.000000 (must be ~0)
+CHECK_SIDECAR PASS  (9s)

@@ -182,8 +182,8 @@ func.def public @llm_storage(%maximum: i64, %span_capacity: i64, %context: i64, 
     %map_base = scalar.addi %map_origin, %map_offset : i64
     view.store %map_base, %origin_records[%row, 4] : i64, view<[%row_count]x5xi64>
   }
-  %geometry_one = index.constant 104 : offset
-  %geometry_two = index.constant 144 : offset
+  %geometry_one = index.constant 144 : offset
+  %geometry_two = index.constant 184 : offset
   %geometry_bytes = scf.select %on, %geometry_two, %geometry_one : offset
   %geometry = buffer.alloca<private> align(8) %geometry_bytes : buffer
   %geometry_view = buffer.view %geometry[%origin] : buffer -> view<13xi64>
@@ -201,9 +201,27 @@ func.def public @llm_storage(%maximum: i64, %span_capacity: i64, %context: i64, 
   view.store %plane_bytes, %geometry_view[11] : i64, view<13xi64>
   %block_bytes = scalar.constant 16384 : i64
   view.store %block_bytes, %geometry_view[12] : i64, view<13xi64>
+  // The host parses this record's cache regions -- one (allocation, origin,
+  // plane count, plane stride, per-page bytes) tuple each -- and builds its
+  // demand-backing, eviction, fork and snapshot ranges from them. The side
+  // arena must be one of those regions or its scale pages are never
+  // demand-committed and the first store faults. Region: allocation 1 (the KV
+  // arena), origin at byte pool x 16384 (right after the 16-plane code
+  // region), 16 slot planes of pool x 64 B (slot plane p mirrors code plane p;
+  // V slots reserved, unused), 16 positions x 64 B = 1024 B per page, the
+  // g_kv_offset8s geometry. The drafter's region moves to offset 144.
+  %c64_i64 = scalar.constant 64 : i64
+  %sca_plane_bytes = scalar.muli %pool, %c64_i64 : i64
+  %side_at = index.constant 104 : offset
+  %side_view = buffer.view %geometry[%side_at] : buffer -> view<5xi64>
+  view.store %c1_i64, %side_view[0] : i64, view<5xi64>
+  view.store %pool_bytes, %side_view[1] : i64, view<5xi64>
+  view.store %plane_count, %side_view[2] : i64, view<5xi64>
+  view.store %sca_plane_bytes, %side_view[3] : i64, view<5xi64>
+  view.store %sca_pos_bytes, %side_view[4] : i64, view<5xi64>
   // second cache region: the drafter's K/V planes (allocation 9), same page geometry
   %draft_origins = scf.if %on -> (buffer) {
-    %region_at = index.constant 104 : offset
+    %region_at = index.constant 144 : offset
     %region = buffer.view %geometry[%region_at] : buffer -> view<5xi64>
     %c9_i64 = scalar.constant 9 : i64
     %draft_block_bytes = scalar.constant 32768 : i64

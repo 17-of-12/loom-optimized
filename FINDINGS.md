@@ -104,6 +104,53 @@ positions is ~75 MB. Same footprint win, no stride change, and the code path the
 defect worth a minimal report (a non-power-of-two position stride breaks elastic commit sizing).
 Detail: `docs/KVINT8-APU-AB.md`, `tools/c2/kvint8-read-20261130/apu-run/NOTES.md`.
 
+### KV storage is 15.78 KiB/token, measured directly — the 8.8 KiB derivation is refuted
+`measured`, 2026-12-02. Committed-bytes slope on the APU: a 36,773-token prompt moved 0.54 GiB,
+a 147,359-token prompt moved 2.165 GiB, so (2.165-0.54) GiB / 110,586 tokens = **15.78 KiB/token**. That is the
+documented 16 KiB, it is what the engine charges at admission, and it matches the independent
+arXiv:2611.29092 arithmetic (bf16 32 KiB -> fp8 16 KiB). The entry below that derived ~8.8 KiB from subtracting
+components out of a pool report is therefore **wrong and superseded**; the subtraction's hidden assumption (that
+nothing else was retained) was the error. Consequence: balthasar's four 127K sessions need ~8.15 GiB of slab, not
+4.17, and the 28 GiB pool is tighter than the corrected model implied. Detail: this entry.
+
+### Prefix extension reuses the prefix — deep agents on the APU are viable
+`measured`, 2026-12-02. Same session, 68,924-token base: first turn **131.8 s**, then appending 3,444 tokens cost
+**13.6 s with 65,536 cached**. So a growing agent conversation pays the delta prefill, not a full re-prefill, and
+the 200 s cold-start cost is paid once per conversation rather than once per turn. This is the single most
+important usability fact for the APU, and it was the open question after the cache fix.
+
+### Two deep sessions exhaust the 28 GiB pool and take the model down
+`measured`. After a 147K session and a 115K session, registration flipped to `failed`, `code 8, "model residency
+is waiting for capacity"`, `/v1/models` empty. Not a fault, not a crash: capacity. Restart recovers. Operationally:
+restart between heavy arms, and do not expect two deep rows to coexist at this pool size.
+Detail: `FINDINGS.md` (this entry), `~/restored3.log` on balthasar.
+
+### The int8 readers were patched but the dispatch never calls their writer
+`measured`, 2026-12-02. The sc17 build registers and runs with **no GPU faults**, and produces incoherent text:
+the model re-reads the prompt and cannot terminate. Cause, from line-level audit: the patched readers dequantize K
+as `int8 x f16 block scale`, but the only kernels writing side-arena scales are `g_ink_kv_prep_store` (launched
+only by `@llm_verify`, which `draft_depth 0` never runs) and `g_ink_kv_prep_store_lv` (zero launch sites). The
+main decode dispatch `@llm_advance` stores pool K/V via `g_ink_sconv1_dyn_kv_prep_store` /
+`g_ink_sconvt_dyn_kv_prep_store`, which the patch chain **never converted** — they still write e4m3 with no
+scale. So K is reinterpreted garbage at all 8 full-attention layers while V stays consistent, which matches the
+symptom exactly (coherent local text, dead long-range attention). Second, smaller mismatch: the SWA pool commit
+writes f16 where the patched SWA fallback reads int8.
+`open`: port the proven int8+scale block into the two `*_dyn_kv_prep_store` kernels, align the SWA commit path,
+and add a dispatch-level end-to-end emulator check — an isolated store->reader round-trip cannot catch a caller
+pairing an old store with a new reader.
+Detail: `docs/KVINT8-SIDECAR-17PLANE.md`, `docs/KVINT8-APU-AB.md`.
+
+### A byte-accounting instrument exists and reproduces the card to 0.6 %
+`measured`, 2026-12-02. `tools/c2/byte-accounting/` attributes every byte a decode step moves to dense, head,
+experts, KV, recurrent state and activations, with each constant re-derived from the deployed program by
+`verify_program.py` (PASS) and 17 selftest invariants. It reproduces the card's 4x124K step: 18.35 GB / 32.1 ms =
+**571.5 GB/s against 575 measured, -0.6 %**. On the APU the same byte model leaves 45 % (1x10K), 78 % (1x127K) and
+31 % (4x127K) of the step unexplained by bandwidth — i.e. **at depth, most of the APU step is not memory traffic**,
+which is the quantitative form of the e4m3-conversion diagnosis. Two model errors were caught by verification: the
+per-visit dense is 100-150 MB (visits 18-41 re-execute blocks 6-17), and there are two c2304 sconv histories, not
+one.
+Detail: `tools/c2/byte-accounting/README.md`.
+
 ### The APU does 100 t/s aggregate at eight short-context streams — no engine deficit
 `measured`, 2026-12-01, balthasar, the deployed fp8 program, 192-token outputs, streaming:
 
