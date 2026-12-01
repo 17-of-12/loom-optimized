@@ -104,6 +104,26 @@ positions is ~75 MB. Same footprint win, no stride change, and the code path the
 defect worth a minimal report (a non-power-of-two position stride breaks elastic commit sizing).
 Detail: `docs/KVINT8-APU-AB.md`, `tools/c2/kvint8-read-20261130/apu-run/NOTES.md`.
 
+### The APU does 100 t/s aggregate at eight short-context streams — no engine deficit
+`measured`, 2026-12-01, balthasar, the deployed fp8 program, 192-token outputs, streaming:
+
+| streams | context | per-session | aggregate |
+|---|---|---|---|
+| 1 | ~1K tok | 23.7 tok/s | 23.7 |
+| 4 | ~1K tok | 12.2 each | 49.0 |
+| 8 | ~1K tok | 12.2-12.8 each | **100.2** |
+| 4 | ~8K tok | 9.3 each | 37.2 |
+| 4 | ~127K tok | 6.5-8.3 each | 29.6 |
+
+Against upstream Loom's claimed ~108 t/s four-stream on the same class of hardware, this refutes the premise that
+our engine leaves a 3x engine deficit: at eight short streams we are within 10 % of their number. Per session the
+cost is depth (23.7 -> 9.3 -> 6.5-8.3), which is the e4m3 conversion and KV traffic we already diagnosed — a
+program property, not a scheduling one. Aggregate roughly doubles per doubling of streams up to 8, so the APU is a
+capacity-and-concurrency machine and a single deep session is the worst use of it.
+Consequence: an engine fork is not justified by performance. The byte-accounting instrument and persistent
+sessions are; speculation for latency, not throughput.
+Detail: `docs/ENGINE-FORK-ASSESSMENT.md`.
+
 ### The instrument's first live reading measures budget, not capability
 `measured`, 2026-11-30, against balthasar `:8402`. 8K depth: repair 18/26 (69 %), retrieval 12/12 (100 %),
 lean 22 skipped (no `lean` binary anywhere here). 32K depth: repair 19/26 (73 %), retrieval 12/12. **Every
