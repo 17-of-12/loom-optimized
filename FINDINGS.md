@@ -185,6 +185,23 @@ kills registration. Detail: `docs/PREFIX-CACHE-CARD-BASELINE.md`.
 
 ## 2026-11-29
 
+### Correction in progress: 16 KiB/token looks right after all, and my 8.8 KiB subtraction is suspect
+`open`, 2026-12-01. An independent paper on **this model** — arXiv:2611.29092, verified against the arXiv API —
+computes Inkling-2-Mini's bf16 KV at **32 KiB/token** (7.76x compression gives 4.37 GiB at 1M tokens), which is
+8 global visits x 2 planes x 1,024 elements x 2 B. At fp8 that is exactly the 16 KiB/token our own docs state
+(`MODEL-GEOMETRY.md:92`, `RESULTS.md:610`) and exactly what the engine charges at admission (`pool_capacity`
+1,835,008 for 28 GiB; f16 917,504 = 32 KiB/token, a clean 2x).
+
+So the entry below — which derived ~8.8 KiB/token from subtracting weights, workspace and storage out of a
+24.91 GiB pool report — is most likely wrong, and the 16 KiB figure is right. The subtraction's assumption that
+nothing else was retained is the weak link. It stays recorded because the arithmetic and its cap argument were
+real; it is now marked as superseded pending one direct measurement: read `pool_resident` and
+`elastic_state_committed_bytes` for the same session at 32K and at 124K, difference them, and divide by the token
+delta. That slope settles it, costs one session on either host, and should have been the measurement in the first
+place. Consequence if 16 KiB holds: balthasar's 4x124K slab is ~8.15 GiB not 4.17, and the 28 GiB pool is
+tighter than the corrected model suggested — but the measured behaviour (four 127K sessions, 27.7 GiB KFD) is
+unaffected either way.
+
 ### KV footprint is ~8.8 KiB/token; 16 KiB/token is the admission rate
 `measured` from `docs/FP8-RESULTS.md:74-82`: 24.91 GiB retained for 772,560 tokens, less weights, workspace and
 storage ⇒ 8,700-8,992 B/token. The cap argument does not depend on the weights estimate: total 27.16 GiB with
