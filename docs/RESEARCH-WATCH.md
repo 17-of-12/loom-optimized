@@ -105,7 +105,7 @@ execution schedules.
 story for *ordering*. Our failure classes are not only bounds — `kernel.subgroup.shuffle` appears 471 times in the
 deployed program, and the swa kernels' bounds bug produced a hang rather than a wrong answer. A happens-before
 obligation class would cover a gap we currently test for rather than prove.
-**Scoped question** (owner: lean-kernel, `docs/03-BACKLOG.md`): can a happens-before graph be expressed over
+**Filed** as `lean-kernel/docs/03-BACKLOG.md` **V-1**. **Scoped question** (owner: lean-kernel): can a happens-before graph be expressed over
 gfx1201 wavefronts and the Loom subgroup primitives we actually use, and is the resulting obligation checkable
 in the L1/L2 rung? This is also candidate related work for REPORT-001's verification section.
 
@@ -122,7 +122,8 @@ rule that a finding needs provenance before it is a finding, and the friction pr
 friction item be traceable to the dispatch that produced it. It also names a risk we have not instrumented —
 a finding carried into the wrong project (which has happened: security framing in loom-optimized, a stale
 Nemotron note).
-**Owner**: pi agent infrastructure (this repo only borrows the provenance convention).
+**Owner**: pi agent infrastructure (this repo only borrows the provenance convention). Not filed in a repo we
+own — the harness lives outside these trees, so this stays a note here deliberately.
 
 ---
 
@@ -134,7 +135,7 @@ Nemotron note).
 **Why it matters here.** An alternative shape for Mnemosyne: persistent learning without a writable Engram
 table, and without context growth. Not a substitute for the donor-graft programme — it is trained, and our open
 question there is whether a *transplanted* table carries knowledge.
-**Owner**: engram-transplant (`docs/DECISIONS.md`), as prior art for the latent-memory control arm.
+**Filed** as `engram-transplant/docs/DECISIONS.md` **D-028**, as prior art for the latent-memory control arm.
 
 ---
 
@@ -147,7 +148,8 @@ trajectories, deterministic monitoring overhead in microseconds.
 **Why it matters here.** REPORT-001's method section has no instrumentation story for "was the record tampered
 with or merely compacted away", and our sessions run for days across hundreds of subagents. The hash-chained
 record is the cheap half and would fit the friction ledger.
-**Owner**: pi / REPORT-001. Security-adjacent items stay out of this repo by policy.
+**Filed** in `report-001/docs/BACKLOG.md` (added 2026-12-02) as the record-intactness question. Security-adjacent
+items stay out of this repo by policy.
 
 ---
 
