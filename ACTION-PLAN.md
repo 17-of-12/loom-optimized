@@ -39,7 +39,14 @@ Measured facts to plan against:
    calls), and align the SWA f16 commit with the int8 fallback read. Two motives: quality 6.10x on score error,
    and the depth cost is conversion — int8 converts with a plain `cvt`. My recommendation: **finish it**, one more
    round, because the alternative (f16 KV) does not fit the pool at 127K and e4m3 stays slow.
-2. **Card: re-test `prefix_cache_capacity 8`?** Your production card is currently on `draft2` with cap 2 — the
+2. **Card config — determined, `docs/CARD-DEPLOY-CONFIG.md`.** Current loaded doc is `draft2` (cap 2,
+`draft_depth 2`, `continuation_epochs 1`); every field is now either measured or named undetermined.
+Recommendation: **no functional change today** — keep cap 2 until a pre-registered cap-8 re-test under the
+resid-20261129 discipline, keep `draft_depth 2` (the draft195b window measured it live; the older "leave at 0"
+verdict was a different shape), never raise `continuation_epochs` to 2 (crashes), and rewrite the stale
+`options.notes` claim. Two values are undetermined and stay as inherited: `max_tokens 32768`, and
+`prefill_capacity > 4096` (only measured on gfx1151, where it does not compile).
+Original question, retained: **re-test `prefix_cache_capacity 8`?** Your production card is currently on `draft2` with cap 2 — the
    same 4,096-token regime the APU was stuck in. The APU measured 285.92 s → 3.19 s at cap 8. This needs a
    window, and the resid-20261129 discipline (a rejected deep round terminally kills registration).
 3. **Publish v0.4.0?** `loom-optimized` has gained, since v0.3.2: gfx1151 readiness, the balthasar bring-up,
@@ -49,10 +56,13 @@ Measured facts to plan against:
 
 ## Ordered work, if you just say "go"
 
-**A. Finish int8 KV (APU, no card).** Port the store block into the two `*_dyn_kv_prep_store` kernels; align the
-SWA commit; add a dispatch-level emulator check (`@llm_advance` two steps, compare full-attention outputs against
-fp8) because an isolated round-trip demonstrably cannot catch this class. Acceptance: registration ready, a
-sensible completion, coherent 127K needle, and decode at 127K measured against 7.06 tok/s.
+**A. ~~Finish int8 KV~~ — DONE 2026-12-02.** Serving-path store kernels converted; whole-program pairing assertion
+(175 pool views, 32 kernels) passes and catches the old build; 14/14 compile roots on both targets; dispatch check
+PASS; APU measures **11.44 tok/s at 127K vs fp8 7.06 (1.62x)** with the needle recovered, at a cost of 17.78 vs
+25.80 at 10K. Detail `docs/KVINT8-COMPLETE.md`. **Remaining decision**: whether to keep two deployment docs (int8
+for depth, fp8 for short context) or one — the numbers say two, because the crossover is real.
+**Next for this lane**: the quality gate. Run the instrument on both arms at 32K, with the per-request
+`max_tokens` raised above the default 2048 so the run measures capability rather than budget exhaustion.
 
 **B. Two things the byte instrument now says are worth trying (cheap, APU).** It names dense weights (1.66 GiB per
 step, session-shared) and experts (1.85 GiB per session) as the two large non-KV terms. Two experiments:

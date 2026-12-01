@@ -125,6 +125,21 @@ is waiting for capacity"`, `/v1/models` empty. Not a fault, not a crash: capacit
 restart between heavy arms, and do not expect two deep rows to coexist at this pool size.
 Detail: `FINDINGS.md` (this entry), `~/restored3.log` on balthasar.
 
+### int8 KV is complete and 1.62x faster at depth — the fix was the writer, not the geometry
+`measured`, 2026-12-02. The previous entry's diagnosis was right: the serving dispatch stored pool K/V through
+kernels the patch chain never converted. With `g_ink_sconv1_dyn_kv_prep_store` (+`_rdna4`) and
+`g_ink_sconv_commit_kv_c1024` converted to int8 + side-arena f16 block scales, the APU measures **11.44 tok/s at
+127K against fp8's 7.06 (1.62x faster)**, needle recovered at 127,402 tokens, "17 x 23" -> 391, registration ready,
+no `GCVM_L2` faults. Cost, reported honestly: **17.78 vs 25.80 tok/s at 10K** (1.45x slower) and prefill 462 vs
+633 tok/s — int8 KV is a depth-regime format, not a universal one.
+The durable fix is not the patch but `check_pairing.py`: it enumerates all 175 pool-plane views across 32 kernels
+and refuses when a read and a write disagree in format. Against the pre-fix build it reports exactly the 2 broken
+sites. An isolated store->reader round-trip cannot catch a dispatch pairing an old writer with a new reader; a
+whole-program pairing assertion can.
+`open`: the quality gate. No KL, top-1 or capability suite has been run on either arm, so "SHIP" here rests on
+behaviour and on the offline 6.10x study, not on a measurement of this program.
+Detail: `docs/KVINT8-COMPLETE.md`.
+
 ### The int8 readers were patched but the dispatch never calls their writer
 `measured`, 2026-12-02. The sc17 build registers and runs with **no GPU faults**, and produces incoherent text:
 the model re-reads the prompt and cannot terminate. Cause, from line-level audit: the patched readers dequantize K
