@@ -62,6 +62,30 @@ transient compared against a warm run. Detail: `docs/STRIX-HALO-BALTHASAR.md` §
 recommendation in `docs/STRIX-HALO-BALTHASAR.md` §2.
 Detail: `docs/STRIX-HALO-BALTHASAR.md` §2b.
 
+### int8 KV will not load on the APU, and the trigger is the 1088-byte stride
+`measured`, 2026-11-30, seven attempts. The patched int8 program (store → read → storage, all fail-closed
+patchers passing, 1,587 kernels compiled with 0 errors 0 warnings) dies at registration with a GPU protection
+fault in the **parameter phase**: `GCVM_L2_PROTECTION_FAULT_STATUS 0x00841051`, `PERMISSION_FAULTS 0x5`,
+`MAPPING_ERROR 0x0`, `RW 0x1` — the page is **mapped but not writable**, i.e. a write into pool memory the
+host had not committed, not a bounds error.
+
+The combination matrix isolates it: `fp8-llm + int8-storage` (stride 1088) **also fails**, and so does a
+3-row arena that is *smaller* than the fp8 arena that works. So it is not the kernels, not the arena size, not
+overcommit. The stride value itself is the trigger, and f16 (stride 2048) loads and ran the same day.
+
+Mechanism, from strace: the host reserves 16 x 1 GiB `PROT_NONE` chunks and commits them `RW` as needed, then
+a 33.97 GiB `PROT_NONE MAP_NORESERVE` window; fp8 gets a 48.3 GiB window for the same pool. First fault lands
+at pool-absolute ~21.6 GiB against a committed peak of 18.4 GiB — the GPU writer ran **3.2 GiB past the commit
+front**. That is host-side elastic commit scheduling in loom-serve 0.3.0 meeting an int8 geometry.
+
+**The design fix is obvious in hindsight and it avoids the trigger entirely: do not change the position
+stride.** Keep the KV data plane at 1,024 B/position (int8 fills exactly the space e4m3 used) and put the
+per-32 block scales in a **separate side arena** — 8 B per plane per position, 16 planes, which at 589,824
+positions is ~75 MB. Same footprint win, no stride change, and the code path the APU already runs stays intact.
+`open`: re-patch on that layout and retry the APU A/B; and separately, this looks like an upstream loom-serve
+defect worth a minimal report (a non-power-of-two position stride breaks elastic commit sizing).
+Detail: `docs/KVINT8-APU-AB.md`, `tools/c2/kvint8-read-20261130/apu-run/NOTES.md`.
+
 ### The instrument's first live reading measures budget, not capability
 `measured`, 2026-11-30, against balthasar `:8402`. 8K depth: repair 18/26 (69 %), retrieval 12/12 (100 %),
 lean 22 skipped (no `lean` binary anywhere here). 32K depth: repair 19/26 (73 %), retrieval 12/12. **Every
