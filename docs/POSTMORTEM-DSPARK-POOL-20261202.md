@@ -127,3 +127,38 @@ refutation of `--parameter_idle_ms`, and the fact that every published capacity 
 What does not: the headline. Drafting is not a 21 GiB feature; it is a ~1.9 GiB feature that was validated
 at **2 sessions x 196,608**, where it measured **+49 % aggregate (67.0 -> 99.5 tok/s)** and was shipped as
 arm C. It was then deployed on a **4-row** deck, which is a shape the window never tested.
+
+## Second correction (2026-12-02, measured): the region tracks context, and the head is a loss on gfx1151
+
+Measured on strix-play (gfx1151, 28 GiB elastic pool, single and dual session at ~100K prompt tokens,
+`draft_depth` 0 vs 2). Four arms, warm start, one 100K request per arm, `/metrics` draft counters read
+before and after:
+
+| arm | GTT idle | GTT after 100K | decode tok/s | acceptance |
+|---|---|---|---|---|
+| rows 2, draft 0 | 19,105 MiB | 25,313 MiB | **17.98** (128-token run: 17.73) | — |
+| rows 2, draft 2 | 19,820 MiB | 26,540 MiB | **10.29** (128-token run: 10.30) | **0.519** (54 proposed / 28 accepted) |
+| rows 4, draft 0 | 19,105 MiB | 25,313 MiB | 17.78 | — |
+| rows 4, draft 2 | 19,820 MiB | 26,540 MiB | 10.30 | — |
+
+Two findings, one of which refutes the previous correction:
+
+1. **The draft region is not sized by rows.** Rows 2 and rows 4 are identical to the megabyte, idle and at
+   depth. The observed idle delta (+715 MiB) matches `context_capacity x 4096 B` (196,608 x 4,096 B =
+   805 MiB) with a little lazily unallocated, so the sizing argument is context, not `rows x context`. The
+   earlier "3.0 GiB at rows 4" inference in the first correction is **wrong and is withdrawn**; the
+   `draft195b` 1.50 GiB figure at 2 x 196,608 is consistent with a pool argument of two contexts there,
+   which is a different geometry, not a contradiction to be resolved here.
+
+2. **On the APU the head is a throughput loss, with real acceptance.** Acceptance is 0.519 at 100K depth
+   (0.375 on a trivial prompt), so the drafter is working: 54 proposals, 28 accepted. It still runs decode
+   at 10.30 vs 17.73 tok/s single-session (-42 %), and two concurrent 100K sessions aggregate 24.39 vs
+   26.85 tok/s (-9 %), with GTT 27,118 vs 25,377 MiB. At depth the verify pass costs more on this device
+   than the ~2 tokens per pass it returns. The card's +49 % (`draft195b`) stands as a card measurement; it
+   does not transfer to gfx1151.
+
+3. **The 21 GB figure does not reproduce here.** The head's own cost is 0.7 GiB idle and 1.2-1.7 GiB at
+   depth. No 21 GiB footprint appears with `draft_depth 2` on this package, and the only draft artifact on
+   disk is the 402 MB `dspark-Inkling-2-Mini-Q8_0.gguf`. If 21 GB was observed, it was a different
+   artifact or a different package, and that needs its own provenance before it becomes a design
+   constraint.
