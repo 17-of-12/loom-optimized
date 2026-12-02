@@ -104,6 +104,43 @@ positions is ~75 MB. Same footprint win, no stride change, and the code path the
 defect worth a minimal report (a non-power-of-two position stride breaks elastic commit sizing).
 Detail: `docs/KVINT8-APU-AB.md`, `tools/c2/kvint8-read-20261130/apu-run/NOTES.md`.
 
+### The "34 ms is per-launch dispatch re-entry" reading was wrong — Δ is device-side
+`correction` + `documented`, 2026-12-02. Superseded claim: `docs/APU-TIMING-20261202.md`
+§3–§6 (original form) — at 1K, 34.2 ms of the 61.7 ms step (25.5 µs × 1,339 launches) was read
+as **per-launch dispatch re-entry** (55 % of the cont-H step "is re-entry, not work"), with the
+CU/wall inflation attributed to "KFD queue re-entry under co-tenancy". That reading is **wrong**.
+Source audit (line numbers verified): a decode step is one Loom command, recorded once into one
+reusable HAL command buffer (`text/stages.c:318-322`, `command/hal_command_buffer.c:366-446`),
+submitted with one non-blocking `iree_hal_queue_execute` (`execution/execution.c:315-339`); the
+host waits exactly once per step on the feedback semaphore (`execution.c:501-506`). All ~1,339
+dispatches ride as blocks in one AQL submission packet (`queue/aql/queue.c:847-862`), and the
+per-dispatch profile spans are stamped by GPU **firmware on the device** (`queue/aql/packet.h:101-104`).
+So Δ = CU-sum − wall is device-side (firmware per-packet overhead + span overlap), not host time.
+A host-block story cannot produce CU-sum > wall in any regime, yet CU-sum exceeds wall in the
+solo single-request arms with no GPU co-tenant (`tools/c2/apu-profile-20261202/decomp.json`:
+f10k2 31.63 vs 27.6 ms; f127k 106.72 vs 80.12 ms). `host_execution_*_total=0` is structural —
+the AMD GPU profile driver supports only the QUEUE / DISPATCH / EXECUTABLE-METADATA families
+(`runtime/src/iree/hal/driver/amd/gpu/profile.c:626-633`), so those counters had nothing to sum;
+they were misread as missing attribution. Unaffected: the census (1,338.8/step), the microbench
+(24.8/8.6/3.6/2.9 µs vs batch depth), the CU/wall table, and the fusion estimate (≈6.8 ms/step
+at 1K, ≈11 %; ≈1.7 ms at 10K, ≈5 %). Detail: `docs/APU-TIMING-20261202.md` (correction block),
+`docs/APU-SUBMISSION-20261202.md` (code trace).
+
+### V2 attention (4 KB LDS page staging) halves the 127K kernel — +35.7 % end-to-end
+`measured`, 2026-12-02, balthasar, contended (no quiet window; clean-box verdict INCONCLUSIVE
+per the pre-registered boundary). `g_ink_attn_split` — the kernel carrying 44 % of decode time
+at 127K (`docs/APU-KNOBS-20261202.md`) — with V2 (4 KB K/V page staged to LDS, wave 0,
+`pipeline(16)` burst, one workgroup barrier; stock per-token compute from LDS): **−48.6 % kernel
+time at 127K (3495 → 1798 µs/launch)** and **+35.7 % end-to-end (17.98 → 24.40 tok/s)**, three
+interleaved pairs with per-pair kernel ratios 0.514 / 0.517 / 0.513, **bit-identical to stock in
+L1 on all three cases** (cross worst 0.0 in A/B/C; negative controls v1bad/v2bad fail as
+required), needle (ZQ-4417-K, 126,839-token prompt) and arithmetic (139,759-token prompt → 391)
+checks passed, sibling kernels unchanged (`g_ink_attn_split_swa` 34.5 vs 34.6 µs). At 10K the
+same variant is −30.8/−30.7 % kernel with +2.0/+4.6 % e2e (attn is ~4–6 % of dispatch at 10K).
+The V1 fallback trigger (≥2× contended regression) did not fire; :8402 restored to stock and
+re-verified. Detail: `/home/user/projects/inkling/docs/APU-ATTN-V2-20261202.md`,
+`/home/user/projects/inkling/tools/c2/attnvar-20261202/`.
+
 ### KV storage is 15.78 KiB/token, measured directly — the 8.8 KiB derivation is refuted
 `measured`, 2026-12-02. Committed-bytes slope on the APU: a 36,773-token prompt moved 0.54 GiB,
 a 147,359-token prompt moved 2.165 GiB, so (2.165-0.54) GiB / 110,586 tokens = **15.78 KiB/token**. That is the

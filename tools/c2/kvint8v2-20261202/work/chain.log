@@ -1,0 +1,69 @@
+kvint8v2 composition chain — defined order: V2 -> int8(store,read,storage) -> dynfix
+inputs (copies): work/stock.loom work/storage.loom
+== stage 0: input sha gate ==
+  stock.loom    113c95b7adade76d OK
+  storage.loom  5133094f7abd220a OK
+== stage 1: V2 (patch_v2.py unmodified) on stock ==
+  [pre-check] V2 required sites in current program state
+    v2 marker (absent):            found 0 expected 0  OK
+    launch header:                 found 1 expected 1  OK
+    near loop header:              found 1 expected 1  OK
+    far loop header:               found 1 expected 1  OK
+    near scalar reduce:            found 1 expected 1  OK
+    far scalar reduce:             found 1 expected 1  OK
+    kernel name %cLDS (free):      found 0 expected 0  OK
+    kernel name %lds (free):       found 0 expected 0  OK
+    kernel name %ldsv (free):      found 0 expected 0  OK
+    kernel name %v2zero (free):    found 0 expected 0  OK
+    buffer.alloca (none yet):      found 0 expected 0  OK
+    kernel.barrier (none yet):     found 0 expected 0  OK
+  [stage] V2 on stock
+  stage 1 output sha256=9f9f0426a1bd3ea4 OK (matches deployed Inkling-attnv2)
+== stage 2: int8 store (patch_sidecar.stage_store, published pin intact) ==
+  [pre-check] store required sites in current (V2) state:
+    Q4K anchor (offset8s insert):  found 1 expected 1  OK
+    store K block (2 twins):       found 2 expected 2  OK
+  [stage] int8 store on V2 output
+CHAIN REFUSED: stage 2 (int8 store): stage exited rc=1 (verbatim FAIL line above)
+  the published store stage pins its INPUT to the stock program
+  (sha 113c95b7…); the current program is the V2 output
+  (sha 9f9f0426…).  The store region itself is disjoint (pre-check
+   passed), so this stop is the chain's composition gate, not a
+   site conflict — the site-level conflict is in the NEXT stage
+   (int8 read, g_ink_attn_split), documented in diagnostic D1.
+
+CHAIN HALTED.  No stage-2/3/4/5 artifacts written; the
+composition package ~/models/Inkling-int8v2 is NOT built and
+nothing is deployed to the APU.
+== D1: order A anatomy (repinned store, then read-site audit) ==
+  repinned store on V2 output: applied (anchor 1/1, K block 2/2,
+    inv_store invariants passed)  sha256=95d73949f32e00c5
+  read-stage site audit for g_ink_attn_split (V2+store state):
+    pos_bytes line (indent 6):     found 1 expected 1  OK
+    ko_base line (indent 10):      found 1 expected 1  OK
+    K read unit @ indent 14:       found 0 expected 2  MISMATCH
+    K read unit @ indent 16 (V2 else branch): found 2 expected 2  OK
+  V2-introduced K sites with NO int8 read template:
+    staging pool K load (e4m3):    found 4 expected 2  MISMATCH
+    phase-2 LDS K load (e4m3):     found 2 expected 2  OK
+  published stage_read on this state (verbatim refusal):
+  D1 verdict: unit(14) sites 0!=2 while indent-16 copies exist at 2 —
+    V2 MOVED the stock K read into the re-indented partial-page else
+    branch and replaced the full-page pool K read with the LDS staging
+    read; the int8 read patch has no template for the latter.
+== D2: order B (int8 first, then V2), unmodified patchers ==
+  [stage] int8 store (stock)
+  [stage] int8 read
+  [stage] int8 storage
+  int8 chain: llm sha 37e60bdc04e14662  storage sha 02d7ffbb8b9d6ac0  OK (match published pins)
+  [stage] int8 dynfix
+  dynfix: sha e5395f7bc5b6307c  OK (matches deployed int8v3)
+  V2 on dynfix output: REFUSED  sha_mismatch: e5395f7bc5b6307c != 113c95b7adade76d
+== D3: forcing V2 onto the int8 output (sha pin bypassed) ==
+  V2.patch() APPLIED (its own site checks pass — the near/far loop
+    headers, launch header and reduce lines are untouched by int8)
+    artifact sha256=7feb925c2a2c472b  /home/user/projects/loom-optimized/tools/c2/kvint8v2-20261202/work/forced/forced-int8v2.loom
+  check_pairing.py rc=1:
+    paged K   : 33 sites (W 4, R 29) family ['e4m3', 'int8']
+    kvint8-dynfix: FAIL: paged K format split: families ['e4m3', 'int8'] (writers ['g_ink_kv_prep_store', 'g_ink_kv_prep_store_lv', 'g_ink_sconv1_dyn_kv_prep_store', 'g_ink_sconvt_dyn_kv_prep_store']; readers ['g16_ink_attn_split_listed', 'g_ink_attention_flash2_partial', 'g_ink_attention_flash2_partial_rdna4', 'g_ink_attention_flash2_ts2', 'g_ink_attention_flash2_ts2_rdna4', 'g_ink_attn_split', 'g_ink_attn_split_span', 'g_ink_attn_split_span_l1'])
+    PAIRING FAIL (1 violations)
