@@ -1,3 +1,23 @@
+### Measurement host is strix-play; inference hosts are not test beds
+`documented`, 2026-12-02. Clean gfx1151 numbers come from **strix-play (192.168.6.143)** - hrx-loom 0.3.0 in
+`~/loom03`, the 17 GB fp8 package sha-verified, `~/apuprof/` harness, `halogen.service` left enabled/inactive.
+balthasar and casper are **inference hosts**: read-only for us, no experiments, no restarts to stabilise a
+measurement. balthasar's own non-ROCm co-tenant moves the iGPU power budget and made consecutive arms of the
+same program differ 2x (stock 9.67 then 5.65 tok/s in one window), while strix-play reproduced the same stock
+program at 18.18-18.36 tok/s across four arms. A window that needs the co-tenant gone is not a measurement
+window - it is a request to break someone's inference.
+
+### int8 KV on the clean host: +11.7 % at 127K, and it costs bytes
+`measured`, 2026-12-02, strix-play, 2 interleaved ABBA pairs, `docs/APU-KVINT8-CLEAN-20261202.md`.
+127K: fp8 18.173 vs int8 20.292 tok/s (**+11.7 %**, within-pair 1.114/1.119); 10K: 37.65 vs 38.21 (**+1.5 %**) -
+so the "short-context cost" of int8 seen earlier (17.78 vs 25.80) does not exist on a clean box; it was the
+co-tenant. `g_ink_attn_split` 31,840 -> 26,094 ms (-18.0 %), store 76.4 -> 84.1 ms (+10.1 %), prefill TTFT
+165.1 -> 152.4 s. **int8 is 17,408 B/position vs fp8's 16,384 - 6.25 % larger**, so the win is cheaper
+dequantisation, not capacity: at 127K resident that is 2,320 vs 2,184 MiB, irrelevant against a 28 GiB pool and
+a 147,456-position ceiling. The earlier 11.44-vs-7.06 comparison is void: both absolutes and the ratio (1.62 ->
+1.12) were co-tenant artifacts. Composed int8+V2 is worth at most ~+1.7 tok/s (+7 %) over V2 alone by measured
+kernel time - and it does not build (see the composition entry).
+
 # FINDINGS — an append-only ledger
 
 Every durable finding lands here **as it is made**, newest first, one entry per fact. The detail lives in the
