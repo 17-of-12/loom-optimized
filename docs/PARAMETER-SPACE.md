@@ -53,7 +53,7 @@ values:
 | `context_capacity` | 16384 | **196608** | per-row logical context limit |
 | `prefill_capacity` | 512 | **2048** | max tokens admitted to one submission across all rows |
 | `max_tokens` | 512 | **4096** | default output limit |
-| `draft_depth` | 0 | **0** | speculation proposals per anchor, 0..15 |
+| `draft_depth` | 0 | **0** | speculation proposals per anchor, **0..7** — the program's own `@require` cap (`prepare.loom:95`; runtime code 3 outside 0/1..7). Memory consequence at 192K: a nonzero depth retains ~21.4 GiB of pool `cached` state per 4×60K burst → terminal code 8; `draft_depth 0` is the validated setting (`docs/POSTMORTEM-DSPARK-POOL-20261202.md`) |
 | `checkpoint_capacity` | 0 | default | explicitly pinned endpoint slots |
 | `session_cache_capacity` | automatic | default | evictable idle histories beyond resident rows |
 | `prefix_cache_capacity` | automatic | default | evictable exact intermediate-prefix endpoints |
@@ -82,7 +82,7 @@ with the server's own counters. Measured behaviour that makes them interesting (
 | 4 | `admission_overtakes` | with 2 agents, a fitting request waiting behind a long prefill is latency the operator feels | JSON + restart | fairness |
 | 5 | `rows`/`max_sessions` | concurrency ceiling; memory-bound at 2 x 192K | JSON + restart | OOM |
 | 6 | kernel source transforms (Flash2 tiling, dispatch order) | unknown upside; no profiler, no config surface, no oracle yet | days | high |
-| 7 | `draft_depth` | speculation; costs KV memory this card does not have at 192K | JSON + restart | memory + semantics |
+| 7 | `draft_depth` | speculation; **measured 2026-12-02**: 21.4 GiB of pool `cached` retained per 4×60K burst at depth 2 vs 0.010 GiB at 0 → terminal code 8 on the 28 GiB pool; valid range 0..7, keep 0 at 192K (`docs/POSTMORTEM-DSPARK-POOL-20261202.md`) | JSON + restart | memory + semantics |
 
 ## 5. Things explicitly NOT in the space
 

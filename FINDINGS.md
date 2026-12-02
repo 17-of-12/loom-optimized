@@ -1,3 +1,24 @@
+### The card's "capacity exhaustion" was draft_depth 2 retaining 21.4 GiB of pool state — not a pool budget
+`correction` + `measured`, 2026-12-02. Superseded reading: casper's code-8 refusals ("model residency is
+waiting for capacity", `registration: failed`, all requests 503 until restart) were the known
+elastic-pool residency defect and were chased as a pool-budget / `--parameter_idle_ms` problem; two
+investigations closed neutral on that reading. They were not. `draft_depth 2` (shipped 2026-11-30 13:00,
+ledger row 10) makes the model's own MTP-block drafter retain draft state in the pool: on a clean gfx1151
+host a 4×60K burst leaves **21.406 GiB in the pool's `cached` bucket at depth 2 vs 0.010 GiB at depth 0**
+(0.052 after the second burst), committed 26.250/26.805 GiB against the 28 GiB limit, and the SDK
+escalates the refusal into a **terminal `registration: failed`, error code 8**, that only a restart
+clears; the next burst is 4×503 and depth-2 requests returned 0 output tokens. Startup reservation is
+nearly identical across depths (48.067 vs 47.578 GiB; the speculation booking is ~0.47 GiB), so the cost
+is runtime retention, not booking. Removing `--parameter_idle_ms=15000` changed nothing — the failure
+reproduces on the first burst after a clean start. `draft_depth 8` is illegal (`prepare.loom:95`
+`@require draft_depth <= 7`, code 3); the valid range is 0 or 1..7, and the 0..15 printed in
+`docs/PARAMETER-SPACE.md` was wrong. The published capacity numbers (772,560 resident tokens across
+4×193,140 at 27.16 GiB; 121 tok/s aggregate at 4×124K) were all measured at `draft_depth 0` — which is
+why they always fit. Fix: `draft_depth 0` is the validated config for 4×192K
+(`deploy/deploy-fp8-4x192k-big.draft0.json`); at 192K context there is no legal depth at which the draft
+path both pays and survives the pool (depth 0 keeps 18.08–18.32 tok/s at 127K, anchor-matching).
+Detail: `docs/POSTMORTEM-DSPARK-POOL-20261202.md`, `docs/dspark-draft8-verdict.md`.
+
 ### Measurement host is strix-play; inference hosts are not test beds
 `documented`, 2026-12-02. Clean gfx1151 numbers come from **strix-play (192.168.6.143)** - hrx-loom 0.3.0 in
 `~/loom03`, the 17 GB fp8 package sha-verified, `~/apuprof/` harness, `halogen.service` left enabled/inactive.

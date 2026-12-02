@@ -214,10 +214,10 @@ depth at which speculation currently pays on this card at this pool size.
 
 ## 6. Protocol, artifacts, and reproduction
 
-- Decks: `dspark-draft8-verdict/k-draft{0,2,8}.json` (built by `mkdecks.py`) — the deployed base
+- Decks: `dspark-draft8-verdict/k-draft{0,2,8}.json` (built by `tools/c2/mkdecks.py`) — the deployed base
   (rows 4, ctx 196608, prefill 4096, max_tokens 32768, prefix 2, epochs 1, max_sessions 4) with
   `draft_depth` 0 / 2 / 8.
-- `burst4.py` — 4 concurrent fresh sessions, distinct ~60 K prompts (165000 chars ≈ 59.9 K tokens
+- `tools/c2/burst4.py` — 4 concurrent fresh sessions, distinct ~60 K prompts (165000 chars ≈ 59.9 K tokens
   at the measured 2.755 chars/token), 256 max tokens, per-request JSON (ok/status/ttft/gen_s/
   chunks/tok_s/usage or error body).
 - `dspark_arm.sh` — the arm: start → await registration (ready/failed) → pool dump → burst 1 →
