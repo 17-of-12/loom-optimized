@@ -95,3 +95,4 @@ What would have caught it in hours:
   cached → code 8, d0 4/4 twice at 0.010 GiB, 18.08–18.32 tok/s (commit `d3b33ba`,
   `docs/dspark-draft8-verdict.md`).
 - 2026-12-02 — This postmortem; `draft_depth 0` is the validated 4×192K configuration.
+- 2026-12-02 (17:38–17:52 UTC) — **Production shape (4×190K, rows 4 × 196,608) soaked post-fix on the card:** 4/4 ×2 concurrent bursts in the same server session (no restart) + deep single session 190,059 prompt → 256 tok + shallow sanity; pool committed/peak 27.191 GiB (reproduces the 27.16 GiB draft-0 capacity figure to 0.03), active cached 1.471 GiB after both bursts (row-slab class, no retention growth), `registration: ready` / incarnation 1 throughout, zero fault lines, card VRAM 26.79 → 27.17 GiB (ledger row 12; raw evidence `evidence/prod-soak-4x190k-20261202/`).
