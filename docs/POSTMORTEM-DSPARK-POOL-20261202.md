@@ -96,3 +96,34 @@ What would have caught it in hours:
   `docs/dspark-draft8-verdict.md`).
 - 2026-12-02 — This postmortem; `draft_depth 0` is the validated 4×192K configuration.
 - 2026-12-02 (17:38–17:52 UTC) — **Production shape (4×190K, rows 4 × 196,608) soaked post-fix on the card:** 4/4 ×2 concurrent bursts in the same server session (no restart) + deep single session 190,059 prompt → 256 tok + shallow sanity; pool committed/peak 27.191 GiB (reproduces the 27.16 GiB draft-0 capacity figure to 0.03), active cached 1.471 GiB after both bursts (row-slab class, no retention growth), `registration: ready` / incarnation 1 throughout, zero fault lines, card VRAM 26.79 → 27.17 GiB (ledger row 12; raw evidence `evidence/prod-soak-4x190k-20261202/`).
+
+## Correction (2026-12-02, later the same day): the 21.4 GiB was deactivated weights, not drafter state
+
+The "actual mechanism" section above attributes the failure to drafter state retained in the pool. **That
+attribution is wrong**, and the measurement that refutes it is in this same document's sibling records.
+
+1. The measured draft charge is small and was measured before this deployment: `draft195b-20261130`
+   reports it as **drafter weights 0.3635 GiB** (the `parameters.*.reserved` delta) plus a **1.50 GiB
+   draft region** sized by the *2 x 196,608* target shape, with the pool capacity carved
+   **1,835,008 -> 1,468,000** token slots and the region appearing in no byte channel. 1.86 GiB is not 21 GiB.
+2. `cached` is not a draft bucket. In the post-fix production soak, the draft-0 baseline reads
+   `cached` **19.959 GiB** while `parameters.primary.active` is `false` — the 16.19 GiB of weights held
+   after the 15 s `parameter_idle_ms` deactivation, plus row slabs. After a burst that actually serves,
+   `cached` falls to **1.211-1.471 GiB** with the weights active again. So `cached` tracks whether the
+   weights were deactivated, not whether the drafter ran.
+3. In the draft-2 failure the burst returned 0/4 in ~7 s, so the weights were never reactivated and stayed
+   in that cache: 21.406 GiB. It is a **symptom of the failed burst**, not its cause.
+
+The leading explanation, to be confirmed rather than assumed: the draft region is sized by
+**rows x context**, so a `rows 4` deck at `context_capacity 196608` asks for a region about twice the
+1.50 GiB one validated at two sessions, while the four 192K sessions have already committed ~26.8 GiB of
+the 28 GiB pool. The region cannot be backed, the SDK answers code 8, and the terminal escalation makes it
+permanent. That is a shape mismatch, not retained state.
+
+What survives unchanged from above: the symptom, the terminal escalation, the restart-only recovery, the
+refutation of `--parameter_idle_ms`, and the fact that every published capacity number was taken at
+`draft_depth 0`.
+
+What does not: the headline. Drafting is not a 21 GiB feature; it is a ~1.9 GiB feature that was validated
+at **2 sessions x 196,608**, where it measured **+49 % aggregate (67.0 -> 99.5 tok/s)** and was shipped as
+arm C. It was then deployed on a **4-row** deck, which is a shape the window never tested.

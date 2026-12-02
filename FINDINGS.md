@@ -1,3 +1,16 @@
+### CORRECTION: the draft feature costs ~1.9 GiB, not 21.4 GiB - the 21.4 reading was deactivated weights
+`correction` + `measured`, 2026-12-02. Supersedes the headline of the entry below ("draft_depth 2 retaining
+21.4 GiB of pool state"). The measured draft charge, from `inkling/tools/c2/draft195b-20261130/RESULTS.md`
+(2026-11-30, pre-registered, SHIPPED arm C): drafter weights **0.3635 GiB** plus a **1.50 GiB region** sized by
+the 2 x 196,608 shape, pool capacity carved 1,835,008 -> 1,468,000 slots. `cached` is not a draft bucket: the
+draft-0 production baseline reads `cached` 19.959 GiB with `parameters.primary.active=false` (16.19 GiB of
+weights after the 15 s idle deactivation) and falls to 1.211-1.471 GiB once a burst reactivates them. The
+draft-2 failure burst returned 0/4 in ~7 s, so the weights were never reactivated and the bucket read 21.406
+GiB - a symptom, not the cause. Leading cause, to be confirmed: the region is sized by rows x context, so a
+`rows 4` deck at 196,608 asks for ~2x the validated 1.50 GiB while four 192K sessions have committed ~26.8 GiB
+of 28. The real finding is a shape mismatch: drafting was validated at **2 sessions x 196,608**, where it
+measured **+49 % aggregate (67.0 -> 99.5 tok/s)**, and deployed on a **4-row** deck the window never tested.
+
 ### The card's "capacity exhaustion" was draft_depth 2 retaining 21.4 GiB of pool state — not a pool budget
 `correction` + `measured`, 2026-12-02. Superseded reading: casper's code-8 refusals ("model residency is
 waiting for capacity", `registration: failed`, all requests 503 until restart) were the known
