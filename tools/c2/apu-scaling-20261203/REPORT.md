@@ -7,6 +7,7 @@ Ryzen AI MAX+ 395 iGPU, `MemTotal 130,504,352 kB`) · **Service:** `loom-serve-a
 | | |
 |---|---|
 | **Gate verdict** | **PASS** (all 8 rules; `data/GATE.txt`, sha256 `a86a74d6a84938d7…`; identical output on the box and here, verified by md5) |
+| **Config recommendations** | keep `prefill_capacity` 4096 (2048 returns 1.158 GiB and costs 156 s of TTFT for no decode gain); keep `rows` 4 at ≤ 96K contexts but run 192K workloads at 1 row — four concurrent 192K rows finish 11.6 % *slower* than the same four prompts served serially |
 | **The answer to the question** | decode at long context on this box is **not** bandwidth-bound and **not** row-parallel: the service produces **~19–22 tok/s of decode in total for any number of rows from 1 to 4** (η(M)=aggregate(M)/aggregate(1) = 1.000 / 0.871 / 0.869 / 0.953). One row's KV at 192K costs 68.5 GB/s of a 256 GB/s ceiling (205–230 achievable), so the flatness is the **shared/serialised execution pipeline**, not the memory system. |
 | **prefill_capacity 4096 → 2048** | workspace 4,842,323,968 → **3,598,946,304 B** (−1,243,377,664 B = −1.158 GiB, −25.7 %, not the −50 % the linear model predicts), storage 151,379,968 → 75,792,384 (exactly halved), decode **unchanged** (21.528 vs 20.756, +3.7 %), TTFT **+13 %** (1,364.7 s vs 1,208.6 s). Not a throughput lever. |
 | **Production restored** | yes — `serve_deck.sh … inkling-apu-pool64 64gib scaling-restore` at 13:17:55Z, `registration: ready`, pool `limit_bytes 68,719,476,736`, completion `17 x 23 -> 391`, `halogen.service` still `inactive` (`restore.log`) |
@@ -315,6 +316,26 @@ shallow arm also reproduces `apu-concurrency-20261203`'s `head96` r1 number (36.
 35.048, a 5.07 % deviation (inside the 10 % the plan allowed). Combined with §8: deep contexts cost
 decode rate *and* kill concurrency, shallow ones cost neither
 (72.17 tok/s at 4 × 3,996, 35.05 at 4 × 95,996, 20.76 at 4 × 191,996).
+
+### The two config recommendations, and the evidence behind each
+
+| setting | recommend | evidence |
+|---|---|---|
+| `prefill_capacity` | **keep 4096** | 2048 returns only 1,243,377,664 B of workspace (25.7 % of it, not the 50 % the linear model promises), leaves decode where it was (21.528 vs 20.756, +3.7 % = inside the noise band) and costs 156.1 s of TTFT (+13 %) and 12.7 % of wall. The workspace is not where decode's limit is (§8), so there is nothing to buy here — and 4096 is also the compile ceiling, so there is no higher setting to try. |
+| `rows` / `max_sessions` | **keep 4 for contexts ≤ 96K; run 192K workloads at 1 row** | The isolation cost of rows 4 grows with depth: at 3,996 tokens M=4 gives **1.79×** the aggregate (72.17 vs 40.43) in **39 % less** wall (13.87 s vs 4 × 5.70 s); at 95,996 it gives **1.24×** (35.05 vs 28.22) for 5.5 % more wall (424.6 s vs 402.5 s); at 191,996 it gives **0.95×** (20.76 vs 21.78) for **11.6 % more** wall (1,232.9 s vs 4 × 276.3 s = 1,105.1 s). So at 192K four concurrent rows are strictly worse than serving the same four prompts one after another — the only reason to hold rows 4 there is if four sessions must be *live* at once, and each then pays 4.5× the per-row latency. |
+
+### The one-paragraph answer to "what limits decode at 192K"
+
+Not the memory system. One 191,996-token row reads its own KV at 68.5 GB/s against a 256 GB/s
+ceiling (126.7 GB/s on the full byte model, 0.49× of it), and adding rows does not add rate:
+the service produces ≈ 20 tokens/s of decode for 1, 2, 3 or 4 rows alike (21.783 / 18.967 /
+18.927 / 20.756) and divides them evenly among whichever rows are active (per-row 21.783 → 9.483
+→ 6.309 → 5.189), because each extra row contributes its own KV to the same decode step instead of
+sharing the read — the step period grows 45.9 → 105.4 → 158.5 → 192.7 ms, i.e. 4.2× for 4× the KV.
+The same silicon running a different runtime scales 4.2× on 1 → 4 rows (balthasar, 7.06 → 29.56 at
+127K), so what limits decode here is **this service's execution pipeline** (serialised,
+latency-bound single-row steps at ~55 % of achievable bandwidth), not gfx1151 and not its LPDDR5X.
+Until a single row's step approaches the roofline, extra rows can only split the same rate.
 
 ---
 
