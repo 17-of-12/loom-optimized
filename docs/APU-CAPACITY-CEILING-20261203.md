@@ -69,18 +69,21 @@ agents are reachable on this box at all.
 
 ## What four 192K sessions actually need
 
-The measured cost per row is **21.3–27.6 KiB/token**, not the 16 KiB/token the geometry implies:
+Pool committed at each working shape, with resident weights of 16.55 GiB inside that number:
 
-| shape | pool committed | per token |
-|---|---|---|
-| 4 × 47,996 | 26.63 GiB | ~146 KiB per 1K tokens/row… |
-| 4 × 95,993 | 28.19 GiB | |
-| 4 × 191,996 | 30.63 GiB (failed at admission) | |
+| shape | tokens in flight | pool committed | minus weights | implied bytes/token |
+|---|---|---|---|---|
+| 4 × 47,996 | 191,984 | 26.63 GiB | 10.08 GiB | 56.4 KiB |
+| 4 × 95,993 | 383,972 | 28.19 GiB | 11.64 GiB | 31.8 KiB |
+| 4 × 191,996 (refused) | 767,984 | 30.63 GiB at the gate | — | — |
 
-Taking 24 KiB/token as the working figure: 4 × 192,000 = 768,000 tokens ≈ **18.0 GiB of KV**
-plus 16.55 GiB of resident weights ≈ **34.6 GiB**, which is 2.6 GiB past the program's 32 GiB
-belief and comfortably inside the card's 124 GiB. So the gap is small and structural, not
-physical.
+The implied figure falls steeply with context, which means a large fixed term (workspace, the
+SWA ring at 1024 positions per plane, page padding) sits inside the same pool and is being
+attributed to the first tokens. **The marginal cost per token is therefore not yet established**,
+and any capacity plan that assumes either 16 KiB (geometry) or 56 KiB (first measurement) is
+guessing. What is solid: the failure occurs at committed 30.63 GiB against a 32 GiB belief, so
+4 × 192K needs *some* tens of GiB more than the program will ever admit, and the card has 92 GiB
+of headroom past that. The next step is the accounting, not a bigger number.
 
 Three ways to close it, in order of cost:
 
