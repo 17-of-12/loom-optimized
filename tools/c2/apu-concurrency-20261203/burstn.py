@@ -137,11 +137,15 @@ class Measurer:
 
 
 # ------------------------------------------------------------------ one request
-def chat(url, model, prompt, max_tokens, sess):
+def chat(url, model, prompt, max_tokens, sess, temperature=1.0):
     """One streaming chat completion -> ttft / decode rate / usage (driver.py's protocol,
-    including stream_options.include_usage, which the shipped driver.py omitted)."""
+    including stream_options.include_usage, which the shipped driver.py omitted).
+
+    temperature used to be hardcoded 0.0 (the greedy regime BENCHMARK-METHOD.md forbids and that
+    AGENTS.md trap 18 records for c4_ladder.py); it is now an argument, default 1.0, and every
+    summary records the value that was used."""
     body = {"model": model, "messages": [{"role": "user", "content": prompt}],
-            "max_tokens": max_tokens, "temperature": 0.0, "stream": True,
+            "max_tokens": max_tokens, "temperature": temperature, "stream": True,
             "stream_options": {"include_usage": True}}
     req = urllib.request.Request(url + "/v1/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json",
@@ -253,7 +257,8 @@ class Sampler(threading.Thread):
 
 
 # ------------------------------------------------------------------ one round
-def run_round(url, model, prompts, max_tokens, round_name, interval, outdir, tag, context):
+def run_round(url, model, prompts, max_tokens, round_name, interval, outdir, tag, context,
+              temperature=1.0):
     """prompts: [(session, prompt_key, text, measured_tokens)] fired simultaneously."""
     before_status, before_mem = pool(url), meminfo()
     sampler = Sampler(url, os.path.join(outdir, "samples-%s-%s.csv" % (tag, round_name)),
@@ -261,7 +266,7 @@ def run_round(url, model, prompts, max_tokens, round_name, interval, outdir, tag
     sampler.start()
     t0 = time.time()
     with cf.ThreadPoolExecutor(max_workers=len(prompts)) as ex:
-        futs = {ex.submit(chat, url, model, text, max_tokens, sess): (sess, key, mtok)
+        futs = {ex.submit(chat, url, model, text, max_tokens, sess, temperature): (sess, key, mtok)
                 for sess, key, text, mtok in prompts}
         results = []
         for fut in cf.as_completed(futs):
@@ -277,6 +282,7 @@ def run_round(url, model, prompts, max_tokens, round_name, interval, outdir, tag
     ok = [r for r in results if r["ok"] and r.get("usage")]
     sm = {
         "tag": tag, "round": round_name, "model": model, "max_tokens": max_tokens,
+        "temperature": temperature,
         "context_capacity": context, "concurrency": len(prompts), "wall_s": round(wall, 2),
         "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t0)),
         "finished_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t0 + wall)),
@@ -350,6 +356,9 @@ def main():
     ap.add_argument("--append-tokens", type=int, default=3000,
                     help="tokens appended to each session's history for round 2 (head mode)")
     ap.add_argument("--max-tokens", type=int, default=64)
+    ap.add_argument("--temperature", type=float, default=1.0,
+                    help="sampling temperature sent with every request (was hardcoded 0.0, the "
+                         "greedy regime BENCHMARK-METHOD.md forbids - AGENTS.md trap 18)")
     ap.add_argument("--context", type=int, default=196608)
     ap.add_argument("--sample-interval", type=float, default=5.0)
     ap.add_argument("--round-gap", type=float, default=2.0,
@@ -411,7 +420,8 @@ def main():
             if ri:
                 time.sleep(args.round_gap)
             sm = run_round(args.url, args.model, prompts, args.max_tokens, round_name,
-                           args.sample_interval, args.outdir, args.tag, args.context)
+                           args.sample_interval, args.outdir, args.tag, args.context,
+                           args.temperature)
             summaries.append(sm)
             for r in sm["requests"]:
                 fh.write(json.dumps(r) + "\n")

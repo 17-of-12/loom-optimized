@@ -20,6 +20,7 @@ docs printed (`prepare.loom:95`).
 | `k-r8-p4096.json` | strix-play (also balthasar) | gfx1151 Strix Halo | many-shallow-agent deck (rows 8, ctx 147,456, p4096, prefix 8); the anchor deck for the clean-box measurements | `113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224` (stock fp8) |
 | `k-r8-p4096-attnv2.json` | strix-play | gfx1151 Strix Halo | same geometry as `k-r8-p4096`, paired to the attnv2 program (V2 attention, 4 KB LDS page staging; −48.6 % `g_ink_attn_split` at 127K) | `9f9f0426a1bd3ea4…` (llm, byte-identical to the deployed `Inkling-attnv2`) |
 | `i-r8-p4096.json` | strix-play | gfx1151 Strix Halo | int8 KV variant (Inkling-int8v3) of `k-r8-p4096`; +11.7 % e2e at 127K on the clean box | `e5395f7bc5b6307c…` (llm), storage `02d7ffbb8b9d6ac0…` (sidecar) |
+| `inkling-apu-pool64.json` | strix-play | gfx1151 Strix Halo | the `Inkling-attnv2` program with its pool assumption widened to 4,194,304 positions (`pool64`), served at `--memory_bytes=48gib` — the deck that moves the pool from 32 GiB to 48 GiB | `4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef` (llm, patched from `9f9f0426…`; prepare `3a111c8a…`, control `ebe653e0…`, storage `5133094f…`, service `a390abcf…` all unchanged) |
 
 Serve (elastic pool, 28 GiB): `loom-serve --device=amdgpu://GPU-[serial] --model=<deck>
 --pool_backing=elastic --memory_bytes=28gib --listen=0.0.0.0:8402`
