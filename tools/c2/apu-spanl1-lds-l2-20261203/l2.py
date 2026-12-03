@@ -610,9 +610,18 @@ def phase_diff(args):
     b = {r["key"]: r for r in rows_b if r.get("rec") == "run"}
     keys = [s for s in a.keys()]  # insertion order = plan order
     missing = [k for k in keys if k not in b]
-    # token positions in the diff use the LIVE service's tokenizer (arm A after restore);
-    # the window proved the tokenizers of both arms identical (prompt sha identity)
-    model_for_tok = MODELS["A"]
+    # token positions use the LIVE service's tokenizer (the window proved both arms' tokenizers
+    # identical via prompt sha identity); the diff can run while either arm is live
+    model_for_tok = None
+    try:
+        for m in pool_status().get("models", []):
+            if m[1] == "ready":
+                model_for_tok = m[0]
+                break
+    except Exception:  # noqa: BLE001
+        pass
+    if model_for_tok is None:
+        model_for_tok = MODELS["A"]
     out = []
     all_match, prompt_identity = True, True
     for k in keys:

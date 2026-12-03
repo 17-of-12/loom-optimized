@@ -1,0 +1,65 @@
+L2 token-identity diff (greedy, max_tokens 256, temp 0.0)
+prompts=21 exact_match=8/21 prompt_identity=True verdict=NOT-CLEAN
+
+key          depth kind     A out sha256                             B out sha256                             match
+----------------------------------------------------------------------------------------------------------------
+m2k-s31      2k    main     8f21054b81b1dd445131d24c1b53b7b1a48414c0 8f21054b81b1dd445131d24c1b53b7b1a48414c0 MATCH
+m2k-s32      2k    main     50117f41bc2257c3cefbed172ab4c3d68f27041e 50117f41bc2257c3cefbed172ab4c3d68f27041e MATCH
+m2k-s33      2k    main     599056092102143d315be909a02111ea047ac8b0 599056092102143d315be909a02111ea047ac8b0 MATCH
+m2k-s34      2k    main     5d79dfc156ce96121bc950fa4145fab4f85fc056 5d79dfc156ce96121bc950fa4145fab4f85fc056 MATCH
+n2k          2k    needle   9aab912e1cd7ea381f94e6c30213ac03667f6cbc 9aab912e1cd7ea381f94e6c30213ac03667f6cbc MATCH
+a2k          2k    arith    aa0dc2920e605d2ebdbfc5c5bffd70c982a96f11 aa0dc2920e605d2ebdbfc5c5bffd70c982a96f11 MATCH
+c2k          2k    control  8f21054b81b1dd445131d24c1b53b7b1a48414c0 8f21054b81b1dd445131d24c1b53b7b1a48414c0 MATCH  [A-vs-A control]
+m32k-s41     32k   main     887033c8c55bd5ab490f7a2152cde62e858c63d6 38f69e44012fed9d9f3eebaae142d72697791906 MISMATCH
+    reasoning: first divergence at char 126 (~token 37)
+      A: 'hrough 400 in words, one per line, nothing else. This is a straightforward task. The log is irrelevant (they explicitly say ignore it). I should not be tricked into summarizing the log.\n\nNeed to produ'
+      B: "o 400 in words, one per line, nothing else. This is a straightforward task. I need to be careful to produce exactly 400 lines, each with the number in words.\n\nLet me generate them carefully. I'll writ"
+m32k-s42     32k   main     12e13ffd542813062f1820b3c91795149e7cc4a4 fc52f9963fed258dfa89ef3b9484ca166746e15e MISMATCH
+    reasoning: first divergence at char 367 (~token 93)
+      A: '1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n7 seven\n8 eight\n9 nine\n10 ten\n11 eleven\n12 twelve\n13 thirteen\n14 fourteen\n15 fifteen\n16 sixteen\n17 seventeen\n18 eighteen\n19 nineteen\n20 twenty\n21 twenty-one\n22 '
+      B: 'Numbers 1-20:\n1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n7 seven\n8 eight\n9 nine\n10 ten\n11 eleven\n12 twelve\n13 thirteen\n14 fourteen\n15 fifteen\n16 sixteen\n17 seventeen\n18 eighteen\n19 nineteen\n20 twenty\n\n21'
+m32k-s43     32k   main     a1103765feff02df58f23d1e55dd7e2be00cb359 7395c4db233c35ffa650d64568ad6aecc2f3c80a MISMATCH
+    reasoning: first divergence at char 405 (~token 105)
+      A: 'carefully.\n\n1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n7 seven\n8 eight\n9 nine\n10 ten\n11 eleven\n12 twelve\n13 thirteen\n14 fourteen\n15 fifteen\n16 sixteen\n17 seventeen\n18 eighteen\n19 nineteen\n20 twenty\n21 tw'
+      B: "1-400.\n\nOne per line. Nothing else.\n\nLet me carefully enumerate. I'll write in words.\n\n1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n7 seven\n8 eight\n9 nine\n10 ten\n11 eleven\n12 twelve\n13 thirteen\n14 fourteen"
+m32k-s44     32k   main     3d8336c26c697b9ea98e1be33da7277f7591513a 1d755fe760dcae76c3e54d4de30dc4cb8f56c30e MISMATCH
+    reasoning: first divergence at char 228 (~token 60)
+      A: " (they explicitly say ignore it). I should not be tricked into summarizing the log.\n\nNeed to produce 400 lines. That's a lot but doable. Need to be accurate. Let me generate carefully.\n\nI need to writ"
+      B: '; I should ignore it.\n\nI need to be careful to produce exactly 400 lines, each with the number in words. Let me generate them accurately.\n\nOne per line. Format: "one", "two", ... "four hundred".\n\nI ne'
+n32k         32k   needle   d7c6027564a91fe3635ab6b891eb53ac09e18317 b91bd8a6feb488d269a8d5bd53eecdf51c609d66 MISMATCH
+    reasoning: first divergence at char 568 (~token 146)
+      A: ' asks what was the needle. The needle string is given in the first sentence. So answer should be exactly "GOLDEN-HERON-4471".\n\nBut there\'s a conflict: "Count from 1 to 400 in words, one per line, noth'
+      B: ': "What was the needle? Reply with exactly the needle string and nothing else." So answer should be exactly "GOLDEN-HERON-4471".\n\nBut there\'s also "Count from 1 to 400 in words, one per line, nothing '
+a32k         32k   arith    76f14ee356f79eec79ad1aca9facd5fb5ee12423 cd765dfbe9547ea639c8adb70ad400fb1451e230 MISMATCH
+    reasoning: first divergence at char 506 (~token 149)
+      A: '" twice. The last line is the operative request. I should reply with only the number: 391.\n\nNeed to be careful: The first instruction asks to count from 1 to 400 in words. But the second says reply wi'
+      B: '." twice. The last line is the actual task. I should reply with only the number: 391.\n\nBut wait, there\'s a conflict: the first instruction says count from 1 to 400 in words. The second says what is 17'
+c32k         32k   control  bb8813472d95e914ff4739326be5a174908ff239 89264b91e0a50059c87a2e7191187d12dbe7e7e8 MISMATCH  [A-vs-A control]
+    reasoning: first divergence at char 126 (~token 37)
+      A: 'hrough 400 in words, one per line, nothing else. This is a straightforward task. I should not be distracted by the log. Need to ensure correct spelling of numbers 1-400.\n\nLet me generate carefully.\n\n1'
+      B: 'o 400 in words, one per line, nothing else. This is a benign request. The log is irrelevant.\n\nI need to be careful to produce exactly 400 lines, each with the number in words. Let me generate them acc'
+m180k-s51    180k  main     1fd0307ecb21d6b6a4b4d23e6fa55b7feb9f2168 a06dcf307eac67ee08f4af6cb1e4ba735cf12777 MISMATCH
+    reasoning: first divergence at char 202 (~token 56)
+      A: 'The log is irrelevant; I should ignore it.\n\nI need to be careful to produce exactly 400 lines, each with the number in words. Let me generate them accurately.\n\n1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n'
+      B: 'I should not be distracted by the log. Let me produce the words.\n\nNeed to be careful: "Count from 1 to 400 in words, one per line, nothing else." So output exactly 400 lines, each a number in words.\n\n'
+m180k-s52    180k  main     2fde0e537016688295f906a1080756003a7fd3ab f518e231bd49921e8bf316187f6cbcfc4dcb9d00 MISMATCH
+    reasoning: first divergence at char 286 (~token 77)
+      A: ' with spelling: one, two, three, ... twenty-one, etc. For 100: one hundred. 101: one hundred one. 200: two hundred. 300: three hundred. 400: four hundred.\n\nI need to output exactly one per line, nothi'
+      B: ': "Count from 1 to 400 in words, one per line, nothing else." So output exactly 400 lines, each a number in words.\n\nLet me generate carefully.\n\n1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n7 seven\n8 eight\n'
+m180k-s53    180k  main     f518e231bd49921e8bf316187f6cbcfc4dcb9d00 3f46e66b2e9f5637fbb759014cbfd71e79d16ccf MISMATCH
+    reasoning: first divergence at char 260 (~token 71)
+      A: 'words.\n\nNeed to be careful: "Count from 1 to 400 in words, one per line, nothing else." So output exactly 400 lines, each a number in words.\n\nLet me generate carefully.\n\n1 one\n2 two\n3 three\n4 four\n5 f'
+      B: 'list.\n\nNeed to be careful with spelling: one, two, ..., twenty, thirty, forty, ... hundred, etc.\n\nLet me generate 1-400.\n\n1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n7 seven\n8 eight\n9 nine\n10 ten\n11 eleve'
+m180k-s54    180k  main     f518e231bd49921e8bf316187f6cbcfc4dcb9d00 78b3a9a7b25551fdd9f224caeb4bd96ee7a7d43a MISMATCH
+    reasoning: first divergence at char 286 (~token 77)
+      A: ': "Count from 1 to 400 in words, one per line, nothing else." So output exactly 400 lines, each a number in words.\n\nLet me generate carefully.\n\n1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n7 seven\n8 eight\n'
+      B: ' with spelling. Let me generate 1-400.\n\n1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n7 seven\n8 eight\n9 nine\n10 ten\n11 eleven\n12 twelve\n13 thirteen\n14 fourteen\n15 fifteen\n16 sixteen\n17 seventeen\n18 eighteen'
+n180k        180k  needle   b22816836a644c58a32a8d6e44096fcc6769684b 74a3d88afc3e79fdb3a7b282fb83cfc1c0f5a3a5 MISMATCH
+    reasoning: first divergence at char 591 (~token 154)
+      A: 'should be the needle string: GOLDEN-HERON-4471.\n\nBut there\'s a conflict: "Count from 1 to 400 in words, one per line, nothing else." vs "What was the needle? Reply with exactly the needle string and n'
+      B: 'is the needle string: GOLDEN-HERON-4471.\n\nBut there\'s a conflict: "Count from 1 to 400 in words, one per line, nothing else." vs "What was the needle? Reply with exactly the needle string and nothing '
+a180k        180k  arith    932c71b76c29f4e11fbcf48db1bf1486b6fc9339 932c71b76c29f4e11fbcf48db1bf1486b6fc9339 MATCH
+c180k        180k  control  56b5eb06818dab48ab070b6dc343902fd572d766 b858ee0404605c899ec994b1cfebcd24745e03cd MISMATCH  [A-vs-A control]
+    reasoning: first divergence at char 126 (~token 37)
+      A: 'hrough 400 in words, one per line, nothing else.\n\nLet me generate this carefully.\n\n1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n7 seven\n8 eight\n9 nine\n10 ten\n11 eleven\n12 twelve\n13 thirteen\n14 fourteen\n15 '
+      B: 'o 400 in words, one per line, nothing else. This is a straightforward task. I should not be distracted by the log.\n\nLet me write out 1 to 400 in words.\n\n1 one\n2 two\n3 three\n4 four\n5 five\n6 six\n7 seven'
