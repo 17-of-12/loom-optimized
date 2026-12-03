@@ -1,0 +1,28 @@
+SELFTEST SHIP_INT8            -> SHIP_INT8
+    [PASS] R0_DATA: 9 blocks, {'A1': 3, 'A2': 3, 'A3': 3, 'B1': 3, 'B2': 3, 'B3': 3, 'C1': 3, 'C2': 3, 'C3': 3} kept requests per block
+    [PASS] R1_WARM: every kept request has prompt_tokens-cached_tokens<=8192
+    [PASS] R2_REGIME: all 9 blocks >= 90% samples with 1 KFD client and sclk>=2760 MHz
+    [PASS] R3_HEAD2HEAD: ratios [1.223325, 1.219451, 1.22113] all above of 1.0, |median-1|=0.2211 >= 0.05
+    [PASS] R4_RESOLUTION: every effect >= the within-arm spread it is measured against: [{'pair': 'int8/stock', 'effect': 0.365651, 'spread_floor': 0.020492, 'ok': True}, {'pair': 'int8/v2', 'effect': 0.221305, 'spread_floor': 0.020492, 'ok': True}, {'pair': 'head2head_median', 'effect': 0.22113, 'spread_floor': 0.020492, 'ok': True}]
+    [PASS] R5_BAR: int8 vs stock = 36.57% >= 5%
+SELFTEST SHIP_V2              -> SHIP_V2
+    [PASS] R0_DATA: 9 blocks, {'A1': 3, 'A2': 3, 'A3': 3, 'B1': 3, 'B2': 3, 'B3': 3, 'C1': 3, 'C2': 3, 'C3': 3} kept requests per block
+    [PASS] R1_WARM: every kept request has prompt_tokens-cached_tokens<=8192
+    [PASS] R2_REGIME: all 9 blocks >= 90% samples with 1 KFD client and sclk>=2760 MHz
+    [PASS] R3_HEAD2HEAD: ratios [0.817444, 0.820041, 0.818913] all below of 1.0, |median-1|=0.1811 >= 0.05
+    [PASS] R4_RESOLUTION: every effect >= the within-arm spread it is measured against: [{'pair': 'v2/stock', 'effect': 0.365651, 'spread_floor': 0.020492, 'ok': True}, {'pair': 'v2/int8', 'effect': 0.221305, 'spread_floor': 0.020492, 'ok': True}, {'pair': 'head2head_median', 'effect': 0.181087, 'spread_floor': 0.020492, 'ok': True}]
+    [PASS] R5_BAR: v2 vs stock = 36.57% >= 20%
+SELFTEST INCONCLUSIVE-low-effect -> INCONCLUSIVE (head2head-low-effect)
+    [PASS] R0_DATA: 9 blocks, {'A1': 3, 'A2': 3, 'A3': 3, 'B1': 3, 'B2': 3, 'B3': 3, 'C1': 3, 'C2': 3, 'C3': 3} kept requests per block
+    [PASS] R1_WARM: every kept request has prompt_tokens-cached_tokens<=8192
+    [PASS] R2_REGIME: all 9 blocks >= 90% samples with 1 KFD client and sclk>=2760 MHz
+    [FAIL] R3_HEAD2HEAD: |median(ratio)-1|=0.0203 < 0.05 (ratios [1.020253, 1.017766, 1.025189])
+SELFTEST VOID-regime          -> VOID_REGIME
+    [PASS] R0_DATA: 9 blocks, {'A1': 3, 'A2': 3, 'A3': 3, 'B1': 3, 'B2': 3, 'B3': 3, 'C1': 3, 'C2': 3, 'C3': 3} kept requests per block
+    [PASS] R1_WARM: every kept request has prompt_tokens-cached_tokens<=8192
+    [FAIL] R2_REGIME: blocks under 90% good samples (1 KFD client and sclk>=2760): {'A1': 0.2}
+SELFTEST VOID-warm(extra)     -> VOID_WARM
+    [PASS] R0_DATA: 9 blocks, {'A1': 3, 'A2': 3, 'A3': 3, 'B1': 3, 'B2': 3, 'B3': 3, 'C1': 3, 'C2': 3, 'C3': 3} kept requests per block
+    [FAIL] R1_WARM: prompt_tokens-cached_tokens>8192 on kept requests: [['A1', 192512, 0], ['A1', 192512, 0], ['A1', 192512, 0]]
+SELFTEST VOID-data(extra)     -> VOID_DATA
+    [FAIL] R0_DATA: missing=['A2', 'A3', 'B2', 'B3', 'C2', 'C3'] thin={} need>=3 kept per block
