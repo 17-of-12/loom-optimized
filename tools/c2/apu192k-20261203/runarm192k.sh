@@ -103,7 +103,10 @@ fi
 
 # --- measurement --------------------------------------------------------------
 REGIME_PID=""
-[ "${NOREGIME:-}" != "1" ] && { bash $PROF/regime.sh "$TAG" 100000 >/dev/null 2>&1 & REGIME_PID=$!; }
+if [ "${NOREGIME:-}" != "1" ] && [ "$MODE" != "smoke" ]; then
+  bash $PROF/regime192k.sh "$TAG" "$OUT" "${REGIME_DELAY:-12}" "${REGIME_INTERVAL:-30}" >/dev/null 2>&1 &
+  REGIME_PID=$!
+fi
 
 RC_DRIVER=0
 if [ -z "$MODE" ]; then
@@ -135,6 +138,8 @@ fi
 SNAP_OK=1
 python3 $PROF/snap192k.py $URL "$OUT" "$TAG" || SNAP_OK=0
 [ -n "$REGIME_PID" ] && kill -TERM $REGIME_PID 2>/dev/null
+# (regime192k.sh writes straight into $OUT; the harness ~/apuprof/regime.sh hardcodes its own path,
+#  which is why the window has its own sampler — see the header of regime192k.sh)
 
 # --- stop the server, then read the exit-time IREE dispatch dump --------------
 kill -TERM $PID
