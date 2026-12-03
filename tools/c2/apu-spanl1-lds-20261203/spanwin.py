@@ -154,13 +154,27 @@ def readback():
 
 
 def device_holders():
-    """Who holds /dev/kfd, and whether that process is the serve unit's MainPID."""
+    """Who holds /dev/kfd, and whether that process is the serve unit's MainPID.
+
+    fuser (PSmisc 23.7) writes the bare holder PIDs on stdout; its -v table on
+    stderr omits the PID column for a single file, so the command/uid are resolved
+    from /proc/<pid>."""
     out = subprocess.run(["fuser", "-v", "/dev/kfd"], capture_output=True, text=True)
+    pids, seen = [], set()
+    for tok in (out.stdout or "").split():
+        if tok.strip().isdigit() and int(tok) not in seen:
+            seen.add(int(tok))
+            pids.append(int(tok))
     holders = []
-    for line in out.stdout.splitlines():
-        parts = line.split()
-        if len(parts) >= 4 and parts[0] not in ("USER", "/dev/kfd:") and parts[1].isdigit():
-            holders.append({"user": parts[0], "pid": int(parts[1]), "cmd": parts[-1]})
+    for pid in pids:
+        cmd = uid = None
+        try:
+            with open("/proc/%d/comm" % pid) as fh:
+                cmd = fh.read().strip()
+            uid = os.stat("/proc/%d" % pid).st_uid
+        except OSError:
+            pass
+        holders.append({"pid": pid, "cmd": cmd, "uid": uid})
     main_pid = subprocess.run(
         ["systemctl", "show", "-p", "MainPID", "--value", "loom-serve-apu"],
         capture_output=True, text=True).stdout.strip()
