@@ -1,0 +1,23 @@
+{
+ "name": "inkling-apu-agent",
+ "model": {
+  "path": "/home/austinsr/models/Inkling-2-Mini-fp8kv/model.json",
+  "preset": "chat",
+  "programs": "source"
+ },
+ "definition": {
+  "kind": "text",
+  "max_sessions": 4,
+  "rows": 4,
+  "context_capacity": 196608,
+  "prefill_capacity": 4096,
+  "max_tokens": 16384,
+  "draft_depth": 0,
+  "continuation_epochs": 1,
+  "prefix_cache_capacity": 8,
+  "admission_overtakes": 0,
+  "options": {
+   "notes": "strix-play (192.168.6.143, gfx1151 Strix Halo APU) production Inkling-2-Mini deck, 2026-12-02. Served by loom-serve-apu.service, --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 (the APU reports KFD unique_id 0, so the id form from `loom-serve --list-devices` is used, not amdgpu://GPU-<hex>), --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=32gib --listen=0.0.0.0:8402. Rationale not to be 'improved' without measuring: draft_depth 0 (depth 2 measured 10.29 vs 17.98 tok/s single-session at 100K on this box = -42%, acceptance 0.519, docs/APU-KNOBS-20261202.md + POSTMORTEM-DSPARK-POOL-20261202.md); prefill_capacity 4096 (8192/16384 are compile-rejected on gfx1151, 7168 is slower than 4096); max_tokens 16384 (reasoning model needs thinking room; max_tokens is additive to context, input+max_tokens must fit 196608); prefix_cache_capacity 8 (the automatic value is capped at 2, and an explicit 2 is neither automatic nor disabled); admission_overtakes 0 = FIFO (default would be rows)."
+  }
+ }
+}
