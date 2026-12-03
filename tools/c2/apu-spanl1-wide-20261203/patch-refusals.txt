@@ -1,0 +1,35 @@
+# patch_spanl1_wide.py fail-closed refusal evidence
+# every invocation below was run against the real arm B program (or a derived copy);
+# exit status and stderr/stdout recorded verbatim. rc=2 = refused, nothing written.
+
+$ python3 patch_spanl1_wide.py ../apu-spanl1-lds-20261203/patched_a.llm /tmp/ok.llm --dry-run
+# ../apu-spanl1-lds-20261203/patched_a.llm  sha256 bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426  (83684 lines)
+# kernel: kernel.def export("g_ink_attn_split_span_l1") @g_ink_attn_split_span_l1(%spans: index) {
+# region  L24541..L24843 (303 lines) -> 298 lines
+# /tmp/ok.llm  (dry run, not written)
+  L24579: marker + 3 -> 3 lines (4096 B f8E4M3 buffer -> 16384 B f32 buffer)
+  L24702..24707: 6 -> 8 lines (two vector.extf moved here; both stores retyped to vector<4xf32>)
+  L24716..24731: 16 -> 8 lines (8 fp8 loads + 8 extf collapse to 8 x vector<4xf32> LDS loads)
+rc=0
+
+$ python3 patch_spanl1_wide.py ../apu-spanl1-lds-20261203/patched_a.llm /tmp/x.llm --expect-sha256 0000...0000 --dry-run   # wrong hash
+REFUSING: ../apu-spanl1-lds-20261203/patched_a.llm sha256 bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426 != expected 0000000000000000000000000000000000000000000000000000000000000000
+rc=2
+
+$ python3 patch_spanl1_wide.py patched_c.llm /tmp/y.llm --dry-run   # already patched (marker present)
+REFUSING: patched_c.llm already carries the apu-spanl1-wide-20261203 marker (line 24579); refusing to patch twice
+rc=2
+
+$ python3 patch_spanl1_wide.py ../apu-spanl1-lds-20261203/base.llm /tmp/z.llm --dry-run   # arm A source: sites absent
+REFUSING: site `workgroup-buffer block` matched 0 times in the g_ink_attn_split_span_l1 kernel, expected exactly 1
+rc=2
+
+$ printf 'module x {}\n' > /tmp/nokernel.llm; python3 patch_spanl1_wide.py /tmp/nokernel.llm /tmp/z.llm --dry-run   # not the kernel
+REFUSING: /tmp/nokernel.llm has 0 lines matching the kernel definition, expected 1
+rc=2
+
+# the two in-development refusals that produced the final CHECKS table (kept for the record):
+# - the first version counted the *label* instead of the needle:
+#   REFUSING: workgroup LDS buffers (buffer.alloca<workgroup>): 0 after patching, expected 1  rc=2
+# - the first version emitted the marker but dropped the replaced LDS lines:
+#   REFUSING: workgroup LDS buffers (`buffer.alloca<workgroup>`): found 0 in the unpatched kernel, expected 1  rc=2

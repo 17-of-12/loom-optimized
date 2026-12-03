@@ -1,0 +1,21 @@
+# LDS -> residency ladder on amdgpu:gfx1151 (loom-compile 0.3.0, --root=@g_ink_attn_split_span_l1,
+# --compile-report=details). One variable at a time: arm B's program with only the kernel-scope
+# `%cLDS = index.constant 4096 : offset` constant rewritten, compiled, and target_resources read.
+# The 4096 B row is arm B's own committed report; the 8192/12288 rows were compiled from
+# `sed 's/^  %cLDS = index.constant 4096 : offset$/  %cLDS = index.constant <N> : offset/'`
+# copies of ../apu-spanl1-lds-20261203/patched_a.llm; the 16384 B row is arm C (patched_c.report.json).
+#
+# lds_bytes  source                                   occupancy  subgroups/SIMD  limiting_resource   vgpr  sgpr
+      4096    ../apu-spanl1-lds-20261203/patched_a.report.json      100 %              16  max_waves           96    64
+      8192    /tmp/probe8192.report.json (arm B, %cLDS=8192)          75 %              12  amdgpu.lds          90    64
+     12288    /tmp/probe12288.report.json (arm B, %cLDS=12288)        50 %               8  amdgpu.lds          86    66
+     16384    patched_c.report.json (arm C)                            37 %               6  amdgpu.lds          80    56
+#
+# reading: 4,096 B is the size at which max_waves, not LDS, is the binding limit (16 subgroups/SIMD,
+# 100 %). Every byte above that makes `amdgpu.lds` the limiting resource, and the reported
+# `residency.current_tier` (not pool_units) is what tracks it: tier 16 at 4 KiB, 12 at 8 KiB,
+# 8 at 12 KiB, 6 at 16 KiB — i.e. the usable pool behaves like 98,304 B, while the row advertises
+# pool_units 131,072. Consequence for arm C: a full f32 page (2 planes x 16 positions x 32 lanes
+# x 4 B = 16,384 B) costs 10 of the 16 resident subgroups, and no full-page f32 layout can keep all
+# 16 (the ceiling at 16 workgroups is 6,144 B); the cheapest f32 staging that keeps 12 subgroups is
+# the 8,192 B single-plane variant named in REPORT.md §6 and §2.
