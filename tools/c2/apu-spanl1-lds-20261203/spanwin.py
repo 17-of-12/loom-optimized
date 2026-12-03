@@ -374,6 +374,22 @@ def phase_preflight(args):
         checks["compilation_errors"] = (mm or {}).get("loom", {}).get("compilation", {}).get("errors")
     except Exception as exc:  # noqa: BLE001
         checks["status"] = repr(exc)[:120]
+    # both arms must be fully assembled on the box BEFORE anything is served: the first
+    # attempt of this window lost arm A's block to a swap that crashed on a missing
+    # arm-B deck (recorded in the REPORT as deployment failure #1).
+    for arm in "AB":
+        spec = PLAN["arms"][arm]
+        deck = spec["deck"].replace("$HOME", os.path.expanduser("~"))
+        prog = spec["program"].replace("$HOME", os.path.expanduser("~"))
+        checks["arm_%s" % arm] = {
+            "deck_path": deck,
+            "deck_exists": os.path.exists(deck),
+            "deck_sha256": sha256_file(deck) if os.path.exists(deck) else None,
+            "program_path": prog,
+            "program_exists": os.path.exists(prog),
+            "program_sha256": sha256_file(prog) if os.path.exists(prog) else None,
+            "program_sha_expected": spec["program_sha256"],
+        }
     mi = {}
     with open("/proc/meminfo") as fh:
         for line in fh:
@@ -391,7 +407,11 @@ def phase_preflight(args):
           and checks.get("readyz") == 200
           and len(holders) == 1 and holders[0]["cmd"] == "loom-serve"
           and str(holders[0]["pid"]) == str(main_pid)
-          and mi.get("MemAvailable", 0) > 40 * 1024 ** 2)
+          and mi.get("MemAvailable", 0) > 40 * 1024 ** 2
+          and all(checks["arm_%s" % a]["deck_exists"] for a in "AB")
+          and all(checks["arm_%s" % a]["program_exists"] for a in "AB")
+          and all(checks["arm_%s" % a]["program_sha256"] == checks["arm_%s" % a]["program_sha_expected"]
+                  for a in "AB"))
     checks["pass"] = ok
     record({"rec": "preflight", "utc": now_utc(), "checks": checks})
     log("preflight: %s" % ("PASS" if ok else "FAIL %s"
