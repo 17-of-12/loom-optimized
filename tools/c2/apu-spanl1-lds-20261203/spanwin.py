@@ -381,7 +381,7 @@ def phase_preflight(args):
         spec = PLAN["arms"][arm]
         deck = spec["deck"].replace("$HOME", os.path.expanduser("~"))
         prog = spec["program"].replace("$HOME", os.path.expanduser("~"))
-        checks["arm_%s" % arm] = {
+        entry = {
             "deck_path": deck,
             "deck_exists": os.path.exists(deck),
             "deck_sha256": sha256_file(deck) if os.path.exists(deck) else None,
@@ -390,6 +390,18 @@ def phase_preflight(args):
             "program_sha256": sha256_file(prog) if os.path.exists(prog) else None,
             "program_sha_expected": spec["program_sha256"],
         }
+        try:
+            mpath = json.load(open(deck))["model"]["path"]
+            entry["deck_model_path"] = mpath
+            # the server does NOT expand $HOME in a deck model.path (it resolves it
+            # relative to the deck's directory) - an arm-B deployment failed
+            # registration on exactly this, so require an absolute existing path
+            entry["deck_model_path_ok"] = (
+                mpath.startswith("/") and "$" not in mpath and os.path.exists(mpath))
+        except Exception as exc:  # noqa: BLE001
+            entry["deck_model_path_ok"] = False
+            entry["deck_model_path_error"] = repr(exc)[:120]
+        checks["arm_%s" % arm] = entry
     mi = {}
     with open("/proc/meminfo") as fh:
         for line in fh:
@@ -411,7 +423,8 @@ def phase_preflight(args):
           and all(checks["arm_%s" % a]["deck_exists"] for a in "AB")
           and all(checks["arm_%s" % a]["program_exists"] for a in "AB")
           and all(checks["arm_%s" % a]["program_sha256"] == checks["arm_%s" % a]["program_sha_expected"]
-                  for a in "AB"))
+                  for a in "AB")
+          and all(checks["arm_%s" % a].get("deck_model_path_ok") is True for a in "AB"))
     checks["pass"] = ok
     record({"rec": "preflight", "utc": now_utc(), "checks": checks})
     log("preflight: %s" % ("PASS" if ok else "FAIL %s"
