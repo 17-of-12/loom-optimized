@@ -1,76 +1,245 @@
-# REPORT — apu-spanl1-lds-20261203 · `g_ink_attn_split_span_l1` stops fetching the same KV line three times
+# REPORT — apu-spanl1-lds-20261203: LDS-staged KV in `g_ink_attn_split_span_l1` (defect 2)
 
-Window `tools/c2/apu-spanl1-lds-20261203` · host venus (`austinsr-Venus-series`) · 2026-12-03 · compiler `/home/austinsr/loom-0.3.0/.venv/bin/loom-compile`, target `amdgpu:gfx1151`; disassembler `/home/austinsr/rocjitsu-venus/rocm-prefix/rocm/lib/llvm/bin/llvm-objdump -d --mcpu=gfx1151`.
-**All three handed-over defects confirmed · shape (a) implemented · kernel and whole program compiled · L1 equivalence PROVEN on the emulator (every output byte identical) · NOT deployed — `PLAN.md` is the pre-registered measurement a later window runs.**
+**Host:** `strix-play` (AMD gfx1151, Strix Halo), one service `loom-serve-apu.service`
++ guard `loom-pool-guard-apu.service`, port 8402, `--memory_bytes=64gib`.
+**Date:** 2026-12-03. **Window runs:** 3 (two arm-B deployment failures, both auto-restored;
+see §7). **Data:** `data/rounds.jsonl` (56 records), `data/GATE.txt`, `data/bar-decision.json`,
+`data/state.json`, `data/prompts-{A,B}.json`, `data/window.log` — all in this directory (copied
+from `$HOME/apu-spanl1-lds-20261203/` on the box).
 
-## 1. Defects verified
+## 1. Verdict
 
-`base.llm` **is** the deployed program: `sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef` (83,683 lines vs the 83,682 quoted — same hash, so a line-count convention). Its single-root compile `base_spanl1.hsa` (17,392 B) disassembles to `base_spanl1.gfx1151.lst`, **byte-identical to the readpath window's `../apu-attn-readpath-20261203/span_l1.gfx1151.lst`** except the `llvm-objdump` header line — the audited listing reproduces, so every number below is measured here, not quoted.
+**PASS** (gate `gate_spanl1.py`, verdict in `data/GATE.txt`)
 
-| # | claim | measured | verdict |
+| Statistic | Value | Bar | Result |
 |---|---|---|---|
-| 1 | **MLP = 1**: `s_waitcnt vmcnt(0)` 1–4 instructions after every KV `global_load_b32`, at `0x1A10 0x1BC8 0x1D80 0x1F38 0x2150 0x2308 0x24C0 0x2678` | the arm's 8 KV loads — K `0x1a08 0x1ba8 0x1d60 0x1f18`, V `0x2148 0x22e8 0x24a0 0x2658` — each have `s_waitcnt vmcnt(0)` **+1 or +5** instructions later. Correction: the eight quoted offsets are the *wait* addresses, 8–32 B past the loads they name; substance exact. Control: the 5 `b128` q/r loads at `0x10f4–0x1134` *are* staggered (`vmcnt(4)…(0)`) — the backend batches where the IR groups | **confirmed** (offset correction noted) |
-| 2 | **3× duplicate fetch**: all three waves issue byte-identical KV addresses; `%hd = kh*3+wave` feeds only q/r | every use of the wave id `v5 = v0>>5` is `0x1070` (`v_mad_u32_u24 v7, s3, 3, v5` = `%hd`), `0x10bc`, `0x10fc` (q/r/rel-bias) and `0x3154`, `0x31fc` (outputs); the KV address registers `v[46:47]` (K), `v[40:41]`/`v[42:43]` (V) never contain `v5` | **confirmed** — 3 requests per 128 B line, 2 stalls buy nothing |
-| 3 | **4 B/lane**: KV loads are `global_load_b32`; ~192 of 1,571 instructions are the fp8→f32 expansion | 13 `global_load_b32` (+9 `b128`, +1 `b64`; report `global_load_byte_count` 204); expansion = 96 `v_bfi_b32` + 72 `v_perm_b32` + 24 `v_pk_mad_u16` = **exactly 192** of 1,571 | **confirmed exactly** |
+| n (pairs after suspect exclusion) | **16** | >= 16 | ok (no suspects) |
+| median(decode, A) | **189.294 ms/tok** | — | — |
+| median(decode, B) | **143.398 ms/tok** | — | — |
+| median(d), d = A − B | **45.757 ms/tok** | > 0 | **P1 size: pass** |
+| median(d) / median(A) | **0.24172 (24.17 %)** | >= bar = 0.05 | pass (4.8x the bar) |
+| sign test count(d_i > 0) | **16 / 16** (0 ties) | >= k(16) = 13 | **P2 sign: pass** |
+| exact one-sided p (Binomial(16, 0.5)) | **1.5e-05** | — | — |
+| bar (one-time arm-A-variance check) | **0.05** (mad_ratio 0.00141 <= 0.025 → stays 0.05) | — | `data/bar-decision.json` |
 
-## 2. Design — shape (a); why not (b)
+All gate rules: G1_PLAN PASS, G2_VALIDITY PASS (every validity flag recomputed from the raw
+row data; every round's read-back program sha256 matches its arm), G3_PAIRING PASS, G4_BAR PASS.
 
-**(a) is the sibling's staging grafted onto the hot arm and nothing else**: a 4,096 B workgroup buffer `view<2x16x32x4xf8E4M3>` (2 planes × 16 positions × 32 lanes × 4 B — the sibling's exact type, `:23429`), a wave-0-only write loop (`index.cmp eq, %wave, %c0`, sibling `:23539`) with `pipeline(%c16)`, `kernel.barrier<workgroup>` after it, and the arm's eight `vector.load %kc*/%vc*[…] : view<8x32x4xf8E4M3>` retargeted to `%ldsv[plane, j, %lane, %c0]`. On the three axes the task named: *LDS* — the patched compile reports `local_bytes 4,096`, `required_tier 1 / best_tier 16 / current_tier 16`, `launchable true`, `limiting_resource: max_waves` unchanged, i.e. the page is free space exactly as the sibling's is; *registers* — +21 VGPR (75 → 96, peak live 81, `spill_count 0`, still 16 subgroups/SIMD, occupancy 100 %), which is the ceiling the 16-subgroup budget allows, so it fits but consumes all headroom; *barriers* — 2 per 16-position page (the sibling's one, plus a trailing one it lacks, required because one buffer cannot be rewritten while waves 1–2 still read it). It also delivers readpath §11.1 for free: `wait_plan.max_outstanding_before` 5 → 32.
+The patched program (arm B) is **L1-equivalent** (Emulator L1 diff pass:true, 134/135 kernels
+byte-identical — commit `c98218c`) and decodes **24.17 % faster** (median, paired) under the
+pre-registered bar. The gate's selftest was run before the first request
+(`gate-selftest.txt`, 14/14 expectations; a 14th case was added after run 2 to pin the
+historical-deploy_failed rule and re-passed — see §7.3).
 
-**Shape (b) is not better and is riskier.** LDS cannot discriminate — a 16-position page is 4,096 B however it is written and a 3-way split gives each wave 1,365 B (not a multiple of the 128 B the lanes need), so both shapes want the same buffer and the same 2 barriers. The real difference is codegen risk: (a) is a literal port of IR that already ships, and §4 shows the patched staging block reproduces the sibling's codegen shape exactly (32 `global_load_b32` with a `vmcnt(31)…(0)` ladder + 32 `ds_store_b32` at `offset:0/128/…/3072`, `2048/2176/…`) — the strongest available proof the *consumer* is untouched. (b) needs addressing no kernel in the program uses (a `view<8x96x4xf8E4M3>` wave-sliced re-index, readpath §11.2) and uneven 11/11/10 work per wave; it would free ~11 live VGPRs but 96 already fits, so it buys nothing today. (b) — or double-buffering — is the correct **follow-up** if wave 0's staging proves to be the critical path (96 memory ops on wave 0 vs 32 on the others), and shipping (a) first leaves defect 3 untouched so a moved step time is attributable.
+## 2. Arms
 
-## 3. Patch
-
-`patch_spanl1_lds.py SRC.loom DST.loom [--expect-sha256 SHA] [--dry-run]` locates the kernel by `kernel.def`, checks every site count and refuses (exit 2, nothing written) otherwise. Output for `base.llm → patched_a.llm`:
-
-```
-# base.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)
-# region  L24541..L24842 (302 lines) -> 303 lines
-  L24577: insert LDS buffer after `%scale4` (4 lines)
-  L24691: insert wave-0 KV staging + barrier in `scf.if %full_pg` (16 lines)
-  L24692..24731: 40 load lines -> 20 (8 global KV loads retargeted to %ldsv, 16 view lines dropped)
-  L24789: insert trailing barrier before `scf.yield %fu0, %fu1, %fu2`
-```
-
-Fail-closed evidence (`patch-refusals.txt`): re-running on `patched_a.llm` → `REFUSING: … already carries the apu-spanl1-lds-20261203 marker (line 24578); refusing to patch twice [exit 2]`; wrong `--expect-sha256` → `REFUSING: … != expected 0000…0000 [exit 2]`; a 3-line file → `REFUSING: … has 0 lines matching the kernel definition, expected 1 [exit 2]`; `--dry-run` writes nothing; and `base.llm → /tmp/repro.llm` is **byte-identical to `patched_a.llm`** (deterministic).
-
-**Patched program: `patched_a.llm`, sha256 `bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426`, 5,855,563 B, 83,684 lines (+1).** The whole program was built the pool64 way (`compile_all_compare.sh` — their script with its hardcoded `LC=/home/austinsr/loom03/bin/loom-compile` made overridable, since that path does not exist here): 135 roots, `all.base.hsaco` 730,264 B `sha 3259a4828d02402d…`, `all.patch.hsaco` 734,360 B `sha ceea59db31f5c5cf…`, **134/135 kernels byte-identical** — `g_ink_attn_split_span_l1` alone differs (`all-compare.txt`, `allcmp-per-kernel.txt`). The listings below are single-root compiles (1,571 / 2,009 instructions); the same source yields 1,639 instructions when built with all 135 roots, so both arms were always built with the identical root list.
-
-## 4. ISA delta — KV fetches per position 3 → 1 (full histograms in `HISTOGRAM.txt`)
-
-| metric (report / listing) | base | patched |
+| | Arm A (control, deployed) | Arm B (treatment) |
 |---|---|---|
-| `emission.instruction_count` / listing lines | 1,406 / 1,571 | 1,761 / 2,009 |
-| `code_byte_count` | 8,804 (0x2264) | 11,196 (0x2bbc) |
-| `global_load_count` | 23 (13 b32 · 9 b128 · 1 b64) | 47 (37 b32 · 9 b128 · 1 b64) |
-| `local_memory_count` / `s_barrier` | 0 / 0 | 40 (32 `ds_store_b32` + 8 `ds_load_b32`) / 2 |
-| `wait_plan.max_outstanding_before` / full drains / partial | 5 / 27 / 4 | 32 / 29 / 35 |
-| VGPR final·peak·spills / SGPR final·peak | 75 · 76 · 0 / 38 · 38 | 96 (+15 ovh) · 81 · 0 / 64 · 65 |
-| subgroups per SIMD · occupancy · limiter | 16 · 100 % · `max_waves` | 16 · 100 % · `max_waves` |
-| `memory.local_bytes` / fp8→f32 expansion | 0 / 192 | 4,096 / 192 |
-| **KV fetches per position per workgroup** | **3** (one per wave, byte-identical) | **1** (32 staging loads, wave 0 only) |
+| model id | `inkling-apu-pool64` | `inkling-apu-pool64-spanl1lds` |
+| package | `$HOME/models/Inkling-attnv2-pool64` | `$HOME/models/Inkling-attnv2-pool64-spanl1lds` (full copy, one file swapped) |
+| `program/llm.loom` sha256 | `4632583b80b36cfe…` | `bbd1589a3001d31d…` (5,855,563 B) |
+| deck | `$HOME/loom-decks/inkling-apu-pool64.json` | `$HOME/loom-decks/inkling-apu-pool64-spanl1lds.json` |
+| change | — | `g_ink_attn_split_span_l1` stages KV through LDS: three waves fetch once instead of 3x |
 
-**Why the 3 → 1 is real and not just a shorter listing:** the patched kernel gains exactly one new subgroup-varying gate — `s_mov_b64 s[22:23], exec` + `s_and_b64 s[14:15], …` + `s_cbranch_scc0` — while its two pre-existing `s_and_saveexec_b64` gates (the `is_l0` output writes) are unchanged, and `probe_gate.loom` (compiled in this window) shows that triple is exactly how loom lowers `scf.if` on a *subgroup-varying* condition (vs `s_and_saveexec_b64` for a lane-varying one): the gated region's memory ops are off-exec for the other subgroups, so they do not issue. The 8 consumer loads became `ds_load_b32` at `offset:0/128/256/384` and `2048/2176/2304/2432` — the same 4 K + 4 V words the arm used to fetch globally, now read from the page. **vmcnt pattern: staggered** (the task asks which) — up to 32 loads in flight on a `vmcnt(31)…(0)` ladder, the arm's eight `vmcnt(0)` KV drains gone, the `ds_load_b32`s served by `s_waitcnt lgkmcnt(0)` at +0…+4. The +438 instructions are the 32 explicit addresses where base reused 4 registers plus `offset:` immediates (109 `v_add_co_ci_u32_e64` vs 27) plus the 32 stores; defect 3's issue pressure is deliberately untouched.
+Every round record carries a **read-back** of the program + deck sha256 of what the live unit
+actually served (G2 verifies it matches the arm): all 16 A rounds read back `4632583b…`, all
+16 B rounds read back `bbd1589a…`. The other program files (control/storage/service/prepare)
+were verified byte-identical to the production package.
 
-## 5. Equivalence — proved / not proved
+## 3. The plan amendment (required before collecting data)
 
-**Proved (L1, emulator oracle).** `lean-kernel/scripts/rocjitsu-qual/loom-bridge/run_pair.sh l1-4sess base.llm patched_a.llm spanl1-lds` — the sanctioned bridge for this kernel at the 4-session production shape (tokens 4, spans 4, blocks 192, pool 4,096; rows at positions 2000 / 3000 / 1 / 1100 → far, full-page-unrolled and near arms; `s_eff` 251/256/1/138), each program compiled `--root=@g_ink_attn_split_span_l1 --target=amdgpu:gfx1201` and both HSACOs run under the Rocjitsu emulator on byte-identical inputs. Both `harness: ok`; **all three output buffers byte-identical**: `pm.raw` 98,304 B `b59278b8a7382394…`, `pl.raw` 98,304 B `4bb5036c978dd6f8…`, `po.raw` 12,582,912 B `4fc5689440f70032…`; `check_split_diff.py` → **`pass: true`**, `bitwise_equal` 15,504/15,504 · 15,504/15,504 · 1,984,512/1,984,512, `differing: 0`, `max_abs: 0.0`, zeroed regions clean (`bridge-l1-4sess-diff.json`, `bridge-l1-4sess-run.log`). Numerics are also unchanged by construction — the arm's math text is carried over verbatim and only the *source* of the bytes changed (LDS instead of global), which those hashes confirm.
+The committed plan_version 1 (>= 16 pairs of *full* 4 x 191,996 rounds) was unusable: a fresh
+four-row round measured **1,249.7 s wall** (single-row 271.1 s, same window, arm A only),
+dominated by prefill, while the defect is decode-only — 32 such rounds would take ~11 h.
 
-**Proved (structure):** 134/135 kernels of the program are byte-identical, so no other kernel's machine code moved. **Not proved:** the emulator target is gfx1201, so the gfx1151 codegen that will actually run is validated only by the compile report (launchable, tier 16, 0 spills, 100 % occupancy); one shape at pool 4,096 — the 192K page-map depth is not exercised; no L2/L3 (KL, perplexity) — those need the card; and the patched kernel has never executed on strix-play.
+**Amendment commit: `269be11`** (amend of the tooling commit that carried it),
+**2026-12-03 13:51:26 −0500 = 18:51:26 UTC** — **before the first graded request**
+(first graded request = the arm-A warmup round, budget epoch `2026-12-03T18:53:39Z`,
+`data/state.json`). The amendment is appended to `PLAN.md` (original text untouched),
+was **written with no arm-B data in existence**, and pre-registers the new protocol in
+`plan.json` (machine-readable; `spanwin.py` executes and `gate_spanl1.py` reads only this
+file and the records):
 
-## 6. Plan (one line)
+- warm the four 192K prefixes **once per arm** (one uncounted 4-row round, `cached_tokens = 0`),
+- then **decode-only rounds**: the same four byte-identical prompts re-sent concurrently,
+  `max_tokens 256`, `temperature 1.0`; a round counts only if **every row** has
+  `cached_tokens >= 180,000`, `ttft <= 120 s`, `ok`, `finish in {stop,length}` and round
+  `wall <= 300 s` (hard timeout); **refuse any round with `cached_tokens` 0 (or below the
+  bound) or TTFT above the bound** — every round below satisfies the bounds
+  (cached 188,413–188,416; TTFT 28.6–38.2 s);
+- block structure is **forced** (the prefix cache is per-process; every swap restarts
+  `loom-serve`): Block A = 16 valid adjacent A rounds, one swap, Block B = 16 valid adjacent
+  B rounds; pair i = (A_i, B_i);
+- statistic: per-row `decode_ms_tok = 1000 * gen_s / completion_tokens`, round value =
+  median of the 4 rows; P1 (median size, >= 5 % bar) AND P2 (sign test >= 13/16, exact
+  one-sided binomial); suspect rule (> 25 % from arm median → excluded from medians, still
+  reported); one-time bar adjustment from arm-A variance only (raise-only, cap 10 %),
+  evaluated after arm A and **before the first B round**, written to `data/bar-decision.json`;
+- budget 240 min from the first warmup request.
 
-Paired 4 × 191,996-token decode-step timing on strix-play, arm A `4632583b…` vs arm B `bbd1589a…`, ≥ 16 pairs, median paired difference with a pre-registered ≥ 5 % + sign-test pass bar — full protocol, commands (`serve_deck.sh`, `burstn.py`) and restore in `PLAN.md`; **not run by this window**.
+## 4. Prompts (identity, both arms)
 
-## 7. Risks
+Four prompts, `driver.py::prompt_for` seeds 11..14 (the pool64 prompt set), each fitted to
+**191,996** measured tokens (band [191,500, 192,000]) via the arm's own `POST /tokenize`,
+exactly once per arm, never refit. Fitted sha256s: `6e1307931d…`, `155b171156…`,
+`87c5f0354d…`, `9a540a2d3…` — **identical across arms** (verified by the driver; the texts
+are in `data/prompts-{A,B}.json` and re-sha-verified before every fire).
 
-* **VGPR headroom is gone**: 96 is exactly the 16-subgroup limit, so any later change that adds a register spills or drops to 15 subgroups. Fallback: shape (b) (~11 live staging VGPRs).
-* **Wave 0 may become the critical path** (32 loads + 32 stores + 32 reads vs 32 reads on the other waves); the fix is (b) or double-buffering, not more LDS.
-* **The added trailing barrier is load-bearing**: if it were wrong the kernel would be silently wrong, and only the emulator diff (already clean) or the paired run would catch it.
-* **gfx1151 runtime behaviour is unobserved**; if the step time does not move, the next lever is defect 3 (192 unpack instructions per 4 positions), not more read-path work.
+## 5. Per-round data (decode-only rounds; per row: `cached_tokens` / TTFT s / decode ms-tok)
 
-## Friction
+Round value = median of the 4 rows. All 32 rounds valid on the **first attempt** (zero
+rejections, zero re-warms, zero suspects). Times UTC 2026-12-03.
 
-* **Unclear directions:** the defect-1 offsets are `s_waitcnt` addresses, not the `global_load_b32` addresses they name (8–32 B off); `docs/23-EQUIVALENCE-METRICS.md` is not in `loom-optimized/docs` (read from `lean-kernel/docs`); the program is 83,683 lines here vs 83,682 quoted (same sha).
-* **Surprising defaults:** pool64's `compile_all_compare.sh` hardcodes a `LC` path that does not exist on this box (my copy makes it overridable); the same source compiles to 1,571 instructions single-root but 1,639 whole-program, so "the" listing depends on the root set; `run_pair.sh` builds the L1 kernel for gfx1201, so the emulator arm can never exercise the gfx1151 codegen.
-* **Missing tooling:** `check_split_diff.py` crashes *after* writing its JSON whenever every element is bitwise equal (`TypeError: unsupported format string passed to NoneType.__format__` on `p99_abs=None`) — the exact case a perfect patch produces; and `timeout N <loom-compile>` fails to exec (`timeout: failed to execute process: No such file or directory`) while the same binary run directly works, so compiles could not be timeout-bounded as the boundaries ask.
+### Arm A (program `4632583b…`, 19:14:47–19:39:39Z)
+
+| round | t (UTC) | row1 | row2 | row3 | row4 | round median | wall s |
+|---|---|---|---|---|---|---|---|
+| A01 | 19:16:00 | 188413 / 35.2 / 189.7 | 188416 / 29.8 / 209.6 | 188415 / 35.0 / 190.1 | 188414 / 35.4 / 189.2 | **189.899** | 83.8 |
+| A02 | 19:17:36 | 188413 / 32.0 / 208.5 | 188416 / 37.2 / 188.7 | 188415 / 37.4 / 188.4 | 188414 / 37.6 / 187.9 | **188.550** | 85.7 |
+| A03 | 19:19:09 | 188413 / 34.0 / 189.5 | 188416 / 33.8 / 189.8 | 188415 / 34.2 / 189.0 | 188414 / 28.6 / 209.5 | **189.696** | 82.6 |
+| A04 | 19:20:42 | 188413 / 35.0 / 189.1 | 188416 / 29.6 / 209.1 | 188415 / 34.8 / 189.4 | 188414 / 35.1 / 188.6 | **189.297** | 83.4 |
+| A05 | 19:22:19 | 188413 / 37.5 / 189.4 | 188416 / 32.3 / 209.0 | 188415 / 37.7 / 189.1 | 188414 / 37.9 / 188.6 | **189.260** | 86.2 |
+| A06 | 19:23:55 | 188413 / 32.2 / 208.9 | 188416 / 37.4 / 189.3 | 188415 / 37.6 / 189.0 | 188414 / 37.8 / 188.4 | **189.112** | 86.0 |
+| A07 | 19:25:28 | 188413 / 29.3 / 208.8 | 188416 / 34.7 / 188.5 | 188415 / 34.9 / 188.0 | 188414 / 34.6 / 188.9 | **188.705** | 83.1 |
+| A08 | 19:27:05 | 188413 / 37.8 / 189.8 | 188416 / 32.6 / 209.3 | 188415 / 38.0 / 189.5 | 188414 / 38.2 / 188.9 | **189.625** | 86.6 |
+| A09 | 19:28:39 | 188413 / 35.7 / 189.5 | 188416 / 35.8 / 189.2 | 188415 / 30.4 / 209.3 | 188414 / 36.0 / 188.6 | **189.312** | 84.3 |
+| A10 | 19:30:12 | 188413 / 29.1 / 208.5 | 188416 / 34.5 / 188.6 | 188415 / 34.7 / 188.0 | 188414 / 34.3 / 188.9 | **188.721** | 82.8 |
+| A11 | 19:31:45 | 188413 / 29.1 / 209.1 | 188416 / 34.5 / 189.2 | 188415 / 34.3 / 189.5 | 188414 / 34.7 / 188.6 | **189.347** | 83.0 |
+| A12 | 19:33:20 | 188413 / 36.5 / 188.1 | 188416 / 31.2 / 208.2 | 188415 / 36.9 / 187.2 | 188414 / 36.7 / 187.8 | **187.916** | 84.8 |
+| A13 | 19:34:55 | 188413 / 31.2 / 209.2 | 188416 / 36.7 / 188.7 | 188415 / 36.4 / 189.5 | 188414 / 36.6 / 189.2 | **189.359** | 85.0 |
+| A14 | 19:36:31 | 188413 / 36.7 / 189.1 | 188416 / 36.9 / 188.6 | 188415 / 31.4 / 208.9 | 188414 / 36.5 / 189.4 | **189.291** | 85.2 |
+| A15 | 19:38:03 | 188413 / 34.4 / 188.9 | 188416 / 28.9 / 209.4 | 188415 / 34.0 / 189.8 | 188414 / 34.2 / 189.5 | **189.633** | 82.8 |
+| A16 | 19:39:39 | 188413 / 37.0 / 189.2 | 188416 / 31.9 / 208.6 | 188415 / 37.2 / 188.9 | 188414 / 37.4 / 188.4 | **189.090** | 85.7 |
+
+### Arm B (program `bbd1589a…`, 21:09:45–21:30:30Z)
+
+| round | t (UTC) | row1 | row2 | row3 | row4 | round median | wall s |
+|---|---|---|---|---|---|---|---|
+| B01 | 21:09:45 | 188413 / 36.9 / 143.2 | 188415 / 31.5 / 163.3 | 188414 / 36.7 / 143.4 | 188416 / 37.0 / 142.8 | **143.303** | 73.6 |
+| B02 | 21:11:08 | 188413 / 36.5 / 143.3 | 188415 / 31.0 / 163.8 | 188414 / 36.2 / 143.9 | 188416 / 36.3 / 143.7 | **143.817** | 73.2 |
+| B03 | 21:12:30 | 188413 / 35.4 / 142.9 | 188415 / 29.9 / 163.4 | 188414 / 35.2 / 143.2 | 188416 / 35.1 / 143.5 | **143.358** | 72.0 |
+| B04 | 21:13:53 | 188413 / 30.7 / 163.4 | 188415 / 35.9 / 143.9 | 188414 / 36.0 / 143.7 | 188416 / 36.1 / 143.4 | **143.837** | 72.8 |
+| B05 | 21:15:17 | 188413 / 31.5 / 164.0 | 188415 / 36.6 / 144.3 | 188414 / 36.8 / 144.0 | 188416 / 36.9 / 143.7 | **144.153** | 73.7 |
+| B06 | 21:16:41 | 188413 / 31.8 / 163.9 | 188415 / 37.1 / 144.0 | 188414 / 36.9 / 144.3 | 188416 / 37.2 / 143.7 | **144.144** | 74.0 |
+| B07 | 21:18:03 | 188413 / 35.3 / 143.6 | 188415 / 30.0 / 163.5 | 188414 / 35.5 / 143.0 | 188416 / 35.4 / 143.3 | **143.438** | 72.2 |
+| B08 | 21:19:26 | 188413 / 36.3 / 143.4 | 188415 / 31.2 / 163.1 | 188414 / 36.5 / 143.2 | 188416 / 36.6 / 142.9 | **143.315** | 73.2 |
+| B09 | 21:20:49 | 188413 / 35.9 / 142.7 | 188415 / 30.7 / 162.6 | 188414 / 36.1 / 142.5 | 188416 / 36.2 / 142.2 | **142.621** | 72.6 |
+| B10 | 21:22:11 | 188413 / 28.9 / 164.1 | 188415 / 34.5 / 143.5 | 188414 / 34.2 / 144.0 | 188416 / 34.3 / 143.8 | **143.942** | 71.2 |
+| B11 | 21:23:34 | 188413 / 36.9 / 142.7 | 188415 / 31.6 / 162.8 | 188414 / 36.8 / 142.9 | 188416 / 37.1 / 142.3 | **142.767** | 73.5 |
+| B12 | 21:24:57 | 188413 / 36.0 / 143.4 | 188415 / 30.7 / 163.5 | 188414 / 36.1 / 143.2 | 188416 / 36.2 / 142.9 | **143.328** | 72.8 |
+| B13 | 21:26:20 | 188413 / 31.1 / 163.3 | 188415 / 36.3 / 143.4 | 188414 / 36.4 / 143.2 | 188416 / 36.6 / 142.8 | **143.289** | 73.2 |
+| B14 | 21:27:44 | 188413 / 36.6 / 143.8 | 188415 / 31.3 / 163.7 | 188414 / 36.5 / 144.0 | 188416 / 36.8 / 143.4 | **143.873** | 73.5 |
+| B15 | 21:29:07 | 188413 / 30.8 / 163.4 | 188415 / 36.1 / 143.5 | 188414 / 36.0 / 143.7 | 188416 / 36.2 / 143.1 | **143.580** | 72.9 |
+| B16 | 21:30:30 | 188413 / 31.1 / 162.3 | 188415 / 36.3 / 142.7 | 188414 / 36.4 / 142.5 | 188416 / 36.5 / 142.1 | **142.613** | 72.9 |
+
+Warm rounds (uncounted, prefill — they document why the amendment was needed): arm A
+19:14:36Z wall 1257.3 s (run 1), 20:06:31Z wall 1252.1 s (run 2), 20:47:41Z wall 1256.4 s
+(run 3); arm B 21:08:31Z wall 1240.8 s; all with `cached_tokens = 0` and per-row TTFT
+1198.5–1209.2 s (the 192K prefill), 256 completions each.
+
+### Paired differences (d_i = A_i − B_i, ms/tok)
+
+| i | A_i | B_i | d_i | d_i / A_i |
+|---|---|---|---|---|
+| 01 | 189.899 | 143.303 | 46.596 | 24.54 % |
+| 02 | 188.550 | 143.817 | 44.733 | 23.72 % |
+| 03 | 189.696 | 143.358 | 46.338 | 24.43 % |
+| 04 | 189.297 | 143.837 | 45.460 | 24.02 % |
+| 05 | 189.260 | 144.153 | 45.107 | 23.83 % |
+| 06 | 189.112 | 144.144 | 44.968 | 23.78 % |
+| 07 | 188.705 | 143.438 | 45.267 | 23.99 % |
+| 08 | 189.625 | 143.315 | 46.310 | 24.42 % |
+| 09 | 189.312 | 142.621 | 46.691 | 24.66 % |
+| 10 | 188.721 | 143.942 | 44.779 | 23.73 % |
+| 11 | 189.347 | 142.767 | 46.580 | 24.60 % |
+| 12 | 187.916 | 143.328 | 44.588 | 23.73 % |
+| 13 | 189.359 | 143.289 | 46.070 | 24.33 % |
+| 14 | 189.291 | 143.873 | 45.418 | 23.99 % |
+| 15 | 189.633 | 143.580 | 46.053 | 24.29 % |
+| 16 | 189.090 | 142.613 | 46.477 | 24.58 % |
+
+**Median ratio: 45.757 / 189.294 = 0.24172.** **Sign test: 16/16 positive** (p = 1.5e-05,
+exact one-sided). Within-block trend (drift check): A first-8 median 189.279 → last-8
+189.302; B 143.627 → 143.308 — flat.
+
+Note (reported, not excluded): in every round of both arms exactly one row decodes ~10 %
+slower than the other three (~209 vs ~189 ms/tok on A; ~163 vs ~143 on B), and the slow
+session rotates. The effect is present identically on both arms, so it cancels in the paired
+statistic; the round median (of 4 rows) is robust to it.
+
+## 6. Exclusions from this window (as pre-registered)
+
+No `--device_profiling_*` flags (preflight refuses them), no builds on the box (arm B's
+package is a byte-identical copy of the production package with only `program/llm.loom`
+swapped, copied from venus), no writes outside `$HOME` on strix-play.
+
+## 7. Run timeline and incidents
+
+Window 1 (18:53:30–19:40:00Z) and window 2 (19:45:29–20:22:02Z) each died at the arm-B
+swap; window 3 (20:24:33–21:30:50Z) completed. All three restored production and every
+restore was **verified** (three `restore-check` PASS records in `data/rounds.jsonl`; §8).
+The arm-A block (A01–A16) was collected in window 1 and is the arm-A block of the final
+window (windows 2/3 re-served and re-warmed A, but its 16 valid rounds were already on hand
+and are skipped by design; the gate pairs from the records).
+
+1. **Deployment failure #1 (window 1, 19:39:49Z): arm-B deck missing.** The committed
+   `deck-inkling-apu-pool64-spanl1lds.json` and the `Inkling-attnv2-pool64-spanl1lds`
+   package had never been copied to the box; `serve_deck.sh` was never even invoked
+   (the driver crashed computing the deck sha). The window's trap restored production
+   (verified 19:40:00Z). **Fix:** assembled arm B on the box (full `cp -a` of the
+   production package + the patched `llm.loom`, sha-verified `bbd1589a…`/5,855,563 B;
+   the plan §7 "copy model.json only" step was incomplete — `model.json` references the
+   weights by relative path) and the deck; **preflight now verifies both arms' deck and
+   program exist with the declared shas before anything is served** (commit `19f327c`).
+2. **Deployment failure #2 (window 2, 20:21:52Z): deck `model.path` used `$HOME`.** The
+   server does not expand `$HOME` in a deck `model.path`; it resolved it *relative to the
+   deck's directory* and registration failed
+   (`unable to open file /home/austinsr/loom-decks/$HOME/models/…/model.json`).
+   `serve_deck.sh` burned its 900 s probe, auto-reverted, exit 4; the window recorded
+   `deploy_failed` and restored production (verified 20:22:02Z). **Fix:** the deck now
+   carries the absolute path (commit `002b5e6`), and preflight verifies each arm's deck
+   `model.path` is absolute and points at an existing file.
+3. **Gate defect (found after window 2):** `gate_spanl1.py` verdicted DEPLOY-FAILED on the
+   presence of *any* historical `deploy_failed` record, which would have sunk the otherwise
+   complete window 3 (B did come up ready and produced 16 valid rounds). The plan's
+   definition is "arm B **never** came up ready or produced **zero** B rounds", so the gate
+   now requires *no valid B rounds* plus deployment evidence (a `deploy_failed` record, or
+   B rounds never having run at all — a B block that ran and rejected everything is
+   INSUFFICIENT, not DEPLOY-FAILED). A 14th selftest case (`deploy_failed_then_success` →
+   PASS) pins this; selftest 14/14 (`gate-selftest.txt`).
+
+Budget: epoch 18:53:39Z, final round ended 21:30:30Z → **~157 min of the 240 min budget**;
+the window would have had 83 min of margin had it been needed.
+
+## 8. Restore evidence (final, 21:30:50Z — `restore-check` PASS)
+
+- production program served: `4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef`
+  (read back from the live unit's `--model` deck → package → `program/llm.loom`)
+- `--memory_bytes=64gib`, registration `ready`, 0 compilation errors, model `inkling-apu-pool64`
+  listed, `/readyz` 200
+- real completion: "17 x 23?" → **391**
+- units: `loom-serve-apu` active, `loom-pool-guard-apu` active
+- device: `/dev/kfd` held by exactly one process, `loom-serve` pid 415112 = the unit's MainPID
+
+The same evidence (sha 4632583b…, 391, ready, units active, device unit-only) was verified
+after every restore in all three windows (19:40:00Z, 20:22:02Z, 21:30:50Z).
+
+## 9. Re-derivation
+
+`python3 gate_spanl1.py <this dir>` reads `plan.json` + `data/rounds.jsonl` +
+`data/bar-decision.json` only (no live service, no re-measurement) and reproduces
+`data/GATE.txt`: **verdict PASS**, P1 (0.24172 >= 0.05), P2 (16/16 >= 13, p = 1.5e-05).
+`python3 gate_spanl1.py --selftest` → 14/14.
+
+## 10. Tooling (committed before the first graded request)
+
+- `PLAN.md` — amendment (plan_version 2), appended; original text untouched
+- `plan.json` — machine-readable pre-registration of every bound
+- `spanwin.py` — phases: preflight / snapshot / serve / fit-warm / round / block /
+  bar-decision / restore-check / gate (executes plan.json only)
+- `run_window.sh` — protocol order, hard timeouts, trap → restore (+ hard fallback),
+  GATE.txt on every exit path
+- `gate_spanl1.py` — the gate + selftest; `gate-selftest.txt` — pre-run evidence
+- data: `rounds.jsonl` (56 records: 3 preflight, 4 warmup, 32 round, 2 swap-failure +
+  1 deploy_failed, 5 swap, 3 restore, …), `GATE.txt`, `bar-decision.json`, `state.json`,
+  `prompts-{A,B}.json`, `window.log`

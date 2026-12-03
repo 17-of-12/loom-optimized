@@ -1,0 +1,452 @@
+[window 2026-12-03T18:53:30Z] === apu-spanl1-lds window start (pid 398899, 2026-12-03T18:53:30Z) ===
+[window 2026-12-03T18:53:30Z] preflight
+[2026-12-03T18:53:30Z] preflight: PASS
+[window 2026-12-03T18:53:30Z] snapshot
+[2026-12-03T18:53:30Z] snapshot: /home/austinsr/apu-spanl1-lds-20261203/data/restore (sha sidecar written)
+[window 2026-12-03T18:53:30Z] serve A
+[2026-12-03T18:53:30Z] guard stopped
+[2026-12-03T18:53:30Z] serve A: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib spanl1-A
+[2026-12-03T18:53:39Z] serve A: rc=0 ok=True (9s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-spanl1-A.20261203T185330Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-spanl1-A.20261203T185330Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10
+ready t=6s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64.json
+[window 2026-12-03T18:53:39Z] warm A
+[2026-12-03T18:53:39Z] arm A: fitted 4 prompts, tokens [191996, 191996, 191996, 191996], shas ['6e1307931d', '155b171156', '87c5f0354d', '9a540a02d3']
+[2026-12-03T18:53:39Z] budget epoch stamped: 2026-12-03T18:53:39Z
+[2026-12-03T18:53:39Z] arm A: warm round (tag ldsA-warm) — this is the prefill; not counted
+[2026-12-03T19:14:36Z] arm A: warm done wall=1257.3s ttft=[1203.661, 1209.221, 1209.03, 1208.836] cached=[0, 0, 0, 0]
+[window 2026-12-03T19:14:36Z] block A
+[2026-12-03T19:14:36Z] A01: attempt 1 (219 min left in budget)
+[2026-12-03T19:16:10Z] A02: attempt 1 (217 min left in budget)
+[2026-12-03T19:17:46Z] A03: attempt 1 (216 min left in budget)
+[2026-12-03T19:19:19Z] A04: attempt 1 (214 min left in budget)
+[2026-12-03T19:20:52Z] A05: attempt 1 (213 min left in budget)
+[2026-12-03T19:22:29Z] A06: attempt 1 (211 min left in budget)
+[2026-12-03T19:24:05Z] A07: attempt 1 (210 min left in budget)
+[2026-12-03T19:25:38Z] A08: attempt 1 (208 min left in budget)
+[2026-12-03T19:27:15Z] A09: attempt 1 (206 min left in budget)
+[2026-12-03T19:28:49Z] A10: attempt 1 (205 min left in budget)
+[2026-12-03T19:30:22Z] A11: attempt 1 (203 min left in budget)
+[2026-12-03T19:31:55Z] A12: attempt 1 (202 min left in budget)
+[2026-12-03T19:33:30Z] A13: attempt 1 (200 min left in budget)
+[2026-12-03T19:35:05Z] A14: attempt 1 (199 min left in budget)
+[2026-12-03T19:36:41Z] A15: attempt 1 (197 min left in budget)
+[2026-12-03T19:38:13Z] A16: attempt 1 (195 min left in budget)
+[2026-12-03T19:39:49Z] block A: 16/16 valid rounds
+[window 2026-12-03T19:39:49Z] bar decision (arm A variance only; written before any B round)
+[2026-12-03T19:39:49Z] bar decision: {"utc": "2026-12-03T19:39:49Z", "arm": "A", "n": 16, "bar": 0.05, "a_median_ms": 189.294, "mad_ms": 0.267, "mad_ratio": 0.00141, "rule": "mad_ratio 0.00141 <= 0.025 -> bar stays 0.05"}
+[window 2026-12-03T19:39:49Z] serve B
+[2026-12-03T19:39:49Z] guard stopped
+[2026-12-03T19:39:49Z] serve B: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-spanl1lds.json inkling-apu-pool64-spanl1lds 64gib spanl1-B
+Traceback (most recent call last):
+  File "/home/austinsr/apu-spanl1-lds-20261203/spanwin.py", line 749, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/austinsr/apu-spanl1-lds-20261203/spanwin.py", line 745, in main
+    return fn(args)
+  File "/home/austinsr/apu-spanl1-lds-20261203/spanwin.py", line 442, in phase_serve
+    "deck_sha256": sha256_file(deck), "model": model, "label": label,
+                   ~~~~~~~~~~~^^^^^^
+  File "/home/austinsr/apu-spanl1-lds-20261203/spanwin.py", line 86, in sha256_file
+    with open(path, "rb") as fh:
+         ~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/austinsr/loom-decks/inkling-apu-pool64-spanl1lds.json'
+[window 2026-12-03T19:39:49Z] serve B FAILED (deployment failure recorded)
+[window 2026-12-03T19:39:49Z] RESTORE PATH (window exit=1)
+[2026-12-03T19:39:49Z] guard stopped
+[2026-12-03T19:39:49Z] serve restore: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib spanl1-restore
+[2026-12-03T19:39:58Z] serve restore: rc=0 ok=True (9s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-spanl1-restore.20261203T193949Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-spanl1-restore.20261203T193949Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10
+ready t=6s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64.json
+[2026-12-03T19:40:00Z] restore-check: PASS
+  program_sha256=4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+  registration=ready 391=True readyz=200
+  holders=[{'pid': 403100, 'cmd': 'loom-serve', 'uid': 1001}] main_pid=403100
+[window 2026-12-03T19:40:00Z] restore verified (serve_deck.sh path)
+[window 2026-12-03T19:40:00Z] GATE
+gate_spanl1.py apu-spanl1-lds-20261203 (plan_version 2)
+verdict: FAIL
+[FAIL] G1_PLAN
+[FAIL] G2_VALIDITY
+[PASS] G3_PAIRING
+[FAIL] G4_BAR
+    A      A01 complete
+    A      A02 complete
+    A      A03 complete
+    A      A04 complete
+    A      A05 complete
+    A      A06 complete
+    A      A07 complete
+    A      A08 complete
+    A      A09 complete
+    A      A10 complete
+    A      A11 complete
+    A      A12 complete
+    A      A13 complete
+    A      A14 complete
+    A      A15 complete
+    A      A16 complete
+    A      A01 valid (recomputed ok)
+    A      A02 valid (recomputed ok)
+    A      A03 valid (recomputed ok)
+    A      A04 valid (recomputed ok)
+    A      A05 valid (recomputed ok)
+    A      A06 valid (recomputed ok)
+    A      A07 valid (recomputed ok)
+    A      A08 valid (recomputed ok)
+    A      A09 valid (recomputed ok)
+    A      A10 valid (recomputed ok)
+    A      A11 valid (recomputed ok)
+    A      A12 valid (recomputed ok)
+    A      A13 valid (recomputed ok)
+    A      A14 valid (recomputed ok)
+    A      A15 valid (recomputed ok)
+    A      A16 valid (recomputed ok)
+    arm A: 16 valid rounds, median decode 189.29 ms/tok, suspect none
+    arm B: 0 valid rounds, median decode n/a ms/tok, suspect none
+    pairs after suspect exclusion: 0
+    bar re-derived from arm A: mad_ratio=0.0014 -> bar=0.0500 (file says 0.05)
+  FAIL G1: round B01 absent (no record at all)
+  FAIL G1: round B02 absent (no record at all)
+  FAIL G1: round B03 absent (no record at all)
+  FAIL G1: round B04 absent (no record at all)
+  FAIL G1: round B05 absent (no record at all)
+  FAIL G1: round B06 absent (no record at all)
+  FAIL G1: round B07 absent (no record at all)
+  FAIL G1: round B08 absent (no record at all)
+  FAIL G1: round B09 absent (no record at all)
+  FAIL G1: round B10 absent (no record at all)
+  FAIL G1: round B11 absent (no record at all)
+  FAIL G1: round B12 absent (no record at all)
+  FAIL G1: round B13 absent (no record at all)
+  FAIL G1: round B14 absent (no record at all)
+  FAIL G1: round B15 absent (no record at all)
+  FAIL G1: round B16 absent (no record at all)
+  FAIL G1: round B01 absent (no record at all); G1: round B02 absent (no record at all); G1: round B03 absent (no record at all); G1: round B04 absent (no record at all)
+  RESULT {"reason": "G1: round B01 absent (no record at all); G1: round B02 absent (no record at all); G1: round B03 absent (no record at all); G1: round B04 absent (no record at all)", "verdict": "FAIL"}
+[window 2026-12-03T19:45:29Z] === apu-spanl1-lds window start (pid 403764, 2026-12-03T19:45:29Z) ===
+[window 2026-12-03T19:45:29Z] preflight
+[2026-12-03T19:45:29Z] preflight: PASS
+[window 2026-12-03T19:45:29Z] snapshot
+[2026-12-03T19:45:29Z] snapshot: /home/austinsr/apu-spanl1-lds-20261203/data/restore (sha sidecar written)
+[window 2026-12-03T19:45:29Z] serve A
+[2026-12-03T19:45:30Z] guard stopped
+[2026-12-03T19:45:30Z] serve A: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib spanl1-A
+[2026-12-03T19:45:38Z] serve A: rc=0 ok=True (9s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-spanl1-A.20261203T194530Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-spanl1-A.20261203T194530Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10
+ready t=6s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64.json
+[window 2026-12-03T19:45:38Z] warm A
+[2026-12-03T19:45:38Z] arm A: reusing fitted prompts from /home/austinsr/apu-spanl1-lds-20261203/data/prompts-A.json (sha-verified)
+[2026-12-03T19:45:38Z] arm A: warm round (tag ldsA-warm) — this is the prefill; not counted
+[2026-12-03T20:06:31Z] arm A: warm done wall=1252.1s ttft=[1198.466, 1203.656, 1203.848, 1204.034] cached=[0, 0, 0, 0]
+[window 2026-12-03T20:06:31Z] block A
+[2026-12-03T20:06:31Z] A01 already valid; skipping
+[2026-12-03T20:06:31Z] A02 already valid; skipping
+[2026-12-03T20:06:31Z] A03 already valid; skipping
+[2026-12-03T20:06:31Z] A04 already valid; skipping
+[2026-12-03T20:06:31Z] A05 already valid; skipping
+[2026-12-03T20:06:31Z] A06 already valid; skipping
+[2026-12-03T20:06:31Z] A07 already valid; skipping
+[2026-12-03T20:06:31Z] A08 already valid; skipping
+[2026-12-03T20:06:31Z] A09 already valid; skipping
+[2026-12-03T20:06:31Z] A10 already valid; skipping
+[2026-12-03T20:06:31Z] A11 already valid; skipping
+[2026-12-03T20:06:31Z] A12 already valid; skipping
+[2026-12-03T20:06:31Z] A13 already valid; skipping
+[2026-12-03T20:06:31Z] A14 already valid; skipping
+[2026-12-03T20:06:31Z] A15 already valid; skipping
+[2026-12-03T20:06:31Z] A16 already valid; skipping
+[2026-12-03T20:06:31Z] block A: 16/16 valid rounds
+[window 2026-12-03T20:06:31Z] bar decision (arm A variance only; written before any B round)
+[2026-12-03T20:06:31Z] bar decision: {"utc": "2026-12-03T20:06:31Z", "arm": "A", "n": 16, "bar": 0.05, "a_median_ms": 189.294, "mad_ms": 0.267, "mad_ratio": 0.00141, "rule": "mad_ratio 0.00141 <= 0.025 -> bar stays 0.05"}
+[window 2026-12-03T20:06:31Z] serve B
+[2026-12-03T20:06:31Z] guard stopped
+[2026-12-03T20:06:31Z] serve B: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-spanl1lds.json inkling-apu-pool64-spanl1lds 64gib spanl1-B
+[2026-12-03T20:21:52Z] serve B: rc=4 ok=False (921s)
+model=/home/austinsr/loom-decks/inkling-apu-pool64-spanl1lds.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-spanl1lds --interval 20 --min-mem-available-gib 10
+FAIL: registration='failed' after 901s
+{"object":"list","data":[{"object":"model","id":"inkling-apu-pool64-spanl1lds","created":1796328391,"owned_by":"local","loom":{"kind":"text","endpoint":"/v1/chat/completions","tokenize":false,"incarnation":1,"registration":"failed","device":"device","pool":"pool","error":{"code":5,"message":"unable to open file `/home/austinsr/loom-decks/$HOME/models/Inkling-attnv2-pool64-spanl1lds/model.json` with mode `rb` (2: No such file or directory)"},"preparation_duration_ns":109816,"parameter_operation":"idle","parameter_component":"primary","parameters":{"primary":{"phase":"failed","pinned":false}},"status":{"phase":"failed","queued_requests":0,"active_requests":0,"oldest_queued_age_seconds":0.000000000,"oldest_active_age_seconds":0.000000000,"admission":"open","held_requests":0,"tokenizer_requests":0}}}],"server":{"worker_count":8,"model_capacity":32,"connection_capacity":64,"request_limits":{"header_byte_capacity":16384,"body_byte_capacity":8388608,"header_capacity":64,"multipart_header_byte_capacity":65536,"multipart_part_capacity":1024},"held_request_capacity":32,"held_requests":0,"observer_capacity":63,"observers":0,"resources":{"listeners":[{"address":"0.0.0.0:8402","waiting_for_capacity":false}],"devices":[{"key":"device","id":"rdna","name":"AMD Radeon 8060S Graphics","driver":"amd","backend":"libamdf","physical_devices":[{"ordinal":0,"name":"AMD Radeon 8060S Graphics","path":""}]}],"pools":[{"key":"pool","devices":[0],"idle":{"workspace_ms":0,"parameter_ms":0},"memory":{"back
+FAILED: reverted to the pre-spanl1-B units
+REVERTING to the pre-spanl1-B units
+[window 2026-12-03T20:21:52Z] serve B FAILED (deployment failure recorded)
+[window 2026-12-03T20:21:52Z] RESTORE PATH (window exit=1)
+[2026-12-03T20:21:52Z] guard stopped
+[2026-12-03T20:21:52Z] serve restore: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib spanl1-restore
+[2026-12-03T20:22:01Z] serve restore: rc=0 ok=True (9s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-spanl1-restore.20261203T202152Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-spanl1-restore.20261203T202152Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10
+ready t=6s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64.json
+[2026-12-03T20:22:02Z] restore-check: PASS
+  program_sha256=4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+  registration=ready 391=True readyz=200
+  holders=[{'pid': 408845, 'cmd': 'loom-serve', 'uid': 1001}] main_pid=408845
+[window 2026-12-03T20:22:02Z] restore verified (serve_deck.sh path)
+[window 2026-12-03T20:22:02Z] GATE
+gate_spanl1.py apu-spanl1-lds-20261203 (plan_version 2)
+verdict: FAIL
+[FAIL] G1_PLAN
+[FAIL] G2_VALIDITY
+[PASS] G3_PAIRING
+[FAIL] G4_BAR
+    A      A01 complete
+    A      A02 complete
+    A      A03 complete
+    A      A04 complete
+    A      A05 complete
+    A      A06 complete
+    A      A07 complete
+    A      A08 complete
+    A      A09 complete
+    A      A10 complete
+    A      A11 complete
+    A      A12 complete
+    A      A13 complete
+    A      A14 complete
+    A      A15 complete
+    A      A16 complete
+    A      A01 valid (recomputed ok)
+    A      A02 valid (recomputed ok)
+    A      A03 valid (recomputed ok)
+    A      A04 valid (recomputed ok)
+    A      A05 valid (recomputed ok)
+    A      A06 valid (recomputed ok)
+    A      A07 valid (recomputed ok)
+    A      A08 valid (recomputed ok)
+    A      A09 valid (recomputed ok)
+    A      A10 valid (recomputed ok)
+    A      A11 valid (recomputed ok)
+    A      A12 valid (recomputed ok)
+    A      A13 valid (recomputed ok)
+    A      A14 valid (recomputed ok)
+    A      A15 valid (recomputed ok)
+    A      A16 valid (recomputed ok)
+    arm A: 16 valid rounds, median decode 189.29 ms/tok, suspect none
+    arm B: 0 valid rounds, median decode n/a ms/tok, suspect none
+    pairs after suspect exclusion: 0
+    bar re-derived from arm A: mad_ratio=0.0014 -> bar=0.0500 (file says 0.05)
+  FAIL G1: round B01 absent (no record at all)
+  FAIL G1: round B02 absent (no record at all)
+  FAIL G1: round B03 absent (no record at all)
+  FAIL G1: round B04 absent (no record at all)
+  FAIL G1: round B05 absent (no record at all)
+  FAIL G1: round B06 absent (no record at all)
+  FAIL G1: round B07 absent (no record at all)
+  FAIL G1: round B08 absent (no record at all)
+  FAIL G1: round B09 absent (no record at all)
+  FAIL G1: round B10 absent (no record at all)
+  FAIL G1: round B11 absent (no record at all)
+  FAIL G1: round B12 absent (no record at all)
+  FAIL G1: round B13 absent (no record at all)
+  FAIL G1: round B14 absent (no record at all)
+  FAIL G1: round B15 absent (no record at all)
+  FAIL G1: round B16 absent (no record at all)
+  FAIL G1: round B01 absent (no record at all); G1: round B02 absent (no record at all); G1: round B03 absent (no record at all); G1: round B04 absent (no record at all)
+  RESULT {"reason": "G1: round B01 absent (no record at all); G1: round B02 absent (no record at all); G1: round B03 absent (no record at all); G1: round B04 absent (no record at all)", "verdict": "FAIL"}
+[window 2026-12-03T20:26:35Z] === apu-spanl1-lds window start (pid 409320, 2026-12-03T20:26:35Z) ===
+[window 2026-12-03T20:26:35Z] preflight
+[2026-12-03T20:26:35Z] preflight: PASS
+[window 2026-12-03T20:26:35Z] snapshot
+[2026-12-03T20:26:35Z] snapshot: /home/austinsr/apu-spanl1-lds-20261203/data/restore (sha sidecar written)
+[window 2026-12-03T20:26:35Z] serve A
+[2026-12-03T20:26:36Z] guard stopped
+[2026-12-03T20:26:36Z] serve A: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib spanl1-A
+[2026-12-03T20:26:44Z] serve A: rc=0 ok=True (9s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-spanl1-A.20261203T202636Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-spanl1-A.20261203T202636Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10
+ready t=6s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64.json
+[window 2026-12-03T20:26:44Z] warm A
+[2026-12-03T20:26:44Z] arm A: reusing fitted prompts from /home/austinsr/apu-spanl1-lds-20261203/data/prompts-A.json (sha-verified)
+[2026-12-03T20:26:44Z] arm A: warm round (tag ldsA-warm) — this is the prefill; not counted
+[2026-12-03T20:47:41Z] arm A: warm done wall=1256.4s ttft=[1202.613, 1207.758, 1208.139, 1207.947] cached=[0, 0, 0, 0]
+[window 2026-12-03T20:47:41Z] block A
+[2026-12-03T20:47:41Z] A01 already valid; skipping
+[2026-12-03T20:47:41Z] A02 already valid; skipping
+[2026-12-03T20:47:41Z] A03 already valid; skipping
+[2026-12-03T20:47:41Z] A04 already valid; skipping
+[2026-12-03T20:47:41Z] A05 already valid; skipping
+[2026-12-03T20:47:41Z] A06 already valid; skipping
+[2026-12-03T20:47:41Z] A07 already valid; skipping
+[2026-12-03T20:47:41Z] A08 already valid; skipping
+[2026-12-03T20:47:41Z] A09 already valid; skipping
+[2026-12-03T20:47:41Z] A10 already valid; skipping
+[2026-12-03T20:47:41Z] A11 already valid; skipping
+[2026-12-03T20:47:41Z] A12 already valid; skipping
+[2026-12-03T20:47:41Z] A13 already valid; skipping
+[2026-12-03T20:47:41Z] A14 already valid; skipping
+[2026-12-03T20:47:41Z] A15 already valid; skipping
+[2026-12-03T20:47:41Z] A16 already valid; skipping
+[2026-12-03T20:47:41Z] block A: 16/16 valid rounds
+[window 2026-12-03T20:47:41Z] bar decision (arm A variance only; written before any B round)
+[2026-12-03T20:47:41Z] bar decision: {"utc": "2026-12-03T20:47:41Z", "arm": "A", "n": 16, "bar": 0.05, "a_median_ms": 189.294, "mad_ms": 0.267, "mad_ratio": 0.00141, "rule": "mad_ratio 0.00141 <= 0.025 -> bar stays 0.05"}
+[window 2026-12-03T20:47:41Z] serve B
+[2026-12-03T20:47:41Z] guard stopped
+[2026-12-03T20:47:41Z] serve B: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-spanl1lds.json inkling-apu-pool64-spanl1lds 64gib spanl1-B
+[2026-12-03T20:47:50Z] serve B: rc=0 ok=True (9s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-spanl1-B.20261203T204741Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-spanl1-B.20261203T204741Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-spanl1lds.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-spanl1lds --interval 20 --min-mem-available-gib 10
+ready t=6s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-spanl1lds served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-spanl1lds.json
+[window 2026-12-03T20:47:50Z] warm B
+[2026-12-03T20:47:50Z] arm B: fitted 4 prompts, tokens [191996, 191996, 191996, 191996], shas ['6e1307931d', '155b171156', '87c5f0354d', '9a540a02d3']
+[2026-12-03T20:47:50Z] arm B prompt identity vs arm A: MATCH
+[2026-12-03T20:47:50Z] arm B: warm round (tag ldsB-warm) — this is the prefill; not counted
+[2026-12-03T21:08:31Z] arm B: warm done wall=1240.8s ttft=[1198.74, 1204.006, 1203.858, 1204.145] cached=[0, 0, 0, 0]
+[window 2026-12-03T21:08:31Z] block B
+[2026-12-03T21:08:31Z] B01: attempt 1 (105 min left in budget)
+[2026-12-03T21:09:55Z] B02: attempt 1 (104 min left in budget)
+[2026-12-03T21:11:18Z] B03: attempt 1 (102 min left in budget)
+[2026-12-03T21:12:40Z] B04: attempt 1 (101 min left in budget)
+[2026-12-03T21:14:03Z] B05: attempt 1 (100 min left in budget)
+[2026-12-03T21:15:27Z] B06: attempt 1 (98 min left in budget)
+[2026-12-03T21:16:51Z] B07: attempt 1 (97 min left in budget)
+[2026-12-03T21:18:13Z] B08: attempt 1 (95 min left in budget)
+[2026-12-03T21:19:37Z] B09: attempt 1 (94 min left in budget)
+[2026-12-03T21:20:59Z] B10: attempt 1 (93 min left in budget)
+[2026-12-03T21:22:21Z] B11: attempt 1 (91 min left in budget)
+[2026-12-03T21:23:44Z] B12: attempt 1 (90 min left in budget)
+[2026-12-03T21:25:07Z] B13: attempt 1 (89 min left in budget)
+[2026-12-03T21:26:30Z] B14: attempt 1 (87 min left in budget)
+[2026-12-03T21:27:54Z] B15: attempt 1 (86 min left in budget)
+[2026-12-03T21:29:17Z] B16: attempt 1 (84 min left in budget)
+[2026-12-03T21:30:40Z] block B: 16/16 valid rounds
+[window 2026-12-03T21:30:40Z] final restore
+[2026-12-03T21:30:40Z] guard stopped
+[2026-12-03T21:30:40Z] serve restore: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib spanl1-restore
+[2026-12-03T21:30:49Z] serve restore: rc=0 ok=True (9s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-spanl1-restore.20261203T213040Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-spanl1-restore.20261203T213040Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10
+ready t=7s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64.json
+[2026-12-03T21:30:50Z] restore-check: PASS
+  program_sha256=4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+  registration=ready 391=True readyz=200
+  holders=[{'pid': 415112, 'cmd': 'loom-serve', 'uid': 1001}] main_pid=415112
+[window 2026-12-03T21:30:50Z] GATE
+gate_spanl1.py apu-spanl1-lds-20261203 (plan_version 2)
+verdict: DEPLOY-FAILED
+[PASS] G1_PLAN
+[PASS] G2_VALIDITY
+[PASS] G3_PAIRING
+[PASS] G4_BAR
+    A      A01 complete
+    A      A02 complete
+    A      A03 complete
+    A      A04 complete
+    A      A05 complete
+    A      A06 complete
+    A      A07 complete
+    A      A08 complete
+    A      A09 complete
+    A      A10 complete
+    A      A11 complete
+    A      A12 complete
+    A      A13 complete
+    A      A14 complete
+    A      A15 complete
+    A      A16 complete
+    B      B01 complete
+    B      B02 complete
+    B      B03 complete
+    B      B04 complete
+    B      B05 complete
+    B      B06 complete
+    B      B07 complete
+    B      B08 complete
+    B      B09 complete
+    B      B10 complete
+    B      B11 complete
+    B      B12 complete
+    B      B13 complete
+    B      B14 complete
+    B      B15 complete
+    B      B16 complete
+    A      A01 valid (recomputed ok)
+    A      A02 valid (recomputed ok)
+    A      A03 valid (recomputed ok)
+    A      A04 valid (recomputed ok)
+    A      A05 valid (recomputed ok)
+    A      A06 valid (recomputed ok)
+    A      A07 valid (recomputed ok)
+    A      A08 valid (recomputed ok)
+    A      A09 valid (recomputed ok)
+    A      A10 valid (recomputed ok)
+    A      A11 valid (recomputed ok)
+    A      A12 valid (recomputed ok)
+    A      A13 valid (recomputed ok)
+    A      A14 valid (recomputed ok)
+    A      A15 valid (recomputed ok)
+    A      A16 valid (recomputed ok)
+    B      B01 valid (recomputed ok)
+    B      B02 valid (recomputed ok)
+    B      B03 valid (recomputed ok)
+    B      B04 valid (recomputed ok)
+    B      B05 valid (recomputed ok)
+    B      B06 valid (recomputed ok)
+    B      B07 valid (recomputed ok)
+    B      B08 valid (recomputed ok)
+    B      B09 valid (recomputed ok)
+    B      B10 valid (recomputed ok)
+    B      B11 valid (recomputed ok)
+    B      B12 valid (recomputed ok)
+    B      B13 valid (recomputed ok)
+    B      B14 valid (recomputed ok)
+    B      B15 valid (recomputed ok)
+    B      B16 valid (recomputed ok)
+    arm A: 16 valid rounds, median decode 189.29 ms/tok, suspect none
+    arm B: 16 valid rounds, median decode 143.40 ms/tok, suspect none
+    pairs after suspect exclusion: 16
+    bar re-derived from arm A: mad_ratio=0.0014 -> bar=0.0500 (file says 0.05)
+  RESULT {"verdict": "DEPLOY-FAILED"}
+[window 2026-12-03T21:30:50Z] === window complete ===
+[window 2026-12-03T21:30:50Z] window end (exit=0); restore already done

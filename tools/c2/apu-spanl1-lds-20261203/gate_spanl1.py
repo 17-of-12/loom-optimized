@@ -284,10 +284,22 @@ class Gate:
             return "FAIL"
         n = len(self.pairs)
         b_rounds = self.valid_rounds("B")
-        b_refusals = [r for r in self.records if r.get("rec") == "refusal" and r.get("arm") == "B"]
+        b_any_round_records = [r for r in self.rounds() if r.get("arm") == "B"]
         deploy_failed_rec = [r for r in self.records if r.get("rec") == "deploy_failed"]
-        if deploy_failed_rec or (b_refusals and not b_rounds and not self.pairs):
-            v = "DEPLOY-FAILED"
+        if not b_rounds:
+            # a historical deploy_failed record does not decide the verdict if a LATER
+            # attempt succeeded and B produced valid rounds; and if B produced no valid
+            # rounds, DEPLOY-FAILED requires the deployment evidence (a deploy_failed
+            # record, or B rounds never having run at all) - a B block that ran and
+            # rejected every round is an INSUFFICIENT data outcome, not a deployment one.
+            if deploy_failed_rec or not b_any_round_records:
+                self.result = {"verdict": "DEPLOY-FAILED",
+                               "reason": "arm B produced no valid rounds"
+                                         + ("; deploy_failed record present"
+                                            if deploy_failed_rec else "")}
+                v = "DEPLOY-FAILED"
+            else:
+                v = "INSUFFICIENT"
         elif n < 16:
             v = "INSUFFICIENT"
         else:
@@ -477,6 +489,11 @@ def synth_window(case):
     elif case == "invalid_flagged":
         [x for x in a if x.get("round") == "A05"][0]["rows"][0]["ttft_s"] = 150.0
         recs = a + b
+    elif case == "deploy_failed_then_success":
+        # an earlier arm-B deployment failed (recorded), a later attempt succeeded:
+        # the historical record must not sink an otherwise complete, valid window
+        recs = a + b + [{"rec": "deploy_failed", "utc": "2026-12-03T20:21:52Z",
+                         "detail": "synthetic: earlier arm-B deployment failed"}]
     else:
         raise SystemExit("unknown selftest case %r" % case)
     return recs, files
@@ -496,6 +513,7 @@ CASES = [
     ("bar_kept_passes", "PASS"),
     ("n17_k15_fail", "FAIL"),
     ("invalid_flagged", "FAIL"),
+    ("deploy_failed_then_success", "PASS"),
 ]
 
 
