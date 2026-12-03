@@ -53,6 +53,14 @@ g_ink_attn_split                 llm.loom:23428   range(%pool_arg, 16, 2097152)
 That is why `--memory_bytes=48gib` cannot even register: the pool geometry is rejected before the
 card is asked for anything. The card has 124 GiB; the program only believes in 32.
 
+**Resolved the same day:** the bound was authored conservatism, not arithmetic. Five kernels carry
+it (the four above plus `g_ink_kv_prep_store_lv`, which would have refused the build on its own),
+while nine others already assume `2,147,483,584`; `@g_kv_offset8` allows 2^27 positions and
+`storage.loom` multiplies in i64. Raising all five to `4,194,304` (64 GiB) produced **byte-identical
+machine code** across 135 compile roots (HSACO `3259a4828d02402d…` equal on both sides), and
+**4 × 191,996 now runs**: 767,984 prompt tokens, charged 41.82 GiB, warm round 2 TTFT 57 s against
+1,191 s cold with 97.1 % prefix-cache hits. Production is `inkling-apu-pool64` at `--memory_bytes=64gib`.
+
 The crack: the span variants already carry a much larger bound —
 
 ```
