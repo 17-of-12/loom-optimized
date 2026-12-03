@@ -45,7 +45,8 @@ def parse(path):
 def main():
     log, out = sys.argv[1], sys.argv[2]
     agg, table = parse(log)
-    named = {k: {"count": table[k][0], "total_ms": round(table[k][1], 4)} for k in REQUIRED}
+    named = {k: {"count": table.get(k, [0, 0.0])[0], "total_ms": round(table.get(k, [0, 0.0])[1], 4)}
+             for k in REQUIRED}
     similar = {k: {"count": v[0], "total_ms": round(v[1], 4)}
                for k, v in sorted(table.items(), key=lambda kv: -kv[1][1]) if INTEREST.search(k)}
     doc = {"log": os.path.basename(log), "totals": agg,
@@ -55,7 +56,7 @@ def main():
                            for k, v in sorted(table.items(), key=lambda kv: -kv[1][1])[:15]}}
     with open(out, "w") as fh:
         json.dump(doc, fh, indent=1)
-    missing = [k for k in REQUIRED if named[k]["count"] == 0 and table.get(k, [0, 0.0])[0] == 0]
+    missing = [k for k in REQUIRED if named[k]["count"] == 0]
     print("KERN %s rows=%s dispatch_total_ms=%s kernels=%d required=%s missing=%s"
           % (os.path.basename(log), agg.get("aggregate_rows"), agg.get("dispatch_function_total_ms"),
              len(table),

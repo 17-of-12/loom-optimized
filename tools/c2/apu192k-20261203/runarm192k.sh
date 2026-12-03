@@ -40,9 +40,10 @@ BIN=$PROF/apuproc
 LOG=$OUT/serve-$TAG.log
 
 [ -f "$DECK" ] || { echo "ARM $TAG: ABORT deck missing $DECK"; exit 2; }
-if [ "$MODE" != "smoke" ] || [ -z "${PROMPT_TARGET:-}" ]; then
-  [ "$CHARS" -gt 0 ] 2>/dev/null || { echo "ARM $TAG: ABORT chars=$CHARS"; exit 2; }
-fi
+case "$MODE" in
+  smoke) [ -n "${PROMPT_TARGET:-}" ] || CHARS=0 ;;   # smoke without a prompt target needs no chars
+  *)     [ "$CHARS" -gt 0 ] 2>/dev/null || { echo "ARM $TAG: ABORT chars=$CHARS"; exit 2; } ;;
+esac
 [ -x "$BIN" ] || { echo "ARM $TAG: ABORT no $BIN"; exit 2; }
 [ -f "$PROF/driver.py" ] || { echo "ARM $TAG: ABORT no $PROF/driver.py"; exit 2; }
 mkdir -p "$OUT" || exit 2
