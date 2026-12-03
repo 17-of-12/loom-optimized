@@ -138,9 +138,13 @@ def load_prompt_for(path):
     return mod.prompt_for
 
 
-def fit(model, builder, key, target, max_tokens, context, probes):
-    """Size builder(chars) so the MEASURED token count is the largest value <= target within
-    tolerance. Same rule as burstn.py's Measurer; every probe is recorded."""
+def fit(model, builder, key, target, max_tokens, context, probes, band=None):
+    """Size builder(chars) so the MEASURED token count is as close to target as the builder's
+    quantization allows, from below. Same rule as burstn.py's Measurer; every probe is
+    recorded. Acceptance: if `band=(lo,hi)` is given (the pre-registered L2 criterion,
+    PLAN.md), the landing must be inside the band; otherwise it must be within
+    max(16, 0.2% of target) below target (the soak criterion). The caller's band check is
+    the registered gate; this check only fails fits that the band check would fail anyway."""
     cap = context - max_tokens
     chars = min(int(round(target * CPTS_PRIOR)), int(cap * CPTS_PRIOR))
     tol = max(4, int(target * 0.0005))
@@ -165,8 +169,14 @@ def fit(model, builder, key, target, max_tokens, context, probes):
     if best is None:
         raise SystemExit("cannot fit %s: target %d under cap %d (probes %s)"
                          % (key, target, cap, json.dumps(probes)))
-    if not (best["tokens"] <= target <= best["tokens"] + max(tol, target * 0.002)):
-        raise SystemExit("fit for %s landed at %d, target %d" % (key, best["tokens"], target))
+    slack = (band[1] - best["tokens"]) if band else (target - best["tokens"])
+    if band is not None:
+        ok = band[0] <= best["tokens"] <= band[1]
+    else:
+        ok = target - best["tokens"] <= max(16, int(target * 0.002))
+    if not ok:
+        raise SystemExit("fit for %s landed at %d (target %d, band %s)"
+                         % (key, best["tokens"], target, band))
     return best, best_text
 
 
@@ -197,7 +207,8 @@ def build_l2_set(arm, driver_path=DRIVER_DEFAULT):
     for sp in specs:
         if sp["kind"] == "control":
             continue
-        rec, text = fit(model, sp["builder"], sp["key"], sp["target"], L2_MAX_TOKENS, CONTEXT, probes)
+        rec, text = fit(model, sp["builder"], sp["key"], sp["target"], L2_MAX_TOKENS,
+                        CONTEXT, probes, band=sp["band"])
         lo, hi = sp["band"]
         if not (lo <= rec["tokens"] <= hi):
             raise SystemExit("prompt %s measured %d tokens, outside band (%d,%d)"
