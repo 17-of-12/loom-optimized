@@ -161,7 +161,7 @@ def fit(model, builder, key, target, max_tokens, context, probes):
             nxt = max(1, chars - max(1, int((rec["tokens"] - min(target, cap)) * cpts)))
         if nxt == last:
             break
-        last, chars = nxt, chars
+        last, chars = nxt, nxt
     if best is None:
         raise SystemExit("cannot fit %s: target %d under cap %d (probes %s)"
                          % (key, target, cap, json.dumps(probes)))
