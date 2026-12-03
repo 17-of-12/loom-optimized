@@ -665,6 +665,43 @@ def plan_four_rounds(args, meas):
     return [("r1", r1), ("r2", r2), ("r3", r3)], "four"
 
 
+def prompt_table_from_jsonl(path):
+    """{round -> [prompt records]} for every `prompt` record in a run jsonl."""
+    table = {}
+    with open(path) as fh:
+        for line in fh:
+            rec = json.loads(line)
+            if rec.get("rec") == "prompt":
+                table.setdefault(rec["round"], []).append(rec)
+    for rows in table.values():
+        rows.sort(key=lambda r: r["key"])
+    return table
+
+
+def prompt_table_from_records(records):
+    """{round -> [records]} from `Measurer.records` - the same dicts the jsonl `prompt` rows carry."""
+    table = {}
+    for rec in records:
+        table.setdefault(rec["round"], []).append(rec)
+    for rows in table.values():
+        rows.sort(key=lambda r: r["key"])
+    return table
+
+
+def write_prompt_table(path, args, table):
+    """Write the prompt table: every prompt the window measured, keyed by round.
+
+    `prompts.json` is always regenerated, never reused - a stale table from a previous window in
+    the same outdir would otherwise be reported as this window's (`tmp/lark` AGENTS.md trap 36:
+    "a gate that reads a fixed log path can read a previous session's log").
+    """
+    with open(path, "w") as fh:
+        json.dump({"model": args.model, "url": args.url, "max_tokens": args.max_tokens,
+                   "sampling": SAMPLING,
+                   "rows_per_round": {rnd: len(rows) for rnd, rows in sorted(table.items())},
+                   "rounds": {rnd: rows for rnd, rows in sorted(table.items())}}, fh, indent=1)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -694,6 +731,9 @@ def main():
     ap.add_argument("--smoke", action="store_true",
                     help="size prompts down to --tokens/--max-tokens as given and tag the jsonl "
                          "smoke-requests.jsonl instead of requests.jsonl")
+    ap.add_argument("--rebuild-prompts", action="store_true",
+                    help="derive the prompt table from the existing jsonl and exit (no requests); "
+                         "regenerates prompts.json for a window that has already been run")
     args = ap.parse_args()
 
     if args.smoke:
@@ -704,6 +744,13 @@ def main():
     args.lock = threading.Lock()
     args.pending_peak = {}
     args.prompt_for = load_prompt_for(args.driver)
+    table_path = os.path.join(args.outdir,
+                              "smoke-prompts.json" if args.smoke else "prompts.json")
+
+    if args.rebuild_prompts:
+        write_prompt_table(table_path, args, prompt_table_from_jsonl(args.jsonl))
+        print(table_path)
+        return
 
     meas = Measurer(args.url, args.model)
     phases = ["single", "four"] if args.phase == "all" else [args.phase]
@@ -715,15 +762,9 @@ def main():
                         else plan_four_rounds(args, meas))
         plans.append((name, rounds))
 
-    if args.smoke:
-        with open(os.path.join(args.outdir, "smoke-prompts.json"), "w") as fh:
-            json.dump({"model": args.model, "url": args.url, "max_tokens": args.max_tokens,
-                       "sampling": SAMPLING, "measurements": meas.records}, fh, indent=1)
-    elif not os.path.exists(os.path.join(args.outdir, "prompts.json")):
-        with open(os.path.join(args.outdir, "prompts.json"), "w") as fh:
-            json.dump({"model": args.model, "url": args.url, "max_tokens": args.max_tokens,
-                       "sampling": SAMPLING, "measurements": meas.records,
-                       "phases": [[r[0] for r in rounds] for _n, rounds in plans]}, fh, indent=1)
+    # Everything measured in the planning phase is recorded before any request goes out.
+    write_prompt_table(table_path, args,
+                       prompt_table_from_records(meas.records))
 
     for name, rounds in plans:
         for idx, (round_name, prompt_set) in enumerate(rounds):
@@ -733,6 +774,9 @@ def main():
             # single-session reference is measured on a freshly restarted server too.
             cmd = args.restart_cmd if idx == 0 else None
             run_round(args, prompt_set, round_name, name, restart_cmd=cmd)
+    # the table is rewritten from the jsonl once the window is done, so it carries the rounds in
+    # the shape the requests actually had (and matches what gate4x192k.py read)
+    write_prompt_table(table_path, args, prompt_table_from_jsonl(args.jsonl))
 
 
 if __name__ == "__main__":

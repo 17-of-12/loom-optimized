@@ -58,7 +58,10 @@ it (the four above plus `g_ink_kv_prep_store_lv`, which would have refused the b
 while nine others already assume `2,147,483,584`; `@g_kv_offset8` allows 2^27 positions and
 `storage.loom` multiplies in i64. Raising all five to `4,194,304` (64 GiB) produced **byte-identical
 machine code** across 135 compile roots (HSACO `3259a4828d02402d…` equal on both sides), and
-**4 × 191,996 now runs**: 767,984 prompt tokens, charged 41.82 GiB, warm round 2 TTFT 57 s against
+**4 × 191,996 now runs**: 767,984 prompt tokens, charged ~~41.82 GiB~~ (that number belongs to the
+48 GiB run and includes 30.47 GiB of other sessions' KV already resident; the measured cost of the
+same shape on a freshly restarted server is 37,114,957,824 B = 34.57 GiB — see the last section),
+warm round 2 TTFT 57 s against
 1,191 s cold with 97.1 % prefix-cache hits. Production is `inkling-apu-pool64` at `--memory_bytes=64gib`.
 
 The crack: the span variants already carry a much larger bound —
@@ -89,7 +92,10 @@ The implied figure falls steeply with context, which means a large fixed term (w
 SWA ring at 1024 positions per plane, page padding) sits inside the same pool and is being
 attributed to the first tokens. **The marginal cost per token is therefore not yet established**,
 and any capacity plan that assumes either 16 KiB (geometry) or 56 KiB (first measurement) is
-guessing. What is solid: the failure occurs at committed 30.63 GiB against a 32 GiB belief, so
+guessing. *(Superseded 2026-12-03 10:37Z: the marginal cost was then measured by class — see "The
+definitive four-agent measurement" at the end — and this derived column is one of the numbers it
+corrects: folding `workspace` and other sessions' cached lineages into a per-token figure is what
+produced 56.4 / 31.8 KiB.)* What is solid: the failure occurs at committed 30.63 GiB against a 32 GiB belief, so
 4 × 192K needs *some* tens of GiB more than the program will ever admit, and the card has 92 GiB
 of headroom past that. The next step is the accounting, not a bigger number.
 
@@ -138,8 +144,52 @@ for (drafting is a measured loss on gfx1151). Same wall, different distance from
   767,984 prompt tokens, 2,048 completion tokens, all `finish_reason=length`, pool committed
   44,899,586,048 B (41.82 GiB) against the old 32 GiB belief, `MemAvailable` never below 74.2 GiB.
   Throughput at that shape is **not** established by this one run (three rows at 5.53 tok/s, one at
-  0.667); the claim is "it runs", not "it is fast".
-* **The per-token question stays open.** The one thing settled: `committed_bytes` tracks resident
-  RAM exactly (Δcommitted 14,428,405,760 B vs ΔMemAvailable 14,047,320 kB during the run), while
-  `reserved_bytes` sits 1.36–1.64× above the limit and barely moves — so plan against `committed`,
-  and 4 × 191,996 costs ~42 GiB of the box's 124.46 GiB.
+  0.667); the claim is "it runs", not "it is fast". *(That 44,899,586,048 B figure is the
+  `apu-pool64-20261203/burst/status-head192p64-after.json` `pool_after`: its `parameters` term is
+  16,208,967,680 B, only 0.43 GiB above the fresh-restart baseline, so 30.47 GiB of its `retained`
+  was other sessions' KV. The controlled figure for this shape is 37,114,957,824 B = 34.57 GiB, and
+  the 0.667 row was a timed-out `max_tokens 1` probe that took 948 s — not a measurement.)*
+* **The per-token question — answered later the same day.** `tools/c2/apu-4x192k-bench-20261203/`
+  measured five resident states in one window against a **fresh-restart baseline of 201,326,592 B**
+  and split the pool classes instead of folding them: `retained − parameters − storage − workspace`
+  per context token = **19,166 / 19,189 / 19,171 / 19,202 / 18,537 B/token** (M = 1 cold, M = 4 cold
+  peak, M = 4 cold after, M = 4 warm, M = 5) — **≈ 19.2 KiB/token**, spread 3.4 %. Not 16 KiB/token
+  (the geometric figure, 17 % low) and not the 21.3–27.6 KiB/token `apu-concurrency-20261203`
+  published (its numerator carried the workspace and other sessions' lineages). The one thing that
+  stays exactly as written is `limit_bytes = 68,719,476,736` — reproduced in 12/12 status
+  snapshots; the "`committed_bytes` tracks resident RAM exactly" pairing does not survive a fresh
+  restart, where `committed` is 0.19 GiB while GTT already holds 26.72 GiB.
+
+## The definitive four-agent measurement (2026-12-03 10:03Z – 10:37Z)
+
+`tools/c2/apu-4x192k-bench-20261203/` — gate (`gate4x192k.py`, G1–G6) committed 09:54:48Z,
+**before any request**; verdict **PASS**. The protocol and the answer, not only the answer:
+
+| measurement | value |
+|---|---|
+| one session, cold, 191,971 tokens, fresh restart | **21.629 tok/s**, TTFT 269.795 s |
+| four sessions, cold, 767,959 tokens, fresh restart | **21.359 tok/s aggregate** (5.131 / 5.408 / 5.404 / 5.416 per row), TTFT p50 1,207.632 s, wall 1,303.08 s |
+| **M = 4 vs M = 1 at the same depth** | **0.9875×** |
+| one session with four others resident (r3 probe) | 21.541 tok/s, TTFT 264.581 s (−0.4 % vs the cold single) |
+| warm round (own history + 2,000 tokens) | 21.320 tok/s, TTFT 57.225 s, `cached` 188,413–188,416 (97.1 %) |
+| pool at the four-row moment | params 17,384,951,808 · storage 151,379,968 · workspace 4,842,323,968 · **retained 37,114,957,824** (limit 68,719,476,736), `active_requests 4` |
+| memory | `MemAvailable` trough 78,235,404 kB (74.611 GiB), 409 samples at 5 s, 0 sampler errors |
+| health | 12/12 status bodies `registration: ready`, zero `code 8`, zero 503, two restarts (6.2 s / 8.2 s to ready) |
+
+Two things this document left open, now closed:
+
+1. **Batching buys no throughput at 192K on this box.** `aggregate(M=4) / aggregate(M=1) = 0.9875`;
+   per-row rate 21.629/4 ≈ 5.41 single-session vs 5.34 measured mean. Decode at this depth is
+   KV-bandwidth-bound — four rows share the bandwidth instead of adding to it. "Four agents on one
+   APU" is an isolation-and-scheduling claim (4 sessions for the throughput of 1, at 4.5× the TTFT),
+   not a throughput claim. It also confirms the 192K A/B's single-session figure (22.046) to within
+   1.9 % from an independent driver.
+2. **The 97.1 % warm hit is per-session lineage caching, not a shared head.** The `head192p64`
+   window attributed its identical `cached_tokens` to a shared 189,996-token head; this window's
+   four r1 prompts are four different seeds (three byte-identical to the strings `apu-concurrency`
+   and the pool64 burst recorded) and reproduce the same 97.1 %, while a fresh fifth session reports
+   `cached 0`. Identical cached numbers across two window shapes are explained by per-session
+   caching plus the 2,015-token page-rounding gap — no shared-content hypothesis needed.
+3. **`max_tokens 1` is not a cheap probe**: 269.8 s and 23.58 s of wall for one session's prefill +
+   one token, and 1,207.6 s / 99.4 s for a four-row round. The 948 s "0.667 tok/s" row in `pool64`
+   and the "minutes per measurement" friction line are this cost, now priced.
