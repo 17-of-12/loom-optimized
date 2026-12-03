@@ -1,0 +1,284 @@
+{
+  "window": "apu-scaling-20261203",
+  "host": "strix-play",
+  "created_utc": "2026-12-03T11:20:00Z",
+  "evidence_dir": "tools/c2/apu-scaling-20261203",
+  "supersedes": [
+    "tools/c2/apu-4x192k-bench-20261203 (M=1 and M=4 at 191,996, ratio 0.9875)",
+    "tools/c2/apu-concurrency-20261203 (M=4 at 95,993 = 36.92 aggregate)"
+  ],
+  "service": {
+    "unit": "loom-serve-apu.service",
+    "guard_unit": "loom-pool-guard-apu.service",
+    "url": "http://127.0.0.1:8402",
+    "device": "amdgpu://id/000000e200000080ae8bb2b429a187f4",
+    "pool_backing": "elastic",
+    "parameter_idle_ms": 0,
+    "production_deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+    "production_model": "inkling-apu-pool64",
+    "production_memory_bytes": "64gib",
+    "restore_command": "bash tools/c2/apu-pool64-20261203/serve_deck.sh $HOME/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib scaling-restore"
+  },
+  "measurement": {
+    "max_tokens": 128,
+    "sampling": {
+      "temperature": 1.0,
+      "top_p": 1.0,
+      "top_k": 20,
+      "min_p": 0.0,
+      "seed": 1234
+    },
+    "prompt_generator": "$HOME/apuprof/driver.py::prompt_for",
+    "sample_interval_s": 5.0,
+    "restart_cmd": "sudo -n systemctl restart loom-serve-apu",
+    "restart_wait_s": 900,
+    "fresh_server_per_point": true,
+    "aggregate_convention": "sum of the per-row decode rates (the apu-4x192k-bench-20261203 convention; completion/wall is also recorded)"
+  },
+  "roofline": {
+    "kv_bytes_per_context_token": 16384,
+    "kv_bytes_source": "docs/STRIX-HALO-DEPLOY.md sec.4 step table (fp8 KV, 8 global visits x 2,048 B/position = 16,384 B per context token) and docs/APU-STATE-20261203.md (16 planes x 1024 B); the task states the same formula",
+    "non_kv_bytes_per_token": 2668801792,
+    "non_kv_bytes_source": "docs/STRIX-HALO-DEPLOY.md sec.4 step table, non-KV terms divided by the 4 rows in that table: SWA rings 0.34 GiB + active experts 6.8 GiB + dense weights 2.8 GiB = 9.94 GiB / 4 rows = 2.485 GiB per generated token",
+    "ddr_ceiling_gbps": 256,
+    "ddr_ceiling_source": "256-bit LPDDR5X-8000 = 256 GB/s theoretical; cited identically by tools/c2/mcp device_info.py:150 via docs/MCP-TOOLING-AUDIT.md:28 and by docs/METHODOLOGY.md:136-137",
+    "usable_gbps": [
+      205,
+      230
+    ],
+    "usable_source": "docs/STRIX-HALO-DEPLOY.md:85-87 (local sglang bench ~240 GB/s peak, 165-197 GB/s effective; community ~215 GB/s; the doc grades 205-230 GB/s)",
+    "grade_rule": "kv_only_gbps must be <= ddr_ceiling_gbps for every round (a round that implies more bytes/s than the hardware can move has a wrong byte model or a wrong rate); the achievable-band comparison is reported, not graded"
+  },
+  "questions": {
+    "E1": "what limits decode at 192K: bandwidth saturation at M=1, latency/occupancy, or scheduling serialisation - decided by the M=1..4 curve plus the roofline arithmetic",
+    "E2": "does prefill_capacity 2048 shrink workspace.committed_bytes at M=4 by enough to matter, given 4096 is the compile ceiling on gfx1151",
+    "E3": "does rows=4 behave as an isolation setting at 95,993 too, or is deep context the special case"
+  },
+  "e1_scaling_rule": {
+    "definition": "eta(M) = aggregate(M) / aggregate(1), where aggregate(M) is the sum of the per-row decode rates of the M-row round; rho(M) = mean per-row rate at M / the M=1 rate, so eta(M) = M * rho(M)",
+    "BANDWIDTH_BOUND_AT_M1": "kv_only_gbps(M=1) >= 0.9 * usable_gbps[1]  (>= 207 GB/s of the cited 205-230 GB/s achievable band)",
+    "SHARED_SERVICE_RATE_OR_SERIALISED": "not BANDWIDTH_BOUND_AT_M1 and max(eta(2),eta(3),eta(4)) < 1.10 - every row divides one fixed service rate, which is the signature of a single shared execution pipeline rather than of a per-row resource",
+    "PARTIAL_SHARING": "not BANDWIDTH_BOUND_AT_M1 and 1.10 <= max(eta) < 3.0 - the batched step cost rises with rows but sublinearly",
+    "NEAR_LINEAR": "max(eta) >= 3.0 - rows scale nearly independently, so nothing shared limits decode",
+    "note": "the classification is computed by gatescal.py from the recorded jsonl; it is fixed here, before any of the four rounds exists"
+  },
+  "e3_scaling_rule": {
+    "definition": "ratio(depth) = aggregate(M=4)/aggregate(M=1) at that prompt size, both measured in this window",
+    "threshold": 0.25,
+    "rule": "shallow - deep >= 0.25 -> DEEP_CONTEXT_IS_THE_SPECIAL_CASE; |shallow - deep| < 0.25 -> ROWS_4_IS_AN_ISOLATION_SETTING_AT_ANY_DEPTH; otherwise DEEP_ROWS_SHARE_BETTER_THAN_SHALLOW",
+    "reference_repro_tol": 0.1
+  },
+  "experiments": [
+    {
+      "id": "S0",
+      "title": "driver<->gate smoke: the same code path on 4,011-token prompts, max_tokens 48",
+      "max_tokens": 48,
+      "rounds": [
+        {
+          "round": "S0M1",
+          "m": 1,
+          "prompt_tokens": 4011,
+          "token_band": [
+            4000,
+            4011
+          ],
+          "seeds": [
+            11
+          ]
+        },
+        {
+          "round": "S0M4",
+          "m": 4,
+          "prompt_tokens": 4011,
+          "token_band": [
+            4000,
+            4011
+          ],
+          "seeds": [
+            11,
+            12,
+            13,
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E1",
+      "title": "the concurrency curve at 191,996 tokens per row, fresh server per point",
+      "context_capacity": 196608,
+      "deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+      "model": "inkling-apu-pool64",
+      "rounds": [
+        {
+          "round": "E1M1",
+          "m": 1,
+          "prompt_tokens": 191996,
+          "token_band": [
+            191500,
+            192000
+          ],
+          "seeds": [
+            11
+          ]
+        },
+        {
+          "round": "E1M2",
+          "m": 2,
+          "prompt_tokens": 191996,
+          "token_band": [
+            191500,
+            192000
+          ],
+          "seeds": [
+            11,
+            12
+          ]
+        },
+        {
+          "round": "E1M3",
+          "m": 3,
+          "prompt_tokens": 191996,
+          "token_band": [
+            191500,
+            192000
+          ],
+          "seeds": [
+            11,
+            12,
+            13
+          ]
+        },
+        {
+          "round": "E1M4",
+          "m": 4,
+          "prompt_tokens": 191996,
+          "token_band": [
+            191500,
+            192000
+          ],
+          "seeds": [
+            11,
+            12,
+            13,
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "title": "shallow vs deep: the same M=1 / M=4 pair at 95,993 tokens (the 36.92 tok/s shape)",
+      "context_capacity": 196608,
+      "deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+      "model": "inkling-apu-pool64",
+      "reference": {
+        "source": "tools/c2/apu-concurrency-20261203/REPORT.md head96 r1 (v2 program, 32 GiB pool, max_tokens 64)",
+        "aggregate_m4": 36.92,
+        "per_row": [
+          9.201,
+          9.256,
+          9.202,
+          9.256
+        ],
+        "ttft_s": [
+          406.027,
+          406.13,
+          406.024,
+          406.127
+        ]
+      },
+      "rounds": [
+        {
+          "round": "E3M1",
+          "m": 1,
+          "prompt_tokens": 95993,
+          "token_band": [
+            95500,
+            96000
+          ],
+          "seeds": [
+            11
+          ]
+        },
+        {
+          "round": "E3M4",
+          "m": 4,
+          "prompt_tokens": 95993,
+          "token_band": [
+            95500,
+            96000
+          ],
+          "seeds": [
+            11,
+            12,
+            13,
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "title": "prefill_capacity 4096 vs 2048 at M=4, 191,996 tokens, workspace captured at peak",
+      "context_capacity": 196608,
+      "rounds": [
+        {
+          "round": "E2P4096M4",
+          "reuse": "E1M4",
+          "m": 4,
+          "note": "the 4096 arm of this A/B is E1M4: same window, same deck sha, same prompt size, same max_tokens, fresh server. Re-running it would not add a number, and the reuse is checked by gatescal.py G8 (deck sha equality), not merely asserted.",
+          "prefill_capacity": 4096
+        },
+        {
+          "round": "E2P2048M4",
+          "m": 4,
+          "prompt_tokens": 191996,
+          "token_band": [
+            191500,
+            192000
+          ],
+          "seeds": [
+            11,
+            12,
+            13,
+            14
+          ],
+          "deck": "$HOME/loom-decks/inkling-apu-pool64-p2048.json",
+          "model": "inkling-apu-pool64-p2048",
+          "prefill_capacity": 2048,
+          "deploy_cmd": "bash tools/c2/apu-pool64-20261203/serve_deck.sh <deck> inkling-apu-pool64-p2048 64gib p2048",
+          "allow_refusal": true,
+          "refusal_note": "8192 and 16384 are compile-rejected on gfx1151 (docs/APU-STATE-20261203.md:44). If 2048 also refuses registration the round is recorded as a refusal and the gate still passes, because the task asks for the answer, not only for a success."
+        }
+      ]
+    }
+  ],
+  "run_order": [
+    "S0 (smoke, on the live production server, no deck change)",
+    "E1 M=1,2,3,4 (production deck, restart before every point)",
+    "E3 M=1,4 (production deck, restart before every point)",
+    "serve_deck.sh -> inkling-apu-pool64-p2048 at 64gib, then E2P2048M4",
+    "serve_deck.sh -> restore inkling-apu-pool64 at 64gib, verify registration + one real completion"
+  ],
+  "gates": {
+    "script": "gatescal.py",
+    "rules": [
+      "G1_PLAN",
+      "G2_RESPONSES",
+      "G3_SIZES",
+      "G4_HEALTH",
+      "G5_PEAK",
+      "G6_MEMORY",
+      "G7_ROOFLINE",
+      "G8_DECKAB"
+    ],
+    "selftest": "gatescal.py --selftest",
+    "min_mem_available_kb": 10485760,
+    "reference_mem_available_kb": 41943040,
+    "size_tol": 0.01,
+    "aggregate_tol": 0.005,
+    "usage_rate_tol": 0.05,
+    "min_samples_per_round": 6
+  }
+}
