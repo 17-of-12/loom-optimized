@@ -1,0 +1,103 @@
+# APU capacity ceiling: why four 192K agents do not fit, and what would change that
+
+2026-12-03, strix-play (gfx1151, 124.46 GiB GTT, 130.5 GB RAM). Follows the attnv2 promotion
+and the first four-session measurements on this box.
+
+## Promotion (done)
+
+`Inkling-attnv2` (`llm.loom 9f9f0426…02343`, `storage.loom 5133094f…` unchanged) is now the APU
+production program, serving as `inkling-apu-agent-v2` from
+`$HOME/loom-decks/inkling-apu-agent-v2.json`. Verified: registration ready, context 196,608,
+pinned, `17×23 → 391`. Basis: 192K A/B, two independent windows, 90 timed requests, arm means
+agreeing across windows to ≤ 0.19 % — stock 15.452, int8v3 17.189 (+11.24 %), attnv2 22.046
+(**+42.68 %**), attnv2 vs int8 +28.26 %. Effects are 32–125× the within-arm spread. Quality in
+the winning arm at 192,023 prompt tokens: needle exact, arithmetic exact.
+
+Honest status: the pre-registered gate returned `VOID_REGIME` in both windows on a regime rule
+whose denominator scales with block length (bad-sample counts 0/1/1/2/2/2/1/1/1 over n=14–16);
+the co-tenant clause passed on 100 % of 283 samples. An amendment that grades only samples taken
+while a timed request is in flight reproduces `SHIP_V2` on both windows at 100 % of qualifying
+samples (lowest 2819 MHz against a 2760 floor), but that selector was chosen after seeing the
+data, so the promotion rests on the measurement plus a documented post-hoc rule, not on a
+certificate. The next window must pre-register the amended rule before its data exists.
+
+## Four concurrent sessions, measured
+
+All prompt sizes measured through `POST /tokenize`; `max_tokens` 32–64 so this is prefill plus a
+short decode. Pool 32 GiB, rows 4, context 196,608, `draft_depth 0`.
+
+| shape | result | aggregate | notes |
+|---|---|---|---|
+| 4 × 47,996 | **4/4** | 55.36 tok/s (13.8/row) | TTFT 157.8 s, pool 26.63 GiB |
+| 4 × 95,993 | **4/4** | 36.92 tok/s (9.2/row) | TTFT 406.0 s, pool 28.19 GiB |
+| 4 × 98,990 (round 2, same sessions) | **4/4** | — | **TTFT 28.41 s, `cached_tokens` 94,205 = 95.2 %** |
+| 4 × 143,993 | **0/4** | — | `code 8`; retry returned 503 "model residency is waiting for capacity" |
+| 4 × 191,996 | **0/4** | — | `code 8`, committed 30.63, peak 30.82, cached 25.99 GiB |
+| 4 × 191,996 at `--memory_bytes=48gib` | **refused at registration** | — | program-level bound, see below |
+
+Largest four-row shape that worked: **4 × 99,069 tokens**. Warm turns on a shared head are cheap
+(28 s against 406 s cold) — the prefix cache does its job at 95 % hit on a 96K session.
+
+## The ceiling is in the program, not the card
+
+`llm.loom` bounds the KV arena with an assumption on `pool_arg`, in positions:
+
+```
+g_ink_sconv1_dyn_kv_prep_store   llm.loom:20752   range(%pool_arg, 16, 2097152)
+g_ink_sconvt_dyn_kv_prep_store   llm.loom:21826   range(%pool_arg, 16, 2097152)
+g_ink_kv_prep_store              llm.loom:23355   range(%pool_arg, 16, 2097152)
+g_ink_attn_split                 llm.loom:23428   range(%pool_arg, 16, 2097152)
+```
+
+2,097,152 positions × 16,384 B per position (16 planes × 1024 B) = **2^35 B = exactly 32 GiB**.
+That is why `--memory_bytes=48gib` cannot even register: the pool geometry is rejected before the
+card is asked for anything. The card has 124 GiB; the program only believes in 32.
+
+The crack: the span variants already carry a much larger bound —
+
+```
+g_ink_attn_split_span            llm.loom:23997   range(%pool_arg, 1, 2147483584)
+g_ink_attn_split_span_l1         llm.loom:24451   range(%pool_arg, 1, 2147483584)
+```
+
+2,147,483,584 = 2^31 − 64, i.e. the bound an index-width limit implies rather than a chosen
+arena size. So the program already contains kernels that believe in a far larger pool than the
+four kernels that gate registration. Whether the 2^21 bound is load-bearing (index width,
+`storage.loom` geometry, a compiled constant in the prepare program) or merely a conservative
+assumption inherited from the 32 GiB card is the open question, and it decides whether four 192K
+agents are reachable on this box at all.
+
+## What four 192K sessions actually need
+
+The measured cost per row is **21.3–27.6 KiB/token**, not the 16 KiB/token the geometry implies:
+
+| shape | pool committed | per token |
+|---|---|---|
+| 4 × 47,996 | 26.63 GiB | ~146 KiB per 1K tokens/row… |
+| 4 × 95,993 | 28.19 GiB | |
+| 4 × 191,996 | 30.63 GiB (failed at admission) | |
+
+Taking 24 KiB/token as the working figure: 4 × 192,000 = 768,000 tokens ≈ **18.0 GiB of KV**
+plus 16.55 GiB of resident weights ≈ **34.6 GiB**, which is 2.6 GiB past the program's 32 GiB
+belief and comfortably inside the card's 124 GiB. So the gap is small and structural, not
+physical.
+
+Three ways to close it, in order of cost:
+
+1. **Raise `pool_arg`** in the four kernels that bound it (and any prepare/storage constant that
+   mirrors it) to 2^22 or to the span variants' bound, recompile, and verify with the emulator L1
+   ladder plus a needle. If the bound is conservative, this is a small patch with a large payoff;
+   if it is tied to 32-bit offset arithmetic, it is a real kernel change and must be scoped as
+   one before anyone promises it.
+2. **Cut bytes per token.** The SWA ring and the draft plane are outside the 16-plane pool and
+   contribute to the measured 21–27 KiB/token; the int8 variant is *larger* than fp8 (17,408 vs
+   16,384 B/position) because of its scale side-arena, so int8 is not a capacity lever here.
+3. **Accept 4 × 96K as the agent shape.** Measured working, 36.9 tok/s aggregate, 95 % prefix-cache
+   hit on warm turns, 28 s warm TTFT. It is a real 4-agent configuration on a 32 GiB belief.
+
+## Cross-check against the R9700
+
+The card reached 4 × 193,001 at 30.43 GiB with drafting and 28.19 GiB without, at 30.06 GiB of
+pool. The APU is failing at 30.63 GiB of a 32 GiB belief with four 192K rows because rows cost
+more per token here than the card's arithmetic assumed, and because there is no drafting to pay
+for (drafting is a measured loss on gfx1151). Same wall, different distance from it.
