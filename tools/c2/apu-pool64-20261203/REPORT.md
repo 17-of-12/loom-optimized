@@ -22,7 +22,7 @@ the served pool to 48 GiB and 64 GiB, and the shape that used to fail with `code
 | 4 | Does it work at **48 GiB**? | `phaseC-serve-48gib.log`, `q48-needle-124k.json`, `q48-arith-124k.json` | yes — `ready` 6 s, **0** errors, pool **51,539,607,552 B (48.000 GiB)**, needle at 124,023 tokens exact, `391` exact |
 | 5 | Is the ceiling higher than 48 GiB? | `phaseE-serve-64gib.log` | yes, and it stops at **exactly 64 GiB**: pool `68,719,476,736 B` = 4,194,304 × 16,384, `ready` 7 s, **0** errors, `17×23 → 391` |
 | 6 | What is the ceiling now, and what is the second one? | §5 below | program-side: **exactly 64 GiB** (the patched bound); host-side: resident RAM, tracked exactly by `committed_bytes` — 41.82 GiB resident for 4 × 191,996 against 124.46 GiB of RAM |
-| 7 | Do four 192K sessions actually run? | `burst/b192p64.log`, `burst/summary-b192p64-r1.json`, `burst/requests-b192p64.jsonl`, `burst/prompts-b192p64.json`, `burst/samples-b192p64-r1.csv` | **4/4** (see §4) |
+| 7 | Do four 192K sessions actually run? | `burst/` (4 × 191,996 at 48 GiB) and `burst-head/` (4 × 191,008 cold + 4 × 194,005 warm at 64 GiB), plus their logs, summaries, request jsonl and sampler csv | **4/4 in both runs**, and the warm round answers the step-4 "appended context" half: TTFT 1,191 s → **57 s** with 97 % `cached_tokens` |
 | 8 | Was machine code unchanged? | `all-compare.txt`, `hsaco-compare.txt`, `compile_all_compare.sh` | yes — 135 roots, combined HSACO `3259a4828d02402da83a30d50531cf8359963d461fe98b41d8d830c7baf8f776` on **both** sides |
 
 ## 2. What was shipped
@@ -131,6 +131,49 @@ decode 8× slower than its siblings. The claim supported by this run is **"4 × 
 "how fast 4 × 192K is" needs its own window (≥ 2 rounds, matched `max_tokens`, and an explanation
 for the s1/s2 skew).
 
+### The second round the task asks for: the same four sessions with appended context (64 GiB)
+
+The first burst ran while the unit was at 48 GiB; the shipped config is 64 GiB, so the head-mode
+run (a shared 43,996-token head + a per-session tail, then the same four sessions reissued with
+3,021 tokens appended) was executed against the config that stays live:
+
+```
+$ burstn.py --url http://127.0.0.1:8402 --model inkling-apu-pool64 --tag head192p64 \
+    --mode head --rows 4 --head-tokens 44000 --tokens 191000 --append-tokens 3000 \
+    --max-tokens 512 --temperature 1.0
+
+== head192p64 r1: ok 4/4 wall 1288.6s aggregate 1.589 tok/s (prompt 764032, cached 0, completion 2048)
+   head192p64-s1 ttft=1191.593 tok/s=5.26     prompt=191008   cached=0        err=None
+   head192p64-s2 ttft=1191.59  tok/s=5.26     prompt=191008   cached=0        err=None
+   head192p64-s3 ttft=1191.772 tok/s=5.267    prompt=191008   cached=0        err=None
+   head192p64-s4 ttft=1191.401 tok/s=5.259    prompt=191008   cached=0        err=None
+   pool before {"limit": 68719476736, "reserved": 98952830976, "committed": 30471180288, …}
+   pool after  {"limit": 68719476736, "reserved": 101836185600, "committed": 46845743104,
+                "peak": 46845743104, "registrations": ["ready"]}
+   MemAvailable kB before 92042724 min 76422624 after 76435072 (samples 258)
+
+== head192p64 r2: ok 4/4 wall 154.7s aggregate 13.238 tok/s (prompt 776020, cached 753658, completion 2048)
+   head192p64-s1 ttft=57.004   tok/s=5.22     prompt=194005   cached=188415   err=None
+   head192p64-s2 ttft=56.818   tok/s=5.216    prompt=194005   cached=188414   err=None
+   head192p64-s3 ttft=56.999   tok/s=5.22     prompt=194005   cached=188416   err=None
+   head192p64-s4 ttft=56.814   tok/s=5.216    prompt=194005   cached=188413   err=None
+   pool after  {"limit": 68719476736, "reserved": 103336579072, "committed": 48590573568,
+                "peak": 48590573568, "registrations": ["ready"]}
+   MemAvailable kB before 76434320 min 74684304 after 74688080 (samples 31)
+```
+
+| round | shape | result | TTFT | decode | `cached_tokens` | pool committed after | MemAvailable min |
+|---|---|---|---|---|---|---:|---:|
+| r1 (cold) | 4 × 191,008 | 4/4 | 1,191.4–1,191.8 s | 5.26 / 5.26 / 5.267 / 5.259 | 0 | 46,845,743,104 (43.64 GiB) | 76,422,624 kB |
+| r2 (+3,021 appended) | 4 × 194,005 | 4/4 | **56.8–57.0 s** (20.9× faster) | 5.22 / 5.216 / 5.22 / 5.216 | 188,413–188,416 = **97.1 %** | 48,590,573,568 (45.25 GiB) | 74,684,304 kB |
+
+Two things this fixes about the first burst. (1) All four rows now have identical TTFT (±0.37 s) and
+identical decode rates (5.26 ± 0.004), so the 48 GiB run's s1 = 0.667 tok/s outlier was a property of
+that instance, not of the program. (2) Cold 4 × 191K costs 1,191 s of TTFT while a warm turn on the
+same history costs 57 s with 97 % of the prompt served from the prefix cache — which is the
+number an agent workload actually lives on, and it is the same conclusion the 48 GiB/96K
+measurement reached (406 s cold vs 28 s warm), now reproduced at 192K depth.
+
 ## 5. The ceiling after the patch, and the second ceiling
 
 **Program-side.** Exactly `4,194,304` positions. `--memory_bytes` → pool is `bytes ÷ 16,384`
@@ -173,9 +216,19 @@ weights figure) already shows the per-token number is not stable.
 
 ## 6. What is running now, and how to undo it
 
-* `loom-serve-apu.service` → `--model=/home/austinsr/loom-decks/inkling-apu-pool64.json
-  --memory_bytes=64gib`, `loom-pool-guard-apu.service` → `--model inkling-apu-pool64`;
-  `/v1/status` reports one model, `inkling-apu-pool64`, `registration: ready`, ctx 196,608.
+Read back on strix-play (every line below is command + output, not a summary):
+
+```
+$ systemctl is-active loom-serve-apu loom-pool-guard-apu
+active
+active
+$ sudo -n systemctl show loom-serve-apu -p ExecStart --value
+argv[]=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+$ curl -s http://127.0.0.1:8402/v1/models | head -c 120
+{"object":"list","data":[{"object":"model","id":"inkling-apu-pool64","created":1796288557,"owned_by":"local"
+$ curl -s http://127.0.0.1:8402/v1/status > /tmp/st64.json && python3 -c "..."
+limit_bytes 68719476736  reserved_bytes 93217243136  committed_bytes 19800870912   # = status-64gib.json
+```
 * Undo, in one step: restore `$HOME/deploy-backups/loom-serve-apu.service.pre-pool64-32gib.20261203T082546Z`
   and `…loom-pool-guard-apu.service.pre-pool64-32gib.20261203T082546Z` (the last pair that served
   `inkling-apu-agent-v2`, the unpatched `Inkling-attnv2` at 32 GiB), `daemon-reload`, restart both.
@@ -190,8 +243,9 @@ weights figure) already shows the per-token number is not stable.
 * **Gate.** No pre-registered acceptance rule existed for a pool patch, so there is no
   `SHIP`/`VOID` verdict here, only measurements plus the compile-identity proof.
 * **The s1 skew.** Documented, not diagnosed.
-* **64 GiB under load.** Verified to register, compile cleanly and answer; the burst was run at
-  48 GiB, so the promoted config has less load evidence than 48 GiB does.
+* **64 GiB speed as a separate claim.** 4 × 191,008 cold and 4 × 194,005 warm were both measured at
+  64 GiB (§4) and 4 × 191,996 at 48 GiB — but no A/B against the unpatched program exists at these
+  shapes, because the unpatched program cannot run them at all.
 * **The `lp0wuk8v1ne91` investigation.** The task points at it, but
   `GET /api/v1/investigations/lp0wuk8v1ne91` on pi-dispatch returns *"Investigation not found"*,
   and it is not present in the open/resolved/dismissed listings nor as a question — so there was
