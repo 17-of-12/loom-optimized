@@ -104,3 +104,34 @@ The card reached 4 × 193,001 at 30.43 GiB with drafting and 28.19 GiB without, 
 pool. The APU is failing at 30.63 GiB of a 32 GiB belief with four 192K rows because rows cost
 more per token here than the card's arithmetic assumed, and because there is no drafting to pay
 for (drafting is a measured loss on gfx1151). Same wall, different distance from it.
+
+## Resolution (2026-12-03, same day): the bound was a belief, and four 192K sessions run now
+
+`tools/c2/apu-pool64-20261203/` answers the open question this document posed and ships the fix.
+
+* **Why 2^21** — (a) conservatism, not (b) arithmetic and not (c) a mirrored constant. The number
+  is `32 GiB ÷ 16,384 B/position` written into `index.assume` statements. The count is **five**
+  kernels, not four: `g_ink_kv_prep_store_lv` (`llm.loom:83429` attnv2 / `:83329` fp8kv) carries
+  the same bound and would have refused the build by itself. `prepare.loom` contains no pool bound
+  at all (only `pool != 0`), `storage.loom` computes `pool × 16 KiB` in **i64**, and
+  `config.decl @llm.pool` already declares `16 … 2,147,483,584` (`llm.loom:50935`) — the nine
+  kernels at `2^31−64` are the ones stating a real index-width bound; the five at `2^21` state an
+  arena size. `@g_kv_offset8` (`llm.loom:37`) is the only consumer of `pool` and its own bounds
+  (row ≤ 2^31−2, position ≤ 2^20−1, physical page ≤ 2^27−1) allow 2^27 positions — 256× more.
+* **The patch** — `llm.loom 9f9f0426…` → `4632583b80b36cfe…`, five lines, and **byte-identical
+  machine code**: every kernel of both programs compiled with the server's own SDK (135 roots,
+  combined HSACO `3259a4828d02402d…` on both sides). The new package `Inkling-attnv2-pool64` and
+  the deck `deploy/inkling-apu-pool64.json` left `Inkling-attnv2` and every other package untouched.
+* **The ceiling is now exactly 64 GiB** — `--memory_bytes` maps to `bytes ÷ 16,384`, so the patched
+  program's top is `4,194,304 × 16,384 = 68,719,476,736 B`; verified serving at 32 GiB (92 commands,
+  1,587 kernels, 0 errors), 48 GiB (51,539,607,552 B) and 64 GiB (68,719,476,736 B), with the
+  124K needle and `17×23` recovered at every one of the three sizes.
+* **Four 192K sessions run** — the shape that returned `code 8` at 32 GiB: `4 × 191,996` → **4/4**,
+  767,984 prompt tokens, 2,048 completion tokens, all `finish_reason=length`, pool committed
+  44,899,586,048 B (41.82 GiB) against the old 32 GiB belief, `MemAvailable` never below 74.2 GiB.
+  Throughput at that shape is **not** established by this one run (three rows at 5.53 tok/s, one at
+  0.667); the claim is "it runs", not "it is fast".
+* **The per-token question stays open.** The one thing settled: `committed_bytes` tracks resident
+  RAM exactly (Δcommitted 14,428,405,760 B vs ΔMemAvailable 14,047,320 kB during the run), while
+  `reserved_bytes` sits 1.36–1.64× above the limit and barely moves — so plan against `committed`,
+  and 4 × 191,996 costs ~42 GiB of the box's 124.46 GiB.
