@@ -1,0 +1,46 @@
+# patch_spanl1_lds.py — fail-closed / idempotence demonstrations (run 2026-12-03 on venus)
+
+## 1. re-run on the source with the deployed sha — succeeds and reproduces the artifact byte-for-byte
+$ python3 patch_spanl1_lds.py base.llm /tmp/repro.llm \
+      --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+# base.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)
+# kernel: kernel.def export("g_ink_attn_split_span_l1") @g_ink_attn_split_span_l1(%spans: index) {
+# region  L24541..L24842 (302 lines) -> 303 lines
+# /tmp/repro.llm  sha256 bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426  (83684 lines)
+  L24577: insert LDS buffer after `%scale4` (4 lines)
+  L24691: insert wave-0 KV staging + barrier in `scf.if %full_pg` (16 lines)
+  L24692..24731: 40 load lines -> 20 (8 global KV loads retargeted to %ldsv, 16 offset/view lines dropped)
+  L24789: insert trailing barrier before `scf.yield %fu0, %fu1, %fu2`
+exit=0
+$ cmp /tmp/repro.llm patched_a.llm && echo "REPRODUCIBLE: /tmp/repro.llm == patched_a.llm"
+REPRODUCIBLE: /tmp/repro.llm == patched_a.llm
+
+## 2. run on an already-patched file — refuses, writes nothing
+$ python3 patch_spanl1_lds.py patched_a.llm /tmp/again.llm
+REFUSING: patched_a.llm already carries the apu-spanl1-lds-20261203 marker (line 24578); refusing to patch twice
+exit=2
+ls: cannot access '/tmp/again.llm': No such file or directory
+
+## 3. wrong --expect-sha256 — refuses, writes nothing
+$ python3 patch_spanl1_lds.py base.llm /tmp/wrong.llm --expect-sha256 0000000000000000000000000000000000000000000000000000000000000000
+REFUSING: base.llm sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef != expected 0000000000000000000000000000000000000000000000000000000000000000
+exit=2
+ls: cannot access '/tmp/wrong.llm': No such file or directory
+
+## 4. --dry-run on the source — prints the plan, writes nothing
+$ python3 patch_spanl1_lds.py base.llm /tmp/dry.llm --dry-run
+# base.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)
+# kernel: kernel.def export("g_ink_attn_split_span_l1") @g_ink_attn_split_span_l1(%spans: index) {
+# region  L24541..L24842 (302 lines) -> 303 lines
+# /tmp/dry.llm  (dry run, not written)
+  L24577: insert LDS buffer after `%scale4` (4 lines)
+  L24691: insert wave-0 KV staging + barrier in `scf.if %full_pg` (16 lines)
+  L24692..24731: 40 load lines -> 20 (8 global KV loads retargeted to %ldsv, 16 offset/view lines dropped)
+  L24789: insert trailing barrier before `scf.yield %fu0, %fu1, %fu2`
+exit=0
+ls: cannot access '/tmp/dry.llm': No such file or directory
+
+## 5. a file that is not the program at all — refuses on the site count
+$ head -3 base.llm > /tmp/junk.loom ; python3 patch_spanl1_lds.py /tmp/junk.loom /tmp/junk_out.llm
+REFUSING: /tmp/junk.loom has 0 lines matching the kernel definition, expected 1
+exit=2

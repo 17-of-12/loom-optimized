@@ -1,0 +1,74 @@
+target.decl @device
+amdgpu.target<gfx11-generic> @rdna3
+amdgpu.target<gfx12-generic> @rdna4
+
+// Probe: how does loom lower `scf.if` whose condition varies *within* a workgroup
+// but not within a subgroup (the `kernel.subgroup.id == 0` write gate that both
+// g_ink_attn_split and g_ink_attn_split_span_l1 use for their LDS staging)?
+// Three variants, one per kernel, so the codegen can be compared directly.
+
+kernel.def export("p_plain") @p_plain(%n: index) {
+  %c1 = index.constant 1 : index
+  %c96 = index.constant 96 : index
+  kernel.launch.config workgroups(%n, %c1, %c1) workgroup_size(%c96, %c1, %c1) : index
+} launch(%n_arg: index, %src: buffer, %dst: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %wk_raw = kernel.workgroup.id<x> : index
+  %wk = index.assume %wk_raw [lt(%wk_raw, %n)] : index
+  %ln_raw = kernel.subgroup.lane.id : index
+  %ln = index.assume %ln_raw [range(%ln_raw, 0, 31)] : index
+  %c0 = index.constant 0 : index
+  %zero = index.constant 0 : offset
+  %sv = buffer.view %src[%zero] : buffer -> view<[%n]x32x4xf32>
+  %dv = buffer.view %dst[%zero] : buffer -> view<[%n]x32x4xf32>
+  %v = vector.load %sv[%wk, %ln, %c0] : view<[%n]x32x4xf32> -> vector<4xf32>
+  vector.store %v, %dv[%wk, %ln, %c0] : vector<4xf32>, view<[%n]x32x4xf32>
+  kernel.return
+}
+
+kernel.def export("p_subgroup_gate") @p_subgroup_gate(%n: index) {
+  %c1 = index.constant 1 : index
+  %c96 = index.constant 96 : index
+  kernel.launch.config workgroups(%n, %c1, %c1) workgroup_size(%c96, %c1, %c1) : index
+} launch(%n_arg: index, %src: buffer, %dst: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %wk_raw = kernel.workgroup.id<x> : index
+  %wk = index.assume %wk_raw [lt(%wk_raw, %n)] : index
+  %sg_raw = kernel.subgroup.id : index
+  %sg = index.assume %sg_raw [range(%sg_raw, 0, 2)] : index
+  %ln_raw = kernel.subgroup.lane.id : index
+  %ln = index.assume %ln_raw [range(%ln_raw, 0, 31)] : index
+  %c0 = index.constant 0 : index
+  %c1_sg = index.constant 1 : index
+  %zero = index.constant 0 : offset
+  %gate = index.cmp eq, %sg, %c1_sg : index
+  %sv = buffer.view %src[%zero] : buffer -> view<[%n]x32x4xf32>
+  %dv = buffer.view %dst[%zero] : buffer -> view<[%n]x32x4xf32>
+  scf.if %gate {
+    %v = vector.load %sv[%wk, %ln, %c0] : view<[%n]x32x4xf32> -> vector<4xf32>
+    vector.store %v, %dv[%wk, %ln, %c0] : vector<4xf32>, view<[%n]x32x4xf32>
+  }
+  kernel.return
+}
+
+kernel.def export("p_lane_gate") @p_lane_gate(%n: index) {
+  %c1 = index.constant 1 : index
+  %c96 = index.constant 96 : index
+  kernel.launch.config workgroups(%n, %c1, %c1) workgroup_size(%c96, %c1, %c1) : index
+} launch(%n_arg: index, %src: buffer, %dst: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %wk_raw = kernel.workgroup.id<x> : index
+  %wk = index.assume %wk_raw [lt(%wk_raw, %n)] : index
+  %ln_raw = kernel.subgroup.lane.id : index
+  %ln = index.assume %ln_raw [range(%ln_raw, 0, 31)] : index
+  %c0 = index.constant 0 : index
+  %zero = index.constant 0 : offset
+  %gate = index.cmp eq, %ln, %c0 : index
+  %sv = buffer.view %src[%zero] : buffer -> view<[%n]x32x4xf32>
+  %dv = buffer.view %dst[%zero] : buffer -> view<[%n]x32x4xf32>
+  scf.if %gate {
+    %v = vector.load %sv[%wk, %ln, %c0] : view<[%n]x32x4xf32> -> vector<4xf32>
+    vector.store %v, %dv[%wk, %ln, %c0] : vector<4xf32>, view<[%n]x32x4xf32>
+  }
+  kernel.return
+}

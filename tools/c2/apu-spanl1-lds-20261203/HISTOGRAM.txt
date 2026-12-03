@@ -1,0 +1,65 @@
+=== DEPLOYED: base_spanl1.gfx1151.lst
+    instruction lines = 1522   .text bytes = 0x21a0
+ 285 .long                  12 v_exp_f32_e32           2 s_cmp_gt_u32       
+ 237 s_delay_alu            12 v_max_f32_e32           2 s_load_b256        
+  96 v_bfi_b32              12 v_or_b32_e32            2 s_load_b64         
+  89 s_mov_b32              12 v_sub_f32_e32           2 s_lshl_b64         
+  72 v_perm_b32             10 s_sub_u32               2 s_max_i32          
+  68 v_mov_b32_e32          10 v_dual_mul_f32          2 s_mov_b64          
+  67 v_lshlrev_b32_e32       9 global_load_b128        2 s_nop              
+  61 v_and_b32_e32           8 s_waitcnt_depctr        2 v_dual_add_f32     
+  45 v_cndmask_b32_e32       7 s_cselect_b32           1 global_load_b64    
+  38 v_fmac_f32_e32          7 s_mul_hi_u32            1 s_cmp_eq_i32       
+  32 s_add_u32               6 s_lshl_b32              1 s_cmp_le_u32       
+  31 v_mul_f32_e32           6 v_add_f32_e32           1 s_endpgm           
+  28 v_lshl_add_u32          6 v_permlanex16_b32       1 s_or_b32           
+  27 v_add_co_ci_u32_e64     5 s_cmp_lt_i32            1 s_waitcnt_vscnt    
+  24 v_add_f32_dpp           5 s_cmp_lt_u32            1 v_cvt_f32_u32_e32  
+  24 v_fma_f32               5 s_load_b32              1 v_cvt_u32_f32_e32  
+  24 v_pk_mad_u16            4 global_store_b32        1 v_dual_fmac_f32    
+  21 s_waitcnt               4 s_lshr_b32              1 v_dual_mov_b32     
+  15 s_mul_i32               4 s_min_i32               1 v_mad_u32_u24      
+  14 s_addc_u32              4 v_dual_max_f32          1 v_rcp_f32_e32      
+  14 s_cmp_lg_i32            2 global_store_b128       1 v_readfirstlane_b32
+  14 v_lshrrev_b32_e32       2 s_and_b32          
+  13 global_load_b32         2 s_and_saveexec_b64 
+    KV/global: {'global_load_b128': 9, 'global_load_b32': 13, 'global_load_b64': 1}
+    stores:    {'global_store_b128': 2, 'global_store_b32': 4}
+    LDS ops:   {}   s_barrier x0
+    waits:     {'s_waitcnt': 21, 's_waitcnt_depctr': 8, 's_waitcnt_vscnt': 1}
+    fp8 E4M3->f32 expansion (v_bfi_b32+v_perm_b32+v_pk_mad_u16) = 192
+    s_barrier addresses: 
+
+=== PATCHED: patched_a.gfx1151.lst
+    instruction lines = 1959   .text bytes = 0x2af4
+ 368 .long                  12 v_exp_f32_e32           2 s_and_b32          
+ 235 s_delay_alu            12 v_or_b32_e32            2 s_and_saveexec_b64 
+ 128 v_cndmask_b32_e32      12 v_sub_f32_e32           2 s_barrier          
+ 109 v_add_co_ci_u32_e64    10 s_sub_u32               2 s_cmp_gt_u32       
+ 101 s_mov_b32              10 v_max_f32_e32           2 s_load_b256        
+  96 v_bfi_b32               9 global_load_b128        2 s_load_b64         
+  96 v_mov_b32_e32           8 ds_load_b32             2 s_lshl_b64         
+  72 v_perm_b32              8 s_waitcnt_depctr        2 s_max_i32          
+  66 v_lshlrev_b32_e32       8 v_dual_mul_f32          2 v_dual_add_f32     
+  61 v_and_b32_e32           7 s_cselect_b32           1 global_load_b64    
+  56 s_add_u32               7 s_mul_hi_u32            1 s_and_b64          
+  54 s_waitcnt               6 s_lshl_b32              1 s_cmp_eq_i32       
+  38 s_addc_u32              6 v_dual_max_f32          1 s_cmp_le_u32       
+  37 global_load_b32         6 v_permlanex16_b32       1 s_endpgm           
+  37 v_fmac_f32_e32          5 s_cmp_lt_i32            1 s_or_b32           
+  36 v_mul_f32_e32           5 s_cmp_lt_u32            1 s_waitcnt_vscnt    
+  32 ds_store_b32            5 s_load_b32              1 v_cvt_f32_u32_e32  
+  30 v_lshl_add_u32          4 global_store_b32        1 v_cvt_u32_f32_e32  
+  24 v_add_f32_dpp           4 s_lshr_b32              1 v_dual_fmac_f32    
+  24 v_fma_f32               4 s_min_i32               1 v_dual_mov_b32     
+  24 v_pk_mad_u16            4 v_add_f32_e32           1 v_mad_u32_u24      
+  15 s_mul_i32               3 s_mov_b64               1 v_rcp_f32_e32      
+  14 s_cmp_lg_i32            3 s_nop                   1 v_readfirstlane_b32
+  13 v_lshrrev_b32_e32       2 global_store_b128       1 v_swap_b32         
+    KV/global: {'global_load_b128': 9, 'global_load_b32': 37, 'global_load_b64': 1}
+    stores:    {'global_store_b128': 2, 'global_store_b32': 4}
+    LDS ops:   {'ds_load_b32': 8, 'ds_store_b32': 32}   s_barrier x2
+    waits:     {'s_waitcnt': 54, 's_waitcnt_depctr': 8, 's_waitcnt_vscnt': 1}
+    fp8 E4M3->f32 expansion (v_bfi_b32+v_perm_b32+v_pk_mad_u16) = 192
+    s_barrier addresses: 0x2374, 0x34cc
+

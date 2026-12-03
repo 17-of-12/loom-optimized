@@ -1,0 +1,27 @@
+[1/5] inputs (l1-4sess)
+[2/5] compile HSACOs (root=@g_ink_attn_split_span_l1)
+  base:    9200 bytes  sha256 d5b33c2b98ac3f14...
+  variant: 13296 bytes  sha256 8091151bba217362...
+  HSACOs DIFFER (expected: the body patch changes the codegen)
+[3/5] run base
+  run_bridge: rc=0 workdir=/home/austinsr/rocjitsu-venus/guest/work-pair-l1-4sess/base spec=/home/austinsr/rocjitsu-venus/guest/work-pair-l1-4sess/base/spec.json
+  DEVICE name=AMD Radeon AI PRO R9700 arch=gfx1201 cus=32 wave=32 lds_kb=64 global_mem_gi=29.9 uuid=36393934626638323538363632633030
+  harness: ok kernel=g_ink_attn_split_span_l1 grid=[4,8,256] block=[96,1,1] args=14
+[4/5] run variant
+  run_bridge: rc=0 workdir=/home/austinsr/rocjitsu-venus/guest/work-pair-l1-4sess/variant spec=/home/austinsr/rocjitsu-venus/guest/work-pair-l1-4sess/variant/spec.json
+  DEVICE name=AMD Radeon AI PRO R9700 arch=gfx1201 cus=32 wave=32 lds_kb=64 global_mem_gi=29.9 uuid=36393934626638323538363632633030
+  harness: ok kernel=g_ink_attn_split_span_l1 grid=[4,8,256] block=[96,1,1] args=14
+[5/5] save plugin logs
+
+outputs (workdirs - the gate reads these):
+  /home/austinsr/rocjitsu-venus/guest/work-pair-l1-4sess/base
+        pm.raw        98304  sha256 b59278b8a7382394...
+        pl.raw        98304  sha256 4bb5036c978dd6f8...
+        po.raw     12582912  sha256 4fc5689440f70032...
+  /home/austinsr/rocjitsu-venus/guest/work-pair-l1-4sess/variant
+        pm.raw        98304  sha256 b59278b8a7382394...
+        pl.raw        98304  sha256 4bb5036c978dd6f8...
+        po.raw     12582912  sha256 4fc5689440f70032...
+
+gate: python3 /home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/check_split_diff.py l1-4sess --base /home/austinsr/rocjitsu-venus/guest/work-pair-l1-4sess/base --variant /home/austinsr/rocjitsu-venus/guest/work-pair-l1-4sess/variant \
+         --hsaco-cmp differ --out /home/user/projects/lean-kernel/scripts/rocjitsu-qual/artifacts/loom-bridge/spanl1-lds_diff.json
