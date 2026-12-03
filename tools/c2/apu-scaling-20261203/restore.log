@@ -1,0 +1,19 @@
+$ bash serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib scaling-restore
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-scaling-restore.20261203T131755Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-scaling-restore.20261203T131755Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10
+ready t=6s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64.json
+
+# post-restore verification (13:18:26Z, the same minute as the restore)
+systemctl is-active loom-serve-apu    -> active
+systemctl is-active loom-pool-guard-apu -> active
+systemctl is-active halogen           -> inactive      (untouched by this window)
+systemctl show loom-serve-apu -p ExecMainStartTimestamp -> Thu 2026-12-03 08:17:55 EST (= 13:17:55Z)
+curl /v1/models -> {"object":"list","data":[{"object":"model","id":"inkling-apu-pool64", ...}]}
+serve_deck.sh's own verification: registration=ready, pool_limit_bytes 68719476736, completion 17x23=391
