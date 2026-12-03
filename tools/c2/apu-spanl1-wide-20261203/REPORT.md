@@ -69,7 +69,10 @@ Arm B's 96-VGPR ceiling is **not exceeded** (80 VGPR, 0 spills); §2 states what
 
 ## Revision
 
-`git log --oneline -1` — pasted after committing, below this line.
+```
+1bcc480 arm C (apu-spanl1-wide-20261203): f32 KV in LDS to attack defect 3 on top of arm B
+```
+(The reporting edit that pasted this line is committed on top of it.)
 
 ## Friction
 
