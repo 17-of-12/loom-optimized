@@ -1,0 +1,735 @@
+#!/usr/bin/env python3
+"""spanwin.py — the driver for the apu-spanl1-lds-20261203 measurement window on strix-play.
+
+Window: `tools/c2/apu-spanl1-lds-20261203/`, protocol: PLAN.md AMENDMENT 2026-12-03
+(plan_version 2, decode-only rounds) + plan.json (every bound, the validity rule, the
+statistic, the bar rule). This file only EXECUTES that plan; it decides nothing:
+
+  preflight          refuse to run unless the box is exactly in the expected state
+  snapshot           copy the production unit files + deck to data/restore/ (the trap's
+                     hard-fallback source)
+  serve --what A|B|restore
+                     stop the guard, run tooling/serve_deck.sh with the arm's deck, record
+                     the swap. A failure to come up ready is a deployment failure, not an
+                     exception: for B it records rec=deploy_failed and exits 1 (the window
+                     script's trap restores production).
+  fit-warm --arm A|B
+                     fit the four 192K prompts exactly once per arm through the server's own
+                     POST /tokenize (burstn.py's Measurer, the pool64 prompt set, seeds 11..14),
+                     write data/prompts-<arm>.json with the exact texts + sha256, then run ONE
+                     4-row round (max_tokens 256) that prefills the four prefixes into the
+                     server's prefix cache. The first fit-warm of the window stamps
+                     data/state.json with the budget epoch. For arm B the fitted sha256s must
+                     equal arm A's (same tokenizer, byte-identical control program).
+  round --arm --index
+                     send the four byte-identical prompts (sha256 re-verified against
+                     data/prompts-<arm>.json) concurrently, max_tokens 256; record wall,
+                     per-row TTFT / cached_tokens / completion / gen_s / decode ms-per-token,
+                     the round median, the read-back program + deck sha256 of what the live
+                     unit actually serves, and the validity flag per plan.json. Exit 0 valid,
+                     4 ran-but-invalid, 3 prompt-identity failure (fatal for the window).
+  block --arm A|B    the 16-round loop with the hard per-round timeout (a subprocess per
+                     round, timeout 300 s + kill), the rejection cap (2/arm), the one
+                     re-warm-per-arm on cache eviction, the 10 s round gap, and the 240 min
+                     budget. Every index ends with exactly one terminal record (round or
+                     refusal), which is what the gate's G1 requires.
+  bar-decision       after arm A's block, before the first B round: apply plan.json's bar
+                     rule to arm A's own variance and write data/bar-decision.json.
+  restore-check      the restore evidence: /readyz, registration ready, model listed, program
+                     sha256 4632583b…, one real 391 completion, both units active, and the
+                     device held only by the unit's own process.
+  gate               run gate_spanl1.py on the local data dir and write data/GATE.txt.
+
+All paths are relative to this file's directory (on the box: $HOME/apu-spanl1-lds-20261203).
+All data goes to data/ under $HOME. Nothing here re-measures or queries the service except
+the phases that exist to do exactly that; the gate itself reads jsonl only.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(HERE, "data")
+ROUNDS_DIR = os.path.join(DATA, "rounds")
+PROMPTS = {arm: os.path.join(DATA, "prompts-%s.json" % arm) for arm in "AB"}
+STATE_PATH = os.path.join(DATA, "state.json")
+ROUNDS_JSONL = os.path.join(DATA, "rounds.jsonl")
+DRIVER_DEFAULT = "/home/austinsr/apuprof/driver.py"
+URL = "http://127.0.0.1:8402"
+SERVE_UNIT = "/etc/systemd/system/loom-serve-apu.service"
+GUARD_UNIT = "/etc/systemd/system/loom-pool-guard-apu.service"
+SERVE_DECK_SH = os.path.join(HERE, "serve_deck.sh")
+
+PLAN = None  # loaded in main()
+
+
+def now_utc():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def log(msg):
+    print("[%s] %s" % (now_utc(), msg), flush=True)
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def sha256_text(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def record(rec):
+    os.makedirs(DATA, exist_ok=True)
+    with open(ROUNDS_JSONL, "a") as fh:
+        fh.write(json.dumps(rec) + "\n")
+    return rec
+
+
+def load_records():
+    if not os.path.exists(ROUNDS_JSONL):
+        return []
+    with open(ROUNDS_JSONL) as fh:
+        return [json.loads(line) for line in fh if line.strip()]
+
+
+def median(vals):
+    vals = sorted(vals)
+    n = len(vals)
+    if n == 0:
+        return None
+    mid = n // 2
+    return vals[mid] if n % 2 else (vals[mid - 1] + vals[mid]) / 2.0
+
+
+def http_json(path, body=None, timeout=30):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(URL + path, data=data,
+                                 headers={"Content-Type": "application/json"},
+                                 method="POST" if data is not None else "GET")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8", "replace"))
+
+
+def unit_execstart(unit_path=SERVE_UNIT):
+    with open(unit_path) as fh:
+        for line in fh:
+            if line.startswith("ExecStart="):
+                return line.rstrip("\n")
+    raise SystemExit("no ExecStart in %s" % unit_path)
+
+
+def readback():
+    """What the live unit actually serves: deck path + sha, the model.json the deck points at,
+    and the sha256 of the program/llm.loom that file compiles. Read from the box, not asserted."""
+    ex = unit_execstart()
+    m = re.search(r"--model=(\S+)", ex)
+    mem = re.search(r"--memory_bytes=(\S+)", ex)
+    if not m:
+        raise SystemExit("no --model in the serve unit ExecStart: %s" % ex)
+    deck_path = m.group(1)
+    deck = json.load(open(deck_path))
+    model_path = deck["model"]["path"].replace("$HOME", os.path.expanduser("~"))
+    pkg = os.path.dirname(model_path)
+    prog = os.path.join(pkg, "program", "llm.loom")
+    return {"deck_path": deck_path, "deck_sha256": sha256_file(deck_path),
+            "model_json": model_path, "package": pkg,
+            "program_sha256": sha256_file(prog),
+            "memory_bytes": mem.group(1) if mem else None,
+            "execstart_has_device_profiling": "--device_profiling" in ex}
+
+
+def device_holders():
+    """Who holds /dev/kfd, and whether that process is the serve unit's MainPID."""
+    out = subprocess.run(["fuser", "-v", "/dev/kfd"], capture_output=True, text=True)
+    holders = []
+    for line in out.stdout.splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[0] not in ("USER", "/dev/kfd:") and parts[1].isdigit():
+            holders.append({"user": parts[0], "pid": int(parts[1]), "cmd": parts[-1]})
+    main_pid = subprocess.run(
+        ["systemctl", "show", "-p", "MainPID", "--value", "loom-serve-apu"],
+        capture_output=True, text=True).stdout.strip()
+    return holders, main_pid
+
+
+def units_active():
+    out = subprocess.run(["systemctl", "is-active", "loom-serve-apu", "loom-pool-guard-apu"],
+                         capture_output=True, text=True).stdout.split()
+    return out
+
+
+def stop_guard():
+    r = subprocess.run(["sudo", "-n", "systemctl", "stop", "loom-pool-guard-apu"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit("cannot stop the guard: %s" % r.stderr.strip())
+    log("guard stopped")
+
+
+# ---------------------------------------------------------------- prompt building
+def load_burstn():
+    spec = importlib.util.spec_from_file_location("burstn", os.path.join(HERE, "burstn.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def load_prompt_for(path):
+    spec = importlib.util.spec_from_file_location("harness_driver", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.prompt_for
+
+
+def fit_prompts(arm):
+    """Fit the four 192K prompts through the arm's own /tokenize (once per arm, ever)."""
+    meas = PLAN["measurement"]
+    rows, target, max_tok, ctx = (int(meas["rows"]), int(meas["prompt_target_tokens"]),
+                                  int(meas["max_tokens"]), int(meas["context_capacity"]))
+    burstn = load_burstn()
+    prompt_for = load_prompt_for(DRIVER_DEFAULT)
+    m = burstn.Measurer(URL, PLAN["arms"][arm]["model"])
+    sessions = []
+    for i in range(rows):
+        plain = lambda chars, seed=11 + i: prompt_for(chars, seed)
+        rec = m.fit(plain, "s%d" % (i + 1), target, max_tok, ctx)
+        sessions.append({"key": rec["key"], "seed": 11 + i, "chars": rec["chars"],
+                         "tokens": rec["tokens"], "sha256": rec["sha256"],
+                         "target_tokens": rec["target_tokens"], "probes": rec["probes"],
+                         "text": m.text(rec["key"])})
+    band = meas["token_band"]
+    for s in sessions:
+        if not (band[0] <= s["tokens"] <= band[1]):
+            raise SystemExit("arm %s prompt %s measured %d tokens, outside band %s"
+                             % (arm, s["key"], s["tokens"], band))
+    doc = {"arm": arm, "model": PLAN["arms"][arm]["model"], "fitted_utc": now_utc(),
+           "target_tokens": target, "max_tokens": max_tok, "context_capacity": ctx,
+           "band": band, "driver": DRIVER_DEFAULT, "sessions": sessions,
+           "all_measurements": m.records}
+    os.makedirs(DATA, exist_ok=True)
+    with open(PROMPTS[arm], "w") as fh:
+        json.dump(doc, fh)
+    log("arm %s: fitted %d prompts, tokens %s, shas %s"
+        % (arm, len(sessions), [s["tokens"] for s in sessions],
+           [s["sha256"][:10] for s in sessions]))
+    return doc
+
+
+def load_prompts(arm):
+    if not os.path.exists(PROMPTS[arm]):
+        raise SystemExit("no prompts file for arm %s (run fit-warm first)" % arm)
+    with open(PROMPTS[arm]) as fh:
+        doc = json.load(fh)
+    for s in doc["sessions"]:
+        if sha256_text(s["text"]) != s["sha256"]:
+            raise SystemExit("prompt file for arm %s is corrupt (sha mismatch on %s)"
+                             % (arm, s["key"]))
+    return doc
+
+
+# ---------------------------------------------------------------- round execution
+def run_round_phase(arm, index):
+    name = "%s%02d" % (arm, index)
+    tag = "lds%s%02d" % (arm, index)
+    meas = PLAN["measurement"]
+    max_tok = int(meas["max_tokens"])
+    ctx = int(meas["context_capacity"])
+    temp = float(PLAN["measurement"]["sampling"]["temperature"])
+    doc = load_prompts(arm)
+    prompts = []
+    for i, s in enumerate(doc["sessions"]):
+        if sha256_text(s["text"]) != s["sha256"]:
+            log("FATAL: prompt identity failure for %s (row %d)" % (name, i + 1))
+            record({"rec": "refusal", "round": name, "arm": arm, "pair_index": index,
+                    "utc": now_utc(), "attempt": 1, "reason": "prompt identity failure",
+                    "valid": False, "reject_reasons": ["prompt identity failure"]})
+            return 3
+        prompts.append(("%s-s%d" % (tag, i + 1), s["key"], s["text"], s["tokens"]))
+    outdir = os.path.join(ROUNDS_DIR, name)
+    os.makedirs(outdir, exist_ok=True)
+    burstn = load_burstn()
+    log("%s: firing %d rows, %d prompt tokens each, max_tokens %d"
+        % (name, len(prompts), doc["sessions"][0]["tokens"], max_tok))
+    sm = burstn.run_round(URL, PLAN["arms"][arm]["model"], prompts, max_tok, "r1", 5.0,
+                          outdir, tag, ctx, temp)
+    rows = []
+    for r in sm["requests"]:
+        usage = r.get("usage") or {}
+        comp = usage.get("completion")
+        gen = r.get("gen_s")
+        rows.append({"session": r.get("session"), "ok": r.get("ok"), "finish": r.get("finish"),
+                     "ttft_s": r.get("ttft"), "gen_s": gen, "chunks": r.get("chunks"),
+                     "prompt": usage.get("prompt"), "completion": comp,
+                     "cached": usage.get("cached"),
+                     "decode_ms_tok": round(1000.0 * gen / comp, 3)
+                     if (r.get("ok") and comp and gen) else None,
+                     "error": (r.get("error") or "")[:400] or None})
+    vals = [r["decode_ms_tok"] for r in rows if r["decode_ms_tok"] is not None]
+    round_val = median(vals)
+    rb = readback()
+    regs = sm.get("pool_after", {}).get("registrations") or []
+    rec = {"rec": "round", "round": name, "arm": arm, "pair_index": index,
+           "utc": now_utc(), "tag": tag, "model": PLAN["arms"][arm]["model"],
+           "program_sha256": rb["program_sha256"], "deck_sha256": rb["deck_sha256"],
+           "memory_bytes": rb["memory_bytes"], "rows": rows,
+           "decode_ms_tok": round(round_val, 3) if round_val is not None else None,
+           "wall_s": sm.get("wall_s"), "registration": "|".join(regs),
+           "pool_before": sm.get("pool_before"), "pool_after": sm.get("pool_after"),
+           "meminfo_min_kb_during_run": sm.get("meminfo_min_kb_during_run"),
+           "summary_file": os.path.join("data", "rounds", name, "summary-%s-r1.json" % tag)}
+    valid, reasons = validity(rec)
+    rec["valid"] = valid
+    rec["reject_reasons"] = reasons
+    record(rec)
+    log("%s: %s wall=%.1fs decode=%s ms/tok ttft=%s cached=%s"
+        % (name, "VALID" if valid else "INVALID (%s)" % "; ".join(reasons[:3]),
+           sm.get("wall_s") or -1,
+           ("%.1f" % round_val) if round_val is not None else "n/a",
+           [r["ttft_s"] for r in rows], [r["cached"] for r in rows]))
+    return 0 if valid else 4
+
+
+def validity(rec):
+    """plan.json protocol.validity_fixed, applied to one round record."""
+    vr = PLAN["protocol"]["validity_fixed"]
+    cached_min = int(vr["per_row"]["cached_min"])
+    ttft_max = float(vr["per_row"]["ttft_max_s"])
+    wall_max = float(vr["per_round"]["wall_max_s"])
+    finishes = tuple(vr["per_row"]["finish"])
+    reasons = []
+    for r in rec.get("rows") or []:
+        sess = r.get("session", "?")
+        if r.get("ok") is not True:
+            reasons.append("%s: not ok (%s)" % (sess, (r.get("error") or "")[:120]))
+            continue
+        if r.get("finish") not in finishes:
+            reasons.append("%s: finish=%r" % (sess, r.get("finish")))
+        cached = r.get("cached")
+        if cached is None or cached < cached_min:
+            reasons.append("%s: cached=%s < %d" % (sess, cached, cached_min))
+        ttft = r.get("ttft_s")
+        if ttft is None or ttft > ttft_max:
+            reasons.append("%s: ttft=%s > %s s" % (sess, ttft, ttft_max))
+        if not r.get("completion") or r.get("gen_s") is None:
+            reasons.append("%s: no completion/gen_s" % sess)
+    wall = rec.get("wall_s")
+    if wall is None or wall > wall_max:
+        reasons.append("wall=%s > %s s" % (wall, wall_max))
+    return (not reasons), reasons
+
+
+# ---------------------------------------------------------------- phases
+def phase_preflight(args):
+    checks = {}
+    checks["hostname"] = subprocess.run(["hostname"], capture_output=True,
+                                        text=True).stdout.strip()
+    checks["units_active"] = units_active()
+    ex = unit_execstart()
+    checks["serve_execstart"] = ex
+    checks["serve_has_device_profiling"] = "--device_profiling" in ex
+    checks["guard_execstart"] = unit_execstart(GUARD_UNIT)
+    rb = readback()
+    checks["readback"] = rb
+    holders, main_pid = device_holders()
+    checks["device_holders"] = holders
+    checks["serve_main_pid"] = main_pid
+    try:
+        checks["readyz"] = urllib.request.urlopen(URL + "/readyz", timeout=10).status
+    except Exception as exc:  # noqa: BLE001
+        checks["readyz"] = repr(exc)[:120]
+    try:
+        st = http_json("/v1/status", timeout=20)
+        models = st.get("data", [])
+        mm = next((m for m in models if m.get("id") == PLAN["arms"]["A"]["model"]), None)
+        checks["registration"] = (mm or {}).get("loom", {}).get("registration")
+        checks["compilation_errors"] = (mm or {}).get("loom", {}).get("compilation", {}).get("errors")
+    except Exception as exc:  # noqa: BLE001
+        checks["status"] = repr(exc)[:120]
+    mi = {}
+    with open("/proc/meminfo") as fh:
+        for line in fh:
+            k, v = line.split(":", 1)
+            if k in ("MemTotal", "MemAvailable"):
+                mi[k] = int(v.strip().split()[0])
+    checks["meminfo_kb"] = mi
+    ok = (checks["hostname"] == "strix-play"
+          and checks["units_active"] == ["active", "active"]
+          and not checks["serve_has_device_profiling"]
+          and rb["program_sha256"] == PLAN["arms"]["A"]["program_sha256"]
+          and rb["memory_bytes"] == PLAN["service"]["memory_bytes"]
+          and checks.get("registration") == "ready"
+          and checks.get("compilation_errors") == 0
+          and checks.get("readyz") == 200
+          and len(holders) == 1 and holders[0]["cmd"] == "loom-serve"
+          and str(holders[0]["pid"]) == str(main_pid)
+          and mi.get("MemAvailable", 0) > 40 * 1024 ** 2)
+    checks["pass"] = ok
+    record({"rec": "preflight", "utc": now_utc(), "checks": checks})
+    log("preflight: %s" % ("PASS" if ok else "FAIL %s"
+                           % {k: v for k, v in checks.items()
+                              if k in ("units_active", "registration", "readyz", "device_holders",
+                                       "serve_main_pid", "pass")}))
+    return 0 if ok else 1
+
+
+def phase_snapshot(args):
+    rd = os.path.join(DATA, "restore")
+    os.makedirs(rd, exist_ok=True)
+    for src, dst in ((SERVE_UNIT, "loom-serve-apu.service"),
+                     (GUARD_UNIT, "loom-pool-guard-apu.service"),
+                     (PLAN["service"]["production_deck"].replace("$HOME", os.path.expanduser("~")),
+                      "production-deck.json")):
+        subprocess.run(["cp", src, os.path.join(rd, dst)], check=True)
+    subs = subprocess.run(["sha256sum",
+                           "loom-serve-apu.service", "loom-pool-guard-apu.service",
+                           "production-deck.json"], cwd=rd, capture_output=True, text=True)
+    open(os.path.join(rd, "shas.txt"), "w").write(subs.stdout)
+    log("snapshot: %s (sha sidecar written)" % rd)
+    return 0
+
+
+def phase_serve(args):
+    what = args.what
+    if what == "restore":
+        deck = PLAN["service"]["production_deck"].replace("$HOME", os.path.expanduser("~"))
+        model = PLAN["service"]["production_model"]
+        label = "spanl1-restore"
+    else:
+        arm = PLAN["arms"][what]
+        deck = arm["deck"].replace("$HOME", os.path.expanduser("~"))
+        model = arm["model"]
+        label = "spanl1-%s" % what
+    mem = PLAN["service"]["memory_bytes"]
+    if not os.path.exists(SERVE_DECK_SH):
+        raise SystemExit("serve_deck.sh missing at %s" % SERVE_DECK_SH)
+    stop_guard()
+    log("serve %s: serve_deck.sh %s %s %s %s" % (what, deck, model, mem, label))
+    t0 = time.time()
+    r = subprocess.run(["bash", SERVE_DECK_SH, deck, model, mem, label],
+                       capture_output=True, text=True, timeout=2400)
+    out = (r.stdout + r.stderr).strip()
+    tail = out[-2000:]
+    rec = {"rec": "swap", "what": what, "utc": now_utc(), "deck": deck,
+           "deck_sha256": sha256_file(deck), "model": model, "label": label,
+           "rc": r.returncode, "duration_s": round(time.time() - t0, 1), "tail": tail}
+    ok = r.returncode == 0 and "OK:" in out
+    rec["ok"] = ok
+    record(rec)
+    log("serve %s: rc=%d ok=%r (%.0fs)\n%s" % (what, r.returncode, ok, time.time() - t0, tail))
+    if ok:
+        return 0
+    if what == "B":
+        record({"rec": "deploy_failed", "utc": now_utc(), "detail": tail[-1500:]})
+    return 1
+
+
+def phase_fit_warm(args):
+    arm = args.arm
+    if not os.path.exists(PROMPTS[arm]):
+        fit_prompts(arm)
+    else:
+        log("arm %s: reusing fitted prompts from %s (sha-verified)" % (arm, PROMPTS[arm]))
+    if arm == "B" and os.path.exists(PROMPTS["A"]):
+        pa, pb = load_prompts("A"), load_prompts("B")
+        same = [a["sha256"] == b["sha256"]
+                for a, b in zip(pa["sessions"], pb["sessions"])]
+        log("arm B prompt identity vs arm A: %s" % ("MATCH" if all(same) else "MISMATCH %s" % same))
+        if not all(same):
+            record({"rec": "refusal", "round": "B00", "arm": "B", "pair_index": 0,
+                    "utc": now_utc(), "reason": "prompt identity mismatch between arms",
+                    "valid": False, "reject_reasons": ["prompt identity mismatch"]})
+            return 3
+    if not os.path.exists(STATE_PATH):
+        with open(STATE_PATH, "w") as fh:
+            json.dump({"window_start_utc": now_utc(), "window_start_epoch": time.time(),
+                       "budget_s": int(PLAN["protocol"]["budget"].split(" min")[0]) * 60
+                       if " min" in PLAN["protocol"]["budget"] else 14400,
+                       "rewarms": {"A": 0, "B": 0}}, fh)
+        log("budget epoch stamped: %s" % now_utc())
+    # the warm round: one 4-row fire that prefills the four prefixes into the cache
+    doc = load_prompts(arm)
+    tag = "lds%s-warm" % arm
+    prompts = [("%s-s%d" % (tag, i + 1), s["key"], s["text"], s["tokens"])
+               for i, s in enumerate(doc["sessions"])]
+    outdir = os.path.join(ROUNDS_DIR, "%s-warm" % arm)
+    os.makedirs(outdir, exist_ok=True)
+    burstn = load_burstn()
+    log("arm %s: warm round (tag %s) — this is the prefill; not counted" % (arm, tag))
+    t0 = time.time()
+    sm = burstn.run_round(URL, PLAN["arms"][arm]["model"], prompts,
+                          int(PLAN["measurement"]["max_tokens"]), "r1", 5.0, outdir, tag,
+                          int(PLAN["measurement"]["context_capacity"]),
+                          float(PLAN["measurement"]["sampling"]["temperature"]))
+    rb = readback()
+    rows = []
+    for r in sm["requests"]:
+        usage = r.get("usage") or {}
+        rows.append({"session": r.get("session"), "ok": r.get("ok"),
+                     "ttft_s": r.get("ttft"), "gen_s": r.get("gen_s"),
+                     "completion": usage.get("completion"), "cached": usage.get("cached"),
+                     "prompt": usage.get("prompt")})
+    record({"rec": "warmup", "arm": arm, "tag": tag, "utc": now_utc(),
+            "program_sha256": rb["program_sha256"], "deck_sha256": rb["deck_sha256"],
+            "wall_s": sm.get("wall_s"), "duration_s": round(time.time() - t0, 1),
+            "rows": rows,
+            "pool_after": sm.get("pool_after"),
+            "meminfo_min_kb_during_run": sm.get("meminfo_min_kb_during_run")})
+    log("arm %s: warm done wall=%.1fs ttft=%s cached=%s"
+        % (arm, sm.get("wall_s") or -1, [r["ttft_s"] for r in rows],
+           [r["cached"] for r in rows]))
+    return 0
+
+
+def budget_left():
+    if not os.path.exists(STATE_PATH):
+        return None
+    st = json.load(open(STATE_PATH))
+    return st["budget_s"] - (time.time() - st["window_start_epoch"])
+
+
+def phase_block(args):
+    arm = args.arm
+    n = 16
+    max_rejects = 2
+    gap = float(PLAN["measurement"]["round_gap_s"])
+    state = json.load(open(STATE_PATH))
+    rejects = len([r for r in load_records()
+                   if r.get("arm") == arm and r.get("rec") in ("refusal",) and r.get("pair_index") >= 1])
+    # count invalid rounds too (they are recorded rec=round with valid=false)
+    rejects += len([r for r in load_records()
+                    if r.get("arm") == arm and r.get("rec") == "round" and r.get("valid") is False])
+    for i in range(1, n + 1):
+        name = "%s%02d" % (arm, i)
+        done = [r for r in load_records()
+                if r.get("rec") == "round" and r.get("round") == name and r.get("valid")]
+        if done:
+            log("%s already valid; skipping" % name)
+            continue
+        left = budget_left()
+        if left is not None and left < 0:
+            log("budget exhausted before %s" % name)
+            break
+        attempt = 1
+        while True:
+            left = budget_left()
+            if left is not None and left < 0:
+                break
+            log("%s: attempt %d (%s left in budget)" % (name, attempt,
+                                                        "n/a" if left is None
+                                                        else "%.0f min" % (left / 60.0)))
+            timed_out = False
+            try:
+                r = subprocess.run([sys.executable, os.path.join(HERE, "spanwin.py"),
+                                    "--phase", "round", "--arm", arm, "--index", str(i)],
+                                   capture_output=True, text=True, timeout=315)
+                rc = r.returncode
+            except subprocess.TimeoutExpired:
+                rc, timed_out = 124, True
+            if rc == 0:
+                break
+            if rc == 3:
+                log("FATAL: prompt identity failure on %s" % name)
+                return 3
+            detail = ""
+            if timed_out or rc in (124, 137):
+                # no round record exists for a killed process: the refusal IS the record
+                record({"rec": "refusal", "round": name, "arm": arm, "pair_index": i,
+                        "utc": now_utc(), "attempt": attempt,
+                        "reason": "timeout: round process killed at 300 s",
+                        "valid": False, "reject_reasons": ["timeout"]})
+                detail = "timeout"
+            else:
+                # rc 4: the round record already exists with its reject_reasons
+                last = [x for x in load_records()
+                        if x.get("round") == name and x.get("rec") == "round"]
+                if last:
+                    detail = "; ".join(last[-1].get("reject_reasons", [])[:3])
+            rejects += 1
+            reason = "timeout" if detail == "timeout" else "ran but invalid (rc=%d)" % rc
+            log("%s: attempt %d rejected (%s: %s); rejects=%d/%d"
+                % (name, attempt, reason, detail, rejects, max_rejects))
+            if rejects >= max_rejects:
+                break
+            # one re-warm per arm, only for a cache-eviction-shaped failure
+            low_cached = any("cached" in d for d in (detail.split(";") if detail else []))
+            if low_cached and state["rewarms"][arm] < 1:
+                state["rewarms"][arm] += 1
+                json.dump(state, open(STATE_PATH, "w"))
+                log("%s: cache-eviction-shaped failure; re-warming arm %s (1 of 1)" % (name, arm))
+                rr = subprocess.run([sys.executable, os.path.join(HERE, "spanwin.py"),
+                                     "--phase", "fit-warm", "--arm", arm],
+                                    capture_output=True, text=True, timeout=1800)
+                if rr.returncode != 0:
+                    log("re-warm failed (rc=%d); continuing without it" % rr.returncode)
+            attempt += 1
+            time.sleep(gap)
+        if rejects >= max_rejects or (budget_left() is not None and budget_left() < 0):
+            for j in range(i, n + 1):
+                jj = "%s%02d" % (arm, j)
+                if [r for r in load_records()
+                    if r.get("rec") in ("round", "refusal") and r.get("round") == jj
+                    and r.get("pair_index") >= 1]:
+                    continue
+                record({"rec": "refusal", "round": jj, "arm": arm, "pair_index": j,
+                        "utc": now_utc(), "reason": "not run: %s"
+                                % ("budget exhausted"
+                                   if (budget_left() is not None and budget_left() < 0)
+                                   else "rejection cap reached"),
+                        "valid": False, "reject_reasons": ["not run"]})
+            break
+        time.sleep(gap)
+    nvalid = len([r for r in load_records()
+                  if r.get("arm") == arm and r.get("rec") == "round" and r.get("valid")])
+    log("block %s: %d/16 valid rounds" % (arm, nvalid))
+    return 0
+
+
+def phase_bar_decision(args):
+    avals = [r["decode_ms_tok"] for r in load_records()
+             if r.get("arm") == "A" and r.get("rec") == "round" and r.get("valid")
+             and isinstance(r.get("decode_ms_tok"), (int, float))]
+    rule = PLAN["statistic"]["bar"]
+    bar = float(rule["default"])
+    doc = {"utc": now_utc(), "arm": "A", "n": len(avals), "bar": bar}
+    if len(avals) >= 16:
+        med = median(avals)
+        mad = median([abs(v - med) for v in avals])
+        mad_ratio = mad / med if med else 0.0
+        doc.update({"a_median_ms": round(med, 3), "mad_ms": round(mad, 3),
+                    "mad_ratio": round(mad_ratio, 5)})
+        if mad_ratio > 0.025:
+            bar = min(0.10, max(0.05, 2.0 * mad_ratio))
+            doc["bar"] = bar
+            doc["rule"] = ("mad_ratio %.5f > 0.025 -> bar = min(0.10, max(0.05, 2*mad_ratio))"
+                           % mad_ratio)
+        else:
+            doc["rule"] = "mad_ratio %.5f <= 0.025 -> bar stays %.2f" % (mad_ratio, bar)
+    else:
+        doc["rule"] = "arm A has %d valid rounds (< 16); the default bar %.2f stands" % (len(avals), bar)
+    os.makedirs(DATA, exist_ok=True)
+    with open(os.path.join(DATA, "bar-decision.json"), "w") as fh:
+        json.dump(doc, fh, indent=1)
+    log("bar decision: %s" % json.dumps(doc))
+    return 0
+
+
+def probe_391(model):
+    body = {"model": model,
+            "messages": [{"role": "user",
+                          "content": "What is 17 x 23? Reply with only the number."}],
+            "max_tokens": 64, "temperature": 0.0, "stream": False}
+    req = urllib.request.Request(URL + "/v1/chat/completions", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=600) as resp:
+        d = json.loads(resp.read().decode("utf-8", "replace"))
+    return ((d.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+
+
+def phase_restore_check(args):
+    checks = {}
+    rb = readback()
+    checks["program_sha256"] = rb["program_sha256"]
+    checks["deck_sha256"] = rb["deck_sha256"]
+    checks["memory_bytes"] = rb["memory_bytes"]
+    checks["units_active"] = units_active()
+    try:
+        checks["readyz"] = urllib.request.urlopen(URL + "/readyz", timeout=10).status
+    except Exception as exc:  # noqa: BLE001
+        checks["readyz"] = repr(exc)[:120]
+    try:
+        st = http_json("/v1/status", timeout=20)
+        models = st.get("data", [])
+        mm = next((m for m in models if m.get("id") == PLAN["service"]["production_model"]), None)
+        checks["model_listed"] = mm is not None
+        checks["registration"] = (mm or {}).get("loom", {}).get("registration")
+        checks["compilation_errors"] = (mm or {}).get("loom", {}).get("compilation", {}).get("errors")
+    except Exception as exc:  # noqa: BLE001
+        checks["status"] = repr(exc)[:120]
+    try:
+        answer = probe_391(PLAN["service"]["production_model"])
+        checks["probe_17x23"] = answer[:120]
+        checks["probe_391"] = "391" in answer
+    except Exception as exc:  # noqa: BLE001
+        checks["probe_17x23"] = repr(exc)[:200]
+        checks["probe_391"] = False
+    holders, main_pid = device_holders()
+    checks["device_holders"] = holders
+    checks["serve_main_pid"] = main_pid
+    checks["device_held_only_by_unit"] = (len(holders) == 1
+                                          and holders[0]["cmd"] == "loom-serve"
+                                          and str(holders[0]["pid"]) == str(main_pid))
+    prod = PLAN["service"]
+    ok = (checks.get("program_sha256") == prod["production_program_sha256"]
+          and checks.get("registration") == "ready"
+          and checks.get("compilation_errors") == 0
+          and checks.get("model_listed") is True
+          and checks.get("readyz") == 200
+          and checks.get("probe_391") is True
+          and checks.get("units_active") == ["active", "active"]
+          and checks.get("device_held_only_by_unit") is True
+          and rb["memory_bytes"] == prod["memory_bytes"])
+    checks["pass"] = ok
+    record({"rec": "restore", "utc": now_utc(), "checks": checks})
+    log("restore-check: %s\n  program_sha256=%s\n  registration=%s 391=%s readyz=%s\n  holders=%s main_pid=%s"
+        % ("PASS" if ok else "FAIL", checks.get("program_sha256"), checks.get("registration"),
+           checks.get("probe_391"), checks.get("readyz"), checks.get("device_holders"),
+           checks.get("serve_main_pid")))
+    return 0 if ok else 1
+
+
+def phase_gate(args):
+    r = subprocess.run([sys.executable, os.path.join(HERE, "gate_spanl1.py"), HERE,
+                        "--out", os.path.join(DATA, "GATE.txt")],
+                       capture_output=True, text=True)
+    print(r.stdout, end="")
+    if r.stderr:
+        print(r.stderr, file=sys.stderr, end="")
+    return 0 if r.returncode in (0, 1) else r.returncode
+
+
+# ---------------------------------------------------------------- main
+def main():
+    global PLAN
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--phase", required=True,
+                    choices=["preflight", "snapshot", "serve", "fit-warm", "round", "block",
+                             "bar-decision", "restore-check", "gate"])
+    ap.add_argument("--what", choices=["A", "B", "restore"], help="serve phase target")
+    ap.add_argument("--arm", choices=["A", "B"], help="fit-warm / round / block arm")
+    ap.add_argument("--index", type=int, help="round index 1..16")
+    ap.add_argument("--plan", default=os.path.join(HERE, "plan.json"))
+    args = ap.parse_args()
+    with open(args.plan) as fh:
+        PLAN = json.load(fh)
+    if args.phase == "serve" and not args.what:
+        raise SystemExit("--what required for serve")
+    if args.phase in ("fit-warm", "round", "block") and not args.arm:
+        raise SystemExit("--arm required for %s" % args.phase)
+    if args.phase == "round" and not args.index:
+        raise SystemExit("--index required for round")
+    fn = {"preflight": phase_preflight, "snapshot": phase_snapshot, "serve": phase_serve,
+          "fit-warm": phase_fit_warm, "round": run_round_phase, "block": phase_block,
+          "bar-decision": phase_bar_decision, "restore-check": phase_restore_check,
+          "gate": phase_gate}[args.phase]
+    if args.phase == "round":
+        return fn(args.arm, args.index)
+    return fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
