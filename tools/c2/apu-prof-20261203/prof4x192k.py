@@ -31,6 +31,11 @@ SAMPLING = {"temperature": 1.0, "top_p": 1.0, "top_k": 20, "min_p": 0.0, "seed":
 PROMPTS_JSON = "/home/austinsr/apu-4x192k-20261203/prompts.json"   # recorded r1 table
 DRIVER = "/home/austinsr/apuprof/driver.py"                          # prompt_for source
 OUTDIR = "/home/austinsr/apu-prof-20261203"
+# prompt_for's argument is the SIZE-SEARCH target, and the generated string comes out longer
+# (REPORT.md: "prompt_for(n, seed) ... returns more characters than n"), so prompts.json's
+# `chars` field (the generated string's length) is NOT the builder argument. The exact inputs
+# below were recovered by brute force against each recorded sha256 (sha-verified 2026-12-03):
+RECOVERED_INPUTS = {"s1": 528908, "s2": 528879, "s3": 528856, "s4": 528904}
 
 
 def load_prompt_for(path):
@@ -58,11 +63,12 @@ def main():
     # ---- sizing: reconstruct the exact recorded strings, re-measure each ---------
     rows = []
     for i, rec in enumerate(r1):
-        text = prompt_for(rec["chars"], 11 + i)
+        n_in = RECOVERED_INPUTS[rec["key"]]
+        text = prompt_for(n_in, 11 + i)
         sha = hashlib.sha256(text.encode()).hexdigest()
-        if sha != rec["sha256"]:
-            raise SystemExit("reconstructed %s sha %s != recorded %s — refusing to send"
-                             % (rec["key"], sha, rec["sha256"]))
+        if sha != rec["sha256"] or len(text) != rec["chars"]:
+            raise SystemExit("reconstructed %s sha %s (len %d) != recorded %s (len %d) — refusing to send"
+                             % (rec["key"], sha, len(text), rec["sha256"], rec["chars"]))
         tokens = tokenize(URL, MODEL, text)
         if not (BAND[0] <= tokens <= BAND[1]):
             raise SystemExit("re-measured %s tokens %d outside band %s — refusing to send"
