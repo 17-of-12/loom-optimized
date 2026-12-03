@@ -34,10 +34,16 @@ without them "M=4 is flat" cannot be told apart from "M=2 already saturates".
 
 ## The four measurements
 
-**S0 — the smoke** (4,011-token prompts, `max_tokens` 48, one row then four rows). The driver↔gate
+**S0 — the smoke** (3,996-token prompts, `max_tokens` 48, one row then four rows). The driver↔gate
 wiring is proven on cheap data before the data that counts, the way the previous window's `smoke/`
 did — that smoke caught two driver bugs (a missing `"rec": "request"` field and the wrong JSON
-level for `parameters.primary`) that eyeballing had missed.
+level for `parameters.primary`) that eyeballing had missed. This window's own smoke then caught
+three more before any real data: `--plan/--jsonl` without the positional window dir traced back
+instead of erroring, `run_one_round` called without its `cache` argument, and a prompt band the
+committed plan could never satisfy — `prompt_for` quantises at ~2.73 chars/token, so the first
+commit's `4,000..4,011` band has no string in it (the generator yields 3,996 or 4,021 there). The
+S0 rounds now announce 3,996 tokens with band `[3950, 3996]`; E1/E2/E3 (500-token-wide bands) are
+unchanged, and the amendment is recorded in `plan.json` rather than silently rewritten.
 
 **E1 — the concurrency curve at 191,996 tokens per row.** M = 1, 2, 3, 4. One fresh service
 restart per point (`sudo -n systemctl restart loom-serve-apu`, verified `registration: ready`

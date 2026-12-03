@@ -234,34 +234,45 @@ def run_experiment(args):
     cache = {"prompt_for": bench.load_prompt_for(args.driver or
                                                  os.path.join(HOME, "apuprof", "driver.py"))}
     for exp, spec in rounds:
-        run_one_round(args, bench, plan, exp, spec, unit, url, jsonl_path,
+        run_one_round(args, bench, plan, exp, spec, unit, url, jsonl_path, cache,
                       args.max_tokens or None)
 
 
 def run_one_round(args, bench, plan, exp, spec, unit, url, jsonl_path, cache, max_tokens_override):
-    """One round: deck record -> restart -> the M concurrent requests -> the artifacts."""
+    """One round: deck record -> prompt fit -> restart -> the M requests -> the artifacts."""
     measurement = plan.get("measurement", {})
-    model = spec.get("model") or exp.get("model") or (plan.get("service") or {}).get("model")
+    service = plan.get("service") or {}
+    model = (spec.get("model") or exp.get("model") or service.get("model")
+             or service.get("production_model"))
     if not model:
         raise SystemExit("scalwin: round %s has no model id and no experiment default"
                          % spec["round"])
     max_tokens = max_tokens_override or exp.get("max_tokens") or measurement.get("max_tokens")
-    context = exp.get("context_capacity") or spec.get("context_capacity")
-    if context is None:
-        raise SystemExit("scalwin: round %s has no context_capacity" % spec["round"])
     m = int(spec["m"])
+
+    # the deck this round runs on: what the plan/deck spec names, corrected against what the
+    # unit actually serves (both are recorded; a disagreement is logged, not silently resolved)
+    deck_file = spec.get("deck") or exp.get("deck") or service.get("production_deck")
+    exec_fields = deck_from_unit(unit) or {}
+    if deck_file and exec_fields.get("model_path") and S(deck_file) != exec_fields["model_path"]:
+        log("WARNING %s: plan names %s but %s serves %s"
+            % (spec["round"], S(deck_file), unit, exec_fields["model_path"]))
+    deck = deck_record(spec["round"], unit, deck_file, exec_fields)
+    with open(jsonl_path, "a") as fh:
+        fh.write(json.dumps(deck, sort_keys=True) + "\n")
+
+    # the context capacity the prompts are sized against: stated by the round, else by the deck
+    context = (spec.get("context_capacity") or exp.get("context_capacity")
+               or (deck.get("definition") or {}).get("context_capacity"))
+    if context is None:
+        raise SystemExit("scalwin: round %s has no context_capacity and the served deck states "
+                         "none either" % spec["round"])
     if max_tokens and (spec.get("prompt_tokens") or 0) + max_tokens > context:
         raise SystemExit("scalwin: %s prompt %s + max_tokens %s > context %s"
                          % (spec["round"], spec.get("prompt_tokens"), max_tokens, context))
-
-    deck_file = spec.get("deck") or exp.get("deck") \
-        or (plan.get("service") or {}).get("production_deck")
-    exec_fields = deck_from_unit(unit)
-    with open(jsonl_path, "a") as fh:
-        fh.write(json.dumps(deck_record(spec["round"], unit, deck_file, exec_fields),
-                            sort_keys=True) + "\n")
-    log("round %s: model=%s deck=%s m=%d max_tokens=%s"
-        % (spec["round"], model, (exec_fields or {}).get("model_path"), m, max_tokens))
+    log("round %s: model=%s deck=%s m=%d max_tokens=%s context=%s"
+        % (spec["round"], model, exec_fields.get("model_path") or S(deck_file or ""), m,
+           max_tokens, context))
 
     prompt_set = fit_round_prompts(bench, url, model, spec, max_tokens, context, cache)
     args_namespace = build_args(plan, url, model, max_tokens,

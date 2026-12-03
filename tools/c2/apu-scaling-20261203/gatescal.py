@@ -976,12 +976,16 @@ def main(argv):
     args = ap.parse_args(argv)
     if args.selftest:
         return selftest()
-    if not args.window_dir:
+    if not args.window_dir and not (args.plan and args.jsonl):
         ap.error("usage: gatescal.py <window-dir> | --selftest | --plan P --jsonl J")
-    wdir = args.window_dir
+    wdir = args.window_dir or os.path.dirname(os.path.abspath(args.plan))
     plan_path = args.plan or os.path.join(wdir, "plan.json")
     jsonl_path = args.jsonl or os.path.join(wdir, "data", "requests.jsonl")
     datadir = args.datadir or os.path.dirname(jsonl_path)
+    if not os.path.exists(jsonl_path):
+        # the protocol exists but the window has not produced data yet: name it, do not traceback
+        raise SystemExit("gatescal: no such file %s (protocol committed, window not run yet)"
+                         % jsonl_path)
     plan, data = load_plan(plan_path), load_data(jsonl_path)
     verdict, lines, rep = evaluate(plan, data, datadir)
     print(format_output(plan, verdict, lines, rep, data))
