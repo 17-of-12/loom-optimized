@@ -420,12 +420,31 @@ def check_peak(plan, data, datadir, rep):
     return not bad, bad
 
 
+def sample_floor(plan, rnd_rec, ms):
+    """How many samples a round should have produced, given how long that round actually ran.
+
+    `min_samples_per_round` is the floor for a normal-length round. A round shorter than that
+    many sample intervals can only produce `wall_s / interval_s` samples, and holding it to the
+    flat constant would fail a 6-second smoke round for being short rather than for being
+    unsampled (the previous window's smoke rounds ran 31 s and cleared 6 samples by accident of
+    their length, not by a rule). Nothing is weakened for the rounds that matter: a 1,200 s round
+    at a 5 s interval still owes 240 samples.
+    """
+    min_count = int(plan.get("gates", {}).get("min_samples_per_round", MIN_SAMPLES_PER_ROUND))
+    interval = _num(ms.get("interval_s")) or _num(
+        plan.get("measurement", {}).get("sample_interval_s")) or 5.0
+    wall = _num((rnd_rec or {}).get("wall_s"))
+    if wall is not None and wall < min_count * interval:
+        return max(2, int(wall // interval))
+    return min_count
+
+
 def check_memory(plan, data, rep):
     """G6: MemAvailable floor, GPU counters present, sampler health."""
     bad = []
     floor = plan.get("gates", {}).get("min_mem_available_kb", MIN_MEM_AVAILABLE_KB)
     ref_floor = plan.get("gates", {}).get("reference_mem_available_kb", REFERENCE_MEM_AVAILABLE_KB)
-    min_count = plan.get("gates", {}).get("min_samples_per_round", MIN_SAMPLES_PER_ROUND)
+    rounds = {r.get("round"): r for r in data.get("round", [])}
     worst = None
     for s in data.get("memsample", []):
         kb = _num(s.get("min_mem_available_kb"))
@@ -436,8 +455,10 @@ def check_memory(plan, data, rep):
         if kb < floor:
             bad.append("%s: MemAvailable trough %s kB below the %s kB floor"
                        % (s.get("round"), kb, floor))
-        if _num(s.get("count")) is None or _num(s.get("count")) < min_count:
-            bad.append("%s: %s samples, expected >= %d" % (s.get("round"), s.get("count"), min_count))
+        need = sample_floor(plan, rounds.get(s.get("round")), s)
+        if _num(s.get("count")) is None or _num(s.get("count")) < need:
+            bad.append("%s: %s samples, expected >= %s"
+                       % (s.get("round"), s.get("count"), need))
         if _num(s.get("error_count")) not in (0, None):
             bad.append("%s: %s sampler errors" % (s.get("round"), s.get("error_count")))
         for key in ("max_vram_used_bytes", "max_gtt_used_bytes"):
@@ -831,6 +852,11 @@ def mutate(data, case, sampling=SAMPLE):
             "components"]["memory.workspace.committed_bytes"] = None
     elif case == "mem_below_floor":
         [s for s in d["memsample"] if s["round"] == "E1M1"][0]["min_mem_available_kb"] = 1000
+    elif case == "short_round_two_samples":          # a 6 s round cannot produce 6 samples at 5 s
+        [r for r in d["round"] if r["round"] == "E1M1"][0]["wall_s"] = 5.7
+        [m for m in d["memsample"] if m["round"] == "E1M1"][0]["count"] = 2
+    elif case == "long_round_two_samples":           # a 100 s round at a 5 s interval owes 20
+        [m for m in d["memsample"] if m["round"] == "E1M1"][0]["count"] = 2
     elif case == "aggregate_mismatch":
         [r for r in d["round"] if r["round"] == "E1M2"][0]["aggregate_decode_tok_s"] = 30.0
     elif case == "rate_vs_usage":
@@ -870,6 +896,8 @@ CASES = [
     ("no_restart_record", "FAIL_HEALTH"),
     ("workspace_null", "FAIL_PEAK"),
     ("mem_below_floor", "FAIL_MEMORY"),
+    ("short_round_two_samples", "PASS"),
+    ("long_round_two_samples", "FAIL_MEMORY"),
     ("aggregate_mismatch", "FAIL_ROOFLINE"),
     ("rate_vs_usage", "FAIL_ROOFLINE"),
     ("above_ddr_ceiling", "FAIL_ROOFLINE"),
