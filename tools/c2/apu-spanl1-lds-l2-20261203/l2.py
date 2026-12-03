@@ -139,37 +139,48 @@ def load_prompt_for(path):
 
 
 def fit(model, builder, key, target, max_tokens, context, probes, band=None):
-    """Size builder(chars) so the MEASURED token count is as close to target as the builder's
-    quantization allows, from below. Same rule as burstn.py's Measurer; every probe is
-    recorded. Acceptance: if `band=(lo,hi)` is given (the pre-registered L2 criterion,
-    PLAN.md), the landing must be inside the band; otherwise it must be within
-    max(16, 0.2% of target) below target (the soak criterion). The caller's band check is
-    the registered gate; this check only fails fits that the band check would fail anyway."""
+    """Size builder(chars) so the MEASURED token count is the largest value <= target the
+    builder can produce. Same spirit as burstn.py's Measurer; every probe is recorded.
+
+    The pool64 builder is LINE-granular (~57-char lines, ~25-token jumps: dropping 2 chars
+    from the budget can drop a whole line), so the step size is floored at 64 chars and the
+    loop stops as soon as the best under-value and best over-value are one line apart
+    (no builder value exists between them). Acceptance: if `band=(lo,hi)` is given (the
+    pre-registered L2 criterion, PLAN.md) the landing must be inside the band; otherwise
+    within max(16, 0.2% of target) below target (the soak criterion)."""
     cap = context - max_tokens
     chars = min(int(round(target * CPTS_PRIOR)), int(cap * CPTS_PRIOR))
     tol = max(4, int(target * 0.0005))
-    best, best_text, last = None, None, None
-    for _ in range(10):
+    best, best_text, seen, best_over = None, None, set(), None
+    for _ in range(14):
         text = builder(chars)
         rec = {"key": key, "chars": chars, "tokens": tokenize(text, model),
                "sha256": sha256_text(text)}
         probes.append(rec)
+        seen.add(chars)
         if rec["tokens"] <= min(target, cap):
             if best is None or rec["tokens"] > best["tokens"]:
                 best, best_text = rec, text
             if target - rec["tokens"] <= tol:
                 break
-            nxt = min(int(cap * CPTS_PRIOR), chars + max(1, int((target - rec["tokens"]) * CPTS_PRIOR)))
+            # quantization gap: an over-value within one line of ours -> nothing between
+            if best_over is not None and best_over["tokens"] - rec["tokens"] <= 32:
+                break
+            nxt = min(int(cap * CPTS_PRIOR),
+                      chars + max(64, int((target - rec["tokens"]) * CPTS_PRIOR)))
         else:
+            if best_over is None or rec["tokens"] < best_over["tokens"]:
+                best_over = rec
+            if best is not None and rec["tokens"] - best["tokens"] <= 32:
+                break
             cpts = chars / float(rec["tokens"])
-            nxt = max(1, chars - max(1, int((rec["tokens"] - min(target, cap)) * cpts)))
-        if nxt == last:
+            nxt = max(1, chars - max(64, int((rec["tokens"] - min(target, cap)) * cpts)))
+        if nxt in seen:
             break
-        last, chars = nxt, nxt
+        chars = nxt
     if best is None:
         raise SystemExit("cannot fit %s: target %d under cap %d (probes %s)"
                          % (key, target, cap, json.dumps(probes)))
-    slack = (band[1] - best["tokens"]) if band else (target - best["tokens"])
     if band is not None:
         ok = band[0] <= best["tokens"] <= band[1]
     else:
