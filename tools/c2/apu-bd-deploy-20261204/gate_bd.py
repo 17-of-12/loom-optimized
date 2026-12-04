@@ -318,6 +318,29 @@ def gate_prefill(data_dir, plan, out_path=None):
         g1["issues"].append("graded requests = %d, expected 32" % len(graded))
     fitted = (prompts_doc.get("prompts") or {}).get("4k") or {}
     lo, hi = plan["prompt_4k"]["band"]
+    # The chat template adds a deterministic +N tokens between the /tokenize fit
+    # and the reported usage.prompt (observed +15 on every record of this window,
+    # both arms; the same +15 appears in the L2 window). The pre-registered rule
+    # "usage.prompt != fitted => suspect" was therefore infeasible as written
+    # (PLAN.md section 10). Derive the overhead from this window's own records
+    # (graded + warm, identical prompt and template) and check identity against
+    # fitted + overhead; the band applies to the fitted value, which is what we
+    # control.
+    prompt_recs = [r for r in recs
+                   if (r.get("rec") in ("request", "warm"))
+                   and (r.get("usage") or {}).get("prompt")
+                   and fitted.get("tokens")]
+    deltas = [r["usage"]["prompt"] - fitted["tokens"] for r in prompt_recs]
+    overhead = int(median(deltas)) if deltas else 0
+    expected_reported = (fitted.get("tokens") or 0) + overhead
+    g1["template_overhead"] = overhead
+    g1["expected_reported_prompt"] = expected_reported
+    if fitted.get("tokens") is not None and not (lo <= fitted["tokens"] <= hi):
+        g1["issues"].append("fitted prompt tokens %s outside band [%d,%d]"
+                            % (fitted.get("tokens"), lo, hi))
+    if deltas and any(abs(x - overhead) > 0.5 for x in deltas):
+        g1["issues"].append("template overhead not constant across records: %s"
+                            % sorted(set(deltas)))
     shas = {r.get("text_sha256") for r in graded}
     if fitted and shas != {fitted["sha256"]}:
         g1["issues"].append("prompt identity: %d distinct text shas vs fitted %s"
@@ -331,12 +354,9 @@ def gate_prefill(data_dir, plan, out_path=None):
         if u.get("cached") != 0:
             g1["issues"].append("%s: cached=%s != 0 (cap0 voids the measurement)"
                                 % (tag, u.get("cached")))
-        if u.get("prompt") != fitted.get("tokens"):
-            g1["issues"].append("%s: usage.prompt=%s != fitted %s"
-                                % (tag, u.get("prompt"), fitted.get("tokens")))
-        if not (lo <= (u.get("prompt") or 0) <= hi):
-            g1["issues"].append("%s: prompt tokens %s outside band [%d,%d]"
-                                % (tag, u.get("prompt"), lo, hi))
+        if u.get("prompt") != expected_reported:
+            g1["issues"].append("%s: usage.prompt=%s != fitted+overhead (%s)"
+                                % (tag, u.get("prompt"), expected_reported))
         if r.get("program_sha256_live") != arms[r["arm"]]["program_sha256"]:
             g1["issues"].append("%s: live sha mismatch" % tag)
     g1["pass"] = not g1["issues"]
@@ -353,7 +373,7 @@ def gate_prefill(data_dir, plan, out_path=None):
                        if r.get("ttft_ms") is None
                        or abs(r["ttft_ms"] - m) > 0.25 * m
                        or (r.get("usage") or {}).get("cached") != 0
-                       or (r.get("usage") or {}).get("prompt") != fitted.get("tokens")}
+                       or (r.get("usage") or {}).get("prompt") != expected_reported}
     pairs = []
     n_clean = 0
     for i in range(1, int(plan["pairs"]) + 1):

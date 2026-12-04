@@ -133,9 +133,11 @@ matters more than the decode win in wall-clock terms.
   where k(n) is the smallest k with P(X ≥ k | n, 0.5) ≤ 0.0106 (the spanl1 window's exact
   one-sided binomial threshold: k(16)=13, k(15)=13, k(14)=12; exactly, the smallest k
   with P(X ≥ k | n, 0.5) ≤ 697/65536, the tail that makes k(16)=13).
-- **Suspect rule** (pre-registered): a graded request is a suspect if its TTFT deviates > 25 % from
-  its own arm's median TTFT, or its `usage.cached != 0` (cap0 — any cached prefix means the
-  measurement is void), or `usage.prompt_tokens` is not the fitted value. A pair is clean iff both
+- **Suspect rule** (pre-registered; the prompt-term was corrected per §10 before the gate ran):
+  a graded request is a suspect if its TTFT deviates > 25 % from its own arm's median TTFT,
+  or its `usage.cached != 0` (cap0 — any cached prefix means the measurement is void), or
+  `usage.prompt_tokens` is not the fitted value plus the window's constant chat-template
+  overhead (observed +15 on every record of this window, both arms). A pair is clean iff both
   requests are clean. **PASS requires ≥ 14 clean pairs** (n = 12..13 → INSUFFICIENT: no deploy).
 - **126k confirmation**: after the pairs, one request per arm, fresh (cap0), prompt seed 321 fit to
   `[125500, 126500]`, `max_tokens 4`, timeout 900 s; each arm's 126k request is the first 126k
@@ -270,3 +272,29 @@ unchanged in meaning — the first content-or-reasoning chunk still arrives afte
 decode step — and the two arms remain identical in shape (same budget, same temperature, same
 cap0 decks). The failed warm (`rec=warm`, `ok=false`, 12:35:06Z, arm A) is retained in
 `prefill/data/records.jsonl` as the discovery record; it is non-graded and ignored by the gate.
+
+## 10. Addendum — prefill G-P1 prompt-token check correction (2026-12-04, 12:55Z, after the
+prefill pair collection, before the gate verdict; data files untouched)
+
+The pre-registered G-P1 / suspect rule compared `usage.prompt_tokens` against the `/tokenize`
+fit value ("not the fitted value" → suspect). The collected data show that the chat template
+adds a **deterministic +15 tokens** between the fit and the reported usage on every record of
+this window (32 graded + 35 warm, both arms, 4,111 reported vs 4,096 fitted) — and the same
++15 appears in the L2 window (2,011 reported vs 1,996 fitted at 2k). The rule as pre-registered
+was therefore structurally infeasible: it would have flagged 100 % of records of any window and
+returned INSUFFICIENT regardless of the data. (The L2 gate never made this comparison, so the
+flaw existed only in the new prefill gate.)
+
+**Correction (mechanical, applied before the first gate run on this data):**
+- the template overhead is derived from the window's own records (median of
+  `usage.prompt − fitted` over graded + warm; constant check ±0.5)
+- the band [4,048, 4,096] applies to the **fitted** value (4,096 ✓), which is the quantity we
+  control
+- the per-record identity check becomes `usage.prompt == fitted + overhead` (4,096 + 15 =
+  4,111 ✓ on all 32 records); any record deviating from that is still an issue/suspect, which
+  preserves the rule's actual intent (catch an anomalous prompt size)
+- the overhead and the expected reported value are printed in the G-P1 gate output for
+  transparency.
+
+No gate thresholds, bands, seeds, pair counts, or statistics changed; the pair data were not
+modified.

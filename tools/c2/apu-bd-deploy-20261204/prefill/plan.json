@@ -60,7 +60,7 @@
   "bar_base": "median(TTFT over clean arm-B requests) — i.e. PASS requires median(d) > 0.05 * that median",
   "sign": "count of d_i > 0 >= k(n); k(n) = smallest k with P(X >= k | n, 0.5) <= 697/65536 (the spanl1 window's exact one-sided binomial threshold, cited as p = 0.0106): k(16)=13, k(15)=13, k(14)=12"
  },
- "suspect_rule": "a graded request is a suspect if |TTFT - own-arm median TTFT| > 25%, or usage.cached != 0 (cap0: any cached prefix voids the measurement), or usage.prompt_tokens != fitted tokens. A pair is clean iff both requests are clean. PASS requires n >= 14 clean pairs; n < 14 => INSUFFICIENT",
+ "suspect_rule": "a graded request is a suspect if |TTFT - own-arm median TTFT| > 25%, or usage.cached != 0 (cap0: any cached prefix voids the measurement), or usage.prompt_tokens != fitted + template_overhead (the window's constant chat-template offset, derived from this window's records; section 10 correction — pre-registered as 'usage.prompt_tokens != fitted tokens', infeasible as written). A pair is clean iff both requests are clean. PASS requires n >= 14 clean pairs; n < 14 => INSUFFICIENT",
  "gates": {
   "G-P1": "32 graded requests ok; 4k prompt tokens in band, 126k in band, prompt identity (sha) identical across arms; cached == 0 on every graded request; live program sha == arm's expected sha before every request; pre-registration commit predates first graded record",
   "G-P2": "suspect rule applied; clean-pair count n recorded",
