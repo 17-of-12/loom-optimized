@@ -34,6 +34,21 @@ kernel, compiled from `e_swa.llm`), and the two whole-program compiles
 (`all.base.hsaco` 730,264 B vs `all.patch.hsaco` 730,264 B for the E pair — reported
 `IDENTICAL` — and 730,264 → 713,880 for the D pair).
 
+**Arm E, all four roots** (`work/compile-e.sh` → `work/compile-e.log`, Dec 4 04:16Z): each
+kernel is compiled twice, from its per-kernel E source and from the whole-family
+`e_generic.llm`, and every pair is `[same]`:
+
+| root | per-kernel E | whole-family E | vs arm A |
+|---|---|---|---|
+| `g_ink_attention_flash2_ts2` | `c0c8df71…` | `c0c8df71…` | identical to A's ts2 |
+| `g_ink_attention_flash2_swa` | `0a308e04…` | `0a308e04…` | — (A not rebuilt) |
+| `g_ink_attention_flash2_partial` | `66542413…` | `66542413…` | — |
+| `g_ink_attention_flash2_partial_swa` | `1017f576…` | `1017f576…` | — |
+
+So de-targeting is inert for every kernel in the family, and patching one kernel or all
+four produces the same ELFs — the composability question the single-kernel builds cannot
+answer on their own.
+
 ## Answer to the D-vs-E question
 
 E (declaration-only, nothing else changed) produces an **exactly identical ELF** to A
