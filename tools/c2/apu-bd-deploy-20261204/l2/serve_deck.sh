@@ -42,6 +42,14 @@ sudo -n true 2>/dev/null || { echo "ABORT: no passwordless sudo"; exit 2; }
 [ -f "$SERVE_UNIT" ] && [ -f "$GUARD_UNIT" ] || { echo "ABORT: unit files missing"; exit 2; }
 case "$MEM" in *[!0-9gibGIB]*) echo "ABORT: bad memory_bytes '$MEM'"; exit 2 ;; esac
 
+# Serialize deck swaps across processes: concurrent invocations restart the same
+# unit in the same second, which tripped an amdgpu ring timeout + MODE2 GPU reset
+# (apu-l2-bisect-20261204 double-orchestrator incident, 2026-12-04T16:06Z,
+# dmesg [864769-864770]). The backup-name check alone does not prevent this.
+LOCKFILE="${SERVE_DECK_LOCK:-$HOME/.serve-deck-loom-serve-apu.lock}"
+exec 9>"$LOCKFILE" || { echo "ABORT: cannot create lock $LOCKFILE"; exit 2; }
+flock -n 9 || { echo "ABORT: another serve_deck.sh holds $LOCKFILE"; exit 2; }
+
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p "$BACKUP_DIR"
 BK_SERVE="$BACKUP_DIR/loom-serve-apu.service.pre-$LABEL.$TS"
