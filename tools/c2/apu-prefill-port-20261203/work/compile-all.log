@@ -1,0 +1,88 @@
+# compile-all.log — apu-prefill-port-20261203, generated 2026-12-04T04:01Z (NFS tree,
+# not run on the service host).  Compiler: /home/austinsr/loom-0.3.0/.venv/bin/loom-compile
+# (loom-compile 0.3.0), --target=amdgpu:gfx1151 --format=amdgpu-hsaco
+# --compile-report=details, exactly the pattern of
+# ../apu-prefill-gemm-20261203/work/compile.sh (which is what work/compile.sh wraps).
+#
+# Sources patched by work/patch_arm_d.py / work/patch_arm_e.py (see PATCH-log.txt for
+# the exact invocations and the refusal battery).  .llm sha256 values are in that log;
+# .hsaco sha256 values are below — byte-identical pairs are marked.
+
+## 1. single-kernel compiles (ts2, plus swa for arm E)
+
+$ compile.sh ours.llm A g_ink_attention_flash2_ts2                     -> ok   46064
+$ compile.sh ref.llm REF g_ink_attention_flash2_ts2                     -> ok   25584
+$ compile.sh d_rdna3.llm D g_ink_attention_flash2_ts2                   -> ok   29680
+$ compile.sh d_generic.llm DGEN g_ink_attention_flash2_ts2              -> ok   29680
+$ compile.sh r_nofar.llm RNOFAR g_ink_attention_flash2_ts2              -> ok   21488
+$ compile.sh e_generic.llm E g_ink_attention_flash2_ts2                 -> ok   46064
+$ compile.sh e_generic.llm E g_ink_attention_flash2_swa                 -> ok   50160
+(r_plain.llm, the donor body verbatim, failed to compile — see section 3)
+
+hsaco sha256 (identical pairs are the point of the experiment):
+c0c8df7157e9c167499ccc1d6e2d8d91659e36f038d3d47dff6d2fe42bc4b320  A.g_ink_attention_flash2_ts2.hsaco
+c0c8df7157e9c167499ccc1d6e2d8d91659e36f038d3d47dff6d2fe42bc4b320  E.g_ink_attention_flash2_ts2.hsaco
+5b9df44f88e05b806c62704f89316bd351ffc72cadd73dc1eadf28a786f76df2  D.g_ink_attention_flash2_ts2.hsaco
+5b9df44f88e05b806c62704f89316bd351ffc72cadd73dc1eadf28a786f76df2  DGEN.g_ink_attention_flash2_ts2.hsaco
+1e0319c4fc6a4e90a12c7d17c8695bd9c8c6d55eb768e71856fff4be7677f3f6  RNOFAR.g_ink_attention_flash2_ts2.hsaco
+630692074968f7cb928a4d44ba8f2e007a97d035f5e78a04cc3450bfa66b01f6  REF.g_ink_attention_flash2_ts2.hsaco
+0a308e04f538d5281c9cdb03d9bc468661b2711221c0274dcb5106842d5d36bf  E.g_ink_attention_flash2_swa.hsaco
+
+A == E          -> removing `target(@rdna3)` changes not one byte of machine code.
+D == DGEN       -> the arm D body compiles the same whether declared `target(@rdna3)`
+                   or plain; the marker comment is invisible to codegen, and the two
+                   D builds differ only in their `kernel.def` line.
+Also note D.g_...ts2.hsaco here equals the `Drdna3` build made at 22:48 from the
+earlier revision of d_rdna3.llm (5b9df44f…): the marker text changed, the ELF did not.
+
+## 2. what the reports say (../../apu-prefill-gemm-20261203/work/extract.py)
+
+kernel                      instr  code_B  mma  valu  gld  cvt  vgpr  lds_B   source
+g_ink_attention_flash2_ts2  6462   38544   48   3697  183  224  249   19456   ours.llm      (arm A)
+g_ink_attention_flash2_ts2  6462   38544   48   3697  183  224  249   19456   e_ts2.llm     (arm E)
+g_ink_attention_flash2_ts2  3597   22212   35   2333  123  256  244   41984   d_rdna3.llm   (arm D)
+g_ink_attention_flash2_ts2  3597   22212   35   2333  123  256  244   41984   d_generic.llm (arm D, generic)
+g_ink_attention_flash2_ts2  2823   16060   35   1588  127  192  244   41984   r_nofar.llm   (donor body, f16 KV)
+g_ink_attention_flash2_ts2  3195   17996   35   1691  194  192  255   41984   ref.llm       (the reference)
+g_ink_attention_flash2_swa  7815   44332   80   4136  277  192  246   19456   e_swa.llm     (arm E)
+
+## 3. whole-program compiles (compile_all_compare.sh, one ELF per program)
+
+## ours.llm vs e_generic.llm
+# combined hsaco: base 730264 sha 3259a4828d02402da83a30d50531cf8359963d461fe98b41d8d830c7baf8f776
+#                   patch 730264 sha 3259a4828d02402da83a30d50531cf8359963d461fe98b41d8d830c7baf8f776
+# RESULT: IDENTICAL — the patch changes no machine code in any compared kernel
+
+## ours.llm vs d_rdna3.llm
+# combined hsaco: base 730264  patch 713880
+# RESULT: DIFFERENT — per-kernel sizes: base 730264 / patch 713880
+
+`e_generic.llm` compiles to a program whose every kernel is byte-identical to arm A's:
+arm E is free and yields nothing, everywhere, not just at ts2.  The D program is 16,384
+bytes smaller overall — the ts2 kernel accounts for 16,332 of that (38,544 -> 22,212),
+the rest is the neighbouring kernels' shared helpers being emitted once instead of twice.
+
+## 4. a build that the compiler rejects, and what it teaches
+
+r_plain.llm (donor body verbatim, `--target generic --adapt fp8,epi` = keep the far
+buffers) fails:
+
+  r_plain.llm:42100:3: error [STRUCTURE/013]: 'argument' has 15 values but
+  'kernel ABI argument' has 18
+  42100 |   kernel.launch @g_ink_attention_flash2_ts2[%g0](%a0 .. %a14) :
+        |   [index](index, index, i32, index, index, buffer, buffer, view<65536xi8>,
+        |   buffer, buffer, buffer, buffer, buffer, buffer, buffer)
+
+Our driver launches ts2 with 15 arguments; the donor's signature has 18 (the three far
+buffers).  A body cannot keep the far path in a program whose call site does not pass
+them, so `--adapt` without `nofar` is now refused up front by patch_arm_d.py with that
+error quoted in the message, instead of producing a source that fails to compile.  The
+generated r_plain.llm was removed after this log captured the failure; the f16 control
+that *does* compile is r_nofar.llm.
+#
+## cross-check (per-kernel E vs whole-family E, same root):
+# X1 = compile(e_ts2.llm  @ts2) c0c8df7157e9c167499ccc1d6e2d8d91659e36f038d3d47dff6d2fe42bc4b320
+# X2 = compile(e_generic.llm @ts2) c0c8df7157e9c167499ccc1d6e2d8d91659e36f038d3d47dff6d2fe42bc4b320
+# Y1 = compile(e_swa.llm  @swa)   0a308e04f538d5281c9cdb03d9bc468661b2711221c0274dcb5106842d5d36bf
+# Y2 = compile(e_generic.llm @swa)  0a308e04f538d5281c9cdb03d9bc468661b2711221c0274dcb5106842d5d36bf
+# -> per-kernel and whole-family arm-E builds agree byte for byte; both equal A.ts2 (ts2)

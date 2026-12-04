@@ -1,0 +1,38 @@
+# src    ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+# ref    ref.llm  sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5
+# target amdgpu:gfx1151  format amdgpu-hsaco  compiler /home/austinsr/loom-0.3.0/.venv/bin/loom-compile
+#
+## patch_arm_d.py ours.llm d_rdna3.llm --target rdna3
+# src   ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)
+# ref   /home/user/projects/loom-optimized/tools/c2/apu-prefill-port-20261203/work/ref.llm  sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5  (110126 lines)
+# src ts2 region L25209..L26250  (1042 lines)  sha256 76d8e0093e340636ba5563eb4353bb6e5bce0aa8a170b67e48beea5e4f5fb687
+# dst target=rdna3  region 775 lines
+  L1: 1 -> 2  A3 kernel.def -> `kernel.def target(@rdna3) export("g_ink_attention_flash2_ts2...` + marker
+  L9: 1 -> 1  A2 launch signature (drop %far_m/%far_l/%far_end)
+  L326: 6 -> 8  A1 fp8 K/V read block, pass 0
+  L350: 6 -> 8  A1 fp8 K/V read block, pass 1
+  L125: 1 -> 1  A1 %pos_bytes 2048 -> 1024
+  L128: 6 -> 0  A2 far_end read (removed)
+  L133: 1 -> 1  A2 %key_low %far_pos -> %c0
+  L220: 46 -> 3  A2 far-init scf.if collapsed to its else arm (our %m_init/%l_init)
+  L271: 1 -> 1  A2 loop header: %a0..%a7 = %ai0..%ai7 -> %init
+# d_rdna3.llm  sha256 a0681812a4c065198a190ed2fefe9f9e65af1008f741708c68adf6ca1f155732  (83416 lines, 5839426 bytes)
+#
+## patch_arm_d.py ours.llm d_generic.llm --target generic
+# src   ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)
+# ref   /home/user/projects/loom-optimized/tools/c2/apu-prefill-port-20261203/work/ref.llm  sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5  (110126 lines)
+# src ts2 region L25209..L26250  (1042 lines)  sha256 76d8e0093e340636ba5563eb4353bb6e5bce0aa8a170b67e48beea5e4f5fb687
+# dst target=generic  region 775 lines
+  L1: 1 -> 2  A3 kernel.def -> `kernel.def export("g_ink_attention_flash2_ts2") @g_ink_atten...` + marker
+  L9: 1 -> 1  A2 launch signature (drop %far_m/%far_l/%far_end)
+  L326: 6 -> 8  A1 fp8 K/V read block, pass 0
+  L350: 6 -> 8  A1 fp8 K/V read block, pass 1
+  L125: 1 -> 1  A1 %pos_bytes 2048 -> 1024
+  L128: 6 -> 0  A2 far_end read (removed)
+  L133: 1 -> 1  A2 %key_low %far_pos -> %c0
+  L220: 46 -> 3  A2 far-init scf.if collapsed to its else arm (our %m_init/%l_init)
+  L271: 1 -> 1  A2 loop header: %a0..%a7 = %ai0..%ai7 -> %init
+# d_generic.llm  sha256 4eec263ca7fc90e91ac2e2083f9d4645aa2b5a6a9775978145aa1e5dffdc7eba  (83416 lines, 5839411 bytes)
+#
+## patch_arm_e.py ours.llm e_generic.llm
+python3: can't open file '/home/user/projects/loom-optimized/tools/c2/apu-prefill-port-20261203/work/patch_arm_e.py': [Errno 2] No such file or directory

@@ -1,0 +1,129 @@
+# PATCH-log — apu-prefill-port-20261203, regenerated 2026-12-04T04:04:40Z in work/
+# src  ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef          (arm A, deployed Inkling-attnv2-pool64)
+# ref  ref.llm   sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5   (donor, Inkling-2-Mini-Swift-loom)
+# known.json holds arm A's program sha256, its ts2 region sha256 and the four flash2
+# kernel targets, so a hand-edited source is refused instead of re-derived.
+
+## 1. arm D, the shipped build: our declaration + the donor's adapted body
+$ patch_arm_d.py ours.llm d_rdna3.llm --target rdna3 --adapt all --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef --expect-ref-sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5
+# src   ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)
+# ref   /home/user/projects/loom-optimized/tools/c2/apu-prefill-port-20261203/work/ref.llm  sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5  (110126 lines)
+# src ts2 region L25209..L26250  (1042 lines)  sha256 76d8e0093e340636ba5563eb4353bb6e5bce0aa8a170b67e48beea5e4f5fb687
+# dst target=rdna3 adapt=all  region 775 lines
+  L1: 1 -> 2  kernel.def -> `kernel.def target(@rdna3) export("g_ink_attention_flash2_ts2") @...` + marker
+  L9: 1 -> 1  A2 launch signature (drop %far_m/%far_l/%far_end)
+  L128: 6 -> 0  A2 far_end read (removed)
+  L133: 1 -> 1  A2 %key_low %far_pos -> %c0
+  L220: 46 -> 3  A2 far-init scf.if collapsed to its else arm (our %m_init/%l_init)
+  L271: 1 -> 1  A2 loop header: %a0..%a7 = %ai0..%ai7 -> %init
+  L277: 6 -> 8  A1 fp8 K/V read block, pass 0
+  L301: 6 -> 8  A1 fp8 K/V read block, pass 1
+  L125: 1 -> 1  A1 %pos_bytes 2048 -> 1024
+# d_rdna3.llm  sha256 36d1798cfb21d3d31628ed273fb58cf5b2de3178f8102e27bee96ec18b897480  (83416 lines, 5839426 bytes)
+[exit 0]
+
+## 2. arm D control builds (--target generic = the donor's declaration verbatim)
+$ patch_arm_d.py ours.llm d_generic.llm --target generic --adapt all --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef --expect-ref-sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5
+# src   ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)
+# ref   /home/user/projects/loom-optimized/tools/c2/apu-prefill-port-20261203/work/ref.llm  sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5  (110126 lines)
+# src ts2 region L25209..L26250  (1042 lines)  sha256 76d8e0093e340636ba5563eb4353bb6e5bce0aa8a170b67e48beea5e4f5fb687
+# dst target=generic adapt=all  region 775 lines
+  L1: 1 -> 2  kernel.def -> `kernel.def export("g_ink_attention_flash2_ts2") @g_ink_attention...` + marker
+  L9: 1 -> 1  A2 launch signature (drop %far_m/%far_l/%far_end)
+  L128: 6 -> 0  A2 far_end read (removed)
+  L133: 1 -> 1  A2 %key_low %far_pos -> %c0
+  L220: 46 -> 3  A2 far-init scf.if collapsed to its else arm (our %m_init/%l_init)
+  L271: 1 -> 1  A2 loop header: %a0..%a7 = %ai0..%ai7 -> %init
+  L277: 6 -> 8  A1 fp8 K/V read block, pass 0
+  L301: 6 -> 8  A1 fp8 K/V read block, pass 1
+  L125: 1 -> 1  A1 %pos_bytes 2048 -> 1024
+# d_generic.llm  sha256 0697c364239477be5502e68b9a25c286d7c46cb775b1a684cb341d6283bfac34  (83416 lines, 5839413 bytes)
+[exit 0]
+
+$ patch_arm_d.py ours.llm r_nofar.llm --target generic --adapt nofar,epi --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef --expect-ref-sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5
+# src   ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)
+# ref   /home/user/projects/loom-optimized/tools/c2/apu-prefill-port-20261203/work/ref.llm  sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5  (110126 lines)
+# src ts2 region L25209..L26250  (1042 lines)  sha256 76d8e0093e340636ba5563eb4353bb6e5bce0aa8a170b67e48beea5e4f5fb687
+# dst target=generic adapt=nofar,epi  region 771 lines
+  L1: 1 -> 2  kernel.def -> `kernel.def export("g_ink_attention_flash2_ts2") @g_ink_attention...` + marker
+  L9: 1 -> 1  A2 launch signature (drop %far_m/%far_l/%far_end)
+  L128: 6 -> 0  A2 far_end read (removed)
+  L133: 1 -> 1  A2 %key_low %far_pos -> %c0
+  L220: 46 -> 3  A2 far-init scf.if collapsed to its else arm (our %m_init/%l_init)
+  L271: 1 -> 1  A2 loop header: %a0..%a7 = %ai0..%ai7 -> %init
+# r_nofar.llm  sha256 4e20e170b00a9bfe8b91ac96de16e510ce662ef51ed982fe7fd4d3c95aa84171  (83412 lines, 5839081 bytes)
+[exit 0]
+
+## 3. arm E: remove the target(@rdna3) attribute (whole family, then per kernel)
+$ patch_arm_e.py ours.llm e_generic.llm --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+# src ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)  --target generic  kernels g_ink_attention_flash2_partial,g_ink_attention_flash2_partial_swa,g_ink_attention_flash2_swa,g_ink_attention_flash2_ts2
+  L27266: kernel.def target(@rdna3) export("g_ink_attention_flash2_partial") @g_ink_atte -> kernel.def export("g_ink_attention_flash2_partial") @g_ink_attention_flash2_pa
+  L35587: kernel.def target(@rdna3) export("g_ink_attention_flash2_partial_swa") @g_ink_ -> kernel.def export("g_ink_attention_flash2_partial_swa") @g_ink_attention_flash
+  L31900: kernel.def target(@rdna3) export("g_ink_attention_flash2_swa") @g_ink_attentio -> kernel.def export("g_ink_attention_flash2_swa") @g_ink_attention_flash2_swa(%t
+  L25209: kernel.def target(@rdna3) export("g_ink_attention_flash2_ts2") @g_ink_attentio -> kernel.def export("g_ink_attention_flash2_ts2") @g_ink_attention_flash2_ts2(%t
+# e_generic.llm  sha256 2e4a74abd9f834185599553286a2c168339e3e09cc36178f47787a0bf8b144f1  (83683 lines, 5855449 bytes)
+[exit 0]
+
+$ patch_arm_e.py ours.llm e_ts2.llm --kernel g_ink_attention_flash2_ts2 --target generic --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+# src ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)  --target generic  kernels g_ink_attention_flash2_ts2
+  L25209: kernel.def target(@rdna3) export("g_ink_attention_flash2_ts2") @g_ink_attentio -> kernel.def export("g_ink_attention_flash2_ts2") @g_ink_attention_flash2_ts2(%t
+# e_ts2.llm  sha256 1833dee6c0eb6ca5f9ebefeac23f6add7856ec58881f81ee22df806d3cbea8de  (83683 lines, 5855494 bytes)
+[exit 0]
+
+$ patch_arm_e.py ours.llm e_swa.llm --kernel g_ink_attention_flash2_swa --target generic --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+# src ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)  --target generic  kernels g_ink_attention_flash2_swa
+  L31900: kernel.def target(@rdna3) export("g_ink_attention_flash2_swa") @g_ink_attentio -> kernel.def export("g_ink_attention_flash2_swa") @g_ink_attention_flash2_swa(%t
+# e_swa.llm  sha256 4570193a2e58e2dc83efd3639aa889f6f7d85459033a90125b32aceebccf4da6  (83683 lines, 5855494 bytes)
+[exit 0]
+
+$ patch_arm_e.py ours.llm e_partial.llm --kernel g_ink_attention_flash2_partial --target generic --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+# src ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)  --target generic  kernels g_ink_attention_flash2_partial
+  L27266: kernel.def target(@rdna3) export("g_ink_attention_flash2_partial") @g_ink_atte -> kernel.def export("g_ink_attention_flash2_partial") @g_ink_attention_flash2_pa
+# e_partial.llm  sha256 e98679dfcb2b1872735824cf096a3898e3a50524e252f6976138735839a650cf  (83683 lines, 5855494 bytes)
+[exit 0]
+
+$ patch_arm_e.py ours.llm e_partial_swa.llm --kernel g_ink_attention_flash2_partial_swa --target generic --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+# src ours.llm  sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef  (83683 lines)  --target generic  kernels g_ink_attention_flash2_partial_swa
+  L35587: kernel.def target(@rdna3) export("g_ink_attention_flash2_partial_swa") @g_ink_ -> kernel.def export("g_ink_attention_flash2_partial_swa") @g_ink_attention_flash
+# e_partial_swa.llm  sha256 fc0d8cdbfb8d598e98b828546ae66f9b855fb2cc7a657878697a818019185b49  (83683 lines, 5855494 bytes)
+[exit 0]
+
+## 4. refusal battery (each must exit 2 and write nothing)
+$ patch_arm_d.py d_rdna3.llm /tmp/t1.llm --expect-sha256 36d1798cfb21d3d31628ed273fb58cf5b2de3178f8102e27bee96ec18b897480
+REFUSING: d_rdna3.llm is already an arm D build (marker at line 25210); refusing to patch twice
+[exit 2]
+
+$ patch_arm_d.py ours.llm /tmp/t2.llm --target rdna3 --adapt nofar --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+REFUSING: --target rdna3 needs --adapt all: our rdna3 section IS the fp8 pool64 kernel with no far args and `scf.if %mine`-guarded stores, so a subset would leave the body reading the donor's f16 arena (`@g_kv_offset`) for fp8 data.  Use --target generic for single-adaptation arms.
+[exit 2]
+
+$ patch_arm_d.py ours.llm /tmp/t3.llm --adapt bogus --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+REFUSING: unknown --adapt gate 'bogus'; allowed: all|none|fp8,nofar,epi
+[exit 2]
+
+$ patch_arm_d.py ours.llm /tmp/t4.llm --target generic --adapt fp8,epi --expect-sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+REFUSING: ours.llm cannot keep the far path: its ts2 signature has no %far_m/%far_l/%far_end, so the driver's `kernel.launch` passes 15 args to an 18-arg ABI (`error [STRUCTURE/013]: 'argument' has 15 values but 'kernel ABI argument' has 18` — measured on r_plain.llm). Use --adapt with nofar, or a source that declares the far buffers.
+[exit 2]
+
+$ patch_arm_d.py ref.llm /tmp/t5.llm --target generic --adapt none
+REFUSING: the ts2 region of ref.llm hashes to 72aca10c54bad33f9e8cce52deb502232a17ea89ac8120aa701d3d7e4b776d1b, which is neither arm A (76d8e0093e340636ba5563eb4353bb6e5bce0aa8a170b67e48beea5e4f5fb687) nor an arm D build: refusing to patch an unrecognised kernel
+[exit 2]
+
+$ patch_arm_d.py ours.llm /tmp/t6.llm --expect-sha256 0000000000000000000000000000000000000000000000000000000000000000
+REFUSING: ours.llm sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef != expected 0000000000000000000000000000000000000000000000000000000000000000
+[exit 2]
+
+$ patch_arm_e.py ours.llm /tmp/t7.llm --expect-sha256 0000000000000000000000000000000000000000000000000000000000000000
+REFUSING: ours.llm sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef != expected 0000000000000000000000000000000000000000000000000000000000000000
+[exit 2]
+
+$ patch_arm_e.py e_generic.llm /tmp/t8.llm
+REFUSING: g_ink_attention_flash2_partial: known.json says target @rdna3, the source has ['(generic)'] at line(s) [27266]
+[exit 2]
+
+$ patch_arm_e.py ours.llm /tmp/t9.llm --kernel g_attention_fallback_list
+REFUSING: --kernel names not in known.json: ['g_attention_fallback_list'] (known: ['g_ink_attention_flash2_partial', 'g_ink_attention_flash2_partial_swa', 'g_ink_attention_flash2_swa', 'g_ink_attention_flash2_ts2'])
+[exit 2]
+
+files the battery created in /tmp: 
+artifacts: d_generic.llm d_rdna3.llm e_generic.llm e_partial.llm e_partial_swa.llm e_swa.llm e_ts2.llm ours.llm r_nofar.llm ref.llm 
