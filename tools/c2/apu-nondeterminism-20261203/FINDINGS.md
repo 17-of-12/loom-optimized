@@ -259,3 +259,28 @@ reasoning-char index per pair. **Run the A-vs-A repeatability pre-check first at
 - **Whether the runtime restores KV blocks or only checkpoints** on a prefix hit (docs/PREFIX-CACHE-1151.md
   says blocks are retained, `state.c:479-480`), which decides whether §3's fork-copy gap is reachable.
 - **Not measured here:** anything about timing, the GPU, or the service. This report is a reading of one file.
+
+## 10. 2026-12-04 update — E1 informative outcome run (tools/c2/apu-determinism-20261203)
+
+The cache confound flagged in §3/§8 (the 3-replicate "noise floor" triple was 1 fresh + 2
+cache-hits) was resolved experimentally:
+
+- **Three FRESH 32k runs with `prefix_cache_capacity=0`** (deck-swap verified in-band: gauge
+  `prefix_cache_endpoints 0.0`, `usage.cached=0` on every request) → **three distinct outputs**
+  (sha `f230b443…`, `91f1e90b…`, `47c57fa0…`). Inter-request prefix-cache state is **not** the
+  divergence mechanism (verdict R1 in that window's RESULTS.md).
+- **The determinism flip is between 2k and 8k**, not at 32k: 2k byte-identical in all 7 rows
+  (both caps); 8k/16k/32k all 3/3-pair divergent, reasoning char ~126–367. 8k is the first prompt
+  needing a second 4096-token prefill epoch — the same `span start != 0` gate §4 identified for
+  #1/#2. A gradual fp8 near-tie-density model (#3 alone) cannot explain 3/3 divergence at 8k.
+- Batch composition, prompt identity, and cache on/off: no effect (R3/R4). Content channel stable
+  in all 13/13 groups (R5) — content-only hashes remain a usable instrument at ≥8k.
+- This re-frames #1/#2: the state-reuse path must fire **within a single request's multi-epoch
+  prefill** (continuation epoch, `start != 0`, no inter-request record involved), or the source
+  is an as-yet-unidentified kernel behind the same gate. The §9 serve-side launch trace (2k vs 8k
+  kernel/span metadata diff) is now the single discriminating experiment; a 4k–7k fine depth scan
+  would localize the flip to the epoch boundary.
+
+Full data: `tools/c2/apu-determinism-20261203/RESULTS.md` + `results/` (pre-registered in that
+window's PLAN.md, commit `a09bb2b…`, 2026-12-04 03:36:44Z; window 03:39–03:48Z; production
+restored and verified).

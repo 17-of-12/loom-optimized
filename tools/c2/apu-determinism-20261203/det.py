@@ -351,13 +351,14 @@ def record(rec):
 def phase_baseline(args):
     p = os.path.join(DATA, "baseline.json")
     if os.path.exists(p):
-        return json.load(open(p))
+        log("baseline already recorded: %s" % p)
+        return 0
     b = {"utc": now_utc(), "epoch": int(time.time()), "dmesg": dmesg_faults(),
          "journal_since_00": journal_errors(int(time.time()))}
     json.dump(b, open(p, "w"))
     log("baseline recorded: dmesg faults %s, journal errors since 00:00 %d"
         % (b["dmesg"]["count"], b["journal_since_00"]["count"]))
-    return b
+    return 0
 
 
 def _metrics_gauge(label_field, raw, field):

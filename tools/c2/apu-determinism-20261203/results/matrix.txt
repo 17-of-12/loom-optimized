@@ -1,0 +1,66 @@
+Determinism matrix — apu-determinism-20261203 (greedy t=0, max_tokens 256)
+
+group (shape x condition)                            n    distinct   deterministic
+depth-2k (cap8, H-depth)                             3    1          YES
+    pair r1 x r2: IDENTICAL (cached 0/0)
+    pair r1 x r3: IDENTICAL (cached 0/0)
+    pair r2 x r3: IDENTICAL (cached 0/0)
+depth-8k (cap8, H-depth)                             3    3          no (3)
+    pair r1 x r2: DIVERGES (cached 0/4096) reasoning@159
+    pair r1 x r3: DIVERGES (cached 0/4096) reasoning@209
+    pair r2 x r3: DIVERGES (cached 4096/4096) reasoning@159
+depth-16k (cap8, H-depth)                            3    3          no (3)
+    pair r1 x r2: DIVERGES (cached 4096/12288) reasoning@185
+    pair r1 x r3: DIVERGES (cached 4096/12288) reasoning@177
+    pair r2 x r3: DIVERGES (cached 12288/12288) reasoning@177
+depth-32k (cap8, H-depth)                            3    3          no (3)
+    pair r1 x r2: DIVERGES (cached 12288/28672) reasoning@207
+    pair r1 x r3: DIVERGES (cached 12288/28672) reasoning@266
+    pair r2 x r3: DIVERGES (cached 28672/28672) reasoning@207
+32k same prompt (cap8, H-cache)                      3    3          no (3)
+    pair r1 x r2: DIVERGES (cached 0/28672) reasoning@126
+    pair r1 x r3: DIVERGES (cached 0/28672) reasoning@185
+    pair r2 x r3: DIVERGES (cached 28672/28672) reasoning@126
+2k same prompt (cap8, control)                       2    1          YES
+    pair r1 x r2: IDENTICAL (cached 0/0)
+32k same prompt (cap0, H-cache)                      3    3          no (3)
+    pair r1 x r2: DIVERGES (cached 0/0) reasoning@185
+    pair r1 x r3: DIVERGES (cached 0/0) reasoning@185
+    pair r2 x r3: DIVERGES (cached 0/0) reasoning@207
+2k same prompt (cap0, control)                       2    1          YES
+    pair r1 x r2: IDENTICAL (cached 0/0)
+32k diff prompt P42 (cap8, H-replay)                 2    2          no (2)
+    pair r1 x r2: DIVERGES (cached 0/28672) reasoning@228
+32k diff prompt P43 (cap8, H-replay)                 2    2          no (2)
+    pair r1 x r2: DIVERGES (cached 0/28672) reasoning@367
+32k diff prompt P44 (cap8, H-replay)                 2    2          no (2)
+    pair r1 x r2: DIVERGES (cached 0/28672) reasoning@228
+32k same prompt ALONE (cap8, H-order control)        3    3          no (3)
+    pair r1 x r2: DIVERGES (cached 0/28672) reasoning@185
+    pair r1 x r3: DIVERGES (cached 0/28672) reasoning@177
+    pair r2 x r3: DIVERGES (cached 28672/28672) reasoning@177
+32k same prompt ASIDE 3 concurrent (cap8, H-order)   2    2          no (2)
+    pair r1 x r2 b1: DIVERGES (cached 28672/28672) reasoning@367
+
+Content-channel stability (per group: content-stable / reasoning-stable across reps):
+  depth-2k (cap8, H-depth)                             n=3  content=True reasoning=True
+  depth-8k (cap8, H-depth)                             n=3  content=True reasoning=False
+  depth-16k (cap8, H-depth)                            n=3  content=True reasoning=False
+  depth-32k (cap8, H-depth)                            n=3  content=True reasoning=False
+  32k same prompt (cap8, H-cache)                      n=3  content=True reasoning=False
+  2k same prompt (cap8, control)                       n=2  content=True reasoning=True
+  32k same prompt (cap0, H-cache)                      n=3  content=True reasoning=False
+  2k same prompt (cap0, control)                       n=2  content=True reasoning=True
+  32k diff prompt P42 (cap8, H-replay)                 n=2  content=True reasoning=False
+  32k diff prompt P43 (cap8, H-replay)                 n=2  content=True reasoning=False
+  32k diff prompt P44 (cap8, H-replay)                 n=2  content=True reasoning=False
+  32k same prompt ALONE (cap8, H-order control)        n=3  content=True reasoning=False
+  32k same prompt ASIDE 3 concurrent (cap8, H-order)   n=2  content=True reasoning=False
+  per-depth distinct hashes (S-depth rows only): 2k: content=1 reasoning=1; 8k: content=1 reasoning=3; 16k: content=1 reasoning=3; 32k: content=1 reasoning=3
+
+Verdicts (pre-registered, PLAN.md §5):
+  R1: cache state is NOT the mechanism: cap0 still gives 3 distinct (FINDINGS E1 informative outcome); no cache-off determinism at 32k
+  R2: clean depths: 2k; break at/below 8k
+  R3: any 32k prompt (all 3 different-prompt pairs diverge like H-cache)
+  R4: batch composition does not change it (alone=False, aside=False)
+  R5: per group (content stable / reasoning stable): depth-2k (cap8, H-depth): True/True; depth-8k (cap8, H-depth): True/False; depth-16k (cap8, H-depth): True/False; depth-32k (cap8, H-depth): True/False; 32k same prompt (cap8, H-cache): True/False; 2k same prompt (cap8, control): True/True; 32k same prompt (cap0, H-cache): True/False; 2k same prompt (cap0, control): True/True; 32k diff prompt P42 (cap8, H-replay): True/False; 32k diff prompt P43 (cap8, H-replay): True/False; 32k diff prompt P44 (cap8, H-replay): True/False; 32k same prompt ALONE (cap8, H-order control): True/False; 32k same prompt ASIDE 3 concurrent (cap8, H-order): True/False
