@@ -198,10 +198,18 @@ report.
 ## 7. Budgets, deadlines, failure paths
 
 - Per-request hard timeout 1800 s (transport); per-serve 900 s (script).
-- **Bisect deadline: 2026-12-04T16:00:00Z.** The driver checks the clock
+- **Bisect deadline: 2026-12-05T02:00:00Z.** The driver checks the clock
   before every graded request; past the deadline it stops, records
   `not-run: deadline` for the remainder and proceeds straight to restore.
-- **Step-5 deadline: 2026-12-05T05:00:00Z**, same mechanism.
+- **Step-5 deadline: 2026-12-05T16:00:00Z**, same mechanism.
+
+  **Deadline correction (2026-12-04, pre-first-graded-request, commit after the
+  protocol commit `e2a4502…`):** the protocol commit's bisect deadline
+  (`2026-12-04T16:00:00Z`) was computed against the wrong local clock; both hosts
+  are NTP-synchronized on UTC and the correction was made at 15:59Z, before any
+  graded request existed. Only the two deadline constants in PLAN.md §7 and
+  `plan.json.deadlines_utc` change; the ordering anchor (`e2a4502…`) predates all
+  graded records as required by G-B0.
 - A driver crash or an SSH drop leaves the box on the last-served arm; the
   orchestration script runs the final restore in a `trap`, and any resume
   starts with a preflight that states what is live. A restore failure is the
