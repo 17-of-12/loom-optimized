@@ -308,5 +308,64 @@
   "all_ok": true,
   "refusals_code3_or_8": null
  },
- "failed_requests": 0
+ "failed_requests": 0,
+ "acceptance_subrun": {
+  "note": "main-run counters_delta were empty (parser bug, fixed after the fact; d3 incarnations from the main run are gone) \u2014 subrun gives per-round deltas on one B deploy; A's draft counters are 0 by construction (no drafter at depth 0; live d0 incarnation read: draft_proposed_tokens=0 after 391 probe)",
+  "rounds": {
+   "short-c1-short": {
+    "counters_delta": {
+     "completed_epochs": 88,
+     "decode_tokens": 191,
+     "draft_accepted_inputs": 104,
+     "draft_proposed_tokens": 261,
+     "model_duration": 6159317349,
+     "prefill_tokens": 2911,
+     "traversals": 88
+    },
+    "acceptance": 0.3985
+   },
+   "long-c1-warm": {
+    "counters_delta": {
+     "completed_epochs": 192,
+     "decode_tokens": 28,
+     "draft_accepted_inputs": 16,
+     "draft_proposed_tokens": 33,
+     "model_duration": 1214796177117,
+     "prefill_tokens": 768019,
+     "traversals": 192
+    },
+    "acceptance": 0.4848
+   },
+   "long-c1-scored": {
+    "counters_delta": {
+     "completed_epochs": 256,
+     "decode_tokens": 1020,
+     "draft_accepted_inputs": 22,
+     "draft_proposed_tokens": 2985,
+     "model_duration": 84800866138,
+     "prefill_tokens": 14361,
+     "traversals": 256
+    },
+    "acceptance": 0.0074
+   }
+  },
+  "rates_reproduce": {
+   "short": 45.234
+  },
+  "d0_live_observations": {
+   "model": "inkling-apu-pool64",
+   "incarnation": "1",
+   "fields": {
+    "completed_epochs": 50,
+    "traversals": 50,
+    "prefill_tokens": 29,
+    "decode_tokens": 49,
+    "model_duration": 1184739673,
+    "draft_proposed_tokens": 0,
+    "draft_accepted_inputs": 0
+   },
+   "read_at": "2026-12-04T02:55:27Z",
+   "note": "live production (draft_depth 0) incarnation after the final restore of the main run: the 391 completion probe (17x23) and pool-guard polling produced 50 epochs / 49 decode tokens with zero draft proposals \u2014 arm A never proposes a draft token, so its acceptance is 0 by construction, not by measurement"
+  }
+ }
 }

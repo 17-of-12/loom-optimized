@@ -127,8 +127,20 @@ server-level counters) does not carry draft fields;
 draft/accept/reject lines in the systemd journal or `/logz/stream` of any
 round (the journal/logz draft greps are empty files — recorded as-is).
 
-**Per-round deltas** (Δaccepted / Δproposed within each round):
-[SUBRUN PENDING — acceptance numbers land in the next section]
+**Per-round deltas** (Δaccepted / Δproposed within each round; the subrun
+develops arm B once and runs one round per shape so the per-incarnation
+counters are diffed inside each round):
+
+| round | shape | Δproposed | Δaccepted | acceptance | Δdecode tokens | speed |
+|---|---|---|---|---|---|---|
+| (post-deploy 391 probe, T=0) | — | 45 | 34 | 75.6 % | 49 | — |
+| c1-short | short 2,911/192 | 261 | 104 | **39.8 %** | 191 (88 target steps → 2.17 tok/step) | 45.234 tok/s |
+| c1-warm | long 4×192K, 8 tok/row | 33 | 16 | 48.5 % (n≈32 tok, uncounted) | 28 | — |
+| c1-scored | long 4×192K, 256 tok/row | **2,985** | **22** | **0.74 %** | 1,020 | 20.416 tok/s |
+
+The subrun reproduces the main-run rates exactly (short 45.234 vs 45.2–45.4
+tok/s; long 189.863 vs 189.3–190.5 ms/tok), so the acceptance numbers are
+representative of the main-run arms.
 
 **Arm A baseline:** the live production (d0) incarnation, read after the
 final restore (50 epochs / 49 decode tokens from the 391 probe + guard
@@ -140,19 +152,25 @@ proposed, so A's "acceptance" is 0 by construction.
 - **Short context: real, reproducible gain.** 4/4 pairs, −12.0 to −12.6 %
   per-token ms (39.76 → 45.31 tok/s, +14.0 %). This is the regime where the
   reference package's 37.6–51.8 % acceptance makes sense.
-- **4×192K: small consistent loss.** With the drafter running but drafts
-  rarely (or never) accepted, every target step pays the drafter's own
-  compute. The Q8_0 drafter is ~1/46th of the base model's parameters
-  (0.37 GB vs 17.6 GB); a per-step overhead of ~4–5 % predicts exactly the
-  measured +4.1 % ms/token when acceptance ≈ 0 — the overhead model and the
-  measurement agree, and the acceptance counters [SUBRUN] confirm the
-  acceptance rate at this shape.
-- **November's −42 % is not reproduced.** On the old 189.3 ms/token step the
-  drafter's overhead was a much larger fraction and/or the draft chains
-  interacted badly with the slow step; on the current 143.4 → 182 ms/token
-  (4×192K cached) / 25 ms/token (short) steps, depth 3 costs 4 % and gains
-  12 % respectively. The result "drafting is −42 %" was indeed a property of
-  the pathological step, as suspected.
+- **Long context: acceptance collapses to 0.74 %.** The drafter proposed
+  2,985 draft tokens across the 1,020-token 4×192K round and the target
+  model confirmed only 22 of them. At ~1/46th of the base model's
+  parameters the Q8_0 drafter costs ~4–5 % of a target step per 3-draft
+  chain; with acceptance ≈ 0 the net is exactly the predicted ~−4.5 %
+  tok/s — measured +4.07 % ms/token (−3.9 % tok/s). The drafter simply
+  does not know what the base model will say at 192K context: its draft
+  distribution diverges from the target's there, while at ~3K context it
+  tracks the target well (39.8 % acceptance — inside the reference
+  package's published 37.6–51.8 % band). The 391 probe (deterministic,
+  short) accepts 75.6 %, and even the 8-token warm tail at 192K accepted
+  48.5 % — the collapse is specific to sustained deep-context decoding.
+- **November's −42 % is not reproduced.** On the old 189.3 ms/token step
+  the same near-zero-acceptance draft overhead sat on a pathological step
+  and dominated it; on the current 182 ms/token (4×192K cached) step it
+  costs 4 %, and at short context the same drafter *gains* 12 %. The
+  "drafting is −42 %" result was, as suspected, a property of the
+  pathological step plus zero acceptance — the step is fixed, the
+  acceptance problem at 192K is real and remains.
 - **Reference context:** the reference package's 89.9 tok/s warm decode is
   not reproducible on this box even for the reference package itself
   (measured 60.4 in the apu-reference-diff window, same prompts) — it is a
@@ -208,7 +226,8 @@ probe passed; `sudo fuser -v /dev/kfd` → held only by the unit's
 - `results/analysis.json` — paired deltas + verdicts (this report's numbers).
 - `results/d0-live-observations.json` — live d0 incarnation observation
   counters (draft = 0).
-- `countsub/requests.jsonl` — counter subrun (acceptance deltas).
+- `countsub/requests.jsonl` — counter subrun (acceptance deltas:
+  short 39.8 %, long 4×192K 0.74 %).
 - `countsub-run.log`, `run.log` — driver logs; `serve-*.log` — per-deploy
   serve_deck logs (391 probe lines); `status-*-before/after.json` — raw
   `/v1/status` snapshots.

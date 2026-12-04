@@ -127,3 +127,37 @@ records `/dev/kfd` holders (`sudo fuser -v /dev/kfd` — expected: only the unit
 `loom-serve`). A failed restore is printed as the first line and lands in `restore.json`.
 No writes outside `$HOME` on the box; no builds; reference package untouched; only the two
 loom units restarted.
+
+## 7. Results (filled in post-run, 2026-12-04)
+
+Main run 01:06:27Z–02:54:14Z (107.8 min, 13 deploys all OK, 0 failed requests,
+**no code 3 prepare refusal, no code 8 pool refusal** in any deploy or request);
+counter subrun 02:59:14Z–03:23:28Z. Full tables in REPORT.md.
+
+**Short (2,911 prompt / 192 gen, fresh process):** A 39.755 tok/s (25.154 ms/tok),
+B 45.314 tok/s (22.069 ms/tok). Paired Δms/tok: −12.39 / −12.12 / −12.00 / −12.56
+(median **−12.26 %**, 4/4 negative) → **GAIN**. TTFT 1.92 s both arms (prefill
+untouched). Usage prompt 2,911 / completion 192 / cached 0 both arms.
+
+**Long (4 × ~192K cached, 256/row, 8 scored rounds):** A 21.242 tok/s agg
+(5.31/row, 182.45 ms/tok), B 20.503 tok/s agg (5.12/row, 189.38 ms/tok). Paired
+Δms/tok: +4.15 / +4.20 / +3.95 / +4.00 (median **+4.07 %**, 4/4 positive) →
+NEUTRAL by the pre-registered 5 % bar, consistently slower in every pair.
+Cached 188,413–188,416 per row in every scored round, both arms; TTFT 33–37 s.
+Pool steady: A committed 34.691 GiB, B **41.805 GiB** (+7.1 GiB drafter), peak
+41.805 / 64 GiB pool. Cold 4×192K warm walls: A 1,242.8/1,247.6 s, B
+1,244.2/1,241.4 s — prefill unchanged.
+
+**Acceptance (subrun, per-round Δaccepted/Δproposed on one B deploy):**
+391 probe (T=0): 34/45 = 75.6 % · short: **104/261 = 39.8 %** · long 4×192K
+scored: **22/2,985 = 0.74 %**. A (d0) draft counters: 0 by construction (live
+d0 incarnation read: 50 epochs, 49 decode tokens, draft_proposed_tokens 0).
+
+**Verdict:** drafting now helps a lot at short context (39.8 % acceptance —
+inside the reference's 37.6–51.8 % band — for +12.3 % decode) and costs ~4 %
+at the 4×192K production shape, where the drafter's acceptance collapses to
+0.74 % and its per-step compute is pure overhead (overhead model predicts
+−4.5 % tok/s at α≈0; measured −3.9 %). November's −42 % is not reproduced:
+it was the pathological pre-LDS step plus zero acceptance. **Keep production
+at draft_depth 0**; d3 is a win only for short-context serving; adaptive
+d1↔d3 (reference behaviour) is the follow-up experiment.
