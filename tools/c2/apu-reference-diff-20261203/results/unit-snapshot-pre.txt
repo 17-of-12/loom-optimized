@@ -1,14 +1,14 @@
 [Unit]
 Description=loom-serve 0.3.0 on gfx1151 (inkling-apu-pool64, deck inkling-apu-pool64)
-Documentation=file:///home/austinsr/loom-decks/inkling-apu-pool64.json
+Documentation=file://$HOME/loom-decks/inkling-apu-pool64.json
 After=network.target
 
 [Service]
 Type=simple
 User=austinsr
-WorkingDirectory=/home/austinsr/loom03
-Environment=LD_LIBRARY_PATH=/home/austinsr/loom03/lib
-ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+WorkingDirectory=$HOME/loom03
+Environment=LD_LIBRARY_PATH=$HOME/loom03/lib
+ExecStart=$HOME/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=$HOME/loom-decks/inkling-apu-pool64.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
 Restart=on-failure
 RestartSec=5
 TimeoutStartSec=0
@@ -21,15 +21,15 @@ WantedBy=multi-user.target
 ===GUARD===
 [Unit]
 Description=loom-serve-apu pool guard (pin/trim/restart supervisor for inkling-apu-agent-v2)
-Documentation=file:///home/austinsr/loom03/tools/loom-pool-guard.py
+Documentation=file://$HOME/loom03/tools/loom-pool-guard.py
 After=loom-serve-apu.service
 Wants=loom-serve-apu.service
 
 [Service]
 Type=simple
 User=austinsr
-WorkingDirectory=/home/austinsr/loom03
-ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10
+WorkingDirectory=$HOME/loom03
+ExecStart=/usr/bin/python3 $HOME/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10
 Restart=always
 RestartSec=5
 

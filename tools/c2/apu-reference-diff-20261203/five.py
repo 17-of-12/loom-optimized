@@ -56,7 +56,7 @@ import urllib.error
 import urllib.request
 
 DEFAULT_URL = "http://127.0.0.1:8402"
-DEFAULT_DRIVER = "/home/austinsr/apuprof/driver.py"
+DEFAULT_DRIVER = os.path.expanduser("~/apuprof/driver.py")
 # BENCHMARK-METHOD.md SAMPLING — the project's benchmark sampling block
 # (never temperature 0, except where the reference card's own deep row uses 0).
 SAMPLING = {"temperature": 1.0, "top_p": 1.0, "top_k": 20, "min_p": 0.0}

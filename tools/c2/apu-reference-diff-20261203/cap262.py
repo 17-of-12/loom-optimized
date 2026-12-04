@@ -36,7 +36,7 @@ import urllib.error
 import urllib.request
 
 DEFAULT_URL = "http://127.0.0.1:8402"
-DEFAULT_DRIVER = "/home/austinsr/apuprof/driver.py"
+DEFAULT_DRIVER = os.path.expanduser("~/apuprof/driver.py")
 SAMPLING = {"temperature": 1.0, "top_p": 1.0, "top_k": 20, "min_p": 0.0}
 CPTS_PRIOR = 2.7549
 
@@ -275,7 +275,7 @@ def main():
                              % (i, target, args.floor, cap))
         prompt_set.append(("cap262-s%d" % seed, seed, best[0], best[1], best[3]))
         log("row %d (seed %d): %d measured tokens, %d chars, sha %s…"
-            % (i, seed, best[1], best[2], best[4][:12]))
+            % (i, seed, best[1], best[2], best[3][:12]))
     tokens_total = sum(p[3] for p in prompt_set)
     with open(os.path.join(args.outdir, "prompts.json"), "w") as fh:
         json.dump({"model": args.model, "context": args.context,
@@ -323,7 +323,7 @@ def main():
     stop = threading.Event()
 
     def sampler():
-        cols = ["ts", "active", "queued", "registrations"] + COMPONENTS + \
+        cols = ["ts", "active", "queued", "registrations"] + list(COMPONENTS) + \
                ["memory.retained.limit_bytes", "memory.retained.peak_bytes",
                 "memory.retained.cached_bytes"]
         with open(csv_path, "w") as fh:
@@ -354,7 +354,10 @@ def main():
         futs = {}
         for sess, seed, text, toks, _sha in prompt_set:
             def run(session=sess, prompt=text, s=seed, on_err=sample_on_refusal):
-                r = chat(args.url, args.model, prompt, args.max_tokens, s, session, on_first_token)
+                def on_first(session=session):
+                    on_first_token(session)
+                    trigger.notify(session)
+                r = chat(args.url, args.model, prompt, args.max_tokens, s, session, on_first)
                 if not r["ok"]:
                     on_err(session, r.get("error") or "unknown")
                 return r
