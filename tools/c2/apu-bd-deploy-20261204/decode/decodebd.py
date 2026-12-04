@@ -583,7 +583,7 @@ def phase_block(args):
                                                         else "%.0f min" % (left / 60.0)))
             timed_out = False
             try:
-                r = subprocess.run([sys.executable, os.path.join(HERE, "spanwin.py"),
+                r = subprocess.run([sys.executable, os.path.join(HERE, "decodebd.py"),
                                     "--phase", "round", "--arm", arm, "--index", str(i)],
                                    capture_output=True, text=True, timeout=315)
                 rc = r.returncode
@@ -620,7 +620,7 @@ def phase_block(args):
                 state["rewarms"][arm] += 1
                 json.dump(state, open(STATE_PATH, "w"))
                 log("%s: cache-eviction-shaped failure; re-warming arm %s (1 of 1)" % (name, arm))
-                rr = subprocess.run([sys.executable, os.path.join(HERE, "spanwin.py"),
+                rr = subprocess.run([sys.executable, os.path.join(HERE, "decodebd.py"),
                                      "--phase", "fit-warm", "--arm", arm],
                                     capture_output=True, text=True, timeout=1800)
                 if rr.returncode != 0:
