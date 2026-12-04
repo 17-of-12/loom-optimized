@@ -37,7 +37,7 @@ def load_records():
 
 def classify(reps):
     """Cell class from the up-to-3 rep records (all must be ok)."""
-    if not reps or not all(r.get("ok") for r in reps):
+    if not reps or any(r is None for r in reps) or not all(r.get("ok") for r in reps):
         return "NOT-RUN"
     if all(r["finish_reason"] == "stop" and r["has_391_content"] for r in reps):
         return "ANSWERED"
@@ -99,6 +99,8 @@ def bisect(records, plan):
             for r in reps:
                 if r is None:
                     cols.append("MISSING")
+                elif not r.get("ok"):
+                    cols.append("ERR:%s" % str(r.get("error", ""))[:20])
                 else:
                     c = r["content"]
                     c = (c[:24] + "…") if len(c) > 25 else repr(c)
@@ -189,7 +191,7 @@ def step5(records, plan):
         rows = doc["depths"][depth]
         emit("")
         emit("## %s" % depth)
-        mismatches, missing = [], []
+        mismatches, missing, truncated_keys = [], [], []
         for row in rows:
             def reps_for(arm):
                 out_r = []
@@ -206,23 +208,33 @@ def step5(records, plan):
             ca = [cb.content_sha(r["content"]) for r in ra]
             cbh = [cb.content_sha(r["content"]) for r in rb]
             eq = len(set(ca + cbh)) == 1
-            if not eq:
+            fins = [r["finish_reason"] for r in ra + rb]
+            all_trunc_empty = (fins.count("length") == 6 and all(r["content"] == ""
+                                                                   for r in ra + rb))
+            if all_trunc_empty:
+                status = "BOTH-TRUNCATED"
+            elif eq:
+                status = "EQUAL"
+            else:
+                status = "MISMATCH"
+            if status == "MISMATCH":
                 mismatches.append(row["key"])
+            if all_trunc_empty:
+                truncated_keys.append(row["key"])
             a391 = ["y" if "391" in r["content"] else "-" for r in ra]
             b391 = ["y" if "391" in r["content"] else "-" for r in rb]
-            fin = [r["finish_reason"] for r in ra + rb]
-            emit("%-9s A:%s BD:%s 391(A)=%s 391(BD)=%s finish=%s content_sha %s"
-                 % (row["key"],
+            emit("%-9s %s A:%s BD:%s 391(A)=%s 391(BD)=%s finish=%s"
+                 % (row["key"], status,
                     "".join(repr(r["content"][:16]) for r in ra),
                     "".join(repr(r["content"][:16]) for r in rb),
                     "".join(a391), "".join(b391),
-                    "/".join(sorted(set(fin))),
-                    "EQUAL" if eq else "MISMATCH"))
-        emit("%s: cross-arm content equality %s (mismatched keys: %s; missing: %s)"
+                    "/".join(sorted(set(fins)))))
+        emit("%s: cross-arm content equality %s (mismatched: %s; both-truncated/uninterpretable: %s; missing: %s)"
              % (depth, "PASS" if not mismatches and not missing else "FAIL",
-                mismatches or "none", missing or "none"))
+                mismatches or "none", truncated_keys or "none", missing or "none"))
         out[depth] = {"equal_keys": len(rows) - len(mismatches) - len(missing),
-                      "total_keys": len(rows), "mismatched": mismatches, "missing": missing}
+                      "total_keys": len(rows), "mismatched": mismatches,
+                      "both_truncated": truncated_keys, "missing": missing}
     overall = all(v["mismatched"] == [] and v["missing"] == [] for v in out.values())
     emit("")
     emit("STEP-5 OVERALL: BD %s content equality vs A at 4096 (2k/32k/180k, 15 keys x 3 reps)."
