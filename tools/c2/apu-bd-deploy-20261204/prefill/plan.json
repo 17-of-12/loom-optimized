@@ -1,0 +1,70 @@
+{
+ "window": "apu-bd-deploy-20261204",
+ "subwindow": "prefill",
+ "plan_version": 1,
+ "note": "Prefill A/B: arm A (production, cap0 deck) vs arm B (composed BD, cap0 deck). The headline: prefill is 1,209 s of a 1,250 s four-row 192K round, so the ts2 port is the wall-clock prize. PLAN.md §3 is the prose pre-registration.",
+ "arms": {
+  "A": {
+   "model": "inkling-apu-pool64",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-cap0.json",
+   "program": "$HOME/models/Inkling-attnv2-pool64/program/llm.loom",
+   "program_sha256": "4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef"
+  },
+  "B": {
+   "model": "inkling-apu-pool64-bd",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-bd-cap0.json",
+   "program": "$HOME/models/Inkling-attnv2-pool64-bd/program/llm.loom",
+   "program_sha256": "13b916c90e2dd05f299fefa032a02b9b8283dd7853e0747264752ddcdf0f1cd5"
+  }
+ },
+ "service": {
+  "memory_bytes": "64gib",
+  "production_deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+  "production_model": "inkling-apu-pool64",
+  "production_program_sha256": "4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef"
+ },
+ "context_capacity": 196608,
+ "prompt_4k": {
+  "seed": 311,
+  "target": 4096,
+  "band": [4048, 4096],
+  "max_tokens": 1,
+  "temperature": 0.0,
+  "top_p": 1.0,
+  "top_k": 20,
+  "min_p": 0.0,
+  "stream": true,
+  "timeout_s": 60
+ },
+ "prompt_126k": {
+  "seed": 321,
+  "target": 126000,
+  "band": [125500, 126500],
+  "max_tokens": 1,
+  "temperature": 0.0,
+  "top_p": 1.0,
+  "top_k": 20,
+  "min_p": 0.0,
+  "stream": true,
+  "timeout_s": 900
+ },
+ "pairs": 16,
+ "pair_order": "AB,BA,AB,BA,... (pair i's first arm is A for odd i, B for even i; a swap between the pair's two requests, none at the boundary to the next pair)",
+ "gap_s": 10,
+ "warms_per_serve": 2,
+ "conf126_serve_policy": "fresh serve per arm (2 x 4k warms, then the 126k request is the first 126k request on that serve); order A then B",
+ "statistic": {
+  "d": "TTFT_A,i - TTFT_B,i (ms) per pair",
+  "value": "median(d)",
+  "bar": 0.05,
+  "bar_base": "median(TTFT over clean arm-B requests) — i.e. PASS requires median(d) > 0.05 * that median",
+  "sign": "count of d_i > 0 >= k(n); k(n) = smallest k with P(X >= k | n, 0.5) <= 697/65536 (the spanl1 window's exact one-sided binomial threshold, cited as p = 0.0106): k(16)=13, k(15)=13, k(14)=12"
+ },
+ "suspect_rule": "a graded request is a suspect if |TTFT - own-arm median TTFT| > 25%, or usage.cached != 0 (cap0: any cached prefix voids the measurement), or usage.prompt_tokens != fitted tokens. A pair is clean iff both requests are clean. PASS requires n >= 14 clean pairs; n < 14 => INSUFFICIENT",
+ "gates": {
+  "G-P1": "32 graded requests ok; 4k prompt tokens in band, 126k in band, prompt identity (sha) identical across arms; cached == 0 on every graded request; live program sha == arm's expected sha before every request; pre-registration commit predates first graded record",
+  "G-P2": "suspect rule applied; clean-pair count n recorded",
+  "G-P3": "PASS iff n >= 14 and median(d) > 0.05 * median(B clean TTFT) and sign count >= k(n); FAIL if the bar or sign fails; INSUFFICIENT if n < 14. 126k confirmation (both ok) recorded but not gated",
+  "verdict": "PASS required to deploy; any non-PASS => no deploy, production stays at A"
+ }
+}
