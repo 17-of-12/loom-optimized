@@ -42,6 +42,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import commonbd as cb  # noqa: E402
+log = cb.log
 
 DATA = os.path.join(HERE, "data")
 URL = cb.URL
