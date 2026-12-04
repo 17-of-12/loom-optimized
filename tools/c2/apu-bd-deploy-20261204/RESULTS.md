@@ -204,3 +204,93 @@ deploys only). The negative result is recorded here and in
    timestamp and the exact scope (protocol files, gate code, or records). No graded
    data was modified; the only record deletion is the 16 stale refusal artifacts
    (backup kept, exact match documented in §11).
+
+## Root-cause addendum: 2k arithmetic-probe divergence (2026-12-04, post-window)
+
+The window's L2 STOP turned on one key: at 2k, arm A answered the arithmetic probe
+(`17 x 23` after ~14k chars of filler, max_tokens 256, temp 0.0) with content
+`"391"` in all 3 reps (231 completion tokens, natural stop) while arm B returned
+empty content in all 3 reps (256 completion tokens, cap). This addendum attributes
+the divergence. It answers the diagnostic question filed as pi-dispatch
+investigation 6e745c53-5688-4f33-82cd-ea6397e298d0.
+
+### What the empty completion is (mechanism, from the L2 records)
+
+Not an early stop and not an empty first token. Both arms stream a long
+reasoning-channel prefix (the probe's contradictory "count from 1 to 400"
+instruction forces extended reasoning). The reasoning channels are byte-identical
+for the first 305 characters and then diverge:
+
+- arm A: 768 reasoning chars, then content `391`; 231 completion tokens;
+  finish `stop` (25 tokens of budget to spare).
+- arm B: 934 reasoning chars; content never starts; 256 completion tokens;
+  finish `length`. `391` appears nowhere in arm B's 2k output (content or
+  reasoning) — the path had not reached the answer when the cap hit.
+
+So the flip is a near-tie argmax difference in the reasoning channel around
+output token ~90, after which arm B takes a longer path that exhausts the 256-token
+cap. At 32k the same probe overflows the cap on both arms identically (all 9 sends
+reason `391` but emit no content; G-L4's content-or-reasoning check passes), and at
+180k the arms sit inside the known above-boundary noise floor (A-vs-A controls
+mismatch there too; investigation 46e5626b). The only interpretable, in-regime
+divergence is the 2k one.
+
+### Attribution (measured, not inferred)
+
+The spanl1-lds L2 window (2026-12-03) is not a direct baseline for this probe:
+its 2k prompt set overflowed the cap on both arms for all 7 keys (identical
+empties), so it establishes span-L1 token-identity only on its own prompts. The
+missing experiment was therefore run on the box, exactly as the issue proposed:
+the BD window's exact 2k arith probe text (sha `2b913043304eb453...`, 1990 fitted
+tokens, 2005 server prompt tokens) sent once at temp 0.0 / max_tokens 256 with
+full streaming capture against each program, using the window's own
+`serve_deck.sh` swap procedure (unit backups under `~/deploy-backups/` as
+`pre-attr-b2k.20261204T152452Z` / `pre-attr-restore`; production restored
+byte-identical, program sha `4632583b...` read back, guard unit byte-identical,
+and the script's own `17 x 23 -> 391` completion probe passed on both swaps):
+
+| program (sha prefix)                          | content  | completion | finish |
+|-----------------------------------------------|----------|------------|--------|
+| production arm A (`4632583b`)                 | `391`    | 231        | stop   |
+| span-L1-only `bbd1589a` (production + split_span_l1 decode) | `391`    | 231        | stop   |
+| BD composite arm B (`13b916c9`, span-L1 + flash2-ts2) (L2 records, 3/3 reps) | `` (empty) | 256        | length |
+
+The span-L1 decode kernel reproduces production behavior exactly on this probe
+(same 231-token `391` path, same finish). The only program-level difference
+between the span-L1-only build and the BD composite is the
+`g_ink_attention_flash2_ts2` prefill port. **The 2k divergence is caused by the
+flash2-ts2 prefill port, not by span-L1 and not by their interaction.**
+
+### Why ts2 flips a near-tie (documented mechanism)
+
+The prefill port's own REPORT (`apu-prefill-port-20261203/REPORT.md`, "Numerics")
+states the port "is not bit-equal where the port changes the math": the reference
+body builds the relative-bias table with f16 MMAs (`vector.fptrunc`'d to f16)
+where production computes the same quantity in f32 via `vector.dotf`, and the
+PV-path merge changes the S/MMA/PV contraction order — "inherent to importing the
+reference's body ... the one thing an evaluation run must confirm". This L2 window
+plus the attribution probe is that confirmation: the prefill logit shift is small
+but real, deterministic under greedy decoding, and sufficient to flip the most
+knife-edge prompt in the set (a 25-token budget margin at 2k).
+
+On-box evidence: `l2/data/attr-2k-attribution.json` and
+`l2/data/attr-2k-probe-production-20261204.txt` on strix-play.
+
+### Consequences
+
+1. The BD composite remains undeployable as composed: L2 STOP stands, and the
+   prefill window already missed the 5% TTFT bar (W3 FAIL), so the ts2 port
+   brings a behavior change at negligible prefill gain.
+2. The span-L1 decode kernel is clean on this probe and keeps its −24.26% decode
+   win (W4 PASS). A decode-only candidate (production + span-L1, no ts2) is the
+   surviving path; its own L2 gate (spanl1-lds window) was blocked only by the
+   32k/180k token-identity check, which its A-vs-A controls show is at the
+   noise floor — i.e., that window needs a logit/perplexity or KL-style metric
+   for the above-boundary depths, per the prefill port's next-steps list, not
+   free-running token identity.
+3. The L2 arithmetic probe is a knife-edge discriminator: at 2k the arms' paths
+   differ by ~25 tokens of budget, and at >=32k the cap itself masks the content
+   channel on both arms. Any future window that must separate small numeric
+   changes should pair this probe with an answer-equivalence check over
+   content-or-reasoning at the overflowing depths (G-L4 already does the
+   content-or-reasoning check; G-L3's content-only identity is the strict one).
