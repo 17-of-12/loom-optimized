@@ -13,16 +13,17 @@ plan; it decides nothing — the verdict is gate_bd.py prefill.
   run-pairs          the 16 pairs, order AB,BA,AB,...: before every request (warm or
                      graded) the live deck is checked against the requested arm and
                      re-served if it is not; 2 non-graded 4k warms after each serve;
-                     graded request = 4k prompt, max_tokens 1, TTFT recorded.
+                     graded request = 4k prompt, max_tokens 4, TTFT recorded.
                      Resume-safe per (arm, pair).
   conf126            fresh serve per arm (order A then B), 2 x 4k warms, then the
                      126k prompt (seed 321, band [125500, 126500], fit on the A
-                     conf126 serve) as the FIRST 126k request on each serve; max_tokens 1
+                     conf126 serve) as the FIRST 126k request on each serve; max_tokens 4
   restore-check      production sha back, registration ready, 391, units, device
   gate               run gate_bd.py prefill on the data dir and write data/GATE.txt
 
 The metric is TTFT (request issued -> first non-empty content-or-reasoning chunk).
-With max_tokens 1 that is a fresh prefill + one decode step, identical in shape for
+With max_tokens 4 (the 2026-12-04 correction; max_tokens 1 never emits its single token as a
+chunk) that is a fresh prefill + one decode step, identical in shape for
 both arms; cap0 means no prefix cache can hide a measurement.
 """
 from __future__ import annotations
@@ -179,7 +180,7 @@ def ensure_serve(arm, need_warms):
         text = prompts["4k"]["text"]
         for w in range(state.get("warms_done", 0), need_warms):
             sess = "bdpf-%s-warm%d" % (arm, w + 1)
-            r = chat_text(PLAN["arms"][arm]["model"], text, 1, sess,
+            r = chat_text(PLAN["arms"][arm]["model"], text, int(PLAN["prompt_4k"]["max_tokens"]), sess,
                           timeout=int(PLAN["prompt_4k"]["timeout_s"]))
             rec = {"rec": "warm", "arm": arm, "model": PLAN["arms"][arm]["model"],
                    "utc": cb.now_utc(), "program_sha256_live": rb["program_sha256"],

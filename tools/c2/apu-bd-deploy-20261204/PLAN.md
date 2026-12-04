@@ -115,11 +115,13 @@ matters more than the decode win in wall-clock terms.
   `inkling-apu-pool64-bd-cap0.json` (model `inkling-apu-pool64-bd`), both 64gib.
 - **The 4k prompt**: one fixed prompt, seed 311, fit through `POST /tokenize` to the largest value
   ≤ **4,096** (band floor 4,048; if it lands below 4,048 the window is INSUFFICIENT as designed).
-  Both arms get the identical bytes (sha256 recorded; re-verified per send). `max_tokens 1`,
+  Both arms get the identical bytes (sha256 recorded; re-verified per send). `max_tokens 4` (the
+  2026-12-04 correction, §9),
   `temperature 0`, `top_p 1.0`, `top_k 20`, `min_p 0.0`, `stream true`. Hard timeout 60 s.
 - **Metric: TTFT** (request issued → first non-empty content-or-reasoning chunk), ms. With
-  `max_tokens 1` this is prefill + one decode step, identical in shape for both arms.
-- **Warms**: after every serve, two non-graded 4k requests (same bytes, `max_tokens 1`) —
+  `max_tokens 4` (see the 2026-12-04 max_tokens correction in §9) this is prefill + one decode
+  step before the first measured chunk, identical in shape for both arms.
+- **Warms**: after every serve, two non-graded 4k requests (same bytes, `max_tokens 4`) —
   recorded as `rec=warm` and excluded from statistics. The serve tool's own 391 probe is likewise
   non-graded.
 - **Pairs**: i = 1..16, order A,B,A,B,… — i.e. pair i is (arm A request i, arm BD request i) with
@@ -136,7 +138,7 @@ matters more than the decode win in wall-clock terms.
   measurement is void), or `usage.prompt_tokens` is not the fitted value. A pair is clean iff both
   requests are clean. **PASS requires ≥ 14 clean pairs** (n = 12..13 → INSUFFICIENT: no deploy).
 - **126k confirmation**: after the pairs, one request per arm, fresh (cap0), prompt seed 321 fit to
-  `[125500, 126500]`, `max_tokens 1`, timeout 900 s; each arm's 126k request is the first 126k
+  `[125500, 126500]`, `max_tokens 4`, timeout 900 s; each arm's 126k request is the first 126k
   request on its serve (one-time 126k-class costs included equally in both). Order A then BD.
   Recorded: TTFT, tok/s = prompt_tokens / TTFT. **Not gated** (confirmation), but both must be ok
   for the prefill window to be reported PASS-complete.
@@ -250,3 +252,21 @@ files and was always consistent with 15). This is a defect correction in the
 pre-registration (the same class as the driver `log`-alias bugfix of 04:41Z), not a
 data-informed adjustment: no prompt has been sent for grading, and the fit attempt that exposed
 the infeasibility used only non-graded `/tokenize` calls on the arm-A serve.
+
+## 9. Addendum — prefill max_tokens correction (2026-12-04, 12:37Z, before any graded request)
+
+The pre-registered prefill design used `max_tokens 1` for the graded, warm, and confirmation
+requests (TTFT = request → first non-empty content-or-reasoning chunk). The first (non-graded)
+warm request exposed a server streaming quirk: with `max_tokens 1` the single generated token is
+**never emitted as a delta chunk** — the stream is role-chunk, `finish_reason: "length"` with an
+empty delta, then the usage chunk (`completion_tokens: 1`, `cached_tokens: 0`), and no chunk
+contains content or reasoning_content, so TTFT is unmeasurable on every such request. With
+`max_tokens 64` the same prompt streams normally (first delta = the model's first reasoning
+token, ~2.5 s after issue).
+
+**Correction (applied before any graded request, after zero graded data):** `max_tokens 1 → 4`
+for the 4k graded/warm requests and the 126k confirmation request. The measured TTFT is
+unchanged in meaning — the first content-or-reasoning chunk still arrives after prefill plus one
+decode step — and the two arms remain identical in shape (same budget, same temperature, same
+cap0 decks). The failed warm (`rec=warm`, `ok=false`, 12:35:06Z, arm A) is retained in
+`prefill/data/records.jsonl` as the discovery record; it is non-graded and ignored by the gate.
