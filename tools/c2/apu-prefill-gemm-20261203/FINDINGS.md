@@ -12,7 +12,7 @@ only — no timings were taken here; the timings quoted are the ones given in th
 | `work/ours.llm` | sha256 `4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef`, 5,855,509 B = `Inkling-attnv2-pool64/llm.loom` (matches the given hash) |
 | `work/ref.llm` | sha256 `a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5`, 8,009,177 B = `Inkling-2-Mini-Swift-loom/llm.loom` (matches the given hash) |
 | `work/compile.sh` | compiled **all 35 export names** of both programs with `/home/austinsr/loom-0.3.0/.venv/bin/loom-compile --target gfx1151` -> `work/{ours,ref}.<kernel>.hsaco` + `.report.json` (gzipped here, 35/35 succeeded) |
-| `work/{ours,ref}.<kernel>.hsaco` | 35 objects per side (18 ours, 20 ref — 15 shared names + ours-only + ref-only) |
+| `work/<side>.<kernel>.hsaco` | 35 objects total — 16 from ours, 19 from the reference (13 shared export names, 3 ours-only, 6 ref-only; full list in §1) |
 | `work/*.report.json.gz` | the compiler's own per-kernel reports (instruction counts, VGPR/SGPR, LDS, occupancy, wait plan) |
 | `listing/EXTRACT-ours.txt`, `listing/EXTRACT-ref.txt` | the flattened comparison tables produced from those reports (`work/extract.py`) |
 | `listing/*.hsaco.lst.gz` | `llvm-objdump -d --mcpu=gfx1151` disassembly of all 35 objects (`/home/austinsr/rocjitsu-venus/.../llvm-objdump`) |
