@@ -14,11 +14,10 @@ registration + a `391` completion). Raw artifacts in `results/`; drivers
 - Download plan: reference package 18.6 GiB (text 17,617,827,840 B + dspark drafter 390,348,672 B + mmproj 639,347,520 B) plus program files, into `$HOME/models/Inkling-2-Mini-Swift-loom`; nothing of the user's deleted.
 
 ## Reference package (`datayoda/Inkling-2-Mini-Swift-loom`)
-Fetched 16/16 files with `loom-fetch` into `$HOME/models/` (had to pip-install
-`huggingface_hub` into the `$HOME/loom03` venv first — provider wheel only,
-`loom-serve` binary untouched). Verified against the card's facts:
-- `program/llm.loom` sha256 `a0c2d09a893c…dc1fc5`; `model.json` sha256 `9d53380e…d11411`.
-- Weight sizes exactly as the card states (17,617,827,840 / 390,348,672 / 639,347,520 B).
+Fetched 16/16 with `loom-fetch` into `$HOME/models/` (first pip-installing
+`huggingface_hub` into the `$HOME/loom03` venv — provider wheel only, `loom-serve` binary untouched). Verified against the card:
+- `program/llm.loom` sha256 `a0c2d09a893c…dc1fc5`; `model.json` sha256 `9d53380e…d11411`;
+  weight sizes exactly as the card states (17,617,827,840 / 390,348,672 / 639,347,520 B).
 - Preset (`model.json` chat): rows 4, context_capacity 262144, prefill_capacity 4096,
   max_tokens 8192, draft_depth 3 (adaptive DSpark).
 - Registered and served on our box: ready 12 s, ctx 262144, 0 compile errors
@@ -68,11 +67,10 @@ at 262k. Four concurrent requests at measured 260,986–261,011 prompt tokens:
 ## Restore
 `serve_deck.sh` back to `$HOME/loom-decks/inkling-apu-pool64.json` (inkling-apu-pool64,
 64 GiB, tag refdiff-restore): ready 6 s, `391` passed, then verified:
-- program sha256 `4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef`
-  (5,855,509 B) — matches.
-- `/v1/models`: `inkling-apu-pool64`, context_length 196608, registration `ready`.
+- program sha256 `4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef` (5,855,509 B)
+  matches; `/v1/models`: `inkling-apu-pool64`, context_length 196608, registration `ready`.
 - `/dev/kfd` held only by the unit's MainPID (434712, `loom-serve`); both units
-  active; unit ExecStart byte-identical to the pre-window snapshot
+  active; ExecStart byte-identical to the pre-window snapshot
   (`results/unit-snapshot-pre.txt`).
 - Left in place (inert): reference package in
   `$HOME/models/Inkling-2-Mini-Swift-loom` (~18 GiB) and the two test decks in
@@ -107,3 +105,5 @@ cold; loom-serve kept four rows active 300+ s after their clients were killed.
 Missing tooling: `huggingface_hub` absent from the `$HOME/loom03` venv (pip
 wheel only, no service touched); `rocm-smi` not installed (used
 `/sys/class/drm/card*/device/gpu_busy_percent`).
+
+Window commits: skeleton 66ca497, results 2953a2d (this file).
