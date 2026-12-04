@@ -14,7 +14,7 @@ it decides nothing — the verdict is gate_bd.py l2.
                      absolute + existing — the spanl1 deployment-failure lesson)
   serve --what A|B   stop the guard, serve the arm's deck at 64gib via serve_deck.sh,
                      record the swap (the 391 probe inside serve_deck.sh is non-graded)
-  fit --arm A|B      build + fit the 14 prompts per depth (12 main + control + needle +
+  fit --arm A|B      build + fit the 15 prompts per depth (12 main + control + needle +
                      arithmetic) through the arm's own /tokenize; write prompts-<arm>.json;
                      arm B's fitted shas must equal arm A's (fatal mismatch)
   run --arm A|B      3 interleaved reps of [m1..m12, c, n, a] per depth, greedy,
@@ -107,7 +107,7 @@ def fit(model, builder, key, target, max_tokens, context, probes, band):
 
 # ---------------------------------------------------------------- the prompt set
 def depth_specs(depth):
-    """14 prompt specs for one depth: m1..m12, c (control), n (needle), a (arithmetic)."""
+    """15 prompt specs for one depth: m1..m12, c (control), n (needle), a (arithmetic)."""
     prompt_for = cb.load_prompt_for(cb.DRIVER_DEFAULT)
     band = depth["band"]
     target = depth["target"]

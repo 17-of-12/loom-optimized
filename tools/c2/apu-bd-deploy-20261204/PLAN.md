@@ -83,7 +83,7 @@ Reasoning-channel hashes are recorded for the report but are **not** gated (know
   180k depth alone. `stream true`, 10 s between requests, hard per-request timeout 1800 s.
 - **Reps: 3 per prompt per arm, interleaved** — for rep r in 1..3: send [m1..m12, control, needle,
   arithmetic] in that order. Reps of different prompts are thus separated from each other (the
-  eviction-safe ordering of the determinism recipe). 42 requests per arm per depth, 252 total.
+  eviction-safe ordering of the determinism recipe). 45 requests per arm per depth, 270 total.
   Same fitted text for all 3 reps of a prompt (sha256 re-verified per send).
 - Recorded per request: full text, reasoning text, `content_sha` (content-only sha256), full-sha,
   reasoning-sha, `usage.prompt/cached/completion`, `ttft_ms`, `elapsed_ms`, `ok`, utc, and a
@@ -91,13 +91,13 @@ Reasoning-channel hashes are recorded for the report but are **not** gated (know
 
 ### Gate (gate_bd.py l2; pre-registered)
 
-- **G-L1 completeness**: 42/42 ok per arm per depth, prompt tokens inside the band, read-back
+- **G-L1 completeness**: 45/45 ok per arm per depth, prompt tokens inside the band, read-back
   program sha == the arm's expected sha on every request. Else INSUFFICIENT.
 - **G-L2 within-arm control (the "A-vs-A" requirement, plus its BD mirror)**: at each depth, for
   each of the 13 main+control prompts, the arm's 3 reps must be content-identical (39 pairs per
   arm per depth; both arms gated — a BD-arm instability at a depth makes that depth
   UNINTERPRETABLE too, and the cross-arm comparison there is not read as a regression).
-- **G-L3 cross-arm content**: at each interpretable depth, for each of the 14 prompts, all 3 arm-A
+- **G-L3 cross-arm content**: at each interpretable depth, for each of the 15 prompts, all 3 arm-A
   reps' content_sha == all 3 arm-B reps' content_sha. Any mismatch at an interpretable depth →
   **STOP: BD does not ship; production stays at A; the mismatch is recorded in full**.
 - **G-L4 probes**: needle string found in the content of all 9 needle sends (3 reps × 2 arms) per
@@ -242,8 +242,11 @@ instrument) used `±100/±1000/±500` bands for exactly this reason, and its 2k 
 1976/1990/1996.
 
 **Correction (applied before any graded request, after zero data):** 2k band → `[1900, 2100]`
-(the established band), 32k band → `[32668, 32900]`, 180k band → `[179900, 181000]`. Targets,
-seeds, keys, reps, parameters, and all gates are unchanged. This is a defect correction in the
+(the established band), 32k band → `[32668, 32900]`, 180k band → `[179900, 181000]`. Targets, reps, parameters, and all gate rules are unchanged. One count correction in the same
+pass: the per-depth key count is 15 (12 main + 1 control + 1 needle + 1 arithmetic), so 45
+requests per arm per depth and 270 total (the earlier "14 / 42 / 252" arithmetic in §2 and the
+gate text was wrong against its own seed lists; the gate code counts keys from the fitted prompt
+files and was always consistent with 15). This is a defect correction in the
 pre-registration (the same class as the driver `log`-alias bugfix of 04:41Z), not a
 data-informed adjustment: no prompt has been sent for grading, and the fit attempt that exposed
 the infeasibility used only non-graded `/tokenize` calls on the arm-A serve.
