@@ -3913,3 +3913,48 @@ Card anchors: §37/§38 (moe_pad), §46 (M16 NEUTRAL −2.01%), §49 (byte split
 peak 643 GB/s: docs/30 (ATTN-153 erratum). The §49 provenance line numbers are against `9a074ca9…`
 (pre-normquant); this section's are against the live program (normquant does not touch the MoE
 kernels; the line shift is the normquant kernel insertion).
+
+## 52. APU BD composite deployment window (apu-bd-deploy-20261204, [strix-play]): L2 equivalence STOP (deterministic arithmetic-probe divergence), prefill FAIL (0.8–4.2% vs the 5% bar), decode PASS (−24.3% ms/tok, p = 1.5e-05) — production stays at A (2026-12-04)
+
+**Item.** The composed arm BD — production program `4632583b…` + the span-L1 LDS kernel change
+(`g_ink_attn_split_span_l1`, the apu-spanl1-lds-20261203 win: 189.294 → 143.398 ms/tok at 4×192K) +
+the flash2-ts2 prefill port (`g_ink_attention_flash2_ts2`) — as a single fail-closed program
+(`13b916c9…`, 5,839,480 B), evaluated on strix-play (Inkling-attnv2-pool64, 64gib elastic) against
+the deployed production (arm A) in three pre-registered windows: L2 content equivalence (cap8),
+prefill A/B (cap0, 4k pairs + 126k confirmation), and the spanl1 decode protocol (cap8, 16 × 4-row
+192K rounds). Pre-commit anchor `6b09040` (`2026-12-04T04:38:10Z`); all corrections documented in the
+window's PLAN.md §8–§11.
+
+**Verdict — no deploy.** The pre-registered deploy gate (W2 CLEAN ∧ W3 PASS ∧ W4 confirmed; W2 STOP
+fires first) was not met:
+
+| window | verdict | key numbers |
+|---|---|---|
+| L2 content equivalence, A vs BD, cap8, 270 graded requests (3 depths × 15 keys × 3 reps × 2 arms, temperature 0.0) | **STOP** | 78 main + control + needle prompts match cross-arm at all depths and within-arm rep stability held everywhere; the **arithmetic probe** ("17 x 23 → 391") diverges: 2k — A `391`×3 vs B `""`×3 (empty completion, deterministic at temperature 0.0); 180k — A `""`×3 vs B `391`,`""`,`""`; 32k — both arms `""`×3 (equivalent). G-L3 fail-closed → STOP. |
+| Prefill A/B, cap0, 16 alternating pairs, 4,096-token prompt, `max_tokens 4` (server never emits a single-token delta chunk; §9 pre-graded correction), TTFT | **FAIL** | medians A 2,516.6 ms / B 2,492.35 ms; median d 24.3 ms vs bar 124.6 ms (5%); sign 10/16 < 13. Matched-position arm difference ≈ 21 ms (0.8–0.9%) — the ts2 prefill kernel does not reach the 5% bar in the composite. 126k confirmation (not gated): A 914.9 / B 955.1 tok/s (B +4.2%). A ~23–25 ms arm-symmetric 3rd-vs-4th-request-position artifact alternates d_i by pair parity; no alignment reaches the bar. |
+| Decode, cap8, 16 × 4-row 192K (fitted 191,996, seeds 11–14), max_tokens 256, 97.1% cached | **PASS** | 16/16 valid rounds per arm, zero suspects; A median 189.049 ms/tok → B median 142.721 ms/tok; median d 45.863 ms, ratio 0.2426 ≥ bar 0.05; sign 16/16 ≥ k(16)=13 (exact one-sided p = 1.5e-05). The span-L1 decode win survives composition. |
+
+Production was restored and verified after every measurement serve (final restore-check
+`2026-12-04T14:50:12Z`: sha `4632583b…`, 391 ok, readyz 200, device held only by the unit). No
+backup/install/soak ran; no ledger row (no live deploy).
+
+**The open finding:** the deterministic 2k arithmetic-probe divergence (empty completion in the
+composite where production answers, at temperature 0.0, with all 14 other keys identical across
+arms) is the substantive negative result. It blocks any future BD (or span-L1-only) deployment
+under the same L2 gate until its cause — ts2 port, span-L1 change, or composition — is established.
+Filed as an investigation; the window's full report is
+`tools/c2/apu-bd-deploy-20261204/RESULTS.md`.
+
+**Provenance (2026-12-04, strix-play `192.168.6.143`).** Gates: `~/apu-bd-deploy-20261204/l2/data/GATE.txt`
+(STOP), `~/apu-bd-deploy-20261204/prefill/data/GATE-prefill.json` (FAIL),
+`~/apu-bd-deploy-20261204/decode/data/GATE.txt` (PASS, RESULT line: a 189.049 / b 142.721 / d 45.863 /
+ratio 0.2426 / sign 16/16 / p 1.5e-05). Records: `l2/data/l2-{A,B}.jsonl` (135 each; A 04:42:45→08:41:20Z,
+B 08:43:18→12:32:17Z), `prefill/data/records.jsonl` (32 graded 12:37:34→12:48:02Z + 35 warm + 18 serves;
+reported prompt 4,111 = 4,096 fitted + 15 constant template tokens, both arms — the pre-registered
+prompt-equality check was infeasible as written, corrected per PLAN.md §10 before the verdict),
+`decode/data/rounds.jsonl` (A01–A16 13:28:17→14:07:49Z, B01–B16 14:28:51→14:49:59Z; warmups 1,256.1 s /
+1,172.2 s; budget epoch 13:00:21Z), `decode/data/bar-decision.json` (MAD ratio 0.0021 → bar stays 0.05).
+Assembly record 04:39:50Z (package sha `13b916c9…`, decks `c5386bf1…` cap8 / `ddfdf898…` cap0, diff clean
+excluding `program/llm.loom`). Decode-window driver defects (missing `serve_deck.sh` staging,
+`spanwin.py` rename leftover) and the 16 stale-refusal record cleanup: PLAN.md §11
+(backup `decode/data/rounds.jsonl.pre-refusal-cleanup`; all 32 valid rounds under the fixed driver).
