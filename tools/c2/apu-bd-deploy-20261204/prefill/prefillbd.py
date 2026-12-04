@@ -196,22 +196,28 @@ def ensure_serve(arm, need_warms):
 
 
 def phase_serve(arm):
-    spec = PLAN["arms"][arm]
-    deck = cb.expand(spec["deck"])
+    if arm == "restore":
+        deck = cb.expand(PLAN["service"]["production_deck"])
+        model = PLAN["service"]["production_model"]
+        label = "bdwin-pf-restore"
+    else:
+        spec = PLAN["arms"][arm]
+        deck = cb.expand(spec["deck"])
+        model = spec["model"]
+        label = "bdwin-pf-%s" % arm
     mem = PLAN["service"]["memory_bytes"]
-    label = "bdwin-pf-%s" % arm
     if not os.path.exists(SERVE_DECK_SH):
         raise SystemExit("serve_deck.sh missing at %s" % SERVE_DECK_SH)
     cb.stop_guard()
-    log("serve %s (cap0): %s %s %s" % (arm, deck, spec["model"], mem))
+    log("serve %s: %s %s %s" % (arm, deck, model, mem))
     t0 = time.time()
-    r = subprocess.run(["bash", SERVE_DECK_SH, deck, spec["model"], mem, label],
+    r = subprocess.run(["bash", SERVE_DECK_SH, deck, model, mem, label],
                        capture_output=True, text=True, timeout=2400)
     out = (r.stdout + r.stderr).strip()
     tail = out[-2000:]
     ok = r.returncode == 0 and "OK:" in out
     cb.record({"rec": "swap", "what": arm, "utc": cb.now_utc(), "deck": deck,
-               "deck_sha256": cb.sha256_file(deck), "model": spec["model"], "label": label,
+               "deck_sha256": cb.sha256_file(deck), "model": model, "label": label,
                "rc": r.returncode, "duration_s": round(time.time() - t0, 1),
                "tail": tail, "ok": ok}, DATA)
     log("serve %s: rc=%d ok=%r (%.0fs)" % (arm, r.returncode, ok, time.time() - t0))
@@ -477,7 +483,7 @@ def main():
     ap.add_argument("--phase", required=True,
                     choices=["init", "preflight", "serve", "fit", "run-pairs",
                              "conf126", "restore-check", "gate"])
-    ap.add_argument("--what", choices=["A", "B"], help="serve target")
+    ap.add_argument("--what", choices=["A", "B", "restore"], help="serve target")
     ap.add_argument("--prompt", choices=["4k", "126k"], help="fit target")
     args = ap.parse_args()
     load_plan()

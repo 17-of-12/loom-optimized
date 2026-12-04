@@ -328,6 +328,7 @@ def gate_prefill(data_dir, plan, out_path=None):
     # control.
     prompt_recs = [r for r in recs
                    if (r.get("rec") in ("request", "warm"))
+                   and r.get("text_sha256") == (fitted.get("sha256") or None)
                    and (r.get("usage") or {}).get("prompt")
                    and fitted.get("tokens")]
     deltas = [r["usage"]["prompt"] - fitted["tokens"] for r in prompt_recs]
