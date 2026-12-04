@@ -263,11 +263,13 @@ def phase_preflight(_args):
     holders, main_pid = cb.device_holders()
     checks["device"] = {"holders": holders, "unit_main_pid": main_pid,
                         "only_unit": [h["pid"] for h in holders] == [int(main_pid)] if main_pid else False}
-    # status: registration + compile errors for the live model
+    # status: registration + compile errors for the live model (the served ID is
+    # the deck's "name"; model.json's "model" field is a dict, not the ID)
     st = cb.http_json("/v1/status", timeout=20)
-    live_id = json.load(open(checks["readback"]["model_json"])).get("model")
-    if live_id is None:
+    live_id = json.load(open(checks["readback"]["deck_path"])).get("name")
+    if not live_id:
         live_id = checks["readback"]["deck_path"].rsplit("/", 1)[-1][:-5]
+    checks["live_id"] = live_id
     checks["live_registration"], checks["live_compile_errors"] = None, None
     for m in st.get("data", []):
         if m.get("id") == live_id:
