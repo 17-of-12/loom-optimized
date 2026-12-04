@@ -156,7 +156,8 @@ def metrics_observations(url, model, timeout=30):
         if not m:
             continue
         tags, val = m.group(1), int(m.group(2))
-        if (MODELPART.search(tags) or [None])[0] != model:
+        mp = MODELPART.search(tags)
+        if mp is None or mp.group(1) != model:
             continue
         f = FIELDPART.search(tags)
         if f:
