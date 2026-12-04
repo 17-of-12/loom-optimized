@@ -298,3 +298,28 @@ flaw existed only in the new prefill gate.)
 
 No gate thresholds, bands, seeds, pair counts, or statistics changed; the pair data were not
 modified.
+
+## 11. Addendum — decode window driver defects and record cleanup (2026-12-04, 13:24–13:29Z,
+before any valid decode round was lost)
+
+Three driver/tool defects were found and fixed in the decode window before its measurement
+phase completed. None of them touched a graded round that had actually run; every valid round
+in `decode/data/rounds.jsonl` was produced by the fixed driver.
+
+1. **Missing `serve_deck.sh`** (commits d06eb9e): the window's serve script existed on the box
+   only under `l2/` and `prefill/`; `decode/` and `deploy/` lacked it, and the repo lacked it
+   for all four subwindows. The decode chain died at `serve --what A` with "serve_deck.sh
+   missing". The identical script was staged in all four subwindow dirs (repo + box).
+2. **Stale self-reference** (commit ac50aa8): `decodebd.py` is a relabeled clone of the
+   spanl1 window's `spanwin.py`, but its block / re-warm subprocess calls still targeted
+   `spanwin.py`. Every round attempt therefore exited rc=2 (file not found) without running;
+   two phantom A01 rejections exhausted the 2/arm rejection cap, and the cap-reached exit
+   wrote 16 "not run: rejection cap reached" refusal records (A01..A16, 13:21:28Z). The
+   fit, the warmup round (wall 1256.1 s), and the budget epoch (13:00:21Z) were all valid
+   and untouched.
+3. **Record cleanup**: the 16 stale refusal records were removed from `decode/data/rounds.jsonl`
+   (exact match: rec=refusal, reason="not run: rejection cap reached", utc=13:21:28Z; backup at
+   `decode/data/rounds.jsonl.pre-refusal-cleanup`) and `block --arm A` was re-run with the fixed
+   driver. Result: 16/16 valid rounds A01..A16 (13:28–14:07Z), all under the fixed code, within
+   the pre-registered budget (deadline 17:00:21Z). The bar decision then ran on the 16 valid
+   rounds (A median 189.049 ms/tok, MAD ratio 0.00209 <= 0.025 → bar stays 0.05).
