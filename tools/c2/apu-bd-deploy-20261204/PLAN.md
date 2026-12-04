@@ -64,10 +64,12 @@ Reasoning-channel hashes are recorded for the report but are **not** gated (know
 
 - Arms: A = production deck (model `inkling-apu-pool64`), B = BD deck (model `inkling-apu-pool64-bd`),
   both `--memory_bytes=64gib`. Order: all of arm A, then all of arm B, then restore A.
-- Depths / bands (fit through each arm's own `POST /tokenize`, largest value ≤ target):
-  - 2k: `[1995, 2010]` — 12 main prompts (seeds 211–222), 1 control (seed 223), 1 needle (filler seed 271), 1 arithmetic (filler seed 281)
-  - 32k: `[32768, 32900]` — main seeds 231–242, control 243, needle 272, arithmetic 282
-  - 180k: `[180000, 181000]` — main seeds 251–262, control 263, needle 273, arithmetic 283
+- Depths / bands (fit through each arm's own `POST /tokenize`, largest value ≤ target;
+  band floor = target − 100 at 32k/180k, established [1900, 2100] at 2k — see the
+  2026-12-04 band-correction addendum below):
+  - 2k: `[1900, 2100]` — 12 main prompts (seeds 211–222), 1 control (seed 223), 1 needle (filler seed 271), 1 arithmetic (filler seed 281)
+  - 32k: `[32668, 32900]` — main seeds 231–242, control 243, needle 272, arithmetic 282
+  - 180k: `[179900, 181000]` — main seeds 251–262, control 263, needle 273, arithmetic 283
   All seeds are new (no overlap with the determinism window's 20–60 or L2 window's 31–71).
   Prompt text = `prompt_for(chars, seed)` from `/home/austinsr/apuprof/driver.py` (the established
   log-shaped generator), 192K-scale sizing. Needle prompt = `The secret needle is
@@ -228,3 +230,20 @@ Production is served at A at the start and end of every window; each window's fi
 preflight that refuses to run unless the box is exactly in the expected state (units active,
 registration ready, 0 compile errors, program sha == A, device held only by the unit, both arms
 assembled on the box with shas verified — the spanl1 lesson).
+
+## 8. Addendum — L2 band correction (2026-12-04, 04:42Z, before any graded request)
+
+The originally pre-registered L2 bands (`[1995, 2010]`, `[32768, 32900]`, `[180000, 181000]`) were
+**infeasible by construction for the fixed-overhead probe prompts**: the fit drives the *total*
+text to the largest token count ≤ target, and the convergence step is `max(64 chars, ~gap)` ≈
+23 tokens, so best-fits land in `[target − ~24, target]` — the 2k needle landed at 1977 on its
+first (pre-graded) fit attempt, below `[1995, 2010]`. The spanl1 L2 window (the established L2
+instrument) used `±100/±1000/±500` bands for exactly this reason, and its 2k prompts landed at
+1976/1990/1996.
+
+**Correction (applied before any graded request, after zero data):** 2k band → `[1900, 2100]`
+(the established band), 32k band → `[32668, 32900]`, 180k band → `[179900, 181000]`. Targets,
+seeds, keys, reps, parameters, and all gates are unchanged. This is a defect correction in the
+pre-registration (the same class as the driver `log`-alias bugfix of 04:41Z), not a
+data-informed adjustment: no prompt has been sent for grading, and the fit attempt that exposed
+the infeasibility used only non-graded `/tokenize` calls on the arm-A serve.
