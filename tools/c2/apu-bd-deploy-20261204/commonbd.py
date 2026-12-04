@@ -215,6 +215,7 @@ def precommit_marker(data_dir, repo_rel_path):
     records the protocol commit's sha + committer timestamp; the gate checks that every
     graded record postdates it."""
     p = os.path.join(data_dir, "plan_commit.json")
+    os.makedirs(data_dir, exist_ok=True)
     if os.path.exists(p):
         return json.load(open(p))
     marker_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "PRECOMMIT.json")
