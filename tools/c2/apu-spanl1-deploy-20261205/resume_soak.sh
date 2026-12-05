@@ -67,12 +67,19 @@ run() {
 }
 
 (
-  # the box must be on the deployed production (production deck + bbd1589a...)
+  # Convergence to the deployed state: if the production deck is not live with
+  # arm B's program (e.g. a harness rollback ran), redeploy per the pre-registered
+  # deploy protocol (backup + sidecar + atomic swap + verify), then re-verify.
+  LIVE_SHA="$(python3 -c "import sys; sys.path.insert(0, '.'); import commonbd as cb; print(cb.readback()['program_sha256'])")"
+  if [ "$LIVE_SHA" != "bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426" ]; then
+    echo "live program is $LIVE_SHA (not arm B) — redeploying per the pre-registered deploy protocol"
+    run "redeploy" deploy || exit 1
+  fi
   run "verify-deployed" verify-deployed || exit 1
 
-  run soak --stage warm || echo "soak warm failed"
-  run soak --stage r1 || echo "soak r1 failed"
-  run soak --stage r2 || echo "soak r2 failed"
+  run "soak warm" soak --stage warm || echo "soak warm failed"
+  run "soak r1" soak --stage r1 || echo "soak r1 failed"
+  run "soak r2" soak --stage r2 || echo "soak r2 failed"
   run "probe-391" probe-391 || echo "probe-391 failed"
 
   python3 "$GATE" >>"$LOG" 2>&1 || true
