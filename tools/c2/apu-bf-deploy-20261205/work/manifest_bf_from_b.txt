@@ -1,0 +1,24 @@
+ours sha256 bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426
+ref  sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5
+far + far_zero: 613 lines inserted at line 25210 (ahead of the ts2 definition)
+ts2 definition: ours.llm lines 25210-26251
+ts2 L8: launch signature += %far_m/%far_l/%far_end (the donor's signature)
+ts2 L128: inserted the donor's %far_end_v..%has_far_init read (6 lines)
+ts2 L139: %key_low -> scf.select %use_window, %window_start, %far_pos
+ts2 L198: arm A's 7-line sink/init block -> the donor's 51-line far-merge prologue (%m_init/%l_init/%ai0..%ai7)
+ts2 L297: loop header initialisers %l -> %l_init, %a0..%a7 -> %ai0..%ai7
+far L114: %pos_bytes = index.constant 2048 : offset -> %pos_bytes = index.constant 1024 : offset
+far L115: %page_bytes = index.constant 32768 : offset -> %page_bytes = index.constant 16384 : offset
+far L152: %c256_o = index.constant 256 : offset -> %c256_o = index.constant 128 : offset
+far L153: %c16_o = index.constant 16 : offset -> %c16_o = index.constant 8 : offset
+far L154: %c128_o = index.constant 128 : offset -> %c128_o = index.constant 64 : offset
+far L271: %lv0_pro, %lv1_pro, %pr0, %pr1 (f16) -> %lv0_pro, %lv1_pro, %pr0_8, %pr0, %pr1_8, %pr1 (fp8 arena + vector.extf, A1)
+far L399: %lv0_nxt, %lv1_nxt, %nr0, %nr1 (f16) -> %lv0_nxt, %lv1_nxt, %nr0_8, %nr0, %nr1_8, %nr1 (fp8 arena + vector.extf, A1)
+driver L42986: ts2 template.decl args += %a15/%a16/%a17
+driver L42987: ts2 template.def target(@rdna3) args += %a15/%a16/%a17
+driver L42991: ts2 template.def target(@rdna4) args += %a15/%a16/%a17
+driver L42988: ts2 kernel.launch target(@rdna3) += %a15/%a16/%a17 (+3 buffer ABI types)
+driver L42992: ts2 kernel.launch target(@rdna4) += %a15/%a16/%a17 (+3 buffer ABI types)
+driver L26925: ts2 rdna4 signature += %far_m/%far_l/%far_end (shared template.decl arity)
+driver: 16 ts2 apply sites (8 global slots x 2 loop passes) -- each gains the (far_zero, far) launches and the three far arguments
+driver L[51728, 67493]: inserted %far_ml_bytes/%far_ml_size/%far_m/%far_l/%far_end (5 lines x 2 commands)

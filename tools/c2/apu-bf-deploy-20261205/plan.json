@@ -1,0 +1,149 @@
+{
+ "note": "Pre-registered protocol for apu-bf-deploy-20261205. Committed before the first graded request; see PLAN.md for the full pre-registration. Machine-readable values used by driver.py and gate.py live here. The deciding measurement is inherited from tools/c2/apu-far-port-20261205/PLAN.md (single-row 126k TTFT, cap0 decks, max_tokens 4, two warm rounds plus three position-aligned pairs), with the arms re-based to B vs BF (the far plan's known gap, resolved by this composition) and the content check added per the task.",
+ "window": "apu-bf-deploy-20261205",
+ "decision_under_execution": "Arm BF = arm B (span_l1 LDS staging, bbd1589a..., in production per apu-spanl1-deploy-20261205 gate KEEP) + the arm-F `far` prefill port (146a8b54..., apu-far-port-20261205). Composition verified byte-identical from both patch orders (work/verify_composition.py, work/composition.json). This window: B vs BF on the far plan's deciding measurement + content check, in-place deploy of BF on gate pass, two consecutive 4x192K soak rounds.",
+ "host": "strix-play",
+ "service": {
+  "memory_bytes": "64gib",
+  "production_deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+  "production_deck_sha256": "40c35808829f4f02c628dfae82830512bddf01337202aef26af8ba9ada27471a",
+  "production_model": "inkling-apu-pool64",
+  "production_program_sha256": "bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426"
+ },
+ "arms": {
+  "B": {
+   "model": "inkling-apu-pool64-b-cap0",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-b-cap0.json",
+   "program": "$HOME/models/Inkling-attnv2-pool64-spanl1lds/program/llm.loom",
+   "program_sha256": "bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426",
+   "program_size": 5855563
+  },
+  "BF": {
+   "model": "inkling-apu-pool64-bf-cap0",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-bf-cap0.json",
+   "program": "$HOME/models/Inkling-attnv2-pool64-bf/program/llm.loom",
+   "program_sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360",
+   "program_size": 5909119
+  }
+ },
+ "cap0_deck_base": {
+  "deck": "$HOME/loom-decks/inkling-apu-pool64-spanl1lds.json",
+  "deck_sha256": "de5d1521f621a1fb8afaae54a027cbc6ece2e738a8bd05dd584d4197f9aa2c13",
+  "allowed_changes": ["name", "model.path", "prefix_cache_capacity (8 -> 0)"]
+ },
+ "measure": {
+  "inherited_from": "tools/c2/apu-far-port-20261205/PLAN.md (protocol section)",
+  "prompt": {
+   "file": "prompt-126k.json",
+   "file_sha256": "3f23bca59e82247e7814afcd93c943334e6e293d26b3d096f8efb351114e0bda",
+   "text_sha256": "2ae4032789066aaf6965b35293132d34a2b550eb51bb98d805d29ccdbe29a8b6",
+   "tokens": 125996,
+   "band": [125500, 126500],
+   "generator": "/home/austinsr/apuprof/driver.py :: prompt_for(chars, seed)",
+   "seed": 131,
+   "chars": 347060
+  },
+  "params": {
+   "max_tokens": 4,
+   "temperature": 1.0,
+   "top_p": 1.0,
+   "top_k": 20,
+   "min_p": 0.0,
+   "stream": true,
+   "timeout_s": 1800,
+   "gap_s": 5
+  },
+  "round_counts": {"warm": 2, "graded": 3, "positions": 5},
+  "arm_order_within_position": ["B", "BF"],
+  "round_valid_rule": "a round counts only if: the row is ok, finish_reason in {stop, length}, prompt_tokens within [125500, 126500], the server's own usage accounting reports cached_tokens == 0 (cap0 deck; the expected cache state for every position of this protocol), and TTFT is the wall time on the live service stream from request start to the first non-empty delta chunk (rule 7: never the benchmark instrument; the token/cache accounting that validates the round is the server's own usage object, not a client estimate)",
+  "position_alignment_rule": "pair i = (B_i, BF_i); each round is the i-th round after a fresh serve (the cap0 serve restarts the unit and resets the pool, so 'the same pool state before the pair' is the post-serve baseline, recorded in the swap record and checked within +/-5 % before each graded round); B always precedes BF within a position, so arm order cannot correlate with position; nothing is excluded after the fact except a round whose raw row fails round_valid_rule, and every exclusion is recorded in data/records.jsonl with its reason (no suspect list, no re-runs)"
+ },
+ "content": {
+  "rule": "after each graded request of either arm, the returned content must equal arm B's for the same prompt at 2k and 32k (the answerable key 'a' of l2prompts.json only), budget >= 1024, finish_reason == stop, compared whitespace-insensitively (content_sha_ws). A faster wrong answer is a loss: any divergence is a content FAIL and blocks deploy.",
+  "budget": 1024,
+  "temperature": 0.0,
+  "params": {"top_p": 1.0, "top_k": 20, "min_p": 0.0, "stream": true, "timeout_s": 1800, "gap_s": 5},
+  "depths": [
+   {"name": "2k", "key": "a", "tokens": 1990, "text_sha256": "2b913043304eb4539e9e9d61c010c567f54d371918a660476f17f740a6407a6e"},
+   {"name": "32k", "key": "a", "tokens": 32765, "text_sha256": "50824122cd9e80d7c3a6579124cedde5bbd7583826519dcc84fe2ca798b6cdc2"}
+  ],
+  "prompts_file": "l2prompts.json",
+  "prompts_sha256": "4bd4d1317fbb5942090c6c004cbd2a600bf569ce9992fbb805aca7958fbd4686",
+  "reference": "captured on arm B (cap0 deck) before the first graded request: data/refcontent.json, one record per depth (finish must be stop); every content check of either arm is compared against it; B's own checks are the determinism control",
+  "comparison": "content_sha_ws equality (whitespace removed, lowercased) — the usable equivalence instrument at depth (commonbd.content_sha, determinism window 2026-12-03)"
+ },
+ "deploy": {
+  "on": "gate PASS (measure n==3 and median ratio <= 0.85) AND content PASS",
+  "mode": "in-place swap of the production package's program/llm.loom (the unit's deck is the unchanged production deck): backup + sha256 sidecar (bbd1589a...), atomic cp .new + sha-verify + os.replace, serve the production deck, wait ready, restart guard, verify",
+  "verify": [
+   "program sha 854354a3... read back from the production deck->package path",
+   "registration ready",
+   "0 compile errors",
+   "readyz 200",
+   "/v1/models lists inkling-apu-pool64",
+   "both units active",
+   "/dev/kfd held only by the serve unit's MainPID",
+   "real 391 completion"
+  ],
+  "extcheck": {
+   "purpose": "deploy-time prefix-cache exercise of the new far path (the far plan's deploy-time validation): prefix68 request, then the full 126k request; the second must report cached_tokens within [67900, 68200] and finish with 391 (max_tokens 4 is too short for the answer, so the extcheck runs the full prompt at budget 1024, temperature 0)",
+   "prefix68": {"text_sha256": "d0e8cdf87cb2f7f4d501fcb8fd499b75cda88754fc585a38f66ff56f78db997d", "tokens": 68099, "band": [67900, 68100]},
+   "full": {"text_sha256": "2ae4032789066aaf6965b35293132d34a2b550eb51bb98d805d29ccdbe29a8b6", "tokens": 125996},
+   "cached_band_on_second": [67900, 68200],
+   "status": "recorded and reported; advisory (not a keep/rollback input) — a failure is investigated and reported, never silently retried"
+  }
+ },
+ "soak": {
+  "on": "deployed production: production deck (prefix_cache_capacity 8) -> production package carrying 854354a3...",
+  "prompts_sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+  "max_tokens": 256,
+  "temperature": 0.0,
+  "rows": 4,
+  "concurrent": true,
+  "stages": ["warm", "r1", "r2"],
+  "warm_note": "warm is the first 4x192K round after the deploy (cold pool, cached must be 0); r1 and r2 are the two counted consecutive rounds (warm pool, cached in [180000, 192500])",
+  "cached_lo": 180000,
+  "cached_hi": 192500,
+  "warm_cached_must_be": 0,
+  "warm_ttft_s": 1800,
+  "warm_wall_s": 2400,
+  "round_ttft_s": 120,
+  "round_wall_s": 300,
+  "timeout_s": 2400,
+  "pool_charge_gib": [32.96, 36.43],
+  "pool_charge_rationale": "spanl1 window 4x192K rounds: A and B committed 34.691 GiB of the 64 GiB pool (peaks 52.96-53.08 GiB); bar = 34.691 GiB +/- 5 %; the far port's three new global allocas move device memory (apu-far-port-20261205 REPORT.md), so a materially worse charge is a rollback, not a retry",
+  "round_time_report": "the wall time of r1 and r2 is the end-to-end proof (prefill dominates a 192K round); reported before (spanl1 window r1/r2 walls) and after",
+  "status_after_each_stage": true,
+  "dmesg_must_not_increase": true,
+  "journal_error_lines_must_be_zero_over_soak": true,
+  "probe_391_after_r2": true,
+  "r1_r2_content_must_match_at_temp0": true,
+  "keep_requires_all_criteria": true
+ },
+ "rollback_triggers": [
+  "measure: n < 3 valid graded pairs (INSUFFICIENT) - no deploy",
+  "measure: median(TTFT(BF)/TTFT(B)) > 0.85 - no deploy, report the measured ratio",
+  "content: any of the 12 content checks missing/failed (INSUFFICIENT) or divergent from the B reference (FAIL) - no deploy",
+  "deploy step failure or verification failure",
+  "soak: failed registration, content mismatch (391 probe or r1/r2 divergence), pool charge outside [32.96, 36.43] GiB, new dmesg fault line, new journal error-class line, invalid round"
+ ],
+ "deadlines_utc": {
+  "measure": "2026-12-06T04:00:00Z",
+  "soak": "2026-12-06T12:00:00Z"
+ },
+ "restore": {
+  "deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+  "model": "inkling-apu-pool64",
+  "program_sha256": "bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426",
+  "checks": [
+   "program sha bbd1589a... read back from the production deck->package path",
+   "registration ready",
+   "readyz 200",
+   "0 compile errors",
+   "/v1/models lists inkling-apu-pool64",
+   "both units active",
+   "/dev/kfd held only by the serve unit's MainPID",
+   "real 391 completion"
+  ]
+ }
+}
