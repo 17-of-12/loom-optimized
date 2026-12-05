@@ -68,7 +68,7 @@ run() {
 
 (
   set -o pipefail
-  run "init" init
+  run "init" init || exit 1
   run "preflight" preflight || exit 1
   run "drafter-preflight" drafter-preflight || echo "(advisory drafter preflight non-zero — recorded, not fatal at draft_depth 0)"
 
