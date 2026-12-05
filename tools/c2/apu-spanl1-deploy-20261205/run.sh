@@ -68,9 +68,9 @@ run() {
 
 (
   set -o pipefail
-  run init
-  run preflight || exit 1
-  run drafter-preflight || echo "(advisory drafter preflight non-zero — recorded, not fatal at draft_depth 0)"
+  run "init" init
+  run "preflight" preflight || exit 1
+  run "drafter-preflight" drafter-preflight || echo "(advisory drafter preflight non-zero — recorded, not fatal at draft_depth 0)"
 
   # L2 arm A: production, no swap (preflight proved it live at 4632583b)
   for depth in 2k 32k 180k; do
@@ -87,34 +87,34 @@ run() {
   GATE_L2="$(sed -n 's/^L2 (budget .*overall=\([A-Z-]*\).*/\1/p' "$DATA/GATE.txt" | head -1)"
 
   if [ "$GATE_L2" = "PASS" ]; then
-    run deploy
+    run "deploy" deploy
     python3 "$GATE" >"$LOG" 2>&1 || true
     GATE_O="$(sed -n '1p' "$DATA/GATE.txt" | sed -n 's/^GATE VERDICT: \([A-Z-]*\) .*/\1/p')"
     if [ "$GATE_O" = "DEPLOYED-AWAITING-SOAK" ]; then
       run soak --stage warm || echo "soak warm failed"
       run soak --stage r1 || echo "soak r1 failed"
       run soak --stage r2 || echo "soak r2 failed"
-      run probe-391 || echo "probe-391 failed"
+      run "probe-391" probe-391 || echo "probe-391 failed"
       python3 "$GATE" >"$LOG" 2>&1 || true
       GATE_O="$(sed -n '1p' "$DATA/GATE.txt" | sed -n 's/^GATE VERDICT: \([A-Z-]*\) .*/\1/p')"
       if [ "$GATE_O" = "ROLLBACK" ]; then
         echo "soak verdict ROLLBACK — restoring production"
-        run rollback || echo "rollback failed"
-        run restore-check || echo "restore-check failed"
+        run "rollback" rollback || echo "rollback failed"
+        run "restore-check" restore-check || echo "restore-check failed"
       elif [ "$GATE_O" != "KEEP" ]; then
         echo "soak verdict $GATE_O (not KEEP, not ROLLBACK) — treating as rollback"
-        run rollback || echo "rollback failed"
-        run restore-check || echo "restore-check failed"
+        run "rollback" rollback || echo "rollback failed"
+        run "restore-check" restore-check || echo "restore-check failed"
       fi
     elif [ "$GATE_O" != "ROLLBACK" ]; then
       echo "deploy verdict $GATE_O (unexpected) — restoring production"
-      run rollback || echo "rollback failed"
-      run restore-check || echo "restore-check failed"
+      run "rollback" rollback || echo "rollback failed"
+      run "restore-check" restore-check || echo "restore-check failed"
     fi
   else
     echo "L2 verdict $GATE_L2 (not PASS) — no deploy; restoring production"
-    run rollback || echo "rollback failed"
-    run restore-check || echo "restore-check failed"
+    run "rollback" rollback || echo "rollback failed"
+    run "restore-check" restore-check || echo "restore-check failed"
   fi
 
   echo "=== [$(date -u +%FT%TZ)] final gate ==="

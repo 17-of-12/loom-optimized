@@ -33,7 +33,10 @@ GIB = 1024 ** 3
 def load():
     plan = json.load(open(os.path.join(HERE, "plan.json")))
     recs = cb.load_records(DATA)
-    precommit = json.load(open(os.path.join(DATA, "plan_commit.json")))
+    try:
+        precommit = json.load(open(os.path.join(DATA, "plan_commit.json")))
+    except Exception:  # noqa: BLE001 - init never ran: report, don't crash
+        precommit = {"precommit_committed_utc": None, "error": "plan_commit.json missing (init did not run)"}
     try:
         baseline = json.load(open(os.path.join(DATA, "baseline.json")))
     except Exception:  # noqa: BLE001
@@ -48,7 +51,10 @@ def load():
 def precommit_check(plan, recs, precommit):
     """G-D0: every graded/soak/deploy/rollback record postdates the protocol
     commit's committer timestamp (the pre-registration anchor)."""
-    anchor = precommit["precommit_committed_utc"]
+    anchor = precommit.get("precommit_committed_utc")
+    if not anchor:
+        return {"anchor": None, "ok": False, "offenders": [],
+                "error": precommit.get("error", "no anchor")}
     offenders = [r.get("tag") or r.get("rec") for r in recs
                  if r.get("rec") in ("graded", "soak-row", "soak-snap", "deploy",
                                      "rollback", "probe-391")
