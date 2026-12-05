@@ -492,7 +492,7 @@ def _capture(arm, text, tag, deadline_key, extra):
     log("%s %s: ok=%s finish=%s completion=%s wall=%.0fs"
         % (extra["rec"], tag, res["ok"], res["finish_reason"], uf["completion_tokens"],
            res["wall_ms"] / 1000.0))
-    return res
+    return rec
 
 
 def phase_ref_capture(_args):
