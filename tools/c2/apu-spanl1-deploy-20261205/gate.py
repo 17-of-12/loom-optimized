@@ -312,6 +312,10 @@ def main():
     pc = precommit_check(plan, recs, precommit)
     l2 = l2_gate(plan, recs)
     dep = deploy_gate(plan, recs)
+    # A soak that has not started is not a failed soak: with no soak records the
+    # verdict stays DEPLOYED-AWAITING-SOAK (protocol fix 2026-12-05: the first gate
+    # pass after the deploy must not adjudicate ROLLBACK on an empty soak).
+    has_soak = any(r.get("rec") in ("soak-row", "soak-snap", "probe-391") for r in recs)
     soak = soak_gate(plan, recs, baseline) if (dep["attempted"] and dep["ok"]) else None
 
     # overall verdict
@@ -321,9 +325,9 @@ def main():
         overall = "NO-DEPLOY"
     elif dep["attempted"] and not dep["ok"]:
         overall = "ROLLBACK"
-    elif dep["attempted"] and dep["ok"] and soak is None:
+    elif dep["attempted"] and dep["ok"] and not has_soak:
         overall = "DEPLOYED-AWAITING-SOAK"
-    elif dep["attempted"] and dep["ok"] and soak is not None:
+    elif dep["attempted"] and dep["ok"] and has_soak:
         overall = "KEEP" if soak["keep"] else "ROLLBACK"
     else:
         overall = "INCOMPLETE"
@@ -349,8 +353,8 @@ def main():
         restore_line += " [WARNING: expected %s...]" % expect
 
     out = {"utc": cb.now_utc(), "precommit": pc, "l2": l2, "deploy": dep,
-           "soak": soak, "overall": overall, "restore": restore_line,
-           "state": state}
+           "soak": soak, "soak_started": has_soak, "overall": overall,
+           "restore": restore_line, "state": state}
     json.dump(out, open(os.path.join(DATA, "GATE.json"), "w"), indent=1)
 
     lines = []
@@ -403,7 +407,7 @@ def main():
     else:
         lines.append("DEPLOY: not attempted")
     lines.append("")
-    if soak:
+    if soak and has_soak:
         lines.append("SOAK: keep=%s" % soak["keep"])
         for name in ("warm", "r1", "r2"):
             d = soak["stages"][name]
@@ -430,7 +434,10 @@ def main():
         for i in soak["issues"]:
             lines.append("  ISSUE: %s" % i)
     else:
-        lines.append("SOAK: not run (or deploy did not pass)")
+        if has_soak:
+            lines.append("SOAK: not run (or deploy did not pass)")
+        else:
+            lines.append("SOAK: not started (deploy awaiting its two counted rounds)")
     txt = "\n".join(lines) + "\n"
     open(os.path.join(DATA, "GATE.txt"), "w").write(txt)
     sys.stdout.write(txt)

@@ -765,6 +765,14 @@ def phase_status_snap(_args):
     return 0
 
 
+def phase_verify_deployed(_args):
+    """Re-verify the deployed state before the soak: production deck live with
+    arm B's program (bbd1589a...) read back from the production deck->package
+    path, ready, 0 errors, /v1/models, units, device, 391."""
+    ok = _verify_live("B", "verify-deployed")
+    return 0 if ok else 1
+
+
 def phase_probe391(_args):
     """Recorded 391 probe (deploy verification + after soak round 2)."""
     content = cb.probe_391(PLAN["service"]["production_model"], timeout=600)
@@ -796,6 +804,7 @@ def main():
     p = sub.add_parser("soak")
     p.add_argument("--stage", required=True, choices=["warm", "r1", "r2"])
     sub.add_parser("status-snap")
+    sub.add_parser("verify-deployed")
     sub.add_parser("probe-391")
     sub.add_parser("restore-check")
     args = ap.parse_args()
@@ -807,7 +816,8 @@ def main():
             "drafter-preflight": phase_drafter_preflight,
             "l2": phase_l2, "serve": phase_serve, "deploy": phase_deploy,
             "rollback": phase_rollback, "soak": phase_soak,
-            "status-snap": phase_status_snap, "probe-391": phase_probe391,
+            "status-snap": phase_status_snap, "verify-deployed": phase_verify_deployed,
+            "probe-391": phase_probe391,
             "restore-check": phase_restore_check}[args.phase](args)
 
 

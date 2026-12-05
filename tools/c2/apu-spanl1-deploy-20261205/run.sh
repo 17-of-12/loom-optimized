@@ -83,19 +83,19 @@ run() {
     run "L2 arm B depth $depth" l2 --arm B --depth "$depth" || echo "L2 B $depth incomplete — gate will call INSUFFICIENT"
   done
 
-  python3 "$GATE" >"$LOG" 2>&1 || true
+  python3 "$GATE" >>"$LOG" 2>&1 || true
   GATE_L2="$(sed -n 's/^L2 (budget .*overall=\([A-Z-]*\).*/\1/p' "$DATA/GATE.txt" | head -1)"
 
   if [ "$GATE_L2" = "PASS" ]; then
     run "deploy" deploy
-    python3 "$GATE" >"$LOG" 2>&1 || true
+    python3 "$GATE" >>"$LOG" 2>&1 || true
     GATE_O="$(sed -n '1p' "$DATA/GATE.txt" | sed -n 's/^GATE VERDICT: \([A-Z-]*\) .*/\1/p')"
     if [ "$GATE_O" = "DEPLOYED-AWAITING-SOAK" ]; then
       run soak --stage warm || echo "soak warm failed"
       run soak --stage r1 || echo "soak r1 failed"
       run soak --stage r2 || echo "soak r2 failed"
       run "probe-391" probe-391 || echo "probe-391 failed"
-      python3 "$GATE" >"$LOG" 2>&1 || true
+      python3 "$GATE" >>"$LOG" 2>&1 || true
       GATE_O="$(sed -n '1p' "$DATA/GATE.txt" | sed -n 's/^GATE VERDICT: \([A-Z-]*\) .*/\1/p')"
       if [ "$GATE_O" = "ROLLBACK" ]; then
         echo "soak verdict ROLLBACK — restoring production"
@@ -118,7 +118,7 @@ run() {
   fi
 
   echo "=== [$(date -u +%FT%TZ)] final gate ==="
-  python3 "$GATE" >"$LOG" 2>&1 || true
+  python3 "$GATE" >>"$LOG" 2>&1 || true
   echo "=== [$(date -u +%FT%TZ)] done ==="
   sed -n '1,6p' "$DATA/GATE.txt" 2>/dev/null
 ) >>"$LOG" 2>&1
