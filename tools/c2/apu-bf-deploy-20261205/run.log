@@ -1,0 +1,617 @@
+=== [2026-12-05T21:02:16Z] init ===
+[2026-12-05T21:02:16Z] pre-commit marker recorded: a68df5a6ae50 (2026-12-05T20:59:33Z)
+=== [2026-12-05T21:02:16Z] stage ===
+BF package already staged; verifying the rest
+BF package single-variable check OK (only program/llm.loom differs from arm B)
+deck b -> /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json (model.path /home/austinsr/models/Inkling-attnv2-pool64-spanl1lds/model.json, prefix_cache_capacity 0, sha256 bc71bdee73b715ab4b4805d50341bf037284c3a66e30bdd08dbcc3512c30fe1f)
+deck bf -> /home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json (model.path /home/austinsr/models/Inkling-attnv2-pool64-bf/model.json, prefix_cache_capacity 0, sha256 c97b7da8682482f1abbc6062d7ae7618fb5114ddfad92806e2b643288190b138)
+stage OK
+=== [2026-12-05T21:02:16Z] preflight ===
+[2026-12-05T21:02:16Z] preflight PASS (dmesg baseline {'count': 21, 'last': '[864036.726189] amdgpu 0000:c5:00.0: amdgpu: [gfxhub] page fault (src_id:0 ring:24 vmid:8 pasid:1096)'})
+=== [2026-12-05T21:02:16Z] serve B (cap0) ===
+[2026-12-05T21:02:16Z] guard stopped
+[2026-12-05T21:02:16Z] serve B: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json inkling-apu-pool64-b-cap0 64gib bfdeploy-B
+[2026-12-05T21:02:25Z] serve B: rc=0 ok=True (9s)
+ new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-b-cap0 --interval 20 --min-mem-available-gib 10
+ready t=6s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-b-cap0 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json
+[2026-12-05T21:02:25Z] post-serve readback sha OK (bbd1589a3001); pool committed=19800870912
+=== [2026-12-05T21:02:25Z] cap0-smoke ===
+[2026-12-05T21:02:26Z] cap0 smoke: 391=True cached=0
+=== [2026-12-05T21:02:26Z] ref-capture (content reference on B) ===
+[2026-12-05T21:02:33Z] ref-capture ref-2k: ok=True finish=stop completion=231 wall=7s
+[2026-12-05T21:03:29Z] ref-capture ref-32k: ok=True finish=stop completion=994 wall=51s
+[2026-12-05T21:03:34Z] reference captured: {'2k': 'a934c244755c', '32k': 'a934c244755c'}
+=== [2026-12-05T21:03:34Z] pos 1: serve B (cap0) ===
+[2026-12-05T21:03:34Z] guard stopped
+[2026-12-05T21:03:34Z] serve B: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json inkling-apu-pool64-b-cap0 64gib bfdeploy-B
+[2026-12-05T21:03:43Z] serve B: rc=0 ok=True (9s)
+ new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-b-cap0 --interval 20 --min-mem-available-gib 10
+ready t=6s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-b-cap0 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json
+[2026-12-05T21:03:43Z] post-serve readback sha OK (bbd1589a3001); pool committed=19800870912
+=== [2026-12-05T21:03:43Z] pos 1: round B ===
+[2026-12-05T21:06:02Z] round B pos1: ok=True ttft=139238.4 finish=length prompt_tokens=126011 cached=0
+=== [2026-12-05T21:06:02Z] pos 1: serve BF (cap0) ===
+[2026-12-05T21:06:03Z] guard stopped
+[2026-12-05T21:06:03Z] serve BF: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json inkling-apu-pool64-bf-cap0 64gib bfdeploy-BF
+[2026-12-05T21:06:15Z] serve BF: rc=0 ok=True (12s)
+ serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-bf-cap0 --interval 20 --min-mem-available-gib 10
+ready t=9s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1601 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-bf-cap0 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json
+[2026-12-05T21:06:15Z] post-serve readback sha OK (854354a3579f); pool committed=19800870912
+=== [2026-12-05T21:06:15Z] pos 1: round BF ===
+[2026-12-05T21:08:01Z] round BF pos1: ok=True ttft=106309.7 finish=length prompt_tokens=126011 cached=0
+GATE VERDICT: NO-DEPLOY | restore: unknown
+
+precommit (G-D0): PASS (anchor 2026-12-05T20:59:33Z)
+  all graded/soak/deploy/rollback records postdate the protocol commit
+
+MEASURE (single-row 126k TTFT, cap0, max_tokens 4, B vs BF): FAIL-INSUFFICIENT | n=0 median ratio=None (gate <= 0.85)
+  sign test: BF faster in 0/0 pairs (two-sided exact binomial p=1.0) — reported, non-deciding
+  pos3 MISSING ['B', 'BF']
+  pos4 MISSING ['B', 'BF']
+  pos5 MISSING ['B', 'BF']
+  warm rounds:
+    pos1 B  ok=True valid=True ttft=139238.4 ms finish=length cached=0 prompt_tokens=126011 
+    pos1 BF ok=True valid=True ttft=106309.7 ms finish=length cached=0 prompt_tokens=126011 
+
+CONTENT (12 checks vs the B reference, budget 1024, T=0, stop only): INSUFFICIENT | pass=0 fail=0 missing=12
+  reference 2k : finish=stop completion=231 prompt=2005 sha_ws=a934c244755c66ae
+  reference 32k: finish=stop completion=994 prompt=32780 sha_ws=a934c244755c66ae
+  pos3 B  2k  MISSING MISSING
+  pos3 B  32k MISSING MISSING
+  pos3 BF 2k  MISSING MISSING
+  pos3 BF 32k MISSING MISSING
+  pos4 B  2k  MISSING MISSING
+  pos4 B  32k MISSING MISSING
+  pos4 BF 2k  MISSING MISSING
+  pos4 BF 32k MISSING MISSING
+  pos5 B  2k  MISSING MISSING
+  pos5 B  32k MISSING MISSING
+  pos5 BF 2k  MISSING MISSING
+  pos5 BF 32k MISSING MISSING
+
+DEPLOY: not attempted
+
+SOAK: not started (deploy awaiting its two counted rounds)
+=== [2026-12-05T21:08:01Z] pos 2: serve B (cap0) ===
+[2026-12-05T21:08:01Z] guard stopped
+[2026-12-05T21:08:01Z] serve B: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json inkling-apu-pool64-b-cap0 64gib bfdeploy-B
+[2026-12-05T21:08:13Z] serve B: rc=0 ok=True (12s)
+new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-b-cap0 --interval 20 --min-mem-available-gib 10
+ready t=10s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-b-cap0 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json
+[2026-12-05T21:08:13Z] post-serve readback sha OK (bbd1589a3001); pool committed=19800870912
+=== [2026-12-05T21:08:13Z] pos 2: round B ===
+[2026-12-05T21:10:33Z] round B pos2: ok=True ttft=139892.2 finish=length prompt_tokens=126011 cached=0
+=== [2026-12-05T21:10:33Z] pos 2: serve BF (cap0) ===
+[2026-12-05T21:10:33Z] guard stopped
+[2026-12-05T21:10:33Z] serve BF: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json inkling-apu-pool64-bf-cap0 64gib bfdeploy-BF
+[2026-12-05T21:10:45Z] serve BF: rc=0 ok=True (12s)
+ serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-bf-cap0 --interval 20 --min-mem-available-gib 10
+ready t=9s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1601 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-bf-cap0 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json
+[2026-12-05T21:10:45Z] post-serve readback sha OK (854354a3579f); pool committed=19800870912
+=== [2026-12-05T21:10:45Z] pos 2: round BF ===
+[2026-12-05T21:12:32Z] round BF pos2: ok=True ttft=106559.9 finish=length prompt_tokens=126011 cached=0
+GATE VERDICT: NO-DEPLOY | restore: unknown
+
+precommit (G-D0): PASS (anchor 2026-12-05T20:59:33Z)
+  all graded/soak/deploy/rollback records postdate the protocol commit
+
+MEASURE (single-row 126k TTFT, cap0, max_tokens 4, B vs BF): FAIL-INSUFFICIENT | n=0 median ratio=None (gate <= 0.85)
+  sign test: BF faster in 0/0 pairs (two-sided exact binomial p=1.0) — reported, non-deciding
+  pos3 MISSING ['B', 'BF']
+  pos4 MISSING ['B', 'BF']
+  pos5 MISSING ['B', 'BF']
+  warm rounds:
+    pos1 B  ok=True valid=True ttft=139238.4 ms finish=length cached=0 prompt_tokens=126011 
+    pos1 BF ok=True valid=True ttft=106309.7 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 B  ok=True valid=True ttft=139892.2 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 BF ok=True valid=True ttft=106559.9 ms finish=length cached=0 prompt_tokens=126011 
+
+CONTENT (12 checks vs the B reference, budget 1024, T=0, stop only): INSUFFICIENT | pass=0 fail=0 missing=12
+  reference 2k : finish=stop completion=231 prompt=2005 sha_ws=a934c244755c66ae
+  reference 32k: finish=stop completion=994 prompt=32780 sha_ws=a934c244755c66ae
+  pos3 B  2k  MISSING MISSING
+  pos3 B  32k MISSING MISSING
+  pos3 BF 2k  MISSING MISSING
+  pos3 BF 32k MISSING MISSING
+  pos4 B  2k  MISSING MISSING
+  pos4 B  32k MISSING MISSING
+  pos4 BF 2k  MISSING MISSING
+  pos4 BF 32k MISSING MISSING
+  pos5 B  2k  MISSING MISSING
+  pos5 B  32k MISSING MISSING
+  pos5 BF 2k  MISSING MISSING
+  pos5 BF 32k MISSING MISSING
+
+DEPLOY: not attempted
+
+SOAK: not started (deploy awaiting its two counted rounds)
+=== [2026-12-05T21:12:32Z] pos 3: serve B (cap0) ===
+[2026-12-05T21:12:32Z] guard stopped
+[2026-12-05T21:12:32Z] serve B: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json inkling-apu-pool64-b-cap0 64gib bfdeploy-B
+[2026-12-05T21:12:44Z] serve B: rc=0 ok=True (12s)
+ new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-b-cap0 --interval 20 --min-mem-available-gib 10
+ready t=9s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-b-cap0 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json
+[2026-12-05T21:12:44Z] post-serve readback sha OK (bbd1589a3001); pool committed=19800870912
+=== [2026-12-05T21:12:44Z] pos 3: round B ===
+[2026-12-05T21:15:03Z] round B pos3: ok=True ttft=139230.4 finish=length prompt_tokens=126011 cached=0
+=== [2026-12-05T21:15:03Z] pos 3: content B ===
+[2026-12-05T21:15:10Z] content content-B-p3-2k: ok=True finish=stop completion=231 wall=7s
+[2026-12-05T21:15:49Z] content content-B-p3-32k: ok=True finish=stop completion=351 wall=34s
+=== [2026-12-05T21:15:54Z] pos 3: serve BF (cap0) ===
+[2026-12-05T21:15:54Z] guard stopped
+[2026-12-05T21:15:54Z] serve BF: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json inkling-apu-pool64-bf-cap0 64gib bfdeploy-BF
+[2026-12-05T21:16:06Z] serve BF: rc=0 ok=True (12s)
+ serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-bf-cap0 --interval 20 --min-mem-available-gib 10
+ready t=9s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1601 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-bf-cap0 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json
+[2026-12-05T21:16:06Z] post-serve readback sha OK (854354a3579f); pool committed=19800870912
+=== [2026-12-05T21:16:06Z] pos 3: round BF ===
+[2026-12-05T21:17:52Z] round BF pos3: ok=True ttft=105895.4 finish=length prompt_tokens=126011 cached=0
+=== [2026-12-05T21:17:52Z] pos 3: content BF ===
+[2026-12-05T21:17:58Z] content content-BF-p3-2k: ok=True finish=stop completion=231 wall=7s
+[2026-12-05T21:18:35Z] content content-BF-p3-32k: ok=True finish=stop completion=379 wall=32s
+GATE VERDICT: NO-DEPLOY | restore: unknown
+
+precommit (G-D0): PASS (anchor 2026-12-05T20:59:33Z)
+  all graded/soak/deploy/rollback records postdate the protocol commit
+
+MEASURE (single-row 126k TTFT, cap0, max_tokens 4, B vs BF): FAIL-INSUFFICIENT | n=1 median ratio=0.76058 (gate <= 0.85)
+  sign test: BF faster in 1/1 pairs (two-sided exact binomial p=1.0) — reported, non-deciding
+  pos3 VALID: B  139230.4 ms | BF  105895.4 ms | ratio 0.76058 (-33335.0 ms)
+  pos4 MISSING ['B', 'BF']
+  pos5 MISSING ['B', 'BF']
+  warm rounds:
+    pos1 B  ok=True valid=True ttft=139238.4 ms finish=length cached=0 prompt_tokens=126011 
+    pos1 BF ok=True valid=True ttft=106309.7 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 B  ok=True valid=True ttft=139892.2 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 BF ok=True valid=True ttft=106559.9 ms finish=length cached=0 prompt_tokens=126011 
+
+CONTENT (12 checks vs the B reference, budget 1024, T=0, stop only): INSUFFICIENT | pass=4 fail=0 missing=8
+  reference 2k : finish=stop completion=231 prompt=2005 sha_ws=a934c244755c66ae
+  reference 32k: finish=stop completion=994 prompt=32780 sha_ws=a934c244755c66ae
+  pos4 B  2k  MISSING MISSING
+  pos4 B  32k MISSING MISSING
+  pos4 BF 2k  MISSING MISSING
+  pos4 BF 32k MISSING MISSING
+  pos5 B  2k  MISSING MISSING
+  pos5 B  32k MISSING MISSING
+  pos5 BF 2k  MISSING MISSING
+  pos5 BF 32k MISSING MISSING
+
+DEPLOY: not attempted
+
+SOAK: not started (deploy awaiting its two counted rounds)
+=== [2026-12-05T21:18:40Z] pos 4: serve B (cap0) ===
+[2026-12-05T21:18:40Z] guard stopped
+[2026-12-05T21:18:40Z] serve B: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json inkling-apu-pool64-b-cap0 64gib bfdeploy-B
+[2026-12-05T21:18:52Z] serve B: rc=0 ok=True (12s)
+ new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-b-cap0 --interval 20 --min-mem-available-gib 10
+ready t=9s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-b-cap0 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json
+[2026-12-05T21:18:52Z] post-serve readback sha OK (bbd1589a3001); pool committed=19800870912
+=== [2026-12-05T21:18:52Z] pos 4: round B ===
+[2026-12-05T21:21:13Z] round B pos4: ok=True ttft=140017.9 finish=length prompt_tokens=126011 cached=0
+=== [2026-12-05T21:21:13Z] pos 4: content B ===
+[2026-12-05T21:21:19Z] content content-B-p4-2k: ok=True finish=stop completion=231 wall=7s
+[2026-12-05T21:22:04Z] content content-B-p4-32k: ok=True finish=stop completion=602 wall=40s
+=== [2026-12-05T21:22:09Z] pos 4: serve BF (cap0) ===
+[2026-12-05T21:22:10Z] guard stopped
+[2026-12-05T21:22:10Z] serve BF: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json inkling-apu-pool64-bf-cap0 64gib bfdeploy-BF
+[2026-12-05T21:22:21Z] serve BF: rc=0 ok=True (12s)
+ serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-bf-cap0 --interval 20 --min-mem-available-gib 10
+ready t=9s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1601 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-bf-cap0 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json
+[2026-12-05T21:22:21Z] post-serve readback sha OK (854354a3579f); pool committed=19800870912
+=== [2026-12-05T21:22:21Z] pos 4: round BF ===
+[2026-12-05T21:24:07Z] round BF pos4: ok=True ttft=105782.9 finish=length prompt_tokens=126011 cached=0
+=== [2026-12-05T21:24:07Z] pos 4: content BF ===
+[2026-12-05T21:24:14Z] content content-BF-p4-2k: ok=True finish=stop completion=231 wall=7s
+[2026-12-05T21:24:55Z] content content-BF-p4-32k: ok=True finish=stop completion=529 wall=36s
+GATE VERDICT: NO-DEPLOY | restore: unknown
+
+precommit (G-D0): PASS (anchor 2026-12-05T20:59:33Z)
+  all graded/soak/deploy/rollback records postdate the protocol commit
+
+MEASURE (single-row 126k TTFT, cap0, max_tokens 4, B vs BF): FAIL-INSUFFICIENT | n=2 median ratio=0.75804 (gate <= 0.85)
+  sign test: BF faster in 2/2 pairs (two-sided exact binomial p=0.5) — reported, non-deciding
+  pos3 VALID: B  139230.4 ms | BF  105895.4 ms | ratio 0.76058 (-33335.0 ms)
+  pos4 VALID: B  140017.9 ms | BF  105782.9 ms | ratio 0.75550 (-34235.0 ms)
+  pos5 MISSING ['B', 'BF']
+  warm rounds:
+    pos1 B  ok=True valid=True ttft=139238.4 ms finish=length cached=0 prompt_tokens=126011 
+    pos1 BF ok=True valid=True ttft=106309.7 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 B  ok=True valid=True ttft=139892.2 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 BF ok=True valid=True ttft=106559.9 ms finish=length cached=0 prompt_tokens=126011 
+
+CONTENT (12 checks vs the B reference, budget 1024, T=0, stop only): INSUFFICIENT | pass=8 fail=0 missing=4
+  reference 2k : finish=stop completion=231 prompt=2005 sha_ws=a934c244755c66ae
+  reference 32k: finish=stop completion=994 prompt=32780 sha_ws=a934c244755c66ae
+  pos5 B  2k  MISSING MISSING
+  pos5 B  32k MISSING MISSING
+  pos5 BF 2k  MISSING MISSING
+  pos5 BF 32k MISSING MISSING
+
+DEPLOY: not attempted
+
+SOAK: not started (deploy awaiting its two counted rounds)
+=== [2026-12-05T21:25:00Z] pos 5: serve B (cap0) ===
+[2026-12-05T21:25:00Z] guard stopped
+[2026-12-05T21:25:00Z] serve B: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json inkling-apu-pool64-b-cap0 64gib bfdeploy-B
+[2026-12-05T21:25:12Z] serve B: rc=0 ok=True (12s)
+ new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-b-cap0 --interval 20 --min-mem-available-gib 10
+ready t=9s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1587 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-b-cap0 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-b-cap0.json
+[2026-12-05T21:25:12Z] post-serve readback sha OK (bbd1589a3001); pool committed=19800870912
+=== [2026-12-05T21:25:12Z] pos 5: round B ===
+[2026-12-05T21:27:32Z] round B pos5: ok=True ttft=139707.2 finish=length prompt_tokens=126011 cached=0
+=== [2026-12-05T21:27:32Z] pos 5: content B ===
+[2026-12-05T21:27:39Z] content content-B-p5-2k: ok=True finish=stop completion=231 wall=7s
+[2026-12-05T21:28:21Z] content content-B-p5-32k: ok=True finish=stop completion=495 wall=37s
+=== [2026-12-05T21:28:26Z] pos 5: serve BF (cap0) ===
+[2026-12-05T21:28:26Z] guard stopped
+[2026-12-05T21:28:26Z] serve BF: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json inkling-apu-pool64-bf-cap0 64gib bfdeploy-BF
+[2026-12-05T21:28:38Z] serve BF: rc=0 ok=True (12s)
+ serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-bf-cap0 --interval 20 --min-mem-available-gib 10
+ready t=9s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 92 1601 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-bf-cap0 served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-bf-cap0.json
+[2026-12-05T21:28:38Z] post-serve readback sha OK (854354a3579f); pool committed=19800870912
+=== [2026-12-05T21:28:38Z] pos 5: round BF ===
+[2026-12-05T21:30:24Z] round BF pos5: ok=True ttft=106029.6 finish=length prompt_tokens=126011 cached=0
+=== [2026-12-05T21:30:24Z] pos 5: content BF ===
+[2026-12-05T21:30:31Z] content content-BF-p5-2k: ok=True finish=stop completion=231 wall=7s
+[2026-12-05T21:31:07Z] content content-BF-p5-32k: ok=True finish=stop completion=353 wall=31s
+GATE VERDICT: MEASURE-PASS-DEPLOY | restore: unknown
+
+precommit (G-D0): PASS (anchor 2026-12-05T20:59:33Z)
+  all graded/soak/deploy/rollback records postdate the protocol commit
+
+MEASURE (single-row 126k TTFT, cap0, max_tokens 4, B vs BF): PASS | n=3 median ratio=0.75894 (gate <= 0.85)
+  sign test: BF faster in 3/3 pairs (two-sided exact binomial p=0.25) — reported, non-deciding
+  pos3 VALID: B  139230.4 ms | BF  105895.4 ms | ratio 0.76058 (-33335.0 ms)
+  pos4 VALID: B  140017.9 ms | BF  105782.9 ms | ratio 0.75550 (-34235.0 ms)
+  pos5 VALID: B  139707.2 ms | BF  106029.6 ms | ratio 0.75894 (-33677.6 ms)
+  warm rounds:
+    pos1 B  ok=True valid=True ttft=139238.4 ms finish=length cached=0 prompt_tokens=126011 
+    pos1 BF ok=True valid=True ttft=106309.7 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 B  ok=True valid=True ttft=139892.2 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 BF ok=True valid=True ttft=106559.9 ms finish=length cached=0 prompt_tokens=126011 
+
+CONTENT (12 checks vs the B reference, budget 1024, T=0, stop only): PASS | pass=12 fail=0 missing=0
+  reference 2k : finish=stop completion=231 prompt=2005 sha_ws=a934c244755c66ae
+  reference 32k: finish=stop completion=994 prompt=32780 sha_ws=a934c244755c66ae
+
+DEPLOY: not attempted
+
+SOAK: not started (deploy awaiting its two counted rounds)
+GATE VERDICT: MEASURE-PASS-DEPLOY | restore: unknown
+
+precommit (G-D0): PASS (anchor 2026-12-05T20:59:33Z)
+  all graded/soak/deploy/rollback records postdate the protocol commit
+
+MEASURE (single-row 126k TTFT, cap0, max_tokens 4, B vs BF): PASS | n=3 median ratio=0.75894 (gate <= 0.85)
+  sign test: BF faster in 3/3 pairs (two-sided exact binomial p=0.25) — reported, non-deciding
+  pos3 VALID: B  139230.4 ms | BF  105895.4 ms | ratio 0.76058 (-33335.0 ms)
+  pos4 VALID: B  140017.9 ms | BF  105782.9 ms | ratio 0.75550 (-34235.0 ms)
+  pos5 VALID: B  139707.2 ms | BF  106029.6 ms | ratio 0.75894 (-33677.6 ms)
+  warm rounds:
+    pos1 B  ok=True valid=True ttft=139238.4 ms finish=length cached=0 prompt_tokens=126011 
+    pos1 BF ok=True valid=True ttft=106309.7 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 B  ok=True valid=True ttft=139892.2 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 BF ok=True valid=True ttft=106559.9 ms finish=length cached=0 prompt_tokens=126011 
+
+CONTENT (12 checks vs the B reference, budget 1024, T=0, stop only): PASS | pass=12 fail=0 missing=0
+  reference 2k : finish=stop completion=231 prompt=2005 sha_ws=a934c244755c66ae
+  reference 32k: finish=stop completion=994 prompt=32780 sha_ws=a934c244755c66ae
+
+DEPLOY: not attempted
+
+SOAK: not started (deploy awaiting its two counted rounds)
+=== deciding gate: MEASURE-PASS-DEPLOY ===
+=== [2026-12-05T21:31:12Z] deploy ===
+[2026-12-05T21:31:12Z] deploy: preflight-prod-sha OK bbd1589a3001d31d
+[2026-12-05T21:31:12Z] deploy: backup-verify OK backup sha == B pin bbd1589a3001d31d
+[2026-12-05T21:31:12Z] deploy: stage-new-verify OK llm.loom.new sha == BF pin 854354a3579fe000
+[2026-12-05T21:31:12Z] deploy: mv-atomic OK llm.loom now carries arm BF
+[2026-12-05T21:31:12Z] guard stopped
+[2026-12-05T21:31:24Z] deploy: serve-prod-deck OK /tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10
+ready t=9s registration=ready
+status ctx/commands/kerne
+[2026-12-05T21:31:27Z] deploy: wait-ready OK t=3.0s
+[2026-12-05T21:31:27Z] deploy: restart-guard OK 
+[2026-12-05T21:31:28Z] verify-live deploy PASS (854354a3579f)
+[2026-12-05T21:31:28Z] deploy: verify OK readback sha 854354a3579fe000 via production deck->package
+[2026-12-05T21:31:28Z] DEPLOY OK: production now serves arm BF (854354a3...) via the production deck
+GATE VERDICT: DEPLOYED-AWAITING-SOAK | restore: live at 854354a3579f (verify-live deploy ok=True) [WARNING: expected bbd1589a...]
+
+precommit (G-D0): PASS (anchor 2026-12-05T20:59:33Z)
+  all graded/soak/deploy/rollback records postdate the protocol commit
+
+MEASURE (single-row 126k TTFT, cap0, max_tokens 4, B vs BF): PASS | n=3 median ratio=0.75894 (gate <= 0.85)
+  sign test: BF faster in 3/3 pairs (two-sided exact binomial p=0.25) — reported, non-deciding
+  pos3 VALID: B  139230.4 ms | BF  105895.4 ms | ratio 0.76058 (-33335.0 ms)
+  pos4 VALID: B  140017.9 ms | BF  105782.9 ms | ratio 0.75550 (-34235.0 ms)
+  pos5 VALID: B  139707.2 ms | BF  106029.6 ms | ratio 0.75894 (-33677.6 ms)
+  warm rounds:
+    pos1 B  ok=True valid=True ttft=139238.4 ms finish=length cached=0 prompt_tokens=126011 
+    pos1 BF ok=True valid=True ttft=106309.7 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 B  ok=True valid=True ttft=139892.2 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 BF ok=True valid=True ttft=106559.9 ms finish=length cached=0 prompt_tokens=126011 
+
+CONTENT (12 checks vs the B reference, budget 1024, T=0, stop only): PASS | pass=12 fail=0 missing=0
+  reference 2k : finish=stop completion=231 prompt=2005 sha_ws=a934c244755c66ae
+  reference 32k: finish=stop completion=994 prompt=32780 sha_ws=a934c244755c66ae
+
+DEPLOY: ok=True backup=llm.loom.pre-bfdeploy.20261205T213112Z
+  preflight-prod-sha OK bbd1589a3001d31d
+  backup-verify      OK backup sha == B pin bbd1589a3001d31d
+  stage-new-verify   OK llm.loom.new sha == BF pin 854354a3579fe000
+  mv-atomic          OK llm.loom now carries arm BF
+  serve-prod-deck    OK /tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --
+  wait-ready         OK t=3.0s
+  restart-guard      OK 
+  verify             OK readback sha 854354a3579fe000 via production deck->package
+
+SOAK: not started (deploy awaiting its two counted rounds)
+=== post-deploy gate: DEPLOYED-AWAITING-SOAK ===
+=== [2026-12-05T21:31:28Z] extcheck (advisory) ===
+[2026-12-05T21:33:57Z] extcheck: first cached=0; second cached=65536 (band [67900, 68200]) 391=False
+!! extcheck (advisory) failed (rc=1)
+extcheck issues — advisory, recorded, not a keep/rollback input
+=== [2026-12-05T21:33:57Z] soak warm ===
+[2026-12-05T21:49:48Z] soak warm: ok=True wall=950s pool committed=42148122624 cached=66465792 reg=ready
+=== [2026-12-05T21:49:48Z] soak r1 ===
+[2026-12-05T22:01:21Z] soak r1: ok=True wall=693s pool committed=42148122624 cached=66465792 reg=ready
+=== [2026-12-05T22:01:21Z] soak r2 ===
+[2026-12-05T22:12:51Z] soak r2: ok=True wall=690s pool committed=42148122624 cached=66465792 reg=ready
+=== [2026-12-05T22:12:51Z] probe-391 after r2 ===
+[2026-12-05T22:12:52Z] probe-391: has=True content='391'
+GATE VERDICT: ROLLBACK | restore: live at 854354a3579f (verify-live deploy ok=True) [WARNING: expected bbd1589a...]
+
+precommit (G-D0): PASS (anchor 2026-12-05T20:59:33Z)
+  all graded/soak/deploy/rollback records postdate the protocol commit
+
+MEASURE (single-row 126k TTFT, cap0, max_tokens 4, B vs BF): PASS | n=3 median ratio=0.75894 (gate <= 0.85)
+  sign test: BF faster in 3/3 pairs (two-sided exact binomial p=0.25) — reported, non-deciding
+  pos3 VALID: B  139230.4 ms | BF  105895.4 ms | ratio 0.76058 (-33335.0 ms)
+  pos4 VALID: B  140017.9 ms | BF  105782.9 ms | ratio 0.75550 (-34235.0 ms)
+  pos5 VALID: B  139707.2 ms | BF  106029.6 ms | ratio 0.75894 (-33677.6 ms)
+  warm rounds:
+    pos1 B  ok=True valid=True ttft=139238.4 ms finish=length cached=0 prompt_tokens=126011 
+    pos1 BF ok=True valid=True ttft=106309.7 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 B  ok=True valid=True ttft=139892.2 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 BF ok=True valid=True ttft=106559.9 ms finish=length cached=0 prompt_tokens=126011 
+
+CONTENT (12 checks vs the B reference, budget 1024, T=0, stop only): PASS | pass=12 fail=0 missing=0
+  reference 2k : finish=stop completion=231 prompt=2005 sha_ws=a934c244755c66ae
+  reference 32k: finish=stop completion=994 prompt=32780 sha_ws=a934c244755c66ae
+
+DEPLOY: ok=True backup=llm.loom.pre-bfdeploy.20261205T213112Z
+  preflight-prod-sha OK bbd1589a3001d31d
+  backup-verify      OK backup sha == B pin bbd1589a3001d31d
+  stage-new-verify   OK llm.loom.new sha == BF pin 854354a3579fe000
+  mv-atomic          OK llm.loom now carries arm BF
+  serve-prod-deck    OK /tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --
+  wait-ready         OK t=3.0s
+  restart-guard      OK 
+  verify             OK readback sha 854354a3579fe000 via production deck->package
+EXTCHECK (advisory, prefix-cache far-path): ISSUES first_cached=0 second_cached=65536 391=False
+
+SOAK: keep=False
+  warm valid=True wall=950.1s reg=ready pool={'limit_bytes': 64.0, 'committed_bytes': 39.253, 'cached_bytes': 0.062, 'peak_bytes': 39.253}
+    s1 ok=True finish=length cached=0 completion=256 ttft=915.7s
+    s2 ok=True finish=length cached=0 completion=256 ttft=911.9s
+    s3 ok=True finish=length cached=0 completion=256 ttft=915.5s
+    s4 ok=True finish=length cached=0 completion=256 ttft=915.6s
+  r1   valid=False wall=692.9s reg=ready pool={'limit_bytes': 64.0, 'committed_bytes': 39.253, 'cached_bytes': 0.062, 'peak_bytes': 39.253}
+    s1 ok=True finish=length cached=4096 completion=256 ttft=660.5s
+    s2 ok=True finish=length cached=188413 completion=256 ttft=11.0s
+    s3 ok=True finish=length cached=4094 completion=256 ttft=660.8s
+    s4 ok=True finish=length cached=4095 completion=256 ttft=660.7s
+    PROBLEM: s1: cached 4096 outside [180000, 192500]
+    PROBLEM: s1: TTFT 660.5s > 120s
+    PROBLEM: s4: cached 4095 outside [180000, 192500]
+    PROBLEM: s4: TTFT 660.7s > 120s
+    PROBLEM: s3: cached 4094 outside [180000, 192500]
+    PROBLEM: s3: TTFT 660.8s > 120s
+    PROBLEM: round wall 693s > 300s
+    PROBLEM: pool charge 39.253 GiB outside bar [32.96, 36.43]
+  r2   valid=False wall=690.2s reg=ready pool={'limit_bytes': 64.0, 'committed_bytes': 39.253, 'cached_bytes': 0.062, 'peak_bytes': 39.253}
+    s1 ok=True finish=length cached=4096 completion=256 ttft=657.9s
+    s2 ok=True finish=length cached=188413 completion=256 ttft=11.0s
+    s3 ok=True finish=length cached=4094 completion=256 ttft=657.7s
+    s4 ok=True finish=length cached=4095 completion=256 ttft=657.8s
+    PROBLEM: s3: cached 4094 outside [180000, 192500]
+    PROBLEM: s3: TTFT 657.7s > 120s
+    PROBLEM: s4: cached 4095 outside [180000, 192500]
+    PROBLEM: s4: TTFT 657.8s > 120s
+    PROBLEM: s1: cached 4096 outside [180000, 192500]
+    PROBLEM: s1: TTFT 657.9s > 120s
+    PROBLEM: round wall 690s > 300s
+    PROBLEM: pool charge 39.253 GiB outside bar [32.96, 36.43]
+  dmesg: 21 -> 21 (ok=True)
+  journal over soak window: 0 error-class lines
+  probe 391 after r2: {'present': True, 'has_391': True}
+  r1/r2 content divergence: none
+  ISSUE: r1: s1: cached 4096 outside [180000, 192500]
+  ISSUE: r1: s1: TTFT 660.5s > 120s
+  ISSUE: r1: s4: cached 4095 outside [180000, 192500]
+  ISSUE: r1: s4: TTFT 660.7s > 120s
+  ISSUE: r1: s3: cached 4094 outside [180000, 192500]
+  ISSUE: r1: s3: TTFT 660.8s > 120s
+  ISSUE: r1: round wall 693s > 300s
+  ISSUE: r1: pool charge 39.253 GiB outside bar [32.96, 36.43]
+  ISSUE: r2: s3: cached 4094 outside [180000, 192500]
+  ISSUE: r2: s3: TTFT 657.7s > 120s
+  ISSUE: r2: s4: cached 4095 outside [180000, 192500]
+  ISSUE: r2: s4: TTFT 657.8s > 120s
+  ISSUE: r2: s1: cached 4096 outside [180000, 192500]
+  ISSUE: r2: s1: TTFT 657.9s > 120s
+  ISSUE: r2: round wall 690s > 300s
+  ISSUE: r2: pool charge 39.253 GiB outside bar [32.96, 36.43]
+=== final gate: ROLLBACK ===
+final verdict ROLLBACK (not KEEP) — restoring production
+=== [2026-12-05T22:12:52Z] rollback ===
+[2026-12-05T22:12:52Z] rollback: restore-program OK restored llm.loom.pre-bfdeploy.20261205T213112Z (sha verified bbd1589a3001d31d)
+[2026-12-05T22:12:52Z] rollback: serve-prod-deck OK deck already production; restarted the unit
+[2026-12-05T22:12:58Z] rollback: wait-ready OK t=6.0s
+[2026-12-05T22:12:59Z] rollback: restart-guard OK 
+[2026-12-05T22:13:01Z] verify-live rollback PASS (bbd1589a3001)
+[2026-12-05T22:13:01Z] rollback: verify OK 
+[2026-12-05T22:13:01Z] state: final=ROLLBACK
+[2026-12-05T22:13:01Z] ROLLBACK OK: production restored and verified at bbd1589a3001
+=== [2026-12-05T22:13:01Z] restore-check ===
+[2026-12-05T22:13:02Z] verify-live restore-check PASS (bbd1589a3001)
+=== [2026-12-05T22:13:02Z] final gate ===
+GATE VERDICT: ROLLBACK | restore: live at bbd1589a3001 (verify-live restore-check ok=True) [AS-EXPECTED: bbd1589a...]
+
+precommit (G-D0): PASS (anchor 2026-12-05T20:59:33Z)
+  all graded/soak/deploy/rollback records postdate the protocol commit
+
+MEASURE (single-row 126k TTFT, cap0, max_tokens 4, B vs BF): PASS | n=3 median ratio=0.75894 (gate <= 0.85)
+  sign test: BF faster in 3/3 pairs (two-sided exact binomial p=0.25) — reported, non-deciding
+  pos3 VALID: B  139230.4 ms | BF  105895.4 ms | ratio 0.76058 (-33335.0 ms)
+  pos4 VALID: B  140017.9 ms | BF  105782.9 ms | ratio 0.75550 (-34235.0 ms)
+  pos5 VALID: B  139707.2 ms | BF  106029.6 ms | ratio 0.75894 (-33677.6 ms)
+  warm rounds:
+    pos1 B  ok=True valid=True ttft=139238.4 ms finish=length cached=0 prompt_tokens=126011 
+    pos1 BF ok=True valid=True ttft=106309.7 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 B  ok=True valid=True ttft=139892.2 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 BF ok=True valid=True ttft=106559.9 ms finish=length cached=0 prompt_tokens=126011 
+
+CONTENT (12 checks vs the B reference, budget 1024, T=0, stop only): PASS | pass=12 fail=0 missing=0
+  reference 2k : finish=stop completion=231 prompt=2005 sha_ws=a934c244755c66ae
+  reference 32k: finish=stop completion=994 prompt=32780 sha_ws=a934c244755c66ae
+
+DEPLOY: ok=True backup=llm.loom.pre-bfdeploy.20261205T213112Z
+  preflight-prod-sha OK bbd1589a3001d31d
+  backup-verify      OK backup sha == B pin bbd1589a3001d31d
+  stage-new-verify   OK llm.loom.new sha == BF pin 854354a3579fe000
+  mv-atomic          OK llm.loom now carries arm BF
+  serve-prod-deck    OK /tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --
+  wait-ready         OK t=3.0s
+  restart-guard      OK 
+  verify             OK readback sha 854354a3579fe000 via production deck->package
+EXTCHECK (advisory, prefix-cache far-path): ISSUES first_cached=0 second_cached=65536 391=False
+
+SOAK: keep=False
+  warm valid=True wall=950.1s reg=ready pool={'limit_bytes': 64.0, 'committed_bytes': 39.253, 'cached_bytes': 0.062, 'peak_bytes': 39.253}
+    s1 ok=True finish=length cached=0 completion=256 ttft=915.7s
+    s2 ok=True finish=length cached=0 completion=256 ttft=911.9s
+    s3 ok=True finish=length cached=0 completion=256 ttft=915.5s
+    s4 ok=True finish=length cached=0 completion=256 ttft=915.6s
+  r1   valid=False wall=692.9s reg=ready pool={'limit_bytes': 64.0, 'committed_bytes': 39.253, 'cached_bytes': 0.062, 'peak_bytes': 39.253}
+    s1 ok=True finish=length cached=4096 completion=256 ttft=660.5s
+    s2 ok=True finish=length cached=188413 completion=256 ttft=11.0s
+    s3 ok=True finish=length cached=4094 completion=256 ttft=660.8s
+    s4 ok=True finish=length cached=4095 completion=256 ttft=660.7s
+    PROBLEM: s1: cached 4096 outside [180000, 192500]
+    PROBLEM: s1: TTFT 660.5s > 120s
+    PROBLEM: s4: cached 4095 outside [180000, 192500]
+    PROBLEM: s4: TTFT 660.7s > 120s
+    PROBLEM: s3: cached 4094 outside [180000, 192500]
+    PROBLEM: s3: TTFT 660.8s > 120s
+    PROBLEM: round wall 693s > 300s
+    PROBLEM: pool charge 39.253 GiB outside bar [32.96, 36.43]
+  r2   valid=False wall=690.2s reg=ready pool={'limit_bytes': 64.0, 'committed_bytes': 39.253, 'cached_bytes': 0.062, 'peak_bytes': 39.253}
+    s1 ok=True finish=length cached=4096 completion=256 ttft=657.9s
+    s2 ok=True finish=length cached=188413 completion=256 ttft=11.0s
+    s3 ok=True finish=length cached=4094 completion=256 ttft=657.7s
+    s4 ok=True finish=length cached=4095 completion=256 ttft=657.8s
+    PROBLEM: s3: cached 4094 outside [180000, 192500]
+    PROBLEM: s3: TTFT 657.7s > 120s
+    PROBLEM: s4: cached 4095 outside [180000, 192500]
+    PROBLEM: s4: TTFT 657.8s > 120s
+    PROBLEM: s1: cached 4096 outside [180000, 192500]
+    PROBLEM: s1: TTFT 657.9s > 120s
+    PROBLEM: round wall 690s > 300s
+    PROBLEM: pool charge 39.253 GiB outside bar [32.96, 36.43]
+  dmesg: 21 -> 21 (ok=True)
+  journal over soak window: 0 error-class lines
+  probe 391 after r2: {'present': True, 'has_391': True}
+  r1/r2 content divergence: none
+  ISSUE: r1: s1: cached 4096 outside [180000, 192500]
+  ISSUE: r1: s1: TTFT 660.5s > 120s
+  ISSUE: r1: s4: cached 4095 outside [180000, 192500]
+  ISSUE: r1: s4: TTFT 660.7s > 120s
+  ISSUE: r1: s3: cached 4094 outside [180000, 192500]
+  ISSUE: r1: s3: TTFT 660.8s > 120s
+  ISSUE: r1: round wall 693s > 300s
+  ISSUE: r1: pool charge 39.253 GiB outside bar [32.96, 36.43]
+  ISSUE: r2: s3: cached 4094 outside [180000, 192500]
+  ISSUE: r2: s3: TTFT 657.7s > 120s
+  ISSUE: r2: s4: cached 4095 outside [180000, 192500]
+  ISSUE: r2: s4: TTFT 657.8s > 120s
+  ISSUE: r2: s1: cached 4096 outside [180000, 192500]
+  ISSUE: r2: s1: TTFT 657.9s > 120s
+  ISSUE: r2: round wall 690s > 300s
+  ISSUE: r2: pool charge 39.253 GiB outside bar [32.96, 36.43]
+=== [2026-12-05T22:13:02Z] done ===
+GATE VERDICT: ROLLBACK | restore: live at bbd1589a3001 (verify-live restore-check ok=True) [AS-EXPECTED: bbd1589a...]
+
+precommit (G-D0): PASS (anchor 2026-12-05T20:59:33Z)
+  all graded/soak/deploy/rollback records postdate the protocol commit
+
+MEASURE (single-row 126k TTFT, cap0, max_tokens 4, B vs BF): PASS | n=3 median ratio=0.75894 (gate <= 0.85)
+=== trap fired (exit code 0) ===
+state finalized; nothing to do

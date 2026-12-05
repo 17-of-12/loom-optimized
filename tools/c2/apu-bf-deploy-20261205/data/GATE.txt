@@ -1,0 +1,83 @@
+GATE VERDICT: ROLLBACK | restore: live at bbd1589a3001 (verify-live restore-check ok=True) [AS-EXPECTED: bbd1589a...]
+
+precommit (G-D0): PASS (anchor 2026-12-05T20:59:33Z)
+  all graded/soak/deploy/rollback records postdate the protocol commit
+
+MEASURE (single-row 126k TTFT, cap0, max_tokens 4, B vs BF): PASS | n=3 median ratio=0.75894 (gate <= 0.85)
+  sign test: BF faster in 3/3 pairs (two-sided exact binomial p=0.25) — reported, non-deciding
+  pos3 VALID: B  139230.4 ms | BF  105895.4 ms | ratio 0.76058 (-33335.0 ms)
+  pos4 VALID: B  140017.9 ms | BF  105782.9 ms | ratio 0.75550 (-34235.0 ms)
+  pos5 VALID: B  139707.2 ms | BF  106029.6 ms | ratio 0.75894 (-33677.6 ms)
+  warm rounds:
+    pos1 B  ok=True valid=True ttft=139238.4 ms finish=length cached=0 prompt_tokens=126011 
+    pos1 BF ok=True valid=True ttft=106309.7 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 B  ok=True valid=True ttft=139892.2 ms finish=length cached=0 prompt_tokens=126011 
+    pos2 BF ok=True valid=True ttft=106559.9 ms finish=length cached=0 prompt_tokens=126011 
+
+CONTENT (12 checks vs the B reference, budget 1024, T=0, stop only): PASS | pass=12 fail=0 missing=0
+  reference 2k : finish=stop completion=231 prompt=2005 sha_ws=a934c244755c66ae
+  reference 32k: finish=stop completion=994 prompt=32780 sha_ws=a934c244755c66ae
+
+DEPLOY: ok=True backup=llm.loom.pre-bfdeploy.20261205T213112Z
+  preflight-prod-sha OK bbd1589a3001d31d
+  backup-verify      OK backup sha == B pin bbd1589a3001d31d
+  stage-new-verify   OK llm.loom.new sha == BF pin 854354a3579fe000
+  mv-atomic          OK llm.loom now carries arm BF
+  serve-prod-deck    OK /tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --
+  wait-ready         OK t=3.0s
+  restart-guard      OK 
+  verify             OK readback sha 854354a3579fe000 via production deck->package
+EXTCHECK (advisory, prefix-cache far-path): ISSUES first_cached=0 second_cached=65536 391=False
+
+SOAK: keep=False
+  warm valid=True wall=950.1s reg=ready pool={'limit_bytes': 64.0, 'committed_bytes': 39.253, 'cached_bytes': 0.062, 'peak_bytes': 39.253}
+    s1 ok=True finish=length cached=0 completion=256 ttft=915.7s
+    s2 ok=True finish=length cached=0 completion=256 ttft=911.9s
+    s3 ok=True finish=length cached=0 completion=256 ttft=915.5s
+    s4 ok=True finish=length cached=0 completion=256 ttft=915.6s
+  r1   valid=False wall=692.9s reg=ready pool={'limit_bytes': 64.0, 'committed_bytes': 39.253, 'cached_bytes': 0.062, 'peak_bytes': 39.253}
+    s1 ok=True finish=length cached=4096 completion=256 ttft=660.5s
+    s2 ok=True finish=length cached=188413 completion=256 ttft=11.0s
+    s3 ok=True finish=length cached=4094 completion=256 ttft=660.8s
+    s4 ok=True finish=length cached=4095 completion=256 ttft=660.7s
+    PROBLEM: s1: cached 4096 outside [180000, 192500]
+    PROBLEM: s1: TTFT 660.5s > 120s
+    PROBLEM: s4: cached 4095 outside [180000, 192500]
+    PROBLEM: s4: TTFT 660.7s > 120s
+    PROBLEM: s3: cached 4094 outside [180000, 192500]
+    PROBLEM: s3: TTFT 660.8s > 120s
+    PROBLEM: round wall 693s > 300s
+    PROBLEM: pool charge 39.253 GiB outside bar [32.96, 36.43]
+  r2   valid=False wall=690.2s reg=ready pool={'limit_bytes': 64.0, 'committed_bytes': 39.253, 'cached_bytes': 0.062, 'peak_bytes': 39.253}
+    s1 ok=True finish=length cached=4096 completion=256 ttft=657.9s
+    s2 ok=True finish=length cached=188413 completion=256 ttft=11.0s
+    s3 ok=True finish=length cached=4094 completion=256 ttft=657.7s
+    s4 ok=True finish=length cached=4095 completion=256 ttft=657.8s
+    PROBLEM: s3: cached 4094 outside [180000, 192500]
+    PROBLEM: s3: TTFT 657.7s > 120s
+    PROBLEM: s4: cached 4095 outside [180000, 192500]
+    PROBLEM: s4: TTFT 657.8s > 120s
+    PROBLEM: s1: cached 4096 outside [180000, 192500]
+    PROBLEM: s1: TTFT 657.9s > 120s
+    PROBLEM: round wall 690s > 300s
+    PROBLEM: pool charge 39.253 GiB outside bar [32.96, 36.43]
+  dmesg: 21 -> 21 (ok=True)
+  journal over soak window: 0 error-class lines
+  probe 391 after r2: {'present': True, 'has_391': True}
+  r1/r2 content divergence: none
+  ISSUE: r1: s1: cached 4096 outside [180000, 192500]
+  ISSUE: r1: s1: TTFT 660.5s > 120s
+  ISSUE: r1: s4: cached 4095 outside [180000, 192500]
+  ISSUE: r1: s4: TTFT 660.7s > 120s
+  ISSUE: r1: s3: cached 4094 outside [180000, 192500]
+  ISSUE: r1: s3: TTFT 660.8s > 120s
+  ISSUE: r1: round wall 693s > 300s
+  ISSUE: r1: pool charge 39.253 GiB outside bar [32.96, 36.43]
+  ISSUE: r2: s3: cached 4094 outside [180000, 192500]
+  ISSUE: r2: s3: TTFT 657.7s > 120s
+  ISSUE: r2: s4: cached 4095 outside [180000, 192500]
+  ISSUE: r2: s4: TTFT 657.8s > 120s
+  ISSUE: r2: s1: cached 4096 outside [180000, 192500]
+  ISSUE: r2: s1: TTFT 657.9s > 120s
+  ISSUE: r2: round wall 690s > 300s
+  ISSUE: r2: pool charge 39.253 GiB outside bar [32.96, 36.43]
