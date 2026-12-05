@@ -1,0 +1,124 @@
+{
+ "note": "Pre-registered protocol for apu-bfcache-20261205. Committed before the first graded request; PLAN.md is the full pre-registration. Question: BF's per-row prefix-cache entry no longer fits four rows in the 8 GiB production cache — does a larger prefix_cache_capacity (16/24/32 GiB) restore 4/4 row coverage on the 4x192K production workload with the pool charge within 58 GiB? The gate (gate.py) is the only interpreter; it reads this file + data/records.jsonl only.",
+ "window": "apu-bfcache-20261205",
+ "decision_under_execution": "Arm BF = arm B (span_l1, bbd1589a..., production) + the arm-F far prefill port (854354a3...). apu-bf-deploy-20261205 measured the single-row TTFT win (median ratio 0.75894, content 12/12) but its soak failed two pre-registered keep-criteria: pool charge 39.253 GiB outside [32.96, 36.43] and prefix-cache coverage 1-of-4 rows in the 8 GiB cache (round walls 690-693 s vs < 300 s). This window tests the hypothesis that the cache-coverage failure is a capacity problem, not a kernel problem: ladder B@8 (baseline) then BF@16, BF@24, BF@32, each with two consecutive four-session 192K rounds (warm, then repeat), and the decision rule is the repeat round.",
+ "host": "strix-play",
+ "service": {
+  "memory_bytes": "64gib",
+  "production_deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+  "production_deck_sha256": "40c35808829f4f02c628dfae82830512bddf01337202aef26af8ba9ada27471a",
+  "production_model": "inkling-apu-pool64",
+  "production_program_sha256": "bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426",
+  "production_package": "$HOME/models/Inkling-attnv2-pool64",
+  "bf_package": "$HOME/models/Inkling-attnv2-pool64-bf"
+ },
+ "arms": {
+  "B8": {
+   "role": "baseline (production, unchanged)",
+   "model": "inkling-apu-pool64",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+   "deck_sha256": "40c35808829f4f02c628dfae82830512bddf01337202aef26af8ba9ada27471a",
+   "deck_is_production": true,
+   "program": "$HOME/models/Inkling-attnv2-pool64/program/llm.loom",
+   "program_sha256": "bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426",
+   "program_size": 5855563,
+   "cache_gib": 8
+  },
+  "BF16": {
+   "role": "candidate (B + far port), prefix cache 16 GiB",
+   "model": "inkling-apu-pool64-bf-cap16",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-bf-cap16.json",
+   "deck_sha256": null,
+   "deck_is_production": false,
+   "program": "$HOME/models/Inkling-attnv2-pool64-bf/program/llm.loom",
+   "program_sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360",
+   "program_size": 5909119,
+   "cache_gib": 16
+  },
+  "BF24": {
+   "role": "candidate (B + far port), prefix cache 24 GiB",
+   "model": "inkling-apu-pool64-bf-cap24",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-bf-cap24.json",
+   "deck_sha256": null,
+   "deck_is_production": false,
+   "program": "$HOME/models/Inkling-attnv2-pool64-bf/program/llm.loom",
+   "program_sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360",
+   "program_size": 5909119,
+   "cache_gib": 24
+  },
+  "BF32": {
+   "role": "candidate (B + far port), prefix cache 32 GiB",
+   "model": "inkling-apu-pool64-bf-cap32",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-bf-cap32.json",
+   "deck_sha256": null,
+   "deck_is_production": false,
+   "program": "$HOME/models/Inkling-attnv2-pool64-bf/program/llm.loom",
+   "program_sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360",
+   "program_size": 5909119,
+   "cache_gib": 32
+  }
+ },
+ "bf_deck_base": {
+  "deck": "$HOME/loom-decks/inkling-apu-pool64-bf-cap0.json",
+  "note": "BF cap0 deck from apu-bf-deploy-20261205 (model.path already the BF package). The stage phase derives the cap16/24/32 decks from it, changing ONLY name + prefix_cache_capacity + options.notes. The stage phase also verifies every other field is identical to the production deck (single-variable guarantee).",
+  "allowed_drift_vs_production_deck": ["name", "model.path", "prefix_cache_capacity", "options.notes"]
+ },
+ "rounds": {
+  "protocol": "per arm: a fresh serve of the arm's deck (serve_deck.sh, unit restart, pool reset), then the WARM round (four 191,996-token rows concurrent, cold pool: cached_tokens must be 0 on all four), then the REPEAT round (same four rows, warm pool). The decision rule is evaluated on the repeat round.",
+  "prompts": {
+   "file": "soakprompts.json",
+   "file_sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+   "rows": ["s1", "s2", "s3", "s4"],
+   "tokens_per_row": 191996
+  },
+  "params": {
+   "max_tokens": 256,
+   "temperature": 0.0
+  },
+  "timeouts_s": {
+   "warm_row": 2400,
+   "repeat_row": 900,
+   "serve": 2400,
+   "wait_ready": 900
+  },
+  "record_per_row": ["ok", "finish_reason", "prompt_tokens", "cached_tokens", "completion_tokens", "ttft_ms", "wall_ms", "content_sha256"],
+  "record_per_round": ["wall_s", "pool committed_bytes/cached_bytes/limit_bytes/peak_bytes", "registration", "compile_errors", "dmesg count"],
+  "probe_391": "after every arm's repeat round: 'What is 17 x 23? Reply with only the number.' (a real arithmetic question; the 126k fixture's count-to-400 ending cannot answer 391 — the apu-bf-deploy extcheck lesson)"
+ },
+ "rule": {
+  "applies_to": "each BF arm (BF16, BF24, BF32), evaluated on its REPEAT round; the WARM round must additionally be a valid warm round",
+  "constants": {
+   "rows": 4,
+   "cached_min_tokens": 180000,
+   "cached_warm_max_exclusive": 180000,
+   "wall_s": 340,
+   "pool_committed_gib": 58,
+   "probe_answer": "391"
+  },
+  "warm_valid": "all four rows ok and no row with cached_tokens >= 180,000 (the pool was fresh with respect to the row prefixes: no carried-in 192k prefix. Concurrent warm rows may legally match the shared ~4,096-token header — observed in both previous windows — so header-level cached_tokens do not invalidate the warm round)",
+  "repeat": {
+   "cached_4of4": "cached_tokens >= 180,000 for 4/4 rows (the cache fills in ~128-token pages; the known-good fully-cached rows in both previous windows report 188,413-188,416 of 191,996 tokens, ~98.1% of the row, so 180,000 sits ~8,400 tokens below the observed good minimum and ~176,000 tokens above a header-only row's ~4,094-4,096 — the two cases are unconfusable)",
+   "wall_s": "<= 340",
+   "pool_committed_gib": "<= 58",
+   "registration": "ready and 0 compile errors in the post-round snapshot",
+   "zero_errors": "all four rows ok with finish_reason in {stop, length}; zero journal error-class lines for loom-serve-apu over the whole window; no new dmesg fault line vs the preflight baseline",
+   "probe_391": "the post-repeat 391 probe answers 391"
+  },
+  "pass": "a BF arm PASSES iff its warm round is valid AND every repeat criterion holds. An arm failing any single criterion FAILS the rule.",
+  "three_of_four_clause": "if a BF arm's repeat round caches only 3/4 rows (or 2/4 or 1/4), that arm FAILS the rule — 4/4 is required for deploy. The observed (cache_size, rows_cached) pair is recorded as footprint data and the ladder continues to the next larger cache size if one remains. No arm may be deployed with fewer than 4/4 cached rows on its repeat round.",
+  "deploy_choice": "if one or more BF arms pass, deploy the SMALLEST passing cache size (cheapest footprint that passes). If none pass, KEEP-B: production stays arm B at cache 8, and the measured table is the outcome (a legitimate result: the far port's win then needs a cache-exclusion change in the program, not a config knob).",
+  "baseline_note": "B8 is the baseline arm, not a rule target: its repeat round is expected to cache 4/4 (the spanl1 window's r1/r2: 188,413-188,416 cached, walls 71.3/71.4 s, pool 34.691 GiB) and is reported for the before/after comparison. A B8 repeat failure is recorded as an ISSUE (production anomaly, advisory) — it does not gate the BF decision, which is defined on the BF arms."
+ },
+ "deploy": {
+  "trigger": "gate verdict DEPLOY-BF<cap> for the smallest passing cache size",
+  "method": "in-place production change, the apu-bf-deploy-20261205 discipline extended with the deck: (1) backup the production deck and the production package's program/llm.loom with sha256 sidecars; (2) rewrite the production deck's prefix_cache_capacity 8 -> the passing cache size (no other field changes); (3) atomic cp .new + sha-verify + os.replace of program/llm.loom to the BF program; (4) serve the production deck; (5) wait ready; (6) restart the guard; (7) verify: readback sha 854354a3... via the production deck->package path, production deck sha (new), /v1/models lists inkling-apu-pool64, readyz 200, registration ready + 0 compile errors, both units active, /dev/kfd held only by the serve unit's MainPID, 391 probe.",
+  "soak": "the same two-round protocol on the deployed production model: a WARM round (stage 'post-warm', fresh pool after the deploy's serve restart) then a REPEAT round (stage 'post-repeat'); post-repeat must satisfy the repeat rule (4/4 cached >= 180,000, wall <= 340 s, pool <= 58 GiB, reg ready, 0 errors) with a valid post-warm round — the pre-registered post-deploy soak, and post-repeat's wall is the 'after' round wall for the report",
+  "failure": "any deploy/verify/soak failure -> ROLLBACK: restore the backed-up program + deck, serve the production deck, re-verify B live (readback sha bbd1589a..., /v1/models, 391, units, device). A failed restore is the first line of the report."
+ },
+ "restore": {
+  "checks": ["readback program sha == bbd1589a...", "live deck == production deck (sha 40c35808...)", "registration ready", "0 compile errors", "readyz 200", "/v1/models lists inkling-apu-pool64", "both units active", "device held only by the serve unit's MainPID", "391 probe"]
+ },
+ "deadlines_utc": {
+  "graded": "2026-12-06T08:00:00Z"
+ }
+}
