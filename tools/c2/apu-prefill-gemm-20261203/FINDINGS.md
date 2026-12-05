@@ -341,3 +341,14 @@ estimate, and leaves (3) for a second step.
   supports `--region START END`). Their tool immediately produced the loop-body counts in §2 that my
   version could not. `tools/c2/` has ~30 dated dirs with per-dir script folders and no top-level index
   of what tool does what; a `tools/c2/README.md` with one line per script would have saved the detour.
+
+## Correction 2026-12-05 (from the master-architect review, and measured)
+
+Two claims in this report are wrong and are withdrawn:
+
+1. **"far is empty at 2.9k".** False. `cFAR_MIN = 1056` (`ref.llm:1069`) fires the far kernel for any anchor
+   >= 1056, so a 2.9k prompt takes the far path for everything below ~1056 tokens.
+2. **The 1.46x instruction-ratio gain model.** Refuted by measurement: the port it predicted
+   (6,462 -> 3,597 instructions) moved 4,096-token prefill time by 0.8 %, 10/16 sign test against a 5 % bar
+   (`apu-bd-deploy-20261204/RESULTS.md` W3). The kernel is latency-bound on the staging chain at 31 %
+   occupancy, not issue-bound, so instruction count is not the lever. See `docs/PREFILL-PLAN-20261205.md`.
