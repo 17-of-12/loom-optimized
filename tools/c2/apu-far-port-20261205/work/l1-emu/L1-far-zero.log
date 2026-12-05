@@ -1,0 +1,25 @@
+# L1 emulator run — g_ink_far_zero (arm F), 20261205T202739Z
+host venus; emulator /home/austinsr/rocjitsu-venus (preset gfx1201_r9700, 32 CUS, wave32, lds 64KB, 29.9 GiB)
+harness  /home/austinsr/rocjitsu-venus/guest/harness (built --offload-arch=gfx1201)
+bridge   /home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/run_bridge.sh
+hsaco    arm_f.llm --target=amdgpu:gfx1201 --root=@g_ink_far_zero -> 9176 B sha256 76bfe60f3cf1c190fd71eecf27b27e3edb662be4512200b1644bdd43daf8e395
+
+note: the emulator on this host is configured for the gfx1201 preset; the gfx1151 preset exists
+      (src/rocm-systems/emulation/rocjitsu/configs/gfx1151.json) but the bridge harness is built for
+      gfx1201, so the L1 here exercises the code object built for the emulated arch.
+
+=== c1-correct ===
+run_bridge: rc=0 workdir=/home/user/projects/loom-optimized/tools/c2/apu-far-port-20261205/work/l1-emu/c1-correct spec=/home/user/projects/loom-optimized/tools/c2/apu-far-port-20261205/work/l1-emu/c1-correct/spec.json
+DEVICE name=AMD Radeon AI PRO R9700 arch=gfx1201 cus=32 wave=32 lds_kb=64 global_mem_gi=29.9 uuid=36393934626638323538363632633030
+harness: ok kernel=g_ink_far_zero grid=[2,1,1] block=[256,1,1] args=2
+
+=== c2-undergrid ===
+run_bridge: rc=0 workdir=/home/user/projects/loom-optimized/tools/c2/apu-far-port-20261205/work/l1-emu/c2-undergrid spec=/home/user/projects/loom-optimized/tools/c2/apu-far-port-20261205/work/l1-emu/c2-undergrid/spec.json
+DEVICE name=AMD Radeon AI PRO R9700 arch=gfx1201 cus=32 wave=32 lds_kb=64 global_mem_gi=29.9 uuid=36393934626638323538363632633030
+harness: ok kernel=g_ink_far_zero grid=[1,1,1] block=[256,1,1] args=2
+
+=== c3-badsymbol ===
+run_bridge: rc=2 workdir=/home/user/projects/loom-optimized/tools/c2/apu-far-port-20261205/work/l1-emu/c3-badsymbol spec=/home/user/projects/loom-optimized/tools/c2/apu-far-port-20261205/work/l1-emu/c3-badsymbol/spec.json
+DEVICE name=AMD Radeon AI PRO R9700 arch=gfx1201 cus=32 wave=32 lds_kb=64 global_mem_gi=29.9 uuid=36393934626638323538363632633030
+error=entry_not_found symbol=g_ink_far_zro hsaco=kernel.hsaco
+

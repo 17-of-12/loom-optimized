@@ -1,0 +1,23 @@
+[patch_arm_f] selftest -- 10 mutations of the inputs, each must be refused
+  PASS  ours: the rdna3 ts2 kernel header is renamed
+          refused: ours g_ink_attention_flash2_ts2: anchor not found: 'kernel.def target(@rdna3) export("g_ink_attention_flash2_ts2") @g_ink_attention_flash2_ts2(%tokens: index) {'
+  PASS  ours: one of the 16 ts2 apply sites is missing
+          refused: ts2 apply sites: expected 16, found 15
+  PASS  ours: one ts2 apply site has the wrong argument types
+          refused: ts2 apply L53279: unexpected types 'index, index, index, i32, index, index, buffer, buffer, view<65536xi8>, buffer, buffer, buffer, buffer, buffer, buffer, buffer, buffer'
+  PASS  ours: the rdna4 ts2 template.def is missing
+          refused: ts2 template.def target(@rdna4): prefix not found after line 1: 'template.def<@sel_f2_1_g_ink_attention_flash2_ts2> target(@rdna4) @sel_f2_1_g_ink_attention_flash2_ts2_rdna4('
+  PASS  ours: one %fb_ml alloca is missing (a command loses its scratch)
+          refused: driver: expected 2 %fb_ml allocas (one per command), found 1
+  PASS  ours: the ts2 rdna4 launch line loses its %a14 argument
+          refused: ts2 kernel.launch target(@rdna4): unexpected args/types '%a0, %a1, %a2, %a3, %a4, %a5, %a6, %a7, %a8, %a9, %a10, %a11, %a12, %a13' 'index, index, i32, index, index, buffer, buffer, view<65536xi8>, buffer, buffer, buffer, buffer, buffer, buffer, buffer'
+  PASS  ref: the far kernel header is renamed
+          refused: ref g_ink_attention_flash2_far: anchor not found: 'kernel.def export("g_ink_attention_flash2_far") @g_ink_attention_flash2_far(%tokens: index) {'
+  PASS  ref: the far_zero kernel is missing
+          refused: ref g_ink_far_zero: anchor not found: 'kernel.def export("g_ink_far_zero") @g_ink_far_zero(%tokens: index) {'
+  PASS  ref: far's %pos_bytes is neither 2048 (donor) nor 1024 (ours)
+          refused: far A1 constant %pos_bytes = index.constant 2048 : offset: anchor not found: '    %pos_bytes = index.constant 2048 : offset'
+  PASS  inputs swapped: ours.llm fed as the donor
+          refused: ours g_ink_attention_flash2_ts2: anchor not found: 'kernel.def target(@rdna3) export("g_ink_attention_flash2_ts2") @g_ink_attention_flash2_ts2(%tokens: index) {'
+  PASS  unmutated pair builds (84390 lines)
+[patch_arm_f] selftest PASS (11 cases)
