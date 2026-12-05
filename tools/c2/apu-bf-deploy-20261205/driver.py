@@ -282,7 +282,7 @@ def phase_stage(_args):
     r = subprocess.run([sys.executable, STAGE_SH], capture_output=True, text=True, timeout=900)
     out = (r.stdout + r.stderr).strip()
     rec = {"rec": "stage", "rc": r.returncode, "out": out[-4000:], "utc": now_iso(),
-           "ok": r.returncode == 0 and out.startswith("stage OK")}
+           "ok": r.returncode == 0 and out.endswith("stage OK")}
     cb.record(rec, DATA)
     print(out[-1500:])
     if not rec["ok"]:
