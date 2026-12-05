@@ -1,0 +1,108 @@
+{
+ "note": "Pre-registered protocol for apu-spanl1-deploy-20261205. Committed before the first graded request; see PLAN.md for the full pre-registration (gate rule adoption, deadlines, rollback triggers, provenance). Machine-readable values used by driver.py and gate.py live here.",
+ "window": "apu-spanl1-deploy-20261205",
+ "decision_under_execution": "Arm B (span_l1 KV staged through LDS, program bbd1589a...) cleared to ship per apu-spanl1-lds-20261203 (decode 189.294 -> 143.398 ms/tok 4x192K, 16/16, p=1.5e-5; L1 byte-identical) and apu-l2-bisect-20261204 (L2 R1, budget artefact at 256). This window: corrected-budget L2 A vs B, in-place deploy, soak.",
+ "host": "strix-play",
+ "service": {
+  "memory_bytes": "64gib",
+  "production_deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+  "production_deck_sha256": "40c35808829f4f02c628dfae82830512bddf01337202aef26af8ba9ada27471a",
+  "production_model": "inkling-apu-pool64",
+  "production_program_sha256": "4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef"
+ },
+ "arms": {
+  "A": {
+   "model": "inkling-apu-pool64",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+   "program": "$HOME/models/Inkling-attnv2-pool64/program/llm.loom",
+   "program_sha256": "4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef",
+   "program_size": 5855575
+  },
+  "B": {
+   "model": "inkling-apu-pool64-spanl1lds",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-spanl1lds.json",
+   "program": "$HOME/models/Inkling-attnv2-pool64-spanl1lds/program/llm.loom",
+   "program_sha256": "bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426",
+   "program_size": 5855563
+  }
+ },
+ "l2": {
+  "budget": 1024,
+  "budget_rationale": ">= longest observed arm trajectory: A 587 (4096-budget concurrent outlier), B 217, D/BD 386 (apu-l2-bisect-20261204 records, step 5); 1024 is the next clean boundary above 587",
+  "comparison_rule": "cross-arm content comparison on reps with finish_reason == stop only; finish_reason == length reps are UNINTERPRETABLE (excluded, reported, never a mismatch); missing/failed reps are MISSING -> INSUFFICIENT",
+  "reps": 3,
+  "prompts_sha256": "4bd4d1317fbb5942090c6c004cbd2a600bf569ce9992fbb805aca7958fbd4686",
+  "params": {
+   "temperature": 0.0,
+   "top_p": 1.0,
+   "top_k": 20,
+   "min_p": 0.0,
+   "stream": true,
+   "gap_s": 10,
+   "timeout_s": 1800
+  },
+  "key_order": {
+   "2k": ["a", "n", "m1-s211", "m2-s212", "m3-s213", "m4-s214", "m5-s215", "m6-s216", "m7-s217", "m8-s218", "m9-s219", "m10-s220", "m11-s221", "m12-s222", "c"],
+   "32k": ["a", "n", "m1-s231", "m2-s232", "m3-s233", "m4-s234", "m5-s235", "m6-s236", "m7-s237", "m8-s238", "m9-s239", "m10-s240", "m11-s241", "m12-s242", "c"],
+   "180k": ["a", "n", "m1-s251", "m2-s252", "m3-s253", "m4-s254", "m5-s255", "m6-s256", "m7-s257", "m8-s258", "m9-s259", "m10-s260", "m11-s261", "m12-s262", "c"]
+  },
+  "depths": [
+   {"name": "2k", "band": [1900, 2100], "needle": "INKLING-NEEDLE-271"},
+   {"name": "32k", "band": [32668, 32900], "needle": "INKLING-NEEDLE-272"},
+   {"name": "180k", "band": [179900, 181000], "needle": "INKLING-NEEDLE-273"}
+  ],
+  "arms_order": ["A", "B"],
+  "depth_order": ["2k", "32k", "180k"],
+  "requests_per_arm": 135
+ },
+ "soak": {
+  "on": "deployed production: production deck -> production package carrying bbd1589a...",
+  "prompts_sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+  "max_tokens": 256,
+  "temperature": 0.0,
+  "rows": 4,
+  "concurrent": true,
+  "stages": ["warm", "r1", "r2"],
+  "cached_lo": 180000,
+  "cached_hi": 192500,
+  "warm_cached_must_be": 0,
+  "warm_ttft_s": 1800,
+  "warm_wall_s": 2400,
+  "round_ttft_s": 120,
+  "round_wall_s": 300,
+  "timeout_s": 2400,
+  "pool_charge_gib": [32.96, 36.43],
+  "pool_charge_rationale": "spanl1 window 4x192K rounds: A committed 34.691 GiB, B committed 34.691 GiB of the 64 GiB pool (peaks 52.96-53.08 GiB); bar = 34.691 GiB +/- 5%; a materially worse charge is a rollback, not a retry",
+  "status_after_each_stage": true,
+  "dmesg_must_not_increase": true,
+  "journal_error_lines_must_be_zero_over_soak": true,
+  "probe_391_after_r2": true,
+  "r1_r2_content_must_match_at_temp0": true,
+  "keep_requires_all_criteria": true
+ },
+ "rollback_triggers": [
+  "L2 MISMATCH on any stop rep at any depth",
+  "L2 INSUFFICIENT (missing/failed rep) - no deploy",
+  "deploy step failure or verification failure",
+  "soak: failed registration, content mismatch (391 probe or r1/r2 divergence), pool charge outside [32.96, 36.43] GiB, new dmesg fault line, new journal error-class line, invalid round"
+ ],
+ "deadlines_utc": {
+  "l2": "2026-12-06T04:00:00Z",
+  "soak": "2026-12-06T12:00:00Z"
+ },
+ "restore": {
+  "deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+  "model": "inkling-apu-pool64",
+  "program_sha256": "4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef",
+  "checks": [
+   "program sha 4632583b... read back from the production deck->package path",
+   "registration ready",
+   "readyz 200",
+   "0 compile errors",
+   "/v1/models lists inkling-apu-pool64",
+   "both units active",
+   "/dev/kfd held only by the serve unit's MainPID",
+   "real 391 completion"
+  ]
+ }
+}
