@@ -193,6 +193,13 @@ write(d, rs)
 out = run(d)
 cases.append(("j_offender (round predates anchor)", out, "NO-DEPLOY"))
 
+# k) no reference capture (refcontent.json absent) — must not crash, content INSUFFICIENT
+d = fresh("k_noref")
+with open(os.path.join(d, "data", "records.jsonl"), "a") as fh:
+    for r in recs(d):
+        fh.write(json.dumps(r) + "\n")
+cases.append(("k_noref (no refcontent.json)", run(d), "NO-DEPLOY"))
+
 ok = True
 for name, got, want in cases:
     good = (want in got)

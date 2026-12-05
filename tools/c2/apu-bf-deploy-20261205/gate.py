@@ -170,7 +170,8 @@ def content_gate(plan, recs, ref):
     depths = {d["name"]: d for d in spec["depths"]}
     if not ref or not ref.get("ok"):
         return {"verdict": "INSUFFICIENT", "error": "reference capture missing or failed",
-                "checks": [], "expected": 12}
+                "checks": [], "expected": 12, "budget": spec["budget"], "pass": 0,
+                "fail": 0, "missing": 0, "rule": spec["rule"]}
     ref_by_depth = {k: v for k, v in (ref.get("depths") or {}).items()}
     checks = [r for r in recs if r.get("rec") == "content"]
     # last check per (position, arm, depth)
