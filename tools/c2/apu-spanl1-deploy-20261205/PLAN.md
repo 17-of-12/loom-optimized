@@ -36,7 +36,7 @@ equivalence A vs B, the in-place production deploy, and the soak.
   (sha256 `40c35808…471a`) → package
   `$HOME/models/Inkling-attnv2-pool64` → `program/llm.loom`
   **sha256 `4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef`**
-  (arm A, size 5,855,575); registration `ready`; 0 compile errors;
+  (arm A, size 5,855,509); registration `ready`; 0 compile errors;
   `/v1/models` lists `inkling-apu-pool64`.
 - **Arm B package** (already staged, read-only for this window):
   `$HOME/models/Inkling-attnv2-pool64-spanl1lds/program/llm.loom`
@@ -220,7 +220,7 @@ A failed restore is the **first line** of the report. An emergency trap in
 
 | value | source |
 |---|---|
-| arm A program sha `4632583b…` (5,855,575 B) | live unit readback 2026-12-05, `apu-bd-deploy-20261204/REPORT.md` §restore |
+| arm A program sha `4632583b…` (5,855,509 B) | live unit readback 2026-12-05, `apu-bd-deploy-20261204/REPORT.md` §restore |
 | arm B program sha `bbd1589a…` (5,855,563 B) | `apu-spanl1-lds-20261203/REPORT.md` §5, §12 (deploy gate) |
 | production deck sha `40c35808…` | live unit readback 2026-12-05 |
 | L2 prompt set + key semantics | `apu-l2-bisect-20261204/l2prompts.json` (shas pinned per request) |
