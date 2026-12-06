@@ -68,6 +68,11 @@ Verbatim clone of `@g_kv_offset8` — same row-record read (5 × i64, `map64` at
 same `index.assume` bounds — with one change: `%position_bytes = 64 : offset` instead of 1024.
 Return: `(plane × pool + slot) × 64`, i.e. the offset *inside* the side arena. 22 call sites
 (1 per store twin, 1 per split-family page base, per-key in listed/flash2 tiles — see §5).
+**Scope note (added 2026-12-06):** these 22 are `@g_kv_offset8s` sites in the *sidecar variant*
+program (verified: 22 `func.call @g_kv_offset8s(` in `work/llm-sc17.loom`). They are **not**
+`@g_kv_offset8` sites in the deployed program — that addresser has 24 sites, **zero** of them in
+`g_ink_attention_flash2_far`; see `tools/c2/apu-f16-arena-20261206/SPEC-CORRECTION.md` (the
+f16-arena task misattributed this figure to `flash2_far`/`flash2_ts2`).
 
 ## 4. How each kernel obtains the side-arena base
 

@@ -106,10 +106,14 @@ far body is byte-identical to the donor's (see §6).
 `%k_off_p1`), both called with ts2's own `%row` and `%pool`, and both fanned out to *two* read
 blocks (`%k_cache_p0` **and** `%v_cache_p0` share `%k_off_p0`; same for p1 — the pool64 single
 `%slot` geometry). So retargeting ts2 is **2 addresser calls + 4 read blocks**, not "the 22 call
-sites" the task's phrasing implies. The 22 remaining `@g_kv_offset8` call sites in the program
-(11 kernels: `g_dsp_attn_split`, `g_dsp_gqa_pn`, `g_dsp_gqa_split`, `g_dsp_kv_store`,
-`g_dsp_mla_decode/_pn`, `g_dsp_preapply`, `g_ink_attn_split_listed/_swa`, `g_ink_attn_split_span_l1`
-+ the fp8 `g_ink_attn_combine`) were **left alone** — moving them to `@g_kv_offset` with no code
+sites" the task's phrasing implies. The 22 remaining `@g_kv_offset8` call sites in the built
+program (11 kernels, re-measured 2026-12-06 against `ours_f16.llm`: `g_ink_kv_prep_store` (1),
+`g_ink_kv_prep_store_lv` (1), `g_ink_sconv1_dyn_kv_prep_store` (1), `g_ink_sconvt_dyn_kv_prep_store`
+(1), `g_ink_attn_split` (1), `g_ink_attn_split_span` (1), `g_ink_attn_split_span_l1` (1),
+`g16_ink_attn_split_listed` (1), `g_ink_attention_flash2_ts2_rdna4` (2), `g_ink_attention_flash2_partial`
+(6), `g_ink_attention_flash2_partial_rdna4` (6) — the kernel names first listed here, e.g.
+`g_dsp_gqa_pn` / `g_dsp_mla_decode`, do not exist in this program and are retracted; full table
+in `SPEC-CORRECTION.md`) were **left alone** — moving them to `@g_kv_offset` with no code
 change would read 2,048-byte fp16 planes as 1,024-byte fp8 ones, and converting them all is the
 programme `FINDINGS.md` §4 explicitly declines to propose ("It is a program programme, not a
 patch"). Retargeting only ts2 is sound in itself: the caller never observes the arena layout, only
