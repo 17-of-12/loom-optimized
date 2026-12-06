@@ -1,0 +1,85 @@
+GATE VERDICT: DEPLOY-OK | restore: live at 854354a3579f (verify-live deploy ok=True) [AS-EXPECTED: 854354a3...]
+
+precommit (G-D0): PASS (anchor 2026-12-05T22:49:51Z)
+  all graded records postdate the protocol commit
+
+window errors: journal=0 dmesg 21 -> 21 issues=none
+
+ARM B8 (cache 8 GiB): baseline
+  serve ok=True t=8.8s readback=bbd1589a3001 reg=ready errors=0 pool_committed=18.441 GiB
+  warm   valid-warm=True wall=1253.7s reg=ready compile_errors=0 pool committed=34.691 cached=0.042 GiB dmesg=21
+    s1 ok=True finish=length cached=0 completion=256 ttft=1214.0s
+    s2 ok=True finish=length cached=0 completion=256 ttft=1219.4s
+    s3 ok=True finish=length cached=0 completion=256 ttft=1219.3s
+    s4 ok=True finish=length cached=0 completion=256 ttft=1219.6s
+  repeat valid-warm=- wall=69.2s reg=ready compile_errors=0 pool committed=34.691 cached=0.042 GiB dmesg=21
+    s1 ok=True finish=length cached=188413 completion=256 ttft=29.2s
+    s2 ok=True finish=length cached=188415 completion=256 ttft=34.4s
+    s3 ok=True finish=length cached=188414 completion=256 ttft=34.7s
+    s4 ok=True finish=length cached=188416 completion=256 ttft=34.6s
+  probe-391 after repeat: present=True has_391=True
+
+ARM BF16 (cache 16 GiB): PASS
+  serve ok=True t=11.9s readback=854354a3579f reg=ready errors=0 pool_committed=18.441 GiB
+  warm   valid-warm=True wall=948.2s reg=ready compile_errors=0 pool committed=34.691 cached=0.041 GiB dmesg=21
+    s1 ok=True finish=length cached=0 completion=256 ttft=909.3s
+    s2 ok=True finish=length cached=0 completion=256 ttft=912.9s
+    s3 ok=True finish=length cached=0 completion=256 ttft=913.1s
+    s4 ok=True finish=length cached=0 completion=256 ttft=913.0s
+  repeat valid-warm=- wall=59.1s reg=ready compile_errors=0 pool committed=34.691 cached=0.041 GiB dmesg=21
+    s1 ok=True finish=length cached=188413 completion=256 ttft=24.3s
+    s2 ok=True finish=length cached=188414 completion=256 ttft=20.7s
+    s3 ok=True finish=length cached=188416 completion=256 ttft=24.5s
+    s4 ok=True finish=length cached=188415 completion=256 ttft=24.4s
+  probe-391 after repeat: present=True has_391=True
+
+ARM BF24 (cache 24 GiB): PASS
+  serve ok=True t=11.9s readback=854354a3579f reg=ready errors=0 pool_committed=18.441 GiB
+  warm   valid-warm=True wall=949.6s reg=ready compile_errors=0 pool committed=34.691 cached=0.041 GiB dmesg=21
+    s1 ok=True finish=length cached=0 completion=256 ttft=915.4s
+    s2 ok=True finish=length cached=0 completion=256 ttft=915.2s
+    s3 ok=True finish=length cached=0 completion=256 ttft=911.5s
+    s4 ok=True finish=length cached=0 completion=256 ttft=915.1s
+  repeat valid-warm=- wall=58.1s reg=ready compile_errors=0 pool committed=34.691 cached=0.041 GiB dmesg=21
+    s1 ok=True finish=length cached=188416 completion=256 ttft=23.3s
+    s2 ok=True finish=length cached=188415 completion=256 ttft=19.7s
+    s3 ok=True finish=length cached=188413 completion=256 ttft=23.5s
+    s4 ok=True finish=length cached=188414 completion=256 ttft=23.4s
+  probe-391 after repeat: present=True has_391=True
+
+ARM BF32 (cache 32 GiB): PASS
+  serve ok=True t=11.8s readback=854354a3579f reg=ready errors=0 pool_committed=18.441 GiB
+  warm   valid-warm=True wall=951.5s reg=ready compile_errors=0 pool committed=34.691 cached=0.041 GiB dmesg=21
+    s1 ok=True finish=length cached=0 completion=256 ttft=917.2s
+    s2 ok=True finish=length cached=0 completion=256 ttft=917.0s
+    s3 ok=True finish=length cached=0 completion=256 ttft=916.9s
+    s4 ok=True finish=length cached=0 completion=256 ttft=913.3s
+  repeat valid-warm=- wall=58.6s reg=ready compile_errors=0 pool committed=34.691 cached=0.041 GiB dmesg=21
+    s1 ok=True finish=length cached=188416 completion=256 ttft=24.2s
+    s2 ok=True finish=length cached=188415 completion=256 ttft=24.0s
+    s3 ok=True finish=length cached=188414 completion=256 ttft=24.3s
+    s4 ok=True finish=length cached=188413 completion=256 ttft=20.5s
+  probe-391 after repeat: present=True has_391=True
+
+DEPLOY (cap 16): ok=True
+  preflight-prod-sha OK bbd1589a3001d31d
+  preflight-prod-deck OK 40c35808829f4f02
+  backup-verify      OK deck + program backups verified
+  new-deck-write     OK production deck now cap 16 (sha 890fbb841b699166)
+  stage-new-verify   OK llm.loom.new sha == BF pin 854354a3579fe000
+  mv-atomic          OK llm.loom now carries arm BF
+  serve-prod-deck    OK tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --m
+  wait-ready         OK t=3.0s
+  restart-guard      OK 
+  verify             OK readback sha 854354a3579fe000 via production deck->package
+POST-SOAK (post-deploy 2-round protocol on production): ok=True post-warm-valid=True
+    post-warm s1 ok=True cached=0
+    post-warm s2 ok=True cached=0
+    post-warm s3 ok=True cached=0
+    post-warm s4 ok=True cached=0
+  post-repeat: ok=True wall=58.0s reg=ready pool={'limit_bytes': 64.0, 'committed_bytes': 34.691, 'cached_bytes': 0.041, 'peak_bytes': 34.691}
+    s1 ok=True finish=length cached=188416 completion=256 ttft=19.8s
+    s2 ok=True finish=length cached=188413 completion=256 ttft=23.6s
+    s3 ok=True finish=length cached=188414 completion=256 ttft=23.3s
+    s4 ok=True finish=length cached=188415 completion=256 ttft=23.4s
+
