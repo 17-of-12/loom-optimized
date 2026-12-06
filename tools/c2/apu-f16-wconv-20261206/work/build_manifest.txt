@@ -1,0 +1,140 @@
+apu-f16-wconv-20261206 -- build manifest
+=========================================
+Date: 2026-12-06 (UTC). Box: venus (CPU only -- no ssh, no card, per the brief).
+
+INPUTS
+  variant (quarantined split):
+    /home/user/projects/loom-optimized/tools/c2/apu-f16-arena-20261206/work/ours_f16.llm
+    sha256 8b470204886afd5f8513fb21015372a161f8d88427897eb696bd5b2ea27fb39b
+    5,908,472 B, 84,384 lines (pinned in patch_f16_writers.py, refused otherwise)
+  deployed reference (untouched, comparison only):
+    /home/user/projects/loom-optimized/tools/c2/apu-f16-arena-20261206/work/base.llm
+    sha256 854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360
+    5,909,119 B -- byte-identical to the deployed BF program (same sha).
+  f16 storage record:
+    /home/user/projects/loom-optimized/tools/c2/apu-f16-arena-20261206/data-evidence/stage0.json
+    sha256 06935c50c0b81f2c56fd34e335cf3dfb2481d11d1a18647d7df3bcf491cafa60
+    (served storage source sha256 d1b75d6420b892c6b297ed3f73331faa349f0f0f4f514e7a450d8f9327ebc666)
+
+STEPS
+  1. patch_f16_writers.py   (the conversion; exact-inverse-of-the-fork block ops)
+     -> ours_f16_wconv.llm  (pre-strip intermediate, kept as
+                             ours_f16_wconv_pre_strip.llm)
+     sha256 5ba0f031e6a1a93571ffeef55cf6113faf8126eb219114f90f47dd5d282a866c
+     84,356 lines. 22 @g_kv_offset8 call sites -> 0 in 11 kernel defs;
+     f8E4M3 lines 195 -> 0; every changed line inside the 11 kernel bodies.
+     Spliced (pre-fork f16 source) comparison: 8/9 kernels geometry-identical,
+     attn_split a strict superset (post-fork LDS staging path, converted),
+     listed/partial_rdna4 bodies identical; no diff line touches arena geometry.
+  2. strip_orphan_addr.py   (fail-closed removal of the orphaned e4m3 addresser)
+     -> ours_f16_wconv.llm  (FINAL ARTIFACT)
+     sha256 38113dada3a55cfa9c5b48a3c0c243078fd519f5fa1bfcaf59d2fed689c7caf4
+     5,904,020 B, 84,330 lines.
+     removed: func.def inline @g_kv_offset8, lines 37-62 (26 lines),
+     def sha256 5523f9dbef1740036c1316313319abaa444c1c7edbbcab4db11883cc139ba1b9,
+     preserved verbatim in e4m3_addr_def_preserved.txt.
+     why: the gate claims a definition's address space whether or not anything
+     calls it -- a kept-but-orphaned @g_kv_offset8 reports STRIDE_MISMATCH
+     [1024, 2048] vs storage [2048] under BOTH the HEAD and the working-tree
+     gate, and the brief requires the gate to accept the converted variant.
+     The live e4m3 path is untouched in the deployed package (sha 854354a3...).
+
+COMPILE (loom-compile 0.3.0, /home/austinsr/loom-0.3.0/.venv/bin/loom-compile,
+          --target=amdgpu:gfx1151 --format=amdgpu-hsaco, one root per invocation,
+          timeout 900, all rc=0, logs in compile/)
+  compile/wconv.g_ink_kv_prep_store.hsaco           9,192 B
+    sha256 ee0854640b7affe74323e384668864aaa045ac2eaf5371bcc25336ede18c3fbb
+  compile/wconv.g_ink_far_zero.hsaco                9,176 B
+    sha256 ede5a01c0a9bea0c7aa4483e73239d764691a943ded87b721f2d72a96bd5beac
+  compile/wconv.g_ink_attention_flash2_far.hsaco   17,392 B
+    sha256 3256b161e9c84aa60d1301703ac3d968200457bff034069c913c3a46063d8adf
+    == the donor's (ref) far object byte-identical (apu-far-port-20261205's
+       compile-f/ref.g_ink_attention_flash2_far.hsaco) -- the 43%-occupancy
+       f16 far is carried through the conversion untouched.
+  compile/wconv.g_ink_attention_flash2_ts2.hsaco   41,968 B
+    sha256 32560a00a9643377937a8e4e82cea28c7bf8bac4e970920a5d8367246be8d625
+
+CHAIN (chain3_wconv.py -- driver in this window over the harness's
+       chain3/gen_inputs/oracle/bounds; runs/wconv-L7-identity/)
+  writer  g_ink_kv_prep_store     2048 B/plane f16: 41,943,033/41,943,040 bytes
+          exact vs the f16 store model (7 one-byte diffs, max_byte_delta 1,
+          slots 249/256, decoded max abs 1.953e-3 = 1 f16 ULP -- the predicted
+          rounding-boundary flips; the device f32 reduce-order residual ~1e-7
+          relative sits below one f16 ULP except at boundaries)
+  far_zero                        128/128 far_end entries zeroed
+  far     g_ink_attention_flash2_far   matches the writeback-built reference:
+          max_abs 1.879e-3, mean_abs 2.030e-6 (deployed pass class: 1.466e-2 /
+          9.516e-6), over_1e-3 35/393,216
+  ts2     g_ink_attention_flash2_ts2   matches: max_abs 3.328e-4, mean_abs
+          8.949e-6, over_1e-3 0/393,216 (deployed pass class: 8.121e-4)
+  reader view: k_all_zero=False v_all_zero=False (NO zero-model signature);
+          writer/reader plane windows overlap 2,621,440/2,621,440 bytes (100%)
+  perturbation control: writer_pert ok; ts2_pert sha_differs_from_base=True
+          (the writer's data reaches ts2 through the arena)
+  bounds-refusal demo: the converted writer handed the fp8-sized arena
+          (20,971,520 B) is REFUSED before running: reaches byte 41,943,039
+          (OUT_OF_BOUNDS, margin -20,971,520)
+
+GATE (scripts/arena-geometry-check.py, registry scripts/arena-pairs.json entry
+      f16-arena-converted, deck rows 4 / context 196608 / memory 68719476736)
+  HEAD gate (7b723d7 -- the gate at issue; gate_head.py copy sha256
+  2c8c38a3ccfec8cc...): --pairs ->
+      OK f16-arena-variant   refuse (STRIDE_MISMATCH)   [old split still refused]
+      OK f16-arena-converted pass  (None)               [converted accepted]
+      OK f16-window-base     pass  (None)               [deployed still passes]
+  working-tree gate (another agent's uncommitted bounds rework, mtime 09:51 EST):
+      f16-arena-converted stride_agreement PASSES (2,048 B/plane -- the stride
+      requirement holds under both gates) but bounds_and_pools refuses
+      OUT_OF_BOUNDS (max offset 408,424,577,024 = the layer-47 far/ts2 assume
+      range x pool x 2048); the SAME rework refuses the deployed base pair too
+      (208,907,404,393,472) -- pre-existing, not caused by this window, reported.
+
+REGRESSION (harness tools, runs under apu-l1-harness-20261206/work/runs/chain3/)
+  gen_inputs.py extended (elem-aware fixture decode; fp8 path byte-identical):
+    regress-deployed-L7-identity: writer writeback sha f9bc4af6... MATCHES the
+    recorded deployed run; far/ts2 output shas MATCH; recorded runs untouched.
+    regress-variant-L7-identity-rfp8: far/ts2 REFUSED OUT_OF_BOUNDS before
+    running (39,583,743 / 41,943,039 of a 20,971,520-byte arena) -- reproduced.
+    regress-variant-L7-identity-rf16: k_all_zero=True, 100% zero-model match
+    (393,216/393,216, max_abs 0.0) -- the failure signature, reproduced.
+FULL KERNEL ENUMERATION (base.llm, sha 854354a3 -- def-lines regenerated from the
+program text, not from a document; the index doc's lines are pinned to 113c95b7)
+==================================================================================
+fp8 KV fork surface = 12 kernel defs / 24 @g_kv_offset8 call sites. Variant
+(ours_f16.llm) residual = 11 defs / 22 sites (the arena window pre-converted
+g_ink_attention_flash2_ts2 rdna3). Converted program (ours_f16_wconv.llm) = all
+12 fork-surface defs at 2,048 B/plane f16, 0 @g_kv_offset8 call sites.
+
+WRITERS (store KV bytes into the pool; all 4 converted):
+  g_ink_sconv1_dyn_kv_prep_store   20745-20931   stride 1024/1024   sidecar: none
+  g_ink_sconvt_dyn_kv_prep_store   21818-22132   stride 1024/1024   sidecar: none
+  g_ink_kv_prep_store              23348-23418   stride 1024/1024   sidecar: none
+  g_ink_kv_prep_store_lv           84130-84205   stride 1024/1024   sidecar: none
+  (verified per body: the only arena stores are K/V rows at (plane*pool+slot)*stride;
+   sconv1/sconvt additionally touch their conv-state rings via @g_gdn_slots --
+   f32, separate geometry, %layer_stride 79872 identical pre/post, untouched)
+
+READERS (8, all fp8@1024 in base; all 2048/f16 in the converted program):
+  g_ink_attn_split                 23419-23714
+  g_ink_attn_split_span            24087-24540
+  g_ink_attn_split_span_l1         24541-24843
+  g16_ink_attn_split_listed        32339-32478
+  g_ink_attention_flash2_ts2       25825-26917  @rdna3 (pre-converted by the arena
+                                  window -- the variant's one converted reader)
+  g_ink_attention_flash2_ts2_rdna4 26918-27931  @rdna4
+  g_ink_attention_flash2_partial   27932-30168  @rdna3 (far)
+  g_ink_attention_flash2_partial_rdna4 30169-32338 @rdna4 (far)
+
+OUT-OF-SCOPE KERNELS (verified not to touch the fp8 pool geometry):
+  SWA ring/cur writers + state-commit kernels -- f16/f32 via @g_gdn_slots
+  g_dsp_kv_store_paged (drafter) -- already 2048 f16
+  g_ink_attention_flash2_far 25210 -- inline-addressed (no offset8 sites); the
+    arena window converted it to 2048; carried through untouched (its compiled
+    object in compile/ is byte-identical to the donor's ref far, sha256 3256b161...)
+  g_ink_kv_prep_store_lv's 3x8x32x4xf32 arena view -- conv-state ring region via
+    @g_gdn_slots, not the KV pool (offsets verified independent of position_bytes)
+
+SIDECAR: the deployed program has NO int8 K-scale sidecar (0 writes; the writers'
+only arena stores are K/V rows). The brief's formula pool*16384 + (plane*pool+slot)*64
+matches the int8-sidecar variant window kvint8-sidecar-20261201, not base.llm
+(BUILD-REPORT §2 site 9 records the same).

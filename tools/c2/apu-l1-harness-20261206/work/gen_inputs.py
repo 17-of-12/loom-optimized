@@ -530,6 +530,27 @@ CALLER_SIZED = {
 CALLER_DTYPE = {"arena": "f8E4M3", "origins": "i32"}
 
 
+def arena_elem(body):
+    """The element type of the kernel's widest %arena view, by byte width -- the same
+    rule bounds.kernel_geometry uses (inlined here so gen_inputs does not import
+    bounds, which imports gen_inputs). None when the kernel has no %arena view
+    (far_zero). Added for the converted f16-geometry variant: the fixture's plane
+    decode must follow the program's own element type, not an assumed fp8 one."""
+    elem, widest = None, 0
+    for line in body:
+        mv = re.search(r"buffer\.view\s+%arena\[[^\]]*\]\s*:\s*buffer\s*->\s*view<([^>,]+)", line)
+        if not mv:
+            continue
+        dims = mv.group(1)
+        e = dims.split("x")[-1]
+        n = 1
+        for d in dims.split("x")[:-1]:
+            n *= int(d) if d.isdigit() else 0
+        if e in ELEM_BYTES and n * ELEM_BYTES[e] > widest:
+            elem, widest = e, n * ELEM_BYTES[e]
+    return elem
+
+
 def arena_plane(sc, env, body):
     """The arena plane size, from `%page_bytes / 16` and from the widest fp8 view of
     %arena. Both are checked; a kernel may view less than a token's row, never more."""
@@ -600,7 +621,7 @@ def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
           "tokens": tokens, "context": context, "pool": pool, "layer": layer,
           "blocks": (context + 15) // 16, "command": command,
           "command_def_line": cmd.line, "arena_plane_bytes": None, "kernels": {},
-          "page_map": page_map}
+          "page_map": page_map, "arena_elem": None}
     if arena_bytes is not None:
         sh["arena_bytes"] = arena_bytes          # the bounds check judges this, not us
 
@@ -622,9 +643,22 @@ def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
                 % (sym, plane, sh["arena_plane_bytes"]))
         if plane is not None:
             sh["arena_plane_bytes"] = plane
-        parsed[kind] = (ks, params, env, grid, block, plane)
+        elem = arena_elem(ks.body)
+        parsed[kind] = (ks, params, env, grid, block, plane, elem)
     if sh["arena_plane_bytes"] is None:
         die("no kernel defines the arena plane size (no %page_bytes, no fp8 view)")
+    # The element type is a fact about the arena the SPEC'D kernels see -- a
+    # mixed-geometry program (the quarantined split: f16 readers over an fp8 writer)
+    # is described world-by-world: the writer stage's table is fp8, the readers'
+    # table is f16. So the consistency check runs over `kernels`, not over every
+    # kernel the layout pass reads (plane size keeps the program-wide rule above).
+    elems = {parsed[k][6] for k in kernels if k in parsed and parsed[k][6] is not None}
+    if len(elems) > 1:
+        die("arena element disagreement among the spec'd kernels %s: %s"
+            % (list(kernels), sorted(elems)))
+    sh["arena_elem"] = next(iter(elems)) if elems else None
+    if sh["arena_elem"] is None:
+        die("no spec'd kernel views %arena (no element type to decode the fixture planes with)")
     sh["arena_plane_bytes_derived"] = sh["arena_plane_bytes"]
     if arena_plane_bytes is not None and arena_plane_bytes != sh["arena_plane_bytes"]:
         die("--arena-plane-bytes %d disagrees with every kernel's derived %d" 
@@ -633,7 +667,7 @@ def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
     for kind in kernels:
         if kind not in parsed:
             die("unknown kernel %r (known: %s)" % (kind, ",".join(KERNELS)))
-        ks, params, env, grid, block, plane = parsed[kind]
+        ks, params, env, grid, block, plane, _elem = parsed[kind]
         bound, via = caller_map(scopes, "kernel:%s" % ks.name, params, cmd_key, cmd)
         checks = assume_ranges(ks.body)
         kn = buffer_sizes(ks.body, env)
@@ -866,11 +900,23 @@ def make_arrays(sh, seed=0x5EED):
         if arena.size == full:
             # only a full-layout arena can be sliced into the reader's k/v planes; an
             # override-sized arena (the bounds-refusal demo) has no k_plane/v_plane and
-            # is never scored as one
-            out["k_plane"] = fp8_e4m3_decode(
+            # is never scored as one. The decode is elem-aware (the converted f16
+            # variant's fixture): an fp8 program stores one byte per value; an f16-
+            # geometry program (2048 B planes) stores two, little-endian. f8E5M2 has
+            # no host decode here and no program in this fleet uses it -- refused.
+            elem = sh.get("arena_elem")
+            if elem == "f8E4M3":
+                decode = fp8_e4m3_decode
+            elif elem == "f16":
+                decode = lambda b: np.frombuffer(np.asarray(b, np.uint8).tobytes(),
+                                                 np.float16)
+            else:
+                die("make_arrays: arena elem %r has no host decode (f8E4M3/f16 only)"
+                    % (elem,))
+            out["k_plane"] = decode(
                 arena[layer * 2 * pool * pb:(layer * 2 + 1) * pool * pb]) \
                 .reshape(pool, KVH, D).astype(np.float16)
-            out["v_plane"] = fp8_e4m3_decode(
+            out["v_plane"] = decode(
                 arena[(layer * 2 + 1) * pool * pb:(layer * 2 + 2) * pool * pb]) \
                 .reshape(pool, KVH, D).astype(np.float16)
     out["pos"] = pos.astype(np.int32)
