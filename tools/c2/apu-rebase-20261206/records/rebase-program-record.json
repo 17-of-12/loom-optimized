@@ -1,0 +1,194 @@
+{
+  "campaign": "apu-rebase-20261206",
+  "half": "program (rebase half one): fp8-KV fork applied to the REFERENCE Inkling program",
+  "date": "2026-12-06",
+  "inputs": {
+    "ref_llm_loom": {
+      "path": "ref/ref.llm.loom",
+      "sha256": "a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5",
+      "bytes": 8009177,
+      "lines": 110125,
+      "kernel_defs": 248,
+      "template_defs": 36,
+      "func_defs": 28
+    },
+    "ref_storage_loom": {
+      "path": "ref/ref.storage.loom",
+      "sha256": "d1b75d6420b892c6b297ed3f73331faa349f0f0f4f514e7a450d8f9327ebc666"
+    },
+    "deployed_fp8_program_reference_only": {
+      "path": "/home/austinsr/models/Inkling-attnv2-pool64-bf/program/llm.loom",
+      "sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360"
+    }
+  },
+  "patcher": {
+    "path": "gen_rebase_fp8.py",
+    "sha256": "98d33699dd9fc0242351d9ca6b48b988615f7d64a0eb39d703c69bf153135a09",
+    "selftest": "PASS (negative A corrupted-site and negative B re-apply both fail closed)",
+    "input_identity_pin": "script refuses to run unless ref llm.loom sha256 == a0c2d09a... and storage == d1b75d64..."
+  },
+  "outputs": {
+    "llm_rebase_fp8": {
+      "path": "out/llm.rebase-fp8.loom",
+      "sha256": "f5a4b38894a01e86b8972a8666bf59925c8ce6e6d05eb62b1de157bccd0b0d08",
+      "bytes": 8017437,
+      "lines": 110226,
+      "kernel_defs": 248
+    },
+    "storage_rebase_fp8": {
+      "path": "out/storage.rebase-fp8.loom",
+      "sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+      "bytes": 12753
+    },
+    "patch_counts": {
+      "path": "records/patch-counts.json",
+      "sha256": "cd8b0e9a00fe62532d3a7a76b73243e974f2da0c5d8e97607ceb969d0c1c0f59"
+    }
+  },
+  "semantic_surface": {
+    "converted_kernel_defs": 13,
+    "writers_fptrunc_e4m3": 3,
+    "paged_reader_kernels_via_g_kv_offset8": 10,
+    "inline_paged_reader_kernels": 4,
+    "kv_position_bytes": "2048 -> 1024 (storage geometry[12] block_bytes 32768 -> 16384)",
+    "protected": "all SWA ring kernels, all g_dsp_* drafter kernels, all templates, original @g_kv_offset (2048) - 311/312 defs byte-identical, g_kv_offset block-identical, @g_kv_offset8 = verbatim 1024 clone"
+  },
+  "compile_evidence": {
+    "compiler": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile (0.3.0)",
+    "target": "amdgpu:gfx1151",
+    "kernels_compiled_ok": 16,
+    "spills": 0,
+    "results": {
+      "g_ink_kv_prep_store": {
+        "status": "OK",
+        "instructions": 297,
+        "spills": 0,
+        "hsaco_bytes": 9192
+      },
+      "g_ink_kv_prep_store_lv": {
+        "status": "OK",
+        "instructions": 304,
+        "spills": 0,
+        "hsaco_bytes": 9192
+      },
+      "g_ink_sconv1_dyn_kv_prep_store": {
+        "status": "OK",
+        "instructions": 597,
+        "spills": 0,
+        "hsaco_bytes": 9208
+      },
+      "g_ink_attention_flash2_ts2": {
+        "status": "OK",
+        "instructions": 3857,
+        "spills": 0,
+        "hsaco_bytes": 29680
+      },
+      "g_ink_attention_flash2_partial": {
+        "status": "OK",
+        "instructions": 8608,
+        "spills": 0,
+        "hsaco_bytes": 62456
+      },
+      "g_ink_attn_split": {
+        "status": "OK",
+        "instructions": 676,
+        "spills": 0,
+        "hsaco_bytes": 9184
+      },
+      "g_ink_attn_direct": {
+        "status": "OK",
+        "instructions": 433,
+        "spills": 0,
+        "hsaco_bytes": 9184
+      },
+      "g_ink_attn_split_span": {
+        "status": "OK",
+        "instructions": 1552,
+        "spills": 0,
+        "hsaco_bytes": 17384
+      },
+      "g16_ink_attn_split_listed": {
+        "status": "OK",
+        "instructions": 422,
+        "spills": 0,
+        "hsaco_bytes": 9200
+      },
+      "g_ink_attention_flash2_far": {
+        "status": "OK",
+        "instructions": 2165,
+        "spills": 0,
+        "hsaco_bytes": 21488
+      },
+      "g_ink_attn_split_span_q1": {
+        "status": "OK",
+        "instructions": 3938,
+        "spills": 0,
+        "hsaco_bytes": 33776
+      },
+      "g_ink_attn_split_span_q2": {
+        "status": "OK",
+        "instructions": 4874,
+        "spills": 0,
+        "hsaco_bytes": 37872
+      },
+      "g_ink_attn_split_span_q4": {
+        "status": "OK",
+        "instructions": 7846,
+        "spills": 0,
+        "hsaco_bytes": 54256
+      },
+      "g_dsp_kv_store_paged": {
+        "status": "OK",
+        "instructions": 298,
+        "spills": 0,
+        "hsaco_bytes": 9192
+      },
+      "g_dsp_attn_split_full": {
+        "status": "OK",
+        "instructions": 565,
+        "spills": 0,
+        "hsaco_bytes": 9192
+      },
+      "g_dsp_attn_split_full_v2": {
+        "status": "OK",
+        "instructions": 4169,
+        "spills": 0,
+        "hsaco_bytes": 33776
+      }
+    }
+  },
+  "isa_evidence": {
+    "drafter_isa_byte_identical_to_ref_build": {
+      "g_dsp_kv_store_paged": "0ebfb2303a2d97ed",
+      "g_dsp_attn_split_full": "13864c7d7d903c7c",
+      "g_dsp_attn_split_full_v2": "64db4f682f3b669f"
+    },
+    "writer_g_ink_kv_prep_store": {
+      "stride_shift": "s_lshl_b64 ...,11 (2048) -> ...,10 (1024)",
+      "store_width": "global_store_b64 x2 (ref) -> global_store_b32 x2 (rebase)",
+      "instruction_count": {
+        "ref": 206,
+        "rebase": 297
+      },
+      "e4m3_packing_sequence": "v_cndmask 0x7f clamp + v_perm_b32 + v_bfi_b32 sign bits, rebase only"
+    },
+    "reader_g_ink_attn_direct": {
+      "loads_ref": "10x b128 + 4x b32 + 3x b64",
+      "loads_rebase": "10x b128 + 6x b32 + 1x b64 (KV loads narrowed; b128 unchanged)"
+    }
+  },
+  "claims": {
+    "structure": {
+      "status": "proved_symbolic",
+      "scope": "312-def inventory, 311 byte-identical, every converted site counted against spec, fail-closed asserts"
+    },
+    "compilation": {
+      "status": "tested",
+      "scope": "16 kernels compile OK on gfx1151, 0 spills"
+    },
+    "runtime_equivalence": {
+      "status": "not_attempted",
+      "scope": "CPU-only lane; L2 content-level equivalence needs a card window; no emulator in SDK 0.3.0 loom-compile"
+    }
+  }
+}
