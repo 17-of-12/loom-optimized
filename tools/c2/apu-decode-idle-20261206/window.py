@@ -326,7 +326,7 @@ def verify_live():
     rc, out, err = sh("python3 - <<'EOF'\n"
                       "import json\n"
                       "d=json.load(open(%r))\n"
-                      "print(d['definition']['options']['model']['path'])\n"
+                      "print(d['model']['path'])\n"
                       "EOF" % PROD_DECK, timeout=60)
     mpath = out.strip()
     pkg = mpath.rsplit("/model.json", 1)[0]
@@ -390,15 +390,17 @@ def main():
         raise SystemExit("units not active: %r - not running this window" % pf["units"])
     rc, out, err = sh("sha256sum %s | cut -d' ' -f1" % PROD_DECK, timeout=60)
     pf["deck_sha"] = out.strip()
-    rc, out, err = sh("python3 -c \"import json;print(json.load(open('%s'))['definition']['options']['model']['path'])\"" % PROD_DECK, timeout=60)
+    rc, out, err = sh("python3 -c \"import json;print(json.load(open('%s'))['model']['path'])\"" % PROD_DECK, timeout=60)
     mpath = out.strip()
+    if not mpath.endswith("/model.json"):
+        raise SystemExit("model path readback failed: %r (stderr: %r)" % (mpath, err.strip()))
     pkg = mpath.rsplit("/model.json", 1)[0]
     rc, out, err = sh("sha256sum %s/program/llm.loom | cut -d' ' -f1" % pkg, timeout=120)
     pf["program_sha"] = out.strip()
     if not pf["program_sha"].startswith(BF_PREFIX):
         raise SystemExit("program sha %r does not start with %s - aborting" %
                          (pf["program_sha"], BF_PREFIX))
-    rc, out, err = sh("python3 -c \"import json;d=json.load(open(%r));o=d['definition']['options'];print(json.dumps({k:o.get(k) for k in ('rows','draft_depth','prefix_cache_capacity','max_sessions','context_length')}))\"" % PROD_DECK, timeout=60)
+    rc, out, err = sh("python3 -c \"import json;d=json.load(open('%s'))['definition'];print(json.dumps({k:d.get(k) for k in ('rows','draft_depth','prefix_cache_capacity','max_sessions','context_capacity','continuation_epochs')}))\"" % PROD_DECK, timeout=60)
     pf["deck_options"] = json.loads(out.strip())
     st, body = http("/readyz", timeout=15)
     pf["readyz"] = st
@@ -414,8 +416,17 @@ def main():
         raise SystemExit("registration %r - not running this window" % pf.get("registration"))
     pf["dmesg_faults"] = dmesg_faults()
     pf["game"] = game_state()
-    if "running: no" not in pf["game"]:
-        raise SystemExit("game state ambiguous (%r) - a game on the GPU invalidates the benchmark" % pf["game"])
+    # The authoritative signal is the game PROCESS. strix-watch fails closed on
+    # gameplay_active when it cannot capture the screen; over headless SSH that is always
+    # (grim needs a display), so gate on the process + the GPU-busy sample, not on gameplay_active.
+    m = re.search(r"^game_process_running=(\S+)", pf["game"], re.M)
+    if m is None or m.group(1) != "no":
+        raise SystemExit("game process state not 'no' (%r) - a game on the GPU invalidates the benchmark"
+                         % pf["game"][:400])
+    m = re.search(r"^gpu_busy_max=(\d+)", pf["game"], re.M)
+    pf["gpu_busy_max"] = int(m.group(1)) if m else None
+    if pf["gpu_busy_max"] is not None and pf["gpu_busy_max"] > 40:
+        raise SystemExit("gpu_busy_max=%d with no game process - investigate before benchmarking" % pf["gpu_busy_max"])
     pf["kfd"] = kfd_holders()
     rc, out, err = sh("df -h $HOME | tail -1", timeout=30)
     pf["df"] = out.strip()
