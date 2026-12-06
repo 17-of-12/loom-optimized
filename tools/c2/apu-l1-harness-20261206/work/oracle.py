@@ -1,37 +1,54 @@
 #!/usr/bin/env python3
-"""oracle.py -- host-side reference for the reduced-shape far chain (arm F).
+"""oracle.py -- host-side reference for the reduced-shape far chain (arm F).  (rev 2)
 
     ./oracle.py inputs            --print the derived shape table
     ./oracle.py gen DIR           --write the fixture arrays + expected.npz
     ./oracle.py check RUNDIR KIND --compare RUNDIR's written buffers against the
                                     reference (KIND = far_zero | far | ts2)
 
-The reference semantics are not invented here; they are the documented kernel semantics
-of the Flash2 family, taken from `tools/c2/fixtures.py` (the C2 fixture generator, whose
-`reference()` this mirrors) and `tools/c2/gen_checks.py` (the C2 instrument):
+REV 2 (REPORT2). Rev 1 mirrored tools/c2/fixtures.py's ts2-family `reference()` onto
+every kernel of the chain. That is wrong for `far` in five ways, measured against the
+listing of arm_f_small.llm (kernel bodies at :25216 far, :25800 far_zero, :25831 ts2):
 
-  out[t,h,d]   = sigmoid(gate[t,h,d]) * o_h(t) / l(t,h)
-  o, l         online-softmax accumulators over keys 0..pos_t, initialised
-                 m = sinks[t,h], l = 1.0 (the sink's own contribution), o = 0
-  scores       (f16(q[t,h]) . K[p,kv]) / sqrt(128),  kv = h // 3        (GQA 3:1)
-  bias         dot(r[t,h], rel_bias[pos_t - p]) for 0 <= pos_t - p < 1024, else 0
-  masked keys  -3.0e38 (the kernel's `%neg_big`, arm_f.llm:25236); softmax in f32 on
-                 device, evaluated here in float64
+  1. far has NO r / rel_bias / sinks / gate / sliding operands at all (its launch
+     signature is tokens, layer, context, pool, q, info, tiles, origins, arena, out,
+     far_m, far_l, far_end -- :25216). The ts2-family reference's sink init (m = sinks,
+     l = 1.0), its rel_bias term and its sigmoid(gate) epilogue describe a kernel that
+     does not exist here.
+  2. far's keys are the arena rows [0, F) reached through the page map, F =
+     ((pos_run_anchor - 1024) / 32) * 32 (:25277-25285), NOT 0..pos_t. With the
+     fixture's anchor at 1152, F = 128: far attends 128 keys per query, and
+     far_end[t] = 128 for every token -- the value the rev-1 oracle called a bug.
+  3. far's scores live in the log2 domain: q is pre-scaled by log2(e)/sqrt(128) =
+     0.12751743082459868 (%c2_s) BEFORE the f16 round-trip, and the softmax uses
+     vector.exp2f (:25393-25442). m is init -3.0e38, l is init 0 (no sink mass),
+     and the running max RATCHETS LAZILY: a 32-key tile's max only raises m when
+     it exceeds m by TAU = 8.0 in the log2 domain (%tau_f, :25650-25654) -- a
+     hysteresis that keeps the rescale branch rare; (l, o) stay exact because they
+     are always normalised at their epoch's m. far_l sums the f32 p (before the
+     P->f16 truncation that only the PV mma sees, :25675/:25696).
+  4. far's `out` is the UNNORMALISED o (there is no divf/rcp anywhere in far; only
+     m_ln = m * ln2 at :25458 and the l fold). ts2 re-normalises after merging.
+  5. far_end is per-token run data, not context - tokens: the owner tile's wave
+     chain (sub 0..7, arm_f_small.llm:25300-25313) publishes the run's F into each
+     16-token slice it covers. Measured directly: probe E3 (all pos 2048 -> 1024
+     everywhere), E4 (stride-2 positions -> per-tile staircase 128..352).
 
-Two arm-F specifics are mirrored on top of it:
+ts2 IS the ts2-family kernel: per-(query,key) score = q.K/sqrt(128) + dot(r,
+rel_bias[p_q - p_k]) for 0 <= p_q - p_k < 1024 (the lane decode at :26296-26330 gives
+dist = p_q - p_k exactly: kpos = base + half + 2*lane, dbase = p_q - base - half,
+d_i = dbase - 2i), causal mask p_k <= p_q (no window mask, sliding = 0), sink
+pseudo-key merge under far_end[anchor] > 0, keys [far_end, pos_last], and epilogue
+out = (o/l) * sigmoid(gate) (logisticf at :26861-26864). Its expected value is the
+full-causal reference of tools/c2/fixtures.py -- PROVIDED the chain inputs are real
+(rev 1 fed it the NaN poison, which is the all-NaN `out` of the reported failure).
+Two rev-1 bugs in att_reference are fixed here: token positions come from the fixture
+(info col 1 = 1152..1279), not arange(t); and the key rows go through the page map.
 
-  * fp8 KV. arm F stores K/V as `view<8x128xf8E4M3>` per token per plane (the far port's
-    fp8 adaptation) and the kernel loads those bytes and extends them to f16
-    (`%nr0_8 = vector.load %lv0_nxt : view<8xf8E4M3> -> vector<8xf8E4M3>` +
-    `vector.extf ... to vector<8xf16>`, arm_f.llm:25609-25612). The fixture is built in
-    fp8, so the f16 values the reference uses are exactly the values the device reads.
-  * the operand sizes come from the program (gen_inputs.py), and check() validates every
-    file it reads against the spec's declared `size_bytes` before comparing.
-
-The known-unemulated device roundings are the ones fixtures.py lists (the P->f16
-truncation before the PV mma, bounded ~5e-4*||V||, and fast expf <= 2 ulp), so results
-are reported as max-abs / max-rel / element counts rather than pass-fail at an invented
-tolerance; `n_exact` counts bit-identical elements.
+Known-unemulated device roundings are the ones fixtures.py lists (P->f16 truncation
+before the PV mma, bounded ~5e-4*||V||; fast exp/exp2f <= 2 ulp; wmma f32 accumulation
+order), so results are reported as max-abs / max-rel / element counts rather than
+pass-fail at an invented tolerance; `n_exact` counts bit-identical elements.
 """
 
 import json
@@ -44,16 +61,187 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_inputs as gi                                              # noqa: E402
 
 D, QH, KVH = 128, 24, 8
-SCALE = 1.0 / np.sqrt(D)
-NEG_BIG = -3.0e38
+SCALE = 1.0 / np.sqrt(D)                    # ts2's %scale = 0.08838834764831843
+NEG_BIG = -3.0e38                           # %neg_big, both kernels
+LOG2E_OVER_SQRT128 = 0.12751743082459868    # far's %c2_s
+LN2 = 0.6931471805599453                    # far's %ln2_f
+FAR_MIN = 1056                              # far's %cFAR_MIN
+EXT = 1024                                  # far's %cEXT
+TS = 8                                      # far's %cTS (owner supercluster)
 
 
-def att_reference(q, r, rb, sinks, gate, k_f16, v_f16, t):
-    """float64 online softmax over keys 0..pos_t -> (t, QH, D) f32.
+# ------------------------------------------------------- program predicate models
+# Faithful ports of the program's own inline helpers (arm_f_small.llm:51390-51530),
+# used to predict far_end from (info, tiles) without running anything.
 
-    `t` (the token count) comes from the shape table, not from q's shape: q is a flat
-    buffer whose element count is t*QH*D, and every operand's size is derived by
-    gen_inputs, so the reference takes t as an input and reshapes to match."""
+def tile_uniform(info, first, tokens):
+    """g_tile_uniform: all 16 tokens of [first, first+16) in range, same row as
+    `first`, positions consecutive from info[first,1], live (col 2 != 0)."""
+    row0, pos0 = int(info[first, 0]), int(info[first, 1])
+    for i in range(16):
+        tv = first + i
+        if tv >= tokens:
+            return False
+        if int(info[tv, 0]) != row0:
+            return False
+        if int(info[tv, 1]) != pos0 + i:
+            return False
+        if int(info[tv, 2]) == 0:
+            return False
+    return True
+
+
+def tile_adjacent(info, first, back, tokens):
+    """g_tile_adjacent: the tile before (back) / after `first` is uniform, same row,
+    and its first position is pos(first) -+ 16. `first` < 16 can never be adjacent
+    backwards (the kernel clamps `other` to `first` itself, whose position is not
+    pos(first) - 16)."""
+    row0, pos0 = int(info[first, 0]), int(info[first, 1])
+    step = 16 if first >= 16 else 0
+    other = first - step if back else first + 16
+    in_range = other < tokens
+    other_c = other if in_range else first
+    uni = tile_uniform(info, other_c, tokens)
+    row_u = int(info[other_c, 0])
+    pos_u = int(info[other_c, 1])
+    pos_want = pos0 - 16 if back else pos0 + 16
+    return bool(uni and in_range and row_u == row0 and pos_u == pos_want)
+
+
+def tile_starts(info, token, tokens):
+    """g_tile_starts: the 16-token tile at `token` is uniform and starts at a
+    position that is a multiple of 16."""
+    if token + 16 > tokens:
+        return False
+    return tile_uniform(info, token, tokens) and int(info[token, 1]) % 16 == 0
+
+
+def program_tile_list(info, tokens):
+    """What @g_attention_fallback_list writes into `tiles` for this info: word 0 =
+    the count, then each tile-start token in order (verified against the compiled
+    kernel by probe_fallback.py for the base shape)."""
+    starts = [t for t in range(tokens) if tile_starts(info, t, tokens)]
+    tiles = np.zeros(tokens, np.int32)
+    tiles[0] = len(starts)
+    tiles[1:1 + len(starts)] = starts
+    return tiles
+
+
+def run_F_model(info, tiles, tokens):
+    """far_end as far (running after far_zero) must have written it.
+
+    The far kernel launches one workgroup per 16-token tile; a workgroup stores only
+    when live0 = listed && owner && pos_a >= cFAR_MIN, where
+      owner = (pos_a/16 % 8 == 0) || (!cont_prev && pos_a/16 % 2 == 0)
+    (:25263-25271). Inside, wave `sub` runs the contiguous-tile chain from the anchor
+    (:25303-25313) and its store is gated by the chain's final ok (%mine): sub s
+    covers tokens [anchor + 16 s, +16) iff s < 8 - pos_a/16 % 8 AND the chain held
+    for s steps. Every covered token gets the RUN's F = ((pos_a - 1024)/32)*32.
+    Uncovered tokens keep what far_zero wrote (0 in a chain; the caller decides).
+
+    Returns (far_end_expected (tokens,) i32 with 0 for uncovered, covered mask)."""
+    far_end = np.zeros(tokens, np.int32)
+    covered = np.zeros(tokens, bool)
+    count = int(tiles[0])
+    for k in range(tokens // 16):
+        if k >= count:
+            continue                                  # not listed
+        anchor = int(tiles[1 + k])
+        pos_a = int(info[anchor, 1])
+        cont_prev = tile_adjacent(info, anchor, True, tokens)
+        starts_run = not cont_prev
+        pos_tile = pos_a // 16
+        owner = (pos_tile % TS == 0) or (starts_run and pos_tile % 2 == 0)
+        if not owner or pos_a < FAR_MIN:
+            continue                                  # not live0: far never stores
+        F = ((pos_a - EXT) // 32) * 32
+        max_sub = TS - pos_tile % TS
+        # chain length L: how many forward steps stay adjacent and in range
+        L, cur = 0, anchor
+        while cur + 16 < tokens and tile_adjacent(info, cur, False, tokens):
+            cur += 16
+            L += 1
+        for s in range(TS):
+            if s >= max_sub or s > L:
+                continue                              # %mine false for this wave
+            ft = anchor + 16 * s
+            far_end[ft:ft + 16] = F
+            covered[ft:ft + 16] = True
+    return far_end, covered
+
+
+# ---------------------------------------------------------------- the references
+
+def far_reference(q, k_f16, v_f16, page_map, F_per_token, t):
+    """far's own outputs, in the kernel's own terms.
+
+    Per (token, head): keys are the arena rows [0, F) reached through the page map
+    (page p -> rows map[p]*16 .. map[p]*16+15), scores are the log2-domain
+    q'.K with q' = f16(q * log2(e)/sqrt(128)) -- the pre-scale BEFORE the f16
+    round-trip is what the device does (:25393-25442).
+
+    The running max is NOT a strict max: the loop ratchets m only when a 32-key
+    tile's max exceeds m by TAU = 8.0 (log2 domain) -- `%mt = m + tau_f;
+    %mv = tmax > mt; %mn = select(mv, max(m, tmax), m)` (:25650-25654). That is a
+    hysteresis that keeps the rescale branch rare; the softmax stays exact because
+    (l, o) are always normalised at the m of their epoch (shift invariance), and
+    ts2 re-normalises at mi = max(far_m, sinks) when it merges. Measured: E0's
+    far_m for heads whose strict max differs from the lazy max (e.g. head 1:
+    strict 13.5341, lazy 8.1000) matches the lazy value to 6 decimals, and
+    far_l/out match at that lazy m (head 1: l 81.5897 both ways).
+
+    far_m = m * ln2, far_l = l, out = o UNNORMALISED. Tokens with F <= 0 are never
+    written by far: they keep the staged poison (NaN), which is what the check
+    compares against."""
+    qd = (q.reshape(t, QH, D) * LOG2E_OVER_SQRT128).astype(np.float16).astype(np.float64)
+    kk = k_f16.reshape(k_f16.shape[0], KVH, D).astype(np.float64)
+    vv = v_f16.reshape(v_f16.shape[0], KVH, D).astype(np.float64)
+    far_m = np.full((t, QH), np.nan, np.float32)
+    far_l = np.full((t, QH), np.nan, np.float32)
+    out = np.full((t, QH, D), np.nan, np.float32)
+    pool = kk.shape[0]
+    TAU = 8.0
+    for tok in range(t):
+        F = int(F_per_token[tok])
+        if F <= 0:
+            continue
+        rows = np.concatenate([np.arange(int(page_map[p]) * 16,
+                                         int(page_map[p]) * 16 + 16)
+                               for p in range(F // 16)])
+        if rows.max() >= pool:
+            raise SystemExit("oracle: REFUSE page map reaches row %d >= pool %d"
+                             % (rows.max(), pool))
+        for kv in range(KVH):
+            sc2 = kk[rows, kv] @ qd[tok, kv * 3:(kv * 3 + 3)].T      # (F, 3)
+            for j in range(3):
+                h = kv * 3 + j
+                s = sc2[:, j]
+                # lazy ratchet over 32-key tiles, exactly as the loop does it
+                m = NEG_BIG
+                for kt in range(0, F, 32):
+                    tmax = s[kt:kt + 32].max()
+                    if tmax > m + TAU:
+                        m = max(m, tmax)
+                e = np.exp2(s - m)
+                far_m[tok, h] = np.float32(m * LN2)
+                # far_l is the sum of the f32 p (:25675 %ls = reduce<addf> %p,
+                # BEFORE the fptrunc); only the PV mma sees the f16 P (:25696).
+                far_l[tok, h] = np.float32(e.sum())
+                out[tok, h] = (e.astype(np.float16).astype(np.float64)
+                               @ vv[rows, kv]).astype(np.float32)
+    return far_m, far_l, out
+
+
+def att_reference(q, r, rb, sinks, gate, k_f16, v_f16, t, pos, page_map=None):
+    """ts2's expected `out`: float64 online softmax over the full causal key set.
+
+    This is the merged result: ts2's keys [far_end, pos_last] union far's keys
+    [0, far_end) is [0, pos_t], and every far key has p_q - p_k >= 1025 (far_end <=
+    pos_anchor - 1024, q >= pos_anchor), so the rel_bias term -- applied by ts2 only
+    to its own keys, and by this reference to keys with 0 <= dist < 1024 -- never
+    touches a far key either way. `pos` are the fixture's absolute positions (info
+    col 1); rev 1 used arange(t) and so scored the wrong mask and the wrong bias
+    distances. page_map (optional) maps a key position's page to its arena rows."""
     ctx = k_f16.shape[0]
     qd = q.reshape(t, QH, D).astype(np.float16).astype(np.float64)
     rd = r.reshape(t, QH, 16).astype(np.float64)
@@ -61,19 +249,23 @@ def att_reference(q, r, rb, sinks, gate, k_f16, v_f16, t):
     gd = gate.reshape(t, QH, D).astype(np.float64)
     kk = k_f16.reshape(ctx, KVH, D).astype(np.float64)
     vv = v_f16.reshape(ctx, KVH, D).astype(np.float64)
+    if page_map is not None:
+        rows_of = lambda kp: int(page_map[kp // 16]) * 16 + kp % 16   # noqa: E731
+    else:
+        rows_of = lambda kp: kp                                            # noqa: E731
     out = np.zeros((t, QH, D), np.float64)
+    p = np.asarray(pos).reshape(t, 1).astype(np.int64)
     ckey = 4096
     for h in range(QH):
         kv = h // 3
-        kk_h, vv_h = kk[:, kv], vv[:, kv]
-        p = np.arange(t)[:, None]                     # token i sits at position i
         m = sk[:, h].copy()[:, None]
         l = np.ones((t, 1))
         o = np.zeros((t, D))
         for kc in range(0, ctx, ckey):
             je = min(kc + ckey, ctx)
             jc = np.arange(kc, je)
-            sc = (qd[:, h] @ kk_h[kc:je].T) * SCALE
+            krows = np.array([rows_of(int(x)) for x in jc])
+            sc = (qd[:, h] @ kk[krows, kv].T) * SCALE
             dist = p - jc
             sel = (dist >= 0) & (dist < 1024)
             if sel.any():
@@ -84,51 +276,21 @@ def att_reference(q, r, rb, sinks, gate, k_f16, v_f16, t):
             alpha = np.exp(m - m_new)
             ec = np.exp(sc - m_new)
             l = l * alpha + ec.sum(axis=1, keepdims=True)
-            o = o * alpha + ec @ vv_h[kc:je]
+            o = o * alpha + ec @ vv[krows, kv]
             m = m_new
         out[:, h] = (o / l) * (1.0 / (1.0 + np.exp(-gd[:, h])))
     return out.astype(np.float32)
 
 
-def ml_reference(q, r, rb, sinks, k_f16, t):
-    """far's own outputs (m, l) per (token, head) -- the same recurrence, no V/gate."""
-    ctx = k_f16.shape[0]
-    qd = q.reshape(t, QH, D).astype(np.float16).astype(np.float64)
-    rd = r.reshape(t, QH, 16).astype(np.float64)
-    sk = sinks.reshape(t, QH).astype(np.float64)
-    kk = k_f16.reshape(ctx, KVH, D).astype(np.float64)
-    far_m = np.zeros((t, QH), np.float32)
-    far_l = np.zeros((t, QH), np.float32)
-    ckey = 4096
-    for h in range(QH):
-        kk_h = kk[:, h // 3]
-        p = np.arange(t)[:, None]
-        m = sk[:, h].copy()[:, None]
-        l = np.ones((t, 1))
-        for kc in range(0, ctx, ckey):
-            je = min(kc + ckey, ctx)
-            jc = np.arange(kc, je)
-            sc = (qd[:, h] @ kk_h[kc:je].T) * SCALE
-            dist = p - jc
-            sel = (dist >= 0) & (dist < 1024)
-            if sel.any():
-                rbi = np.where(sel, dist, 0)
-                sc = sc + np.where(sel, np.einsum("cd,ckd->ck", rd[:, h], rb[rbi]), 0.0)
-            sc = np.where(jc[None, :] <= p, sc, NEG_BIG)
-            m_new = np.maximum(m, sc.max(axis=1, keepdims=True))
-            l = l * np.exp(m - m_new) + np.exp(sc - m_new).sum(axis=1, keepdims=True)
-            m = m_new
-        far_m[:, h] = m[:, 0].astype(np.float32)
-        far_l[:, h] = l[:, 0].astype(np.float32)
-    return far_m, far_l
+# ---------------------------------------------------------------- expectations
 
-
-def expectations(sh=None, arrays=None, kinds=None):
+def expectations(sh=None, arrays=None, kinds=None, chained=True):
     """{(kind, buffer): array} -- what each kernel must have written after a run.
 
-    The shapes come from the shape table (gen_inputs derives them from the program), and
-    only the kernels in `kinds` (default: every kernel the program defines) are scored.
-    A kernel whose inputs the reference cannot use is skipped rather than guessed."""
+    `chained` says whether far_zero ran ahead of far (the pipeline order): an
+    uncovered far_end entry then reads back 0 (far_zero's), not the -1 poison.
+    far_m/far_l/out are NaN for uncovered tokens either way: far never writes them
+    and the staged poison survives."""
     sh = sh or gi.shape_table()
     arrays = arrays if arrays is not None else gi.make_arrays(sh)
     kinds = tuple(kinds) if kinds else tuple(sh["kernels"])
@@ -146,34 +308,40 @@ def expectations(sh=None, arrays=None, kinds=None):
         # the fixture poisons it with 0xff and the run must overwrite every entry.
         out[("far_zero", "far_end")] = np.zeros(t, np.int32)
 
-    q = shaped("q", (t, QH, D))
-    r = shaped("r", (t, QH, 16))
-    rb = shaped("rel_bias", (1024, 16))
-    sinks = shaped("sinks", (t, QH))
-    gate = shaped("gate", (t, QH, D))
+    info = shaped("info", (t, 4))
+    tiles = shaped("tiles", (t,))
     k_f16 = arrays.get("k_plane")
     v_f16 = arrays.get("v_plane")
-    if k_f16 is None or v_f16 is None:
+    if info is None or tiles is None or k_f16 is None or v_f16 is None:
         return out
-    can_att = all(x is not None for x in (q, r, rb, sinks, gate))
-    if can_att and ("far" in kinds or "ts2" in kinds):
-        att = att_reference(q, r, rb, sinks, gate, k_f16, v_f16, t)
-        att_flat = att.reshape(t, QH * D)
-        if "far" in kinds:
-            # far publishes the online-softmax state and the attention output tile
-            far_m, far_l = ml_reference(q, r, rb, sinks, k_f16, t)
-            out[("far", "far_m")] = far_m
-            out[("far", "far_l")] = far_l
-            if ("far", "far_end") in arrays or True:
-                out[("far", "far_end")] = np.full(
-                    arrays["far_end"].size if "far_end" in arrays else t,
-                    sh["context"] - sh["tokens"], np.int32)                     if arrays.get("far_end") is not None and \
-                    arrays["far_end"].size == t else np.zeros(0, np.int32)
-            out[("far", "out")] = att_flat
-        if "ts2" in kinds:
-            # ts2 merges the far state into att; with only far keys in play the merged
-            # value is the same att -- reproducing it IS the far -> ts2 link under test.
-            out[("ts2", "out")] = att_flat
+    page_map = np.asarray(arrays["origins"])[10:10 + sh["blocks"]]
+
+    if "far" in kinds:
+        far_end_exp, covered = run_F_model(info, tiles, t)
+        if not chained:
+            far_end_exp = np.where(covered, far_end_exp, -1).astype(np.int32)
+        q = shaped("q", (t, QH, D))
+        if q is None:
+            return out
+        far_m, far_l, o = far_reference(q, k_f16, v_f16, page_map, far_end_exp, t)
+        out[("far", "far_end")] = far_end_exp
+        out[("far", "far_m")] = far_m
+        out[("far", "far_l")] = far_l
+        out[("far", "out")] = o.reshape(t, QH * D)
+
+    if "ts2" in kinds:
+        q = shaped("q", (t, QH, D))
+        r = shaped("r", (t, QH, 16))
+        rb = shaped("rel_bias", (1024, 16))
+        sinks = shaped("sinks", (t, QH))
+        gate = shaped("gate", (t, QH, D))
+        if all(x is not None for x in (q, r, rb, sinks, gate)):
+            pos = arrays.get("pos")
+            if pos is None:
+                pos = gi.context_pos(sh)
+            att = att_reference(q, r, rb, sinks, gate, k_f16, v_f16, t, pos,
+                                page_map=None)
+            out[("ts2", "out")] = att.reshape(t, QH * D)
     return out
 
 
@@ -184,16 +352,20 @@ def compare(actual, expected):
         raise SystemExit("oracle: REFUSE shape %s != expected %s" % (a.shape, e.shape))
     abs_err = np.abs(a - e)
     denom = np.maximum(np.abs(e), 1e-6)
+    nan_e = np.isnan(e)
     return {"n": int(a.size),
             "n_exact": int((a == e).sum()),
-            "max_abs": float(abs_err.max()),
-            "mean_abs": float(abs_err.mean()),
-            "max_rel": float((abs_err / denom).max()),
-            "n_over_1e-3": int((abs_err > 1e-3).sum()),
-            "n_over_1e-2": int((abs_err > 1e-2).sum())}
+            "n_expected_nan": int(nan_e.sum()),
+            "n_got_nan_where_expected_number": int((np.isnan(a) & ~nan_e).sum()),
+            "n_got_number_where_expected_nan": int(((~np.isnan(a)) & nan_e).sum()),
+            "max_abs": float(abs_err[~nan_e].max()) if (~nan_e).any() else 0.0,
+            "mean_abs": float(abs_err[~nan_e].mean()) if (~nan_e).any() else 0.0,
+            "max_rel": float((abs_err / denom)[~nan_e].max()) if (~nan_e).any() else 0.0,
+            "n_over_1e-3": int((abs_err[~nan_e] > 1e-3).sum()),
+            "n_over_1e-2": int((abs_err[~nan_e] > 1e-2).sum())}
 
 
-def check(rundir, kind):
+def check(rundir, kind, chained=True):
     """Compare the buffers `rundir` holds for step `kind` against the reference."""
     spec_p = os.path.join(rundir, "spec.json")
     if not os.path.exists(spec_p):
@@ -207,7 +379,7 @@ def check(rundir, kind):
                         expect_sha=meta["program_sha256"],
                         command=meta["shape"].get("command", "llm_advance"))
     arrays = gi.make_arrays(sh)
-    exp = expectations(sh, arrays, kinds=(kind,))
+    exp = expectations(sh, arrays, kinds=(kind,), chained=chained)
     rows = []
     for a in spec["args"]:
         if a["type"] != "buffer" or a["role"] not in ("output", "rw"):
@@ -260,8 +432,9 @@ def main(argv):
               % (out, len(arrays), len(exp)))
         return 0
     if cmd == "check":
-        return 0 if check(argv[2], argv[3]) is not None else 1
-    raise SystemExit("usage: oracle.py {inputs|gen DIR|check RUNDIR KIND}")
+        chained = "--unchained" not in argv
+        return 0 if check(argv[2], argv[3], chained=chained) is not None else 1
+    raise SystemExit("usage: oracle.py {inputs|gen DIR|check RUNDIR KIND [--unchained]}")
 
 
 if __name__ == "__main__":

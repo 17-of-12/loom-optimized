@@ -1,30 +1,46 @@
 #!/usr/bin/env python3
-"""controls.py -- the negative controls for the L1 harness (task item 5).
+"""controls.py -- the negative controls for the L1 harness (task item 5).  (rev 2)
 
 A harness that only ever shows green runs proves nothing: an oracle can agree with a
 kernel for the wrong reason. Each control here injects one specific defect, reruns the
 affected kernel through the bridge, and reports whether the harness noticed. The
 evidence is the pair of captured outputs plus the verdict, written to controls.json.
 
-A  skip-far-zero    `far` reads `far_end`, the buffer `far_zero` publishes (role "rw":
-                    the same file far_zero wrote). Run `far` once after `far_zero`
-                    (far_end = 0) and once with far_zero skipped (far_end left at the
-                    0xff poison, i.e. -1 as int32 -- exactly the state a previous epoch
-                    leaves behind if the zeroing step is skipped). `far` publishes
-                    far_end itself, so the two runs must disagree; if they agree, the
-                    harness cannot see the stat the protocol is built on.
-B  wrong-page       `origins` holds the page map (record word 8 = 40, then block i ->
-                    physical page i). Remap every block to (i + 1) % blocks: every K/V
-                    value the kernel reads through the map changes, so far_m / far_l /
-                    out must change. Identical bytes would mean the kernel never read
-                    the arena the harness handed it.
-C  cfar-min         cFAR_MIN 1056 / 1024 / 32. The program is regenerated at pool 1055
-                    and pool 1056 with gen_reduced (fail-closed), `far` is compiled for
-                    gfx1151 from each, and run. The far key count `far` publishes has to
-                    move with the boundary -- an off-by-one in the 1024/32 split is only
-                    catchable if the harness is sensitive to the context size.
+REV 2. Rev 1's control A could not fire: it "skipped far_zero" by leaving the 0xff
+poison in far_end, but `far` never reads far_end (its only far_end op is the view.store
+of F at arm_f_small.llm:25774-25775; zero view.loads in the kernel body) and it
+republishes every entry a live run covers -- probe E1 staged far_end with 0xAAAAAAAA
+and all 128 entries came back 128, zero poison left. For this shape (one fully covered
+run) skipping far_zero is therefore genuinely unobservable, and rev 1 said so only in
+a note. Rev 2 replaces it with the control that IS observable -- ts2 branches on
+far_end[anchor] (`has_far_init = far_pos > 0`, :25952-25956) and takes a different
+code path:
 
-Usage:  ./controls.py [--only A,B] [--out DIR] [--timeout 600]
+  A  far_end consumption by ts2. A1 = the chained ts2 (far_end = 128 + far's real
+     far_m/far_l/out, from chain.py); A2 = ts2 with far_end = 0 and the far state at
+     poison (exactly the state far_zero leaves if far publishes nothing). Both must
+     match the same oracle reference (the union of key sets is [0, pos_t] either way)
+     but their `out` bytes MUST differ: identical bytes would mean ts2 never read
+     far_end. A3 records the rev-1 failure mode on purpose: the original harness's
+     standalone ts2 run (far_end = -1 poison + NaN far state) must come back all-NaN
+     -- that is the reported failure, reproduced from the diagnosed mechanism.
+  B  wrong-page (unchanged from rev 1): remap every block to (i + 1) % blocks; every
+     K/V byte far reads changes, so out/far_m/far_l must change. far_end holds
+     positions, not values, and is judged separately.
+  C  cFAR_MIN boundary, made observable. Rev 1 regenerated the program at pool 1055
+     and 1056 and ran far with context = pool: positions then only reach pool - 1 =
+     1054/1055, both below cFAR_MIN = 1056, so far published NOTHING at either pool
+     and far_end read back the poison in both runs -- measured, not guessed: the two
+     far_end files were byte-identical. The boundary is on the run's anchor POSITION,
+     which the harness controls with --context without touching the program. Rev 2
+     runs the same hsaco at context 1168 (positions 1040..1167: only tile 7's anchor
+     1152 is >= 1056) and context 1184 (positions 1056..1183: tile 0's anchor 1056
+     is >= 1056). far_end must differ AND must match oracle.run_F_model exactly at
+     both contexts.
+
+Usage:  ./controls.py [--only A,B,C] [--out DIR] [--timeout 600]
+        A needs chain.py's run dirs (runs/chain/chain_results.json); if absent it
+        runs chain.py itself.
 """
 
 import argparse
@@ -41,30 +57,28 @@ sys.path.insert(0, HERE)
 import gen_inputs as gi   # noqa: E402
 import oracle as orcl     # noqa: E402
 
-LOOM_COMPILE = "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile"
 DEFAULT_PROGRAM = os.path.join(HERE, "arm_f_small.llm")
-# the program under test; gen_reduced refuses anything that is not this file
-ORIG_PROGRAM = "/home/user/projects/loom-optimized/tools/c2/apu-far-port-20261205/work/arm_f.llm"
+CFAR_MIN = 1056          # 1024 aligned + 32, far's %cFAR_MIN (:25234)
 
 
-def raw(rundir, name):
-    p = os.path.join(rundir, "%s.raw" % name)
-    return None if not os.path.exists(p) else open(p, "rb").read()
-
-
-def fingerprint(rundir, kind):
+def fingerprint(rundir, kind, chained=False):
     """sha256 of every buffer the kernel was supposed to write, plus the oracle rows."""
     spec = json.load(open(os.path.join(rundir, "spec.json")))
     fp = {a["name"]: gi.sha256_file(os.path.join(rundir, os.path.basename(a["file"])))
           for a in spec["args"]
           if a["type"] == "buffer" and a["role"] in ("output", "rw")
           and os.path.exists(os.path.join(rundir, os.path.basename(a["file"])))}
-    return fp, orcl.check(rundir, kind)
+    return fp, orcl.check(rundir, kind, chained=chained)
 
 
 def run_variant(tag, program, kind, mutate, out, preset, hsaco_dir, timeout,
-                tokens=128, context=1280, pool=1280, command="llm_advance"):
-    """One (shape, mutation) -> run dir -> emulator run -> fingerprint. Bound by timeout."""
+                tokens=128, context=1280, pool=1280, command="llm_advance",
+                chained=False, prespec=None):
+    """One (shape, mutation) -> run dir -> emulator run -> fingerprint. Bound by timeout.
+
+    `prespec`: optional {buffer_name: raw_file_path} staged INTO the run dir after
+    write_run (before the run) -- how a chained input is fed from another kernel's
+    writeback. The spec's role for such a buffer must already be input/rw."""
     sh = gi.shape_table(program, tokens, context, pool, None, command)
     arrays = mutate(gi.make_arrays(sh))
     hs = gi.find_hsaco(hsaco_dir, kind)
@@ -74,11 +88,14 @@ def run_variant(tag, program, kind, mutate, out, preset, hsaco_dir, timeout,
     if os.path.isdir(d):
         shutil.rmtree(d)
     d, _ = gi.write_run(sh, kind, preset, hs, out, arrays, suffix=tag)
+    if prespec:
+        for name, src in prespec.items():
+            shutil.copy2(src, os.path.join(d, "%s.raw" % name))
     rc, txt = gi.run_one(d, os.path.join(d, "spec.json"), preset, timeout,
                          log=os.path.join(d, "run.log"))
     fp, rows = ({}, [])
     if rc == 0:
-        fp, rows = fingerprint(d, kind)
+        fp, rows = fingerprint(d, kind, chained=chained)
     return {"tag": tag, "kind": kind, "rundir": d, "run_rc": rc,
             "run": [l for l in txt.strip().split("\n") if l][-1] if txt else "",
             "outputs": fp, "oracle_rows": rows}
@@ -86,46 +103,57 @@ def run_variant(tag, program, kind, mutate, out, preset, hsaco_dir, timeout,
 
 # ---------------------------------------------------------------- A
 def control_a(out, preset, hdir, timeout):
-    """far and ts2 run with and without the far_zero step that precedes them.
-
-    far_zero publishes `far_end` (role "rw" in both specs). Skipping it leaves the
-    previous epoch's value -- here the 0xff poison, -1 as int32 -- in place of the 0
-    the protocol requires. `far` turns out not to read it (it recomputes and republishes
-    the same bytes either way), while `ts2` is the real consumer, so the control is run
-    against both and each verdict is reported separately."""
-    variants = {}
-    for kind in ("far", "ts2"):
-        chained = run_variant("A_with_far_zero", DEFAULT_PROGRAM, kind, lambda a: a,
-                              out, preset, hdir, timeout)
-
-        def skip(a):
-            a["far_end"] = np.full((chained_tokens(DEFAULT_PROGRAM),), -1, np.int32)
-            return a
-        skipped = run_variant("A_no_far_zero", DEFAULT_PROGRAM, kind, skip,
-                              out, preset, hdir, timeout)
-        same = [k for k in chained["outputs"]
-                if k in skipped["outputs"] and chained["outputs"][k] == skipped["outputs"][k]]
-        variants[kind] = {
-            "with_far_zero": chained,
-            "without_far_zero": skipped,
-            "identical_buffers": same,
-            # the kernel noticed the stale stat if any buffer it writes changed
-            "fired": bool(chained["outputs"]) and len(same) < len(chained["outputs"]),
-        }
+    """ts2 must branch on far_end: published (128) vs zeroed (0) -> different bytes."""
+    chain_json = os.path.join(HERE, "runs", "chain", "chain_results.json")
+    if not os.path.exists(chain_json):
+        r = subprocess.run([sys.executable, os.path.join(HERE, "chain.py"),
+                            "--preset", preset, "--timeout", str(timeout)],
+                           capture_output=True, text=True, timeout=4 * timeout)
+        if r.returncode != 0:
+            return {"control": "A_far_end_consumption", "fired": False,
+                    "error": "chain.py failed: %s" % (r.stderr or r.stdout)[:400]}
+    chain = json.load(open(chain_json))
+    far_dir = chain["far"]["rundir"]
+    a1_dir = chain["ts2"]["rundir"]
+    # A1: re-fingerprint the chained ts2 (far_end = 128 + real far state)
+    a1_fp, a1_rows = fingerprint(a1_dir, "ts2", chained=True)
+    # A2: ts2 with far_end = 0 and the far state at poison -- the state far_zero
+    # leaves behind when far publishes nothing.
+    def zero_far_end(a):
+        a["far_end"] = np.zeros(a["far_end"].size, np.int32)
+        return a
+    a2 = run_variant("A2_far_end_zero", DEFAULT_PROGRAM, "ts2", zero_far_end,
+                     out, preset, hdir, timeout, chained=True)
+    a1_sha = a1_fp.get("out")
+    a2_sha = a2["outputs"].get("out")
+    fired = bool(a1_sha and a2_sha and a1_sha != a2_sha)
+    # A3: the rev-1 failure mode, read from the original standalone ts2 run
+    a3 = {"note": "original harness ts2 run: far_end staged -1 (poison) + NaN "
+                  "far_m/far_l/att; has_far_init true -> NaN state -> all-NaN out"}
+    orig = os.path.join(HERE, "runs", "gfx1151", "ts2")
+    if os.path.exists(os.path.join(orig, "out.raw")):
+        fe = np.fromfile(os.path.join(orig, "far_end.raw"), dtype=np.int32)
+        o = np.fromfile(os.path.join(orig, "out.raw"), dtype=np.float32)
+        a3.update({"rundir": orig, "far_end_uniq": np.unique(fe)[:4].tolist(),
+                   "out_all_nan": bool(np.isnan(o).all()), "out_n": int(o.size)})
     return {
-        "control": "A_skip_far_zero",
-        "expectation": "far_end is the state far_zero publishes for the epoch; if it is "
-                       "stale, every kernel that reads it must produce different output",
-        "per_kernel": variants,
-        "fired": any(v["fired"] for v in variants.values()),
-        "note": "far writes far_end but never reads it (identical outputs in both "
-                "variants); ts2 is the kernel that consumes it",
+        "control": "A_far_end_consumption",
+        "expectation": "ts2 branches on far_end[anchor] > 0 (:25952-25956): published "
+                       "(128) merges far's state, zeroed takes the sink path. Both "
+                       "paths must match the oracle reference (same key union); their "
+                       "out bytes must differ.",
+        "A1_chained": {"rundir": a1_dir, "outputs": a1_fp, "oracle_rows": a1_rows},
+        "A2_far_end_zero": a2,
+        "A3_rev1_poison_repro": a3,
+        "skip_far_zero_observable": False,
+        "skip_far_zero_evidence": "far never reads far_end (one view.store at "
+                                  ":25774-25775, zero loads in the body) and republishes "
+                                  "every covered entry: probe E1 staged 0xAAAAAAAA and "
+                                  "all 128 entries came back 128 (runs/probe/gfx1151/"
+                                  "far_E1). For a fully covered run, skipping far_zero "
+                                  "is unobservable -- stated, with the receipt.",
+        "fired": fired,
     }
-
-
-def chained_tokens(program):
-    """Token count of the program's shape table (needed to size a mutated far_end)."""
-    return gi.shape_table(program)["tokens"]
 
 
 # ---------------------------------------------------------------- B
@@ -164,62 +192,61 @@ def control_b(out, preset, hdir, timeout):
 
 
 # ---------------------------------------------------------------- C
-CFAR_MIN = 1056          # 1024 aligned + 32, the far/near split in arm_f.llm
-
-
 def control_c(out, preset, timeout):
-    """The cFAR_MIN boundary: regenerate the program at pool 1055 and 1056 and run far."""
+    """The cFAR_MIN boundary on the run anchor position: context 1168 vs 1184.
+
+    Same hsaco, same program, same tile list (positions 1040+t and 1056+t are both
+    16-aligned, so g_attention_fallback_list authors [8, 0, 16, ..., 112] at both --
+    verified by probe_fallback.py for the base shape and modeled by
+    oracle.tile_starts). At context 1168 only tile 7's anchor (position 1152) is
+    >= cFAR_MIN; at 1184 tile 0's anchor (1056) is too. far_end must differ and must
+    match oracle.run_F_model exactly at both."""
     rows = {}
-    for pool in (CFAR_MIN - 1, CFAR_MIN):
-        prog = os.path.join(out, "controls", "arm_f_p%d.llm" % pool)
-        os.makedirs(os.path.dirname(prog), exist_ok=True)
-        try:
-            gi_r = subprocess.run([sys.executable, os.path.join(HERE, "gen_reduced.py"),
-                                   "--program", ORIG_PROGRAM, "--out", prog,
-                                   "--pool", str(pool), "--layers", "1"],
-                                  capture_output=True, text=True, timeout=600)
-        except subprocess.TimeoutExpired:
-            rows[pool] = {"gen": "timeout"}
-            continue
-        if gi_r.returncode != 0:
-            rows[pool] = {"gen": "refused",
-                          "message": (gi_r.stderr or gi_r.stdout).strip()[:600]}
-            continue
-        hdir = os.path.join(out, "controls", "compile_p%d" % pool)
-        os.makedirs(hdir, exist_ok=True)
-        log = os.path.join(hdir, "far.log")
-        try:
-            c = subprocess.run([LOOM_COMPILE, prog, "--target=amdgpu:gfx1151",
-                                "--format=amdgpu-hsaco", "--root=@g_ink_attention_flash2_far",
-                                "--output=%s/arm_f_p%d.g_ink_attention_flash2_far.hsaco" % (hdir, pool)],
-                               capture_output=True, text=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            rows[pool] = {"gen": "ok", "compile": "timeout"}
-            continue
-        open(log, "w").write(c.stdout + c.stderr)
-        if c.returncode != 0:
-            rows[pool] = {"gen": "ok", "compile": "failed",
-                          "message": (c.stderr or c.stdout).strip().split("\n")[0][:300]}
-            continue
-        r = run_variant("C_pool%d" % pool, prog, "far", lambda a: a,
-                        out, preset, hdir, timeout, context=pool, pool=pool)
-        rows[pool] = {"gen": "ok", "compile": "ok", "run": r}
-    ok = all(isinstance(v, dict) and v.get("compile") in ("ok",) for v in rows.values())
+    # context 1168 -> positions 1040..1167 (tile-0 anchor 1040 < 1056);
+    # context 1184 -> positions 1056..1183 (tile-0 anchor 1056 >= 1056).
+    # Both keep 16-aligned positions, so the authored tile list [8, 0, 16, ..., 112]
+    # is what g_attention_fallback_list writes at either context.
+    for ctx in (1168, 1184):
+        r = run_variant("C_ctx%d" % ctx, DEFAULT_PROGRAM, "far", lambda a: a,
+                        out, preset, os.path.join(HERE, "compile1151_small"), timeout,
+                        context=ctx, chained=False)
+        rows[ctx] = r
+    ok = all(r["run_rc"] == 0 for r in rows.values())
     fired = False
-    if ok and len(rows) == 2:
-        a, b = (rows[CFAR_MIN - 1]["run"]["outputs"].get("far_end"),
-                rows[CFAR_MIN]["run"]["outputs"].get("far_end"))
-        fired = bool(a is not None and b is not None and a != b)
+    exact = False
+    if ok:
+        fe = {}
+        for ctx, r in rows.items():
+            p = os.path.join(r["rundir"], "far_end.raw")
+            fe[ctx] = np.fromfile(p, dtype=np.int32)
+        fired = not np.array_equal(fe[1168], fe[1184])
+        # exactness: every entry must equal the run_F_model prediction
+        exact = True
+        for ctx, r in rows.items():
+            sh = gi.shape_table(DEFAULT_PROGRAM, 128, ctx, 1280, None, "llm_advance")
+            arrays = gi.make_arrays(sh)
+            info = arrays["info"].reshape(128, 4)
+            exp, cov = orcl.run_F_model(info, arrays["tiles"], 128)
+            exp = np.where(cov, exp, -1).astype(np.int32)
+            if not np.array_equal(fe[ctx], exp):
+                exact = False
     return {
-        "control": "C_cfar_min_off_by_one",
+        "control": "C_cfar_min_boundary_on_position",
         "cFAR_MIN": CFAR_MIN,
-        "expectation": "the far path covers floor-ish(pool/16)*16 - 32 keys below the "
-                       "cFAR_MIN boundary and the full pool at it, so far_end/far_m must "
-                       "change between pool 1055 and pool 1056",
-        "pool_1055": rows.get(CFAR_MIN - 1),
-        "pool_1056": rows.get(CFAR_MIN),
+        "expectation": "far publishes only for runs whose anchor position >= 1056; "
+                       "context 1168 (anchors 1040..1152) publishes tile 7's F = 128 "
+                       "over tokens 112..127; context 1184 (anchors 1056..1168) "
+                       "publishes tile 0's F = 32 over tokens 0..95 and tile 6's "
+                       "F = 128 over 96..127. The two far_end files must differ AND "
+                       "match oracle.run_F_model entry for entry.",
+        "context_1168": rows.get(1168),
+        "context_1184": rows.get(1184),
         "fired": bool(fired),
-        "note": None if ok else "not both pools produced a runnable far hsaco",
+        "matches_run_F_model_exactly": bool(exact and ok),
+        "rev1_note": "rev 1 varied pool (1055/1056) with context = pool: positions "
+                     "only reached 1054/1055, both < 1056, so far published nothing "
+                     "and both far_end files were the identical poison -- the control "
+                     "could not fire. Measured, see runs/controls/gfx1151/far_C_pool*/.",
     }
 
 
@@ -248,7 +275,9 @@ def main():
     with open(path, "w") as f:
         json.dump(results, f, indent=2)
         f.write("\n")
-    print(json.dumps([{k: r[k] for k in ("control", "fired")} for r in results], indent=2))
+    print(json.dumps([{k: r[k] for k in ("control", "fired") if k in r} | (
+        {"matches_run_F_model_exactly": r["matches_run_F_model_exactly"]}
+        if "matches_run_F_model_exactly" in r else {}) for r in results], indent=2))
     print("controls: %s" % path)
     return 0
 
