@@ -1,0 +1,96 @@
+{
+  "question": "Attribute the ~41 % decode idle (device util 58.9 % in apu-bf-profile-20261206) with measurements; say what would recover it; test 1-row vs 4-row at 32k.",
+
+  "headline": "The 41 % 'idle' is NOT real device idle. It is a measurement artifact: the --print_device_statistics per-kernel histogram DROPS ~40 % of dispatch records (dropped_records), so its busy total only reflects ~60 % of the work. The raw IRPF timeline (no drops, no overlaps) shows decode is ~95-98 % device-busy. The 4-row test confirms it: 4-row decode is 97.8 % busy, not ~59 %.",
+
+  "s1_stats_route": {
+    "note": "reproduces the bf-profile 58.9 % figure; the dispatch-total check (the task's own gate) exposes the lossy histogram",
+    "busy_ms_retained": 5803.67,
+    "wall_ms": 9463.0,
+    "apparent_util_pct": 61.33,
+    "dispatches_retained": 396210,
+    "dropped_records": 258345,
+    "dispatches_total": 654555,
+    "scaled_busy_ms": 9584.0,
+    "scaled_busy_ms_formula": "5803.67 * (654555/396210)"
+  },
+
+  "s2_bundle_route": {
+    "note": "raw dispatch timeline; the ground truth",
+    "dispatch_records": 654555,
+    "dropped": 0,
+    "span_ms": 10111.36,
+    "union_busy_ms": 9495.36,
+    "busy_pct_of_span": 93.91,
+    "overlaps": 0,
+    "per_dispatch_mean_us": 14.6,
+    "decode_main_burst": {
+      "span_ms": 9466.0,
+      "busy_ms": 9021.03,
+      "busy_pct": 95.3,
+      "tokens": 400,
+      "steps": 412,
+      "step_period_ms_p50": 23.42,
+      "records_per_step": 1585,
+      "busy_ms_per_step_p50": 22.30,
+      "intra_step_gap_ns_p50": 601,
+      "intra_step_gap_ms_per_step": 0.95,
+      "inter_step_gap_ns_p50": 159553
+    }
+  },
+
+  "reconciliation": {
+    "s1_retained_plus_dropped": 654555,
+    "s2_bundle_total": 654555,
+    "match": "exact",
+    "conclusion": "both routes captured the same 654,555 dispatches; the stats histogram silently dropped 258,345 of them (39.5 %). True busy (all records) = 9495 ms (bundle union) ~= 9584 ms (stats scaled). Per-dispatch duration is identical in both routes (~14.6 us), so the scaling is valid.",
+    "bf_profile_crosscheck": "retained 386431 + dropped 255352 = 641783; scaled busy 9267.5 ms / wall 9478 = 97.8 % (not 58.9 %)"
+  },
+
+  "rows32k_decode": {
+    "note": "decode-only windows (prefill excluded), raw timeline",
+    "one_row": {
+      "span_ms": 4195.51,
+      "busy_ms": 4041.95,
+      "busy_pct": 96.3,
+      "tokens": 136,
+      "steps": 136,
+      "step_period_ms_p50": 29.16,
+      "records_per_step": 1579,
+      "busy_ms_per_step": 29.72,
+      "decode_tps": 32.4
+    },
+    "four_row": {
+      "span_ms": 7830.42,
+      "busy_ms": 7660.47,
+      "busy_pct": 97.8,
+      "tokens": 544,
+      "steps": 136,
+      "step_period_ms": 57.6,
+      "records_per_step": 1705,
+      "busy_ms_per_step": 56.3,
+      "decode_tps_total": 69.5,
+      "decode_tps_per_row": 17.4
+    },
+    "comparison": {
+      "four_row_per_row_vs_one_row": "17.4 / 32.4 = 0.54x (task guessed ~0.4x)",
+      "four_row_total_vs_one_row": "69.5 / 32.4 = 2.15x (not 4x)",
+      "batched_step_time": "4 rows take 56.3 ms/step = 1.9x the 1-row 29.7 ms for 4x the work -> 2.15x throughput",
+      "idle_is_per_step_not_per_row": "both 1-row (96.3 %) and 4-row (97.8 %) are device-saturated; no per-row idle"
+    }
+  },
+
+  "real_idle": {
+    "fraction": "2-5 % of the decode step",
+    "composition": "intra-step kernel-launch/queue-handoff gaps (~601 ns x ~1580 dispatches ~= 0.95 ms/step) + inter-step gap (~160-200 us/step)",
+    "note": "this is launch overhead, small and mostly irreducible; it is NOT the 41 %"
+  },
+
+  "what_would_recover_it": {
+    "the_41pct": "nothing - it is not real idle; the device is already ~95-98 % busy, so there is no 41 % throughput lever to recover",
+    "to_speed_up_decode": [
+      "1-row: cut the per-step device work (29.7 ms / 1585 dispatches) - fuse/merge small kernels, optimize the top kernels (moe gemv ~5 ms, gemv ~4.7 ms, moe dn ~2.5 ms per step)",
+      "4-row: make the batched kernels scale LINEARLY with row count - currently 4 rows cost 1.9x the 1-row time (56.3 vs 29.7 ms/step), which caps total throughput at 2.15x instead of 4x"
+    ]
+  }
+}
