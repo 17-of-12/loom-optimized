@@ -163,11 +163,19 @@ def compare_act16(f):
 
 
 def host_invariants(f, counts):
-    """pos/rowmap bijection, per-expert counts, tile_info vs host reference,
-    posA==posB agreement fraction (auxiliary)."""
+    """pos bijection, rowmap == inverse(pos), per-expert region/slot consistency,
+    tile_info vs host reference, posA==posB agreement fraction (auxiliary).
+
+    Kernel semantics (gu base, patched.llm): the expert per tile row comes from
+    tile_info; rowmap[prow] holds the token-SLOT id a (token = a // 8 indexes x
+    and scales). So rowmap is the inverse of pos: rowmap[pos[a]] == a for all
+    slots, -1 for padding rows. (An earlier draft misread rowmap values as
+    expert ids and failed S spuriously — fixed 2026-12-06.)"""
     out = {"fixture": f}
     posa = pos_array(load_npy(os.path.join(C.WORK, "mat_a_%s_pos.npy" % f), "i32"))
     posb = pos_array(load_npy(os.path.join(C.WORK, "mat_b_%s_pos.npy" % f), "i32"))
+    ids = pos_array(load_npy(
+        os.path.join(C.WORK, "fixtures", f, "ids_i32.npy"), "i32"))
     rms = [pos_array(load_npy(os.path.join(C.WORK, "mat_%s_%s_rowmap.npy" % (a, f)), "i32"))
            for a in ("a", "b")]
     tias = [load_npy(os.path.join(C.WORK, "mat_%s_%s_tile_info.npy" % (a, f)), "i32")
@@ -186,8 +194,8 @@ def host_invariants(f, counts):
 
     ok = True
     for name, pos, rm in (("a", posa, rms[0]), ("b", posb, rms[1])):
+        # pos: bijection slot -> row
         seen = set()
-        per_exp = [0] * C.E
         good = True
         for a in range(C.TA):
             r = pos[a]
@@ -195,39 +203,41 @@ def host_invariants(f, counts):
                 good = False
                 break
             seen.add(r)
-            per_exp[rm[r] if 0 <= rm[r] < C.E else -1] += 1
+        out["%s_pos_bijection" % name] = good
         if not good:
-            out["%s_pos_bijection" % name] = False
             ok = False
             continue
-        out["%s_pos_bijection" % name] = True
-        # per-expert row counts vs fixture counts
-        if per_exp != counts:
-            out["%s_per_expert_counts_match" % name] = False
-            ok = False
-        else:
-            out["%s_per_expert_counts_match" % name] = True
-        # rowmap: within each expert's tile region, first count rows == pos set, rest -1
+        # rowmap == inverse(pos): rowmap[pos[a]] == a; padding rows == -1
+        inv_ok = all(rm[pos[a]] == a for a in range(C.TA)) \
+            and all(rm[r] == -1 for r in range(C.MAX_ROWS) if r not in seen)
+        out["%s_rowmap_inverse_of_pos" % name] = inv_ok
+        ok = ok and inv_ok
+        # expert-region consistency: the slots rowmapped into expert e's tile
+        # region are exactly {a : ids[a] == e}
         base = []
         acc = 0
         for e in range(C.E):
             base.append(acc)
             acc += tiles32[e]
-        rm_ok = True
+        region_expert = {}
         for e in range(C.E):
             lo = base[e] * 64
-            hi = lo + tiles32[e] * 64
-            seg = rm[lo:hi]
-            used = set(seg[:counts[e]])
-            if -1 in used or len(used) != counts[e]:
-                rm_ok = False
-            if any(v != -1 for v in seg[counts[e]:]):
-                rm_ok = False
-            # every used row must carry this expert
-            if any(rm[r] != e for r in used):
-                rm_ok = False
-        out["%s_rowmap_layout" % name] = rm_ok
-        ok = ok and rm_ok
+            for r in range(lo, lo + tiles32[e] * 64):
+                region_expert[r] = e
+        per_exp = [0] * C.E
+        region_ok = True
+        for a in range(C.TA):
+            e = region_expert.get(pos[a])
+            if e is None:
+                region_ok = False
+                break
+            if ids[a] != e:
+                region_ok = False
+            else:
+                per_exp[e] += 1
+        out["%s_region_expert_match" % name] = region_ok
+        out["%s_per_expert_counts_match" % name] = per_exp == counts
+        ok = ok and region_ok and (per_exp == counts)
     out["tile_info_a_eq_b"] = tias[0] == tias[1]
     out["tile_info_a_eq_ref"] = tias[0] == tiref
     out["tile_info_b_eq_ref"] = tias[1] == tiref
@@ -455,7 +465,12 @@ def main():
             imp[f] = {"note": "incomplete per-kernel data", "t": t}
             continue
         base = tgu + tbka
-        new = (tpair if tpair is not None else tm128 + ts64) + tskb
+        # Arm B act metric must match the P gate's split metric (m128+s64 per-dispatch
+        # p50s). The 'pair' case is the two-launch chain's POOLED 64-dispatch median
+        # (m128 ~10.5 ms + s64 ~1.4 ms mixed) — not a span — and must not be used here.
+        # (2026-12-06 fix: the previous fallback picked 'pair' whenever it existed,)
+        # understating the new arm by ~9 ms.)
+        new = (tm128 + ts64) + tskb
         cut = (base - new) / base
         imp[f] = {
             "gu_ns": tgu, "pair_ns": tpair,

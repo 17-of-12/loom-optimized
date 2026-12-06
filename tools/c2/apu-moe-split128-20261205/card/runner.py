@@ -458,7 +458,7 @@ def phase_perkernel(N=None):
                                       "--output=" + outj], outj, timeout=3600)
                 dt = None
                 for r in rows:
-                    if r.get("event") == "profile.replay":
+                    if r.get("row") == "profile_replay":
                         dt = (r.get("profile_replay") or {}).get("dispatch_timing")
                 out[f][case].append({"i": i, "rc": rc, "wall_s": wall, "dispatch_timing": dt})
                 C.log("perkernel %s %s #%d rc=%d wall=%.1fs" % (f, case, i, rc, wall))
