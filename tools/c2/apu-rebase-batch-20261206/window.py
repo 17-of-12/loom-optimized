@@ -59,10 +59,10 @@ DEPLOY_TIMEOUT = 900
 # is defined by the byte count of the prompt and the API-reported token count is checked (§3,
 # trap 44); tier_s/timeout_s are the measured tier and the 3x abort threshold.
 DEPTHS = [
-    {"id": "P12", "kind": "prefill", "reps": 6000, "expect_tokens": 12023, "tier_s": 9.8, "timeout_s": 30},
-    {"id": "P78", "kind": "prefill", "reps": 39000, "expect_tokens": 78020, "tier_s": 63.3, "timeout_s": 195},
-    {"id": "D32", "kind": "decode", "reps": 19177, "expect_tokens": 38426, "tier_s": 30.0, "timeout_s": 90},
-    {"id": "D132", "kind": "decode", "reps": 65887, "expect_tokens": 132026, "tier_s": 114.0, "timeout_s": 345},
+    {"id": "P12", "kind": "prefill", "reps": 1002, "expect_tokens": 12023, "tier_s": 9.8, "timeout_s": 30},
+    {"id": "P78", "kind": "prefill", "reps": 6502, "expect_tokens": 78020, "tier_s": 63.3, "timeout_s": 195},
+    {"id": "D32", "kind": "decode", "reps": 3202, "expect_tokens": 38426, "tier_s": 30.0, "timeout_s": 90},
+    {"id": "D132", "kind": "decode", "reps": 11002, "expect_tokens": 132026, "tier_s": 114.0, "timeout_s": 345},
 ]
 FILLER = "The quick brown fox jumps over the lazy dog. "
 

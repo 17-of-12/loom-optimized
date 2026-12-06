@@ -41,10 +41,10 @@ before the probe. A decode probe is the 8-vs-256 delta after two warm-ups (the
 
 | id | depth | FILLER×N | expected `prompt_tokens` | request | cache policy | tier wall | abort timeout |
 |---|---|---|---|---|---|---|---|
-| `P12` | prefill 12K | 6,000 | 12,023 | `max_tokens 1` | cold: fresh nonce, pool trim, `cached_tokens` must be 0 | 9.8 s | 30 s |
-| `P78` | prefill 78K | 39,000 | 78,020 | `max_tokens 1` | cold: as above | 63.3 s | 195 s |
-| `D32` | decode at 32K | 19,177 | 38,426 | 2× warm(`max_tokens 1`) + `max_tokens 8` + `max_tokens 256` | warm: same content as the arm's first block, measured pair must report `cached ≥ 0.95 × prompt_tokens` | 30 s (22.6 prefill + 7.4 pair) | 90 s |
-| `D132` | decode at 132K | 65,887 | 132,026 | as D32 | warm, same rule | 114 s (106 prefill + 7.8 pair) | 345 s |
+| `P12` | prefill 12K | 1,002 | 12,023 | `max_tokens 1` | cold: fresh nonce, pool trim, `cached_tokens` must be 0 | 9.8 s | 30 s |
+| `P78` | prefill 78K | 6,502 | 78,020 | `max_tokens 1` | cold: as above | 63.3 s | 195 s |
+| `D32` | decode at 32K | 3,202 | 38,426 | 2× warm(`max_tokens 1`) + `max_tokens 8` + `max_tokens 256` | warm: same content as the arm's first block, measured pair must report `cached ≥ 0.95 × prompt_tokens` | 30 s (22.6 prefill + 7.4 pair) | 90 s |
+| `D132` | decode at 132K | 11,002 | 132,026 | as D32 | warm, same rule | 114 s (98-106 prefill + 7.8 pair) | 345 s |
 
 Expected token counts come from the arm-A record itself (trap 44: a label is not evidence of its
 shape, so the depth is defined by the byte count of the prompt and the API-reported count is
@@ -153,3 +153,34 @@ No per-kernel/per-dispatch timing this window (`--device_profiling_mode` +
 measured), no correctness/numerics sampling beyond the 391 probe, no concurrency (the rows-4 deck
 is untouched but every probe is single-row, because a parallel arm inherits the unattributed
 251 s outlier filed in `apu-test-tiers-20261206/NOTES.md`), no deck change, no casper.
+
+## 10. Amendment 1 (2026-12-07, before any arm was measured): the registered FILLER counts were wrong
+
+The first run of `window.py` aborted at `P12` with `TimeoutError` after 30.1 s and restored arm A
+(`results/window-abort.json`, `results/restore.json`). Cause, measured — not a service fault and
+not arm B: the registered repeat counts (§3 as first written) came from a wrong chars-per-token
+assumption, so the prompts did not have the registered token counts.
+
+| evidence | value |
+|---|---|
+| `FILLER×6,000` + the same suffix, sent to arm A at 23:40Z, `usage.prompt_tokens` | **72,024** (twice: 72,024 and 72,024) |
+| that request's wall | 53.39 s → **1,349 tok/s**, i.e. exactly the arm-A prefill rate the reference record reports (1,307 / 1,355 at 78,020 tokens) — the request was fine, its *depth* was wrong |
+| a 29-token probe at the same moment | 1.81 s / 1.94 s (matches the 1.5 s tier — the service was healthy) |
+| true tokenizer ratio for this FILLER | 270,049 B / 72,024 tok = **3.75 B/token**, i.e. **12 tokens per FILLER repeat**, not the 22.46 B/token the first version of §3 assumed |
+
+Recomputing the repeat counts as `tokens / 12` reproduces all four registered depths and agrees
+with the committed tooling to within a token: `FILLER×11,002` ↔ 132,024 vs the 132,026 the
+reference record reports for `deep_decode.py` (`filler×11,000`), and `FILLER×6,502` ↔ 78,024 vs
+the record's 78,020. So the **depths are unchanged** (12,023 / 78,020 / 38,426 / 132,026 tokens,
+the numbers the reference record measures); only the byte counts that realize them are corrected,
+plus the D132 tier (98-106 s, from 132,026 tok at 1,307-1,349 tok/s).
+
+The aborted attempt produced **no measurement**: the probe raised before `results/runs.jsonl`
+existed, and no arm-B file was touched (`results/` holds only preflight/restore/verify/abort). The
+`30 s` timeout that fired is itself derived from the same §3 table and stays as written.
+
+Related defect worth recording (not fixed here): `tools/c2/apu-official-bench-20261206/cold_prefill.py`
+issues `base×6,000` and its record reports 78,020/84,020-token trials, while
+`apu-test-tiers-20261206/NOTES.md` prints "12,023 tok prompt" for the same 6,000-repeat shape.
+The two documents cannot both describe that script; the measured 72,024 says the tiers table is the
+one that is wrong for that script.
