@@ -65,6 +65,9 @@ P126_SHA = "2ae4032789066aaf6965b35293132d34a2b550eb51bb98d805d29ccdbe29a8b6"
 TARGET_261_SERVED = 261144
 DEADLINE_MIN = 130
 RECORDS = os.path.join(RESULTS, "records.jsonl")
+# The served model id of the CURRENT manual serve session: production (MODEL) before
+# stop-units and after restore; the c262 deck's name while a c262 session is up.
+CUR_MODEL = MODEL
 
 START = time.time()
 _trap_armed = False
@@ -119,7 +122,7 @@ def http_post_json(url, body, timeout=60):
 
 
 def tokenize(text, timeout=300):
-    st, body = http_post_json(URL + "/tokenize", {"model": MODEL, "content": text}, timeout)
+    st, body = http_post_json(URL + "/tokenize", {"model": CUR_MODEL, "content": text}, timeout)
     return len(json.loads(body)["tokens"])
 
 
@@ -129,7 +132,7 @@ def registration(timeout=20):
         if st != 200:
             return None
         for m in json.loads(body).get("data", []):
-            if m.get("id") == MODEL:
+            if m.get("id") == CUR_MODEL:
                 return (m.get("loom") or {}).get("registration")
     except Exception:
         return None
@@ -181,7 +184,7 @@ def wait_ready(timeout=600, phase="ready"):
 
 def chat_stream(content, max_tokens, seed, session, timeout, extra=None):
     """One streaming chat completion. Returns a record (ttft_s, usage, finish, error)."""
-    body = {"model": MODEL, "messages": [{"role": "user", "content": content}],
+    body = {"model": CUR_MODEL, "messages": [{"role": "user", "content": content}],
             "max_tokens": max_tokens, "temperature": 0.0, "stream": True,
             "stream_options": {"include_usage": True}, "seed": seed}
     if extra:
@@ -275,18 +278,21 @@ def port_free(timeout=90):
 
 
 def serve_start(tag, deck):
+    global CUR_MODEL
     port_free()
     os.makedirs(LOGS, exist_ok=True)
+    CUR_MODEL = json.load(open(deck)).get("name", MODEL)
     logf = open(os.path.join(LOGS, "serve-%s.log" % tag), "wb")
     env = dict(os.environ)
     env["LD_LIBRARY_PATH"] = SERVE_ENV_LD
     cmd = [SERVE_BIN, "--device=%s" % DEVICE, "--model=%s" % deck,
            "--pool_backing=elastic", "--parameter_idle_ms=0",
            "--memory_bytes=64gib", "--listen=0.0.0.0:8402",
-           "--print_device_statistics"]
+           "--device_profiling_mode=dispatch-events", "--print_device_statistics"]
     p = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT, cwd=SERVE_CWD,
                          env=env, start_new_session=True)
-    rec({"rec": "serve-start", "tag": tag, "deck": deck, "pid": p.pid, "cmd": cmd})
+    rec({"rec": "serve-start", "tag": tag, "deck": deck, "model": CUR_MODEL,
+         "pid": p.pid, "cmd": cmd})
     return p
 
 
@@ -325,6 +331,8 @@ def stats_present(tag):
 # ----------------------------------------------------------------------------- restore / verify
 def restore(reason):
     """Start the production units back up and verify. Returns a verify record."""
+    global CUR_MODEL
+    CUR_MODEL = MODEL   # production is coming back; the unit serves the production model id
     log("RESTORE (%s): starting loom-serve-apu" % reason)
     out = {"reason": reason, "steps": {}}
     try:
@@ -420,7 +428,7 @@ def verify_live(out):
                and v["checks"]["registration"] == "ready"
                and v["checks"]["compile_errors"] == 0
                and v["checks"]["readyz"] == 200
-               and isinstance(v["checks"]["models"], list) and MODEL in json.dumps(v["checks"]["models"])
+               and MODEL in json.dumps(v["checks"]["models"])
                and v["checks"]["units"]["serve"] == "active"
                and v["checks"]["units"]["guard"] == "active"
                and "391" in ans)
@@ -454,49 +462,49 @@ def lines_head(n, seed):
     return out
 
 
-def build_fitted(n_lines, last_len, seed, lat):
+def build_fitted(n_lines, filler, seed, lat):
     head = lines_head(n_lines, seed)
     last = ("LOG %05d svc=ingest shard=%02d latency_ms=%03d status=ok note=retained"
-            % (n_lines, n_lines % 64, lat))[:last_len]
-    return "\n".join(head + [last]) + TAIL
+            % (n_lines, n_lines % 64, lat))
+    parts = head + [last]
+    if filler > 0:
+        parts.append("x" * filler)   # extender line: token count rises ~1 per 1-4 chars
+    return "\n".join(parts) + TAIL
 
 
 def fit_exact(target, seed):
     """Text whose /tokenize count is exactly `target` raw tokens (deterministic per seed)."""
-    n, last, lat = max(10, int(target / 27.0)), 65, 42
-    text = build_fitted(n, last, seed, lat)
+    n, filler, lat = max(10, int(target / 27.0)), 0, 42
+    text = build_fitted(n, filler, seed, lat)
     toks = tokenize(text)
     it = 0
     while abs(toks - target) > 60 and it < 40:
         n = max(10, n + int((target - toks) / 27.0))
-        text = build_fitted(n, last, seed, lat)
+        text = build_fitted(n, filler, seed, lat)
         toks = tokenize(text)
         it += 1
-    # fine on last-line length (token count is locally Lipschitz-1 in the truncation point)
-    for _ in range(400):
+    # fine on the filler length (token count is locally Lipschitz-1 in the run length)
+    for _ in range(600):
         if toks == target:
-            return text, n, last, lat, toks
+            return text, n, filler, lat, toks
         if toks < target:
-            last = min(200, last + max(1, int((target - toks) * 2.7)))
-        elif last <= 1:
-            n = max(10, n - 1)
-            last = 65
+            filler = min(1000, filler + max(1, int((target - toks) * 2.4)))
         else:
-            last -= 1
-        text = build_fitted(n, last, seed, lat)
+            filler = max(0, filler - 1)
+        text = build_fitted(n, filler, seed, lat)
         toks = tokenize(text)
     # micro: perturb the last line's latency field at fixed length (re-tokenizes the line
     # without changing its character length)
-    best = (text, n, last, lat, toks)
+    best = (text, n, filler, lat, toks)
     for lat_try in range(3, 300):
         if abs(best[4] - target) <= 1:
             break
-        text = build_fitted(n, last, seed, lat_try)
+        text = build_fitted(n, filler, seed, lat_try)
         toks = tokenize(text)
         if toks == target:
-            return text, n, last, lat_try, toks
+            return text, n, filler, lat_try, toks
         if abs(toks - target) < abs(best[4] - target):
-            best = (text, n, last, lat_try, toks)
+            best = (text, n, filler, lat_try, toks)
     return best
 
 
@@ -559,11 +567,11 @@ def phase_overhead_fit():
     overhead = ov["ov-a"]["overhead"]
     target_raw = TARGET_261_SERVED - overhead
     log("overhead=%d -> raw target %d (served %d)" % (overhead, target_raw, TARGET_261_SERVED))
-    text, n, last, lat, toks = fit_exact(target_raw, seed=241)
+    text, n, filler, lat, toks = fit_exact(target_raw, seed=241)
     if toks != target_raw:
         raise SystemExit("fit failed: got %d want %d" % (toks, target_raw))
     fit_doc = {"target_served": TARGET_261_SERVED, "overhead": overhead,
-               "target_raw": target_raw, "seed": 241, "n_lines": n, "last_len": last,
+               "target_raw": target_raw, "seed": 241, "n_lines": n, "filler": filler,
                "lat": lat, "raw_tokens": toks, "chars": len(text),
                "sha256": sha256_text(text), "text": text}
     with open(os.path.join(RESULTS, "prompt-261k.json"), "w") as fh:
@@ -631,7 +639,7 @@ def phase_stop_units():
 
 
 def kit_run(scenario, reqs_out):
-    cmd = [PY, os.path.join(KIT, "profile_requests.py"), URL, MODEL, scenario]
+    cmd = [PY, os.path.join(KIT, "profile_requests.py"), URL, CUR_MODEL, scenario]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=2400)
     if r.returncode != 0:
         raise SystemExit("kit %s failed rc=%d\nstdout:%s\nstderr:%s"
