@@ -88,6 +88,38 @@ def block_deq16(lines):
     return lines[s:e]
 
 
+def scalar_config_variant(block, name):
+    """Replace a kernel's launch-config preamble (which reads a device cnt buffer)
+    with a scalar-config wrapper: workload0 becomes `%cnt: index`, workload1 stays
+    `%n: index`. Everything from the `} launch(` line on is kept byte-identical, so
+    the measured dispatch is the same kernel body with the same grid the production
+    config program computes (workgroups = (n/64, cnt, 1), wg = 256). This is the
+    pre-registered fallback for the check dialect, which requires scalar workloads
+    to specialize a launch config.
+    Returns (variant_block_lines, launch_body_sha, verbatim_block_sha)."""
+    li = None
+    for i, l in enumerate(block):
+        if l.startswith("} launch("):
+            li = i
+            break
+    if li is None:
+        raise SystemExit("no '} launch(' line in kernel block: %s" % name)
+    body = block[li:]  # '} launch(...' .. end, kept verbatim
+    variant = [
+        'kernel.def export("%s") @%s(%%cnt: index, %%n: index) {' % (name, name),
+        "  %c1 = index.constant 1 : index",
+        "  %tn = index.constant 64 : index",
+        "  %wg = index.constant 256 : index",
+        "  %out_tiles = index.div %n, %tn : index",
+        "  kernel.launch.config workgroups(%out_tiles, %cnt, %c1) "
+        "workgroup_size(%wg, %c1, %c1) : index",
+    ] + body
+
+    def sha(ls):
+        return hashlib.sha256("\n".join(ls).encode()).hexdigest()
+    return variant, sha(body), sha(block)
+
+
 def main():
     src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(C.WORK, "patched.llm")
     checks = sys.argv[2] if len(sys.argv) > 2 else os.path.join(C.WORK, "checks.loom")
@@ -108,10 +140,18 @@ def main():
     ue4 = block_helper_ue4m3(lines)
     deq = block_deq16(lines)  # includes its amdgpu.target line
     parts = ["\n".join(header), "", "\n".join(ue4), "", "\n".join(deq), ""]
+    variant_sha = {}
     for name in KERNELS:
         if name == "g_nvfp4_deq16_low":
             continue  # already emitted (with its target line)
         b = block_kernel(lines, name)
+        if name in ("g_moe_ggu_nvfp4_fused_sc_k2304_m128i",
+                    "g_moe_ggu_nvfp4_fused_sc_k2304_s64i"):
+            # check dialect cannot specialize a launch config that reads a device
+            # cnt buffer; wrap with a scalar-config variant (launch body verbatim)
+            v, body_sha, verbatim_sha = scalar_config_variant(b, name)
+            variant_sha[name] = (verbatim_sha[:16], body_sha[:16])
+            b = v
         parts.append("\n".join(b))
         parts.append("")
 
@@ -134,7 +174,11 @@ def main():
     print("module written: %s (%d B)" % (out, os.path.getsize(out)))
     for name in KERNELS:
         b = block_deq16(lines) if name == "g_nvfp4_deq16_low" else block_kernel(lines, name)
-        print("  %s %s" % (name, hashlib.sha256("\n".join(b).encode()).hexdigest()[:16]))
+        tag = ("  [scalar-config variant, launch body verbatim]"
+               if name in variant_sha else "")
+        print("  %s %s%s" % (name, hashlib.sha256("\n".join(b).encode()).hexdigest()[:16], tag))
+    for name, (vs, bs) in variant_sha.items():
+        print("  %s: verbatim_block=%s launch_body=%s" % (name, vs, bs))
     print("  g_ue4m3_to_f16 %s" % hashlib.sha256("\n".join(ue4).encode()).hexdigest()[:16])
 
 

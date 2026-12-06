@@ -19,12 +19,17 @@ Check-dialect constraints (learned from the 12-06 parse diagnostics):
     operands (tensor<...>/index), never `buffer` or `view<...>`;
   * kernel.launch is the LAST op of a case: file writes of kernel outputs are
     authored before the launch (they capture the post-launch buffer, c25 style);
-  * the case body ends with check.return.
+  * the case body ends with check.return;
+  * launch workloads must be SCALAR (the tool specializes the kernel's
+    launch-config from them): m128i/s64i's device-cnt config is replaced by a
+    scalar-config wrapper in build_module.py (launch body verbatim); the cnt
+    workload is a host-baked check.literal equal to the bucket kernel's output.
 
 Cross-arm correctness (Gate E/S) is judged in TOKEN SPACE on the host (the bucket
 row order is atomic-order dependent); in-module expectations cover only the
 deterministic geometry (see PLAN.md, "In-expert row order").
 """
+import json
 import os
 import sys
 
@@ -60,6 +65,19 @@ T = {
 
 cases = []
 benchmarks = []
+
+
+def fixture_cnts(f):
+    """Host-computed (cnt128, cnt64) for fixture f — the scalar workloads the
+    m128i/s64i scalar-config wrappers need (identical to the bucket kernel's
+    device output; the check dialect cannot specialize a config that reads a
+    device buffer)."""
+    path = "work/fixture_%s_counts.json" % f
+    doc = json.load(open(path))
+    counts = doc["counts"]
+    assert len(counts) == C.E, path
+    tiles = [(c + 63) // 64 for c in counts]
+    return sum(t // 2 for t in tiles), sum(t % 2 for t in tiles)
 
 
 def lit(name, val):
@@ -190,20 +208,21 @@ def act_a(f):
 
 
 def act_b(f):
+    c128, c64 = fixture_cnts(f)
     body = "\n".join([
         lit("rows", C.MAX_ROWS),
         lit("k", C.NH),
         lit("n", C.NFE),
         lit("xrows", C.T),
+        lit("cnt128", c128),
+        lit("cnt64", c64),
         read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
-        read("cnt128", "mat_b_%s_cnt128.npy" % f, T["cnt"]),
         read("ti64s", "mat_b_%s_tile_info64s.npy" % f, T["ti64s"]),
-        read("cnt64", "mat_b_%s_cnt64.npy" % f, T["cnt"]),
         read("rm", "mat_b_%s_rowmap.npy" % f, T["rm"]),
     ] + shared_inputs(f, fill("y", T["y"], "0.0")) + [
         wr("y", "act_b_%s_y.npy" % f, T["y"]),
-        gu_launch("%ti128", GU128, "%cnt128, %n", "[%s, index]" % T["cnt"], T["ti128"]),
-        gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti64s"]),
+        gu_launch("%ti128", GU128, "%cnt128, %n", "[index, index]", T["ti128"]),
+        gu_launch("%ti64s", GU64, "%cnt64, %n", "[index, index]", T["ti64s"]),
     ])
     emit("m128_act_b_%s" % f, body)
 
@@ -237,6 +256,7 @@ def timing_case(f, suffix, launches, reads):
 
 
 def t_cases(f):
+    c128, c64 = fixture_cnts(f)
     # gu (arm A, single dispatch)
     timing_case(f, "gu_%s" % f,
                 [gu_launch("%ti", GU, "%rows, %n", "[index, index]")],
@@ -244,27 +264,22 @@ def t_cases(f):
                  read("rm", "mat_a_%s_rowmap.npy" % f, T["rm"])])
     # pair (arm B, two-launch chain)
     timing_case(f, "pair_%s" % f,
-                [gu_launch("%ti128", GU128, "%cnt128, %n", "[%s, index]" % T["cnt"], T["ti128"]),
-                 gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti64s"])],
-                [read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
-                 read("cnt128", "mat_b_%s_cnt128.npy" % f, T["cnt"]),
+                [gu_launch("%ti128", GU128, "%cnt128, %n", "[index, index]", T["ti128"]),
+                 gu_launch("%ti64s", GU64, "%cnt64, %n", "[index, index]", T["ti64s"])],
+                [lit("cnt128", c128), lit("cnt64", c64),
+                 read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
                  read("ti64s", "mat_b_%s_tile_info64s.npy" % f, T["ti64s"]),
-                 read("cnt64", "mat_b_%s_cnt64.npy" % f, T["cnt"]),
                  read("rm", "mat_b_%s_rowmap.npy" % f, T["rm"])])
     # per-kernel attribution: m128 / s64 alone
     timing_case(f, "m128_%s" % f,
-                [gu_launch("%ti128", GU128, "%cnt128, %n", "[%s, index]" % T["cnt"], T["ti128"])],
-                [read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
-                 read("cnt128", "mat_b_%s_cnt128.npy" % f, T["cnt"]),
-                 read("ti64s", "mat_b_%s_tile_info64s.npy" % f, T["ti64s"]),
-                 read("cnt64", "mat_b_%s_cnt64.npy" % f, T["cnt"]),
+                [gu_launch("%ti128", GU128, "%cnt128, %n", "[index, index]", T["ti128"])],
+                [lit("cnt128", c128),
+                 read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
                  read("rm", "mat_b_%s_rowmap.npy" % f, T["rm"])])
     timing_case(f, "s64_%s" % f,
-                [gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti64s"])],
-                [read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
-                 read("cnt128", "mat_b_%s_cnt128.npy" % f, T["cnt"]),
+                [gu_launch("%ti64s", GU64, "%cnt64, %n", "[index, index]", T["ti64s"])],
+                [lit("cnt64", c64),
                  read("ti64s", "mat_b_%s_tile_info64s.npy" % f, T["ti64s"]),
-                 read("cnt64", "mat_b_%s_cnt64.npy" % f, T["cnt"]),
                  read("rm", "mat_b_%s_rowmap.npy" % f, T["rm"])])
     # buckets
     body = "\n".join([
