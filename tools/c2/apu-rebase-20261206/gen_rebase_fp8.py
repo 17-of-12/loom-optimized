@@ -25,6 +25,17 @@ Convert (paged pool, 13 kernel defs):
   readers with inline paged addressing (4): g_ink_attention_flash2_far,
                g_ink_attn_split_span_q1, g_ink_attn_split_span_q2,
                g_ink_attn_split_span_q4 (pos_bytes AND page_bytes 32768->16384)
+  far kernel intra-position geometry (half two, added after the offset-halving check
+  caught it): the far kernel is the only converted reader whose WITHIN-position layout
+  is explicit byte arithmetic instead of view-type-carried strides -- %kv_off = kv * %c256_o
+  (head stride), %kc_off/%vc_off = chunk * %c16_o, %ld_d1 = select(is_k, %c128_o, pos_bytes)
+  (second-load dim offset). Halving only pos_bytes/page_bytes left heads 4..7 reading past
+  their 1024 B position into the next position's bytes (the trap-46 layout-split class, which
+  the stride gate cannot see because every pos_bytes agrees at 1024). The deployed fork's far
+  kernel (ref/deployed-fp8-pool64.llm.loom:25361-25363, program sha 854354a3...) halves the
+  same three constants and keeps the old names: c256_o 256->128, c16_o 16->8, c128_o 128->64.
+  The rebase now does the same, counted, inside the far body only (%c16_o also occurs in
+  g_block_starts for unrelated block arithmetic and must not be touched).
 
 Protected byte-identical (asserted, zero substitutions): every other def --
 all SWA ring kernels (ring geometry is launch-supplied via %swa_off and
@@ -306,6 +317,24 @@ def far_ops(body):
                "%pos_bytes = index.constant 1024 : offset", 1, "far pos_bytes")
     body = sub(body, "%page_bytes = index.constant 32768 : offset",
                "%page_bytes = index.constant 16384 : offset", 1, "far page_bytes")
+    # intra-position geometry: head stride, chunk stride, second-load dim offset.
+    # Values per the deployed fork's far kernel (deployed-fp8-pool64.llm.loom:25361-25363);
+    # names stay (the deployed program keeps the stale names too).
+    body = sub(body, "%c256_o = index.constant 256 : offset",
+               "%c256_o = index.constant 128 : offset", 1, "far intra head stride")
+    body = sub(body, "%c16_o = index.constant 16 : offset",
+               "%c16_o = index.constant 8 : offset", 1, "far intra chunk stride")
+    body = sub(body, "%c128_o = index.constant 128 : offset",
+               "%c128_o = index.constant 64 : offset", 1, "far intra second-load offset")
+    for probe in ("%c256_o = index.constant 128 : offset",
+                  "%c16_o = index.constant 8 : offset",
+                  "%c128_o = index.constant 64 : offset"):
+        if body.count(probe) != 1:
+            die("far: intra-geometry probe missing or duplicated: %s" % probe)
+    for stale in ("%c256_o = index.constant 256 : offset",
+                  "%c128_o = index.constant 128 : offset"):
+        if stale in body:
+            die("far: f16 intra constant survived: %s" % stale)
     for view, off, res in FAR_SITES:
         # the two view lines precede the two load lines; substitute each line
         # independently, counted
@@ -527,6 +556,12 @@ def verify(orig_text, text, storage_orig, storage):
          n_writers),
         ("writer fptrunc V e4m3", text.count("vector.fptrunc %vout : vector<4xf32> to vector<4xf8E4M3>"),
          n_writers),
+        # far intra-geometry: halved trio present once each program-wide, f16 trio gone
+        ("far intra c256_o=128", text.count("%c256_o = index.constant 128 : offset"), 1),
+        ("far intra c16_o=8", text.count("%c16_o = index.constant 8 : offset"), 1),
+        ("far intra c128_o=64", text.count("%c128_o = index.constant 64 : offset"), 1),
+        ("far intra c256_o=256 gone", text.count("%c256_o = index.constant 256 : offset"), 0),
+        ("far intra c128_o=128 gone", text.count("%c128_o = index.constant 128 : offset"), 0),
     ]
     for label, got, want in checks:
         if got != want:
@@ -586,6 +621,28 @@ def main():
             die("selftest negative B: re-apply did NOT fail closed")
         except SystemExit as e:
             print("negative B (re-apply to output) failed closed as required: %s" % e)
+        # negative test C: a corrupted far intra-geometry constant must fail closed
+        mutated_c = orig_text.replace(
+            "    %c256_o = index.constant 256 : offset",
+            "    %c256_o = index.constant 257 : offset", 1)
+        if mutated_c == orig_text:
+            die("selftest negative C: mutation did not apply")
+        try:
+            do_transform(mutated_c, storage_orig)
+            die("selftest negative C: corrupted far intra site did NOT fail closed")
+        except SystemExit as e:
+            print("negative C (corrupted far intra constant) failed closed as required: %s" % e)
+        # negative test D: a corrupted q1 page-view line must fail closed
+        mutated_d = orig_text.replace(
+            "buffer.view %arena[%ko_far] : buffer -> view<8x2x8x16x8xf16>",
+            "buffer.view %arena[%ko_far] : buffer -> view<8x2x8x16x8xbf16>", 1)
+        if mutated_d == orig_text:
+            die("selftest negative D: mutation did not apply")
+        try:
+            do_transform(mutated_d, storage_orig)
+            die("selftest negative D: corrupted q1 site did NOT fail closed")
+        except SystemExit as e:
+            print("negative D (corrupted q1 page view) failed closed as required: %s" % e)
         print("selftest scratch: %s" % scratch)
         print("counts:")
         for k in sorted(counts_after_transform):

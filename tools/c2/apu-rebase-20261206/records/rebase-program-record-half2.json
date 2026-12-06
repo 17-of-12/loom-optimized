@@ -1,0 +1,111 @@
+{
+  "campaign": "apu-rebase-20261206",
+  "half": "half two: the far-kernel intra-geometry defect, its fix, and the verification surface (halving check, gate, compile matrix, registry)",
+  "date": "2026-12-07",
+  "supersedes": {
+    "record": "records/rebase-program-record.json",
+    "program_sha256": "f5a4b38894a01e86b8972a8666bf59925c8ce6e6d05eb62b1de157bccd0b0d08",
+    "why": "the half-one output halved pos_bytes/page_bytes in g_ink_attention_flash2_far but left the intra-position layout constants at f16 geometry (%c256_o=256 head stride, %c16_o=16 chunk stride, %c128_o=128 second-load offset). In the fp8 layout a position is 1024 B = 8 heads x 128 B, so heads 4..7 addressed bytes belonging to the next position and head 7's chunks ran past the position end - the trap-46 layout-split class, invisible to the gate's stride check (every pos_bytes agrees at 1024)."
+  },
+  "fix": {
+    "patcher": "gen_rebase_fp8.py sha256 000187938f8beee1c78d55233d9e5a7f75919c8e0b08b1961ba6455616003427",
+    "change": "far_ops: three counted substitutions inside the far body only - c256_o 256->128, c16_o 16->8, c128_o 128->64 - matching the deployed fork's far kernel (ref/deployed-fp8-pool64.llm.loom:25361-25363, program 854354a3...) which halves the same three constants and keeps the stale names; %c16_o also occurs in g_block_starts (unrelated block arithmetic) and is untouched (the transform is scoped to the far body)",
+    "verify_checks_added": "far intra c256_o=128 / c16_o=8 / c128_o=64 present exactly once program-wide; f16 trio gone",
+    "selftest": "PASS - negative A (corrupted ts2 site), B (re-apply to output), C (corrupted far intra constant: 'far intra head stride: expected 1 occurrence(s), found 0'), D (corrupted q1 page view) all fail closed",
+    "output_diff": "3 lines changed, all inside the far body (git diff: 3 insertions, 3 deletions)"
+  },
+  "outputs": {
+    "llm_rebase_fp8": {
+      "path": "out/llm.rebase-fp8.loom",
+      "sha256": "0f407ac57e1f41fe7c50f95cf305daf3cd024c64c32042fd4ced666346d567f7",
+      "bytes": 8017435,
+      "lines": 110226
+    },
+    "storage_rebase_fp8": {
+      "path": "out/storage.rebase-fp8.loom",
+      "sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+      "unchanged_from_half_one": true
+    }
+  },
+  "halving_check": {
+    "tool": "offset-half-check.py sha256 3b07b1bb3fa6371b1e0eb672fda85946abb9386ee031672d8afe09d64af279af",
+    "model": "imports lean-kernel:scripts/arena-geometry-check.py as a module (parse_program + analyze + Deck.caps); offsets resolved per arena view line with a prefix analyze so reassigned vars (%ko/%vo x2 in g_ink_attn_split, g_ink_attn_split_span) resolve to the assignment in force at that line",
+    "pairing": "ordered sequence of buffer.view %arena[%X] lines per def; vars and dims identical across programs, element f16->f8E4M3; GDN state views (view<3x8x32x4xf32>, @g_gdn_slots) are not KV and are skipped counted (4)",
+    "result_post_fix": {
+      "verdict": "pass",
+      "kv_views": 50,
+      "pointwise_ok": 50,
+      "interval_ok_deck_legal": 32,
+      "inherited_reach_sites": 18,
+      "detail": "off16 == 2*off8 exactly at every paged-KV arena access (pointwise at seeded leaves with boolean-ish leaves is_k/ld_use_p1/... enumerated over every assignment; interval under deck caps rows=4 context=196608 memory=64GiB layer<=7). 18 sites exceed the arena under the reference's own assumes (layer 0..47 -> plane 94, uncappable leaves like %kv_slot_arg): the 2:1 relation holds at every one and the f16 twin measures exactly 2x the fp8 reach - inherited, not introduced.",
+      "record": "records/offset-half-check.json"
+    },
+    "negative_control_pre_fix": {
+      "verdict": "fail",
+      "input": "out/llm.rebase-fp8.loom at f5a4b388 (git HEAD), extracted to /tmp/llm.prefixed.loom",
+      "detail": "all 4 far kernel arena views fail the relation (pointwise e.g. off16 55079807536 != 2*off8 27540074032; interval 2*off8.hi off by exactly the un-halved kv*256/chunk*16 terms); the other 12 defs pass (46/50). The checker distinguishes the defective and fixed outputs; the gate does not (see gate records).",
+      "record": "records/offset-half-check-control.json"
+    }
+  },
+  "gate": {
+    "script": "lean-kernel:scripts/arena-geometry-check.py",
+    "post_fix": {
+      "verdict": "refuse",
+      "reason": "OUT_OF_BOUNDS",
+      "stride_agreement": "pass - every region the program addresses is declared by the storage (1,024 B/plane, 2,048 B/plane)",
+      "kv_region": "max_offset 408,223,235,072 vs arena 68,719,476,736 (margin -339,503,758,336) - inherited from the reference's assumes; the f16 reference pair refuses at 3,264,577,828,864 (margin -3,195,858,352,128), exactly 8.0x the fp8 reach (the f16 stride ratio) - records/gate-ref-pair.json",
+      "draft_region": "max_offset 34,762,422,272 vs arena 68,719,476,736 (margin +33,957,054,464) - in bounds",
+      "record": "records/gate-fixed-pair.json"
+    },
+    "pre_fix_same_storage": {
+      "verdict": "refuse",
+      "reason": "OUT_OF_BOUNDS",
+      "stride_agreement": "pass",
+      "record": "records/gate-prefix-pair.json",
+      "note": "the far fix does not move the reach; the gate is structurally blind to intra-position constants - only the halving check distinguishes f5a4b388 from 0f407ac5",
+      "ref_pair_record": "records/gate-ref-pair.json - refuse:OUT_OF_BOUNDS, max_offset 3,264,577,828,864 (8.0x the rebase reach)"
+    },
+    "registry": {
+      "entry": "lean-kernel:scripts/arena-pairs.json name apu-rebase-fp8",
+      "expect": "refuse:OUT_OF_BOUNDS",
+      "verified": "arena-geometry-check.py --registry <temp containing only this entry> --pairs -> 'OK apu-rebase-fp8 refuse (OUT_OF_BOUNDS)' exit 0",
+      "why_not_pass": "the brief asked for a pass expectation; the gate's own contract forbids recording one - run_registry re-checks shas and the recorded conclusion must be the triaged verdict. The same discipline re-triaged f16-arena-converted from pass to refuse:OUT_OF_BOUNDS (registry note). The conversion's positive property (stride_agreement pass, 2:1 offsets at every access) is recorded in the entry note and in the halving-check records instead."
+    }
+  },
+  "compile_evidence_half_two": {
+    "compiler": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile (0.3.0)",
+    "far_after_fix": {
+      "gfx1151": "OK - 2160 instructions (was 2165), 0 spills, vgpr 238, sgpr 62, lds 18944, occupancy 37%, limiting amdgpu.vgpr",
+      "gfx1201": "FAIL - AMDGPU/023 vector.fragment.load fragment_memory.payload_layout, 20 sites - inherited: the base reference fails identically (records/compile-matrix.json *_base/* keys)"
+    },
+    "matrix": "records/compile-matrix.json - 16 roots x {base, converted} x {gfx1151, gfx1201}; gfx1151: all OK both sides 0 spills; gfx1201: flash2_ts2/flash2_partial/flash2_far fail identically base and converted (AMDGPU/023, 20 sites each) - the fragment-tile path is a gfx1201 legalization gap in the REFERENCE, not introduced by the conversion",
+    "ts2_control": "recompiled after the fix; HSACO byte-identical to the stored artifact (sha256 prefix 2e7f875298c0749d) - the other 12 converted roots' sources are unchanged"
+  },
+  "brief_premises_retracted": {
+    "g_ink_attn_split_span_q1_q2_q4": "already converted by half one (58 f8E4M3 sites each, pos_bytes 1024, page_bytes 16384, compiled OK gfx1151: 3938/4874/7846 instructions). They are token-fused span readers - q1/q2/q4 fuse 1/2/4 consecutive query tokens per span workgroup (16x8 Q layout, vector<8xf32> per lane, inline page-table KV addressing) - NOT KV bit-widths.",
+    "g_ink_attn_split_swa": "f16 by design: the deployed ground truth (854354a3) keeps the whole SWA ring surface f16 (ring writer fptrunc to vector<4xf16>, ring reader view<1040x8x32x4xf16>); converting it would split the layout. Counted as skipped in the halving check.",
+    "g_ink_attention_flash2_ts2_rdna4": "does not exist in the reference program (0 hits for 'rdna4' in ref/ref.llm.loom; only the gemm kernels carry the _rdna4 suffix there). The deployed fork's twin is an 822-line attnv2-generation reconstruction (different Q lane layout, far-init merge removed) - not a mechanical legalization portable to the reference ts2. The reference ts2's gfx1201 failure (AMDGPU/023) is inherited: base fails identically."
+  },
+  "claims": {
+    "structure": {
+      "status": "proved_symbolic",
+      "scope": "patcher output: 312-def inventory, converted sites counted, 4 negative selftests fail closed; half-two diff is exactly 3 lines inside the far body"
+    },
+    "offset_halving": {
+      "status": "proved_symbolic",
+      "scope": "50/50 paged-KV arena accesses of the 13 converted defs at exactly 2:1 (pointwise + interval, gate's own model); 18 inherited-reach sites relation-held; negative control fails the pre-fix output; L1-emulator and content-level runtime equivalence remain not_attempted"
+    },
+    "compilation": {
+      "status": "tested",
+      "scope": "gfx1151: 16/16 roots OK both sides, 0 spills (far recompiled after fix); gfx1201: 13/16 OK, 3 fragment-tile roots fail identically base and converted (inherited)"
+    },
+    "arena_bounds": {
+      "status": "refuted",
+      "scope": "the pair cannot be certified in-bounds: refuse:OUT_OF_BOUNDS inherited from the reference's assumes (plane 94 vs 16 declared); recorded as the registry expectation, not weakened"
+    },
+    "runtime_equivalence": {
+      "status": "not_attempted",
+      "scope": "CPU-only lane; no emulator in SDK 0.3.0 loom-compile; needs a card window (strix-play gfx1151) for L2 content-level equivalence"
+    }
+  }
+}
