@@ -213,3 +213,34 @@ assumed rather than stated:
    interleaved and serial, as every prior window did.
 5. `/v1/models` is empty for ~6 s after the journal logs `ready`, so readiness must be asserted
    as a non-empty model list, not as an HTTP 200.
+
+## Amendment 2 (orchestrator, 2026-12-06): the kit's roofline tool replaces the hand arithmetic
+
+The targets in the charter were derived by hand from the community leader's published numbers.
+`loom-kb/method/decisions.md` -- which arrived with the 2026-12-06 upstream update and did not
+exist in the installed copy -- is normative on this and says the opposite: *"The bar is the
+hardware roofline of the row's whole data flow, not a leader's number and not a per-kernel or
+overlay ceiling"*, and a leader is *"a floor on ambition, never a cap and never a stop reason."*
+
+`loom-roofline/roofline.py` was run against the real GGUF on strix-play (CPU only, no card
+time), `--device strix-halo --ctx 196608 --budget-h 20`, with the leader numbers we hold:
+
+| metric | ceiling | TARGET | stretch | our measured |
+|---|---|---|---|---|
+| decode_tps | 98.5 | **76.8** | 84.5 | 41.4 warm |
+| decode_tps_196k | 40.6 | **37.0** | 37.8 | 27.4 at 126K |
+| prefill_196608 @ 85 W | 4607.4 | **2048.1** | 2792.8 | ~1,622 at 3K |
+| c4_steady | 181.9 | **154.6** | 172.8 | ~32.4 aggregate at 4 rows |
+
+Output: `bench/roofline-inkling-strix-halo.json`. Two consequences:
+
+1. **The charter's leader-derived targets are withdrawn where they disagree.** `decode_tps`
+   target is 76.8 (not 60.4), `prefill_196608` 2048.1, `c4_steady` 154.6. A leader number is a
+   floor on the target, not the target.
+2. **The largest measured gap is the 4-stream row**, not prefill: ~32.4 tok/s aggregate against
+   a 154.6 target (4.8x), while decode at 196K is 27.4 against 37.0 (1.35x). The lane should be
+   ordered by that gap, and the 4-row row's buckets should be profiled before more prefill work.
+
+Caveat on the tool: `--leader prefill_196608=1599` did not lift the prefill target (it was
+already below it), and the c4 ceiling assumes the row's stated throughput definition; both
+should be re-checked when the first bucket profile lands (`--buckets`, per decisions.md §1).
