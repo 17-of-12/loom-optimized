@@ -124,7 +124,10 @@ def build_geometry(counts):
         if odd[e]:
             oi = obase[e]
             t = tiles32[e]
-            lastoff = (t - 1) * 64
+            # kernel: lastoff = (base + tiles - 1) * 64 (global rowmap origin of the
+            # odd tile); lrows = counts[e] - lastoff (negative — the kernels never
+            # read field 1; row validity comes from the rowmap -1 padding)
+            lastoff = (base[e] + t - 1) * 64
             ti64s[oi] = [e, counts[e] - lastoff, lastoff, 0]
     return (tile_info, ti128, ti64s, cnt128, cnt64, total)
 
