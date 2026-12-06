@@ -1,0 +1,20 @@
+{
+  "_provenance": {
+    "host": "strix-play (192.168.6.143), gfx1151, production deck inkling-apu-pool64 (rows 4, ctx 196,608, prefix cache 16, draft_depth 0), program BF 854354a3",
+    "when": "2026-12-06, after the reboot",
+    "sampling": "temperature 1.0 (matches the official export's protocol)",
+    "scripts": ["deep_decode.py (8-vs-256 delta after two warm-ups)", "cold_prefill.py (a distinct prefix per trial, so cached_tokens is 0)"],
+    "note": "Values are the tool output as returned; re-running reproduces within the box's drift. The first attempt at the 132K decode used no warm-up and inverted the sign of the delta (86.5 s cold vs 9.5 s warm); that run is void and is not recorded here."
+  },
+  "decode": {
+    "32k": {"prompt_tokens": 38426, "cached": 36864, "wall_8": 1.58, "wall_256": 5.79, "new_tokens": 124, "decode_tps": 29.45},
+    "132k": {"prompt_tokens": 132026, "cached": 131072, "wall_8": 1.74, "wall_256": 6.09, "new_tokens": 99, "decode_tps": 22.76}
+  },
+  "prefill": {
+    "trials": [
+      {"prompt_tokens": 78020, "cached": 0, "wall_s": 57.44, "prefill_tps": 1358.3},
+      {"prompt_tokens": 78020, "cached": 0, "wall_s": 57.55, "prefill_tps": 1355.7},
+      {"prompt_tokens": 84020, "cached": 0, "wall_s": 63.33, "prefill_tps": 1326.7}
+    ]
+  }
+}

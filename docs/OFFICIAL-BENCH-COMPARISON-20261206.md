@@ -113,3 +113,37 @@ the looped-layer schedule in the published port (48 visits with the middle 12 re
 hand-written program can mis-schedule), the MoE/GEMV per-token cost, or the official arm's
 batching. Nothing in the evidence selects one yet, and the next measurement should be a bucket
 profile of the published port's own deployment alongside ours, not more prefill work.
+
+## Addendum (2026-12-06): the arm-matched picture, measured, at four depths
+
+The export carries eleven input lengths and two arms; the earlier sections used two rows and one
+arm. Measured today on the production deck at `temperature 1.0` (the export's protocol), with a
+distinct prefix per trial so `cached_tokens` is 0, and the 8-vs-256 daemon for decode:
+`tools/c2/apu-official-bench-20261206/records/apu-matched-20261206.json`.
+
+| metric | ours | official, undrafted | ratio |
+|---|---|---|---|
+| prefill, 12K (12,023 tok) | 1,307 tok/s | 2,693 at 8K | **2.06x behind** |
+| prefill, 78-84K (3 trials) | 1,347 tok/s | ~2,050 interpolated | **1.52x behind** |
+| decode at 32K (38,426 tok) | 29.45 tok/s | 39.1 | **1.34x behind** |
+| decode at 132K (132,026 tok) | 22.76 tok/s | 24.9 at 128K | **1.09x behind** |
+
+Three findings, and the third is the one that matters.
+
+1. **Our decode is near parity at depth and worst at short context.** 1.09x behind at 132K against
+   1.34x at 32K. Decode at depth is KV-bandwidth-bound and we read 16 KiB/token where the official
+   package reads about 30.9 KiB, so the depth end is where our fp8 KV should hold up -- and it does,
+   within 10 %. The short-context end has no such advantage to spend.
+2. **Prefill is the real and consistent gap, and it is worst at short context.** Their prefill falls
+   with depth (2,693 at 8K to 1,740 at 128K, 1,305 at 198,976); ours is flat around 1,300-1,360 from
+   12K to 84K. So the ratio is 2.06x at 12K and 1.52x at 78K: we lose most where they are strongest.
+3. **Drafting is a trade, not a win, and the export shows both sides.** At 8K the drafted arm decodes
+   at 60.6 against 45.6 undrafted (+33 %) but prefills at 2,605 against 2,693 (-3.3 %). Acceptance
+   runs 0.48-0.64 across the sweep. For a prefill-heavy or long-context workload that trade is close
+   to neutral-to-negative, which is consistent with what we measured on the APU (46.3 % acceptance,
+   9 % slower at 32K).
+
+Consequence for the lane: the earlier ordering (chase prefill at depth) was half right. Prefill is
+the gap at every depth, but decode at 32K is the second-largest and has nothing to do with KV bytes,
+so it is the row to profile next after prefill -- and the 4-stream row remains unmeasured on our
+side in any comparable form.
