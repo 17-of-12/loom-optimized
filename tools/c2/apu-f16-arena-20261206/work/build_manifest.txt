@@ -1,0 +1,19 @@
+program sha256 854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360 (deployed)
+deployed        854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360
+L10: @g_kv_offset (f16 addresser, %position_bytes 2048) verified identical to @g_kv_offset8 (L37) apart from name and element size; ts2 is retargeted to it and @g_kv_offset8 is left in place for every other caller
+far region: L25210-25799 (590 lines)
+ts2 region: L25825-26916 (1092 lines)
+far L114: %pos_bytes = index.constant 1024 : offset -> %pos_bytes = index.constant 2048 : offset
+far L115: %page_bytes = index.constant 16384 : offset -> %page_bytes = index.constant 32768 : offset
+far L152: %c256_o = index.constant 128 : offset -> %c256_o = index.constant 256 : offset
+far L153: %c16_o = index.constant 8 : offset -> %c16_o = index.constant 16 : offset
+far L154: %c128_o = index.constant 64 : offset -> %c128_o = index.constant 128 : offset
+far L271: %lv0_pro, %lv1_pro, %pr0_8, %pr0, %pr1_8, %pr1 (fp8 + vector.extf) -> %lv0_pro, %lv1_pro, %pr0, %pr1 (the donor's f16 arena read)
+far L397: %lv0_nxt, %lv1_nxt, %nr0_8, %nr0, %nr1_8, %nr1 (fp8 + vector.extf) -> %lv0_nxt, %lv1_nxt, %nr0, %nr1 (the donor's f16 arena read)
+ts2 L125: %pos_bytes = index.constant 1024 : offset -> %pos_bytes = index.constant 2048 : offset
+ts2 L303: func.call @g_kv_offset8 -> @g_kv_offset (%k_off_p0)
+ts2 L327: func.call @g_kv_offset8 -> @g_kv_offset (%k_off_p1)
+ts2 L305: %k_cache_p0, %v_cache_p0, %kh8_p0, %vh8_p0, %kh_p0, %vh_p0 (fp8 + vector.extf) -> %k_cache_p0, %v_cache_p0, %kh_p0, %vh_p0 (f16 arena read)
+ts2 L327: %k_cache_p1, %v_cache_p1, %kh8_p1, %vh8_p1, %kh_p1, %vh_p1 (fp8 + vector.extf) -> %k_cache_p1, %v_cache_p1, %kh_p1, %vh_p1 (f16 arena read)
+donor check: the built far kernel body is byte-identical to the donor's far kernel (apu-far-port-20261205/work/far_ref.llm) -- this variant's far IS the donor's kernel, not an approximation of it
+residue: f8E4M3 lines 219 -> 195, @g_kv_offset8 calls 24 -> 22, @g_kv_offset calls 2 -> 4, vector.extf 73 -> 65 (all eight counts asserted)

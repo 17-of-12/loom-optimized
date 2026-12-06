@@ -1,0 +1,32 @@
+[patch_f16_arena] selftest -- 14 mutations of base.llm (854354a3...), each must be refused
+  PASS  far kernel header renamed
+          refused: g_ink_attention_flash2_far: anchor not found: 'kernel.def export("g_ink_attention_flash2_far") @g_ink_attention_flash2_far(%tokens: index) {'
+  PASS  far %pos_bytes is neither 1024 (fp8) nor 2048 (f16)
+          refused: far constant %pos_bytes = index.constant 1024 : offset: anchor not found: '    %pos_bytes = index.constant 1024 : offset'
+  PASS  far loses one fp8 read block (the prologue read deleted)
+          refused: far: expected 12 f8E4M3 lines in the region, found 18
+  PASS  far loses one extf line
+          refused: far: expected 12 f8E4M3 lines in the region, found 11
+  PASS  far's %c128_o replaced by something else entirely
+          refused: far constant %c128_o = index.constant 64 : offset: anchor not found: '    %c128_o = index.constant 64 : offset'
+  PASS  ts2 rdna3 header renamed
+          refused: g_ink_attention_flash2_ts2: anchor not found: 'kernel.def target(@rdna3) export("g_ink_attention_flash2_ts2") @g_ink_attention_flash2_ts2(%tokens: index) {'
+  PASS  ts2 %pos_bytes is not 1024
+          refused: ts2 %pos_bytes: anchor not found: '  %pos_bytes = index.constant 1024 : offset'
+  PASS  ts2 gains a third @g_kv_offset8 call site
+          refused: ts2: expected 2 @g_kv_offset8 call sites, found 3
+  PASS  ts2 read block p1 has a wrong row type (8x64)
+          refused: ts2 read block %k_cache_p1 = buffer.view %arena[%k_off_p1] : buffer -> view<8x128xf8E4M3>: block not found (first line '        %k_cache_p1 = buffer.view %arena[%k_off_p1] : buffer -> view<8x128xf8E4M3>')
+  PASS  ts2 read block p0 loads the wrong width
+          refused: ts2 read block %k_cache_p0 = buffer.view %arena[%k_off_p0] : buffer -> view<8x128xf8E4M3>: block not found (first line '      %k_cache_p0 = buffer.view %arena[%k_off_p0] : buffer -> view<8x128xf8E4M3>')
+  PASS  the f16 addresser @g_kv_offset is missing
+          refused: program @g_kv_offset (f16 addresser): anchor not found: 'func.def inline @g_kv_offset(%origins: buffer, %row: index, %position: index, %blocks: index, %plane: index, %pool: index) -> (offset) {'
+  PASS  the f16 addresser's %position_bytes is not 2048
+          refused: addressers: the only intended difference is %position_bytes 1024 vs 2048; found 0 differing lines, e.g. []
+  PASS  the f16 addresser's body differs from the fp8 one
+          refused: addressers: the only intended difference is %position_bytes 1024 vs 2048; found 2 differing lines, e.g. ['  %c1 = index.constant 1 : index', '  %position_bytes = index.constant 1024 : offset']
+  PASS  the fp8 addresser @g_kv_offset8 is missing
+          refused: program @g_kv_offset8: anchor not found: 'func.def inline @g_kv_offset8(%origins: buffer, %row: index, %position: index, %blocks: index, %plane: index, %pool: index) -> (offset) {'
+  PASS  wrong program (arm A 4632583b...) refused: program sha256 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef is not the deployed 854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360 -- refusing to build a variant of a program other than the one in production
+  PASS  unmutated program builds
+[patch_f16_arena] selftest PASS (16 cases)

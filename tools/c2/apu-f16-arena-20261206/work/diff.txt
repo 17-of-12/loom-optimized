@@ -1,0 +1,69 @@
+--- base.llm
++++ ours_f16.llm
+@@ -25323,2 +25323,2 @@
+-    %pos_bytes = index.constant 1024 : offset
+-    %page_bytes = index.constant 16384 : offset
++    %pos_bytes = index.constant 2048 : offset
++    %page_bytes = index.constant 32768 : offset
+@@ -25361,3 +25361,3 @@
+-    %c256_o = index.constant 128 : offset
+-    %c16_o = index.constant 8 : offset
+-    %c128_o = index.constant 64 : offset
++    %c256_o = index.constant 256 : offset
++    %c16_o = index.constant 16 : offset
++    %c128_o = index.constant 128 : offset
+@@ -25480,6 +25480,4 @@
+-    %lv0_pro = buffer.view %arena[%la0_pro] : buffer -> view<8xf8E4M3>
+-    %lv1_pro = buffer.view %arena[%la1_pro] : buffer -> view<8xf8E4M3>
+-    %pr0_8 = vector.load %lv0_pro[%c0] : view<8xf8E4M3> -> vector<8xf8E4M3>
+-    %pr0 = vector.extf %pr0_8 : vector<8xf8E4M3> to vector<8xf16>
+-    %pr1_8 = vector.load %lv1_pro[%c0] : view<8xf8E4M3> -> vector<8xf8E4M3>
+-    %pr1 = vector.extf %pr1_8 : vector<8xf8E4M3> to vector<8xf16>
++    %lv0_pro = buffer.view %arena[%la0_pro] : buffer -> view<8xf16>
++    %lv1_pro = buffer.view %arena[%la1_pro] : buffer -> view<8xf16>
++    %pr0 = vector.load %lv0_pro[%c0] : view<8xf16> -> vector<8xf16>
++    %pr1 = vector.load %lv1_pro[%c0] : view<8xf16> -> vector<8xf16>
+@@ -25608,6 +25606,4 @@
+-      %lv0_nxt = buffer.view %arena[%la0_nxt] : buffer -> view<8xf8E4M3>
+-      %lv1_nxt = buffer.view %arena[%la1_nxt] : buffer -> view<8xf8E4M3>
+-      %nr0_8 = vector.load %lv0_nxt[%c0] : view<8xf8E4M3> -> vector<8xf8E4M3>
+-      %nr0 = vector.extf %nr0_8 : vector<8xf8E4M3> to vector<8xf16>
+-      %nr1_8 = vector.load %lv1_nxt[%c0] : view<8xf8E4M3> -> vector<8xf8E4M3>
+-      %nr1 = vector.extf %nr1_8 : vector<8xf8E4M3> to vector<8xf16>
++      %lv0_nxt = buffer.view %arena[%la0_nxt] : buffer -> view<8xf16>
++      %lv1_nxt = buffer.view %arena[%la1_nxt] : buffer -> view<8xf16>
++      %nr0 = vector.load %lv0_nxt[%c0] : view<8xf16> -> vector<8xf16>
++      %nr1 = vector.load %lv1_nxt[%c0] : view<8xf16> -> vector<8xf16>
+@@ -25949 +25945 @@
+-  %pos_bytes = index.constant 1024 : offset
++  %pos_bytes = index.constant 2048 : offset
+@@ -26127 +26123 @@
+-      %k_off_p0 = func.call @g_kv_offset8(%origins, %row, %kp_p0, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
++      %k_off_p0 = func.call @g_kv_offset(%origins, %row, %kp_p0, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
+@@ -26129,6 +26125,4 @@
+-      %k_cache_p0 = buffer.view %arena[%k_off_p0] : buffer -> view<8x128xf8E4M3>
+-      %v_cache_p0 = buffer.view %arena[%v_off_p0] : buffer -> view<8x128xf8E4M3>
+-      %kh8_p0 = vector.load %k_cache_p0[%kv, %st_dim_p0] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
+-      %vh8_p0 = vector.load %v_cache_p0[%kv, %st_dim_p0] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
+-      %kh_p0 = vector.extf %kh8_p0 : vector<16xf8E4M3> to vector<16xf16>
+-      %vh_p0 = vector.extf %vh8_p0 : vector<16xf8E4M3> to vector<16xf16>
++      %k_cache_p0 = buffer.view %arena[%k_off_p0] : buffer -> view<8x128xf16>
++      %v_cache_p0 = buffer.view %arena[%v_off_p0] : buffer -> view<8x128xf16>
++      %kh_p0 = vector.load %k_cache_p0[%kv, %st_dim_p0] : view<8x128xf16> -> vector<16xf16>
++      %vh_p0 = vector.load %v_cache_p0[%kv, %st_dim_p0] : view<8x128xf16> -> vector<16xf16>
+@@ -26151 +26145 @@
+-        %k_off_p1 = func.call @g_kv_offset8(%origins, %row, %kp_p1, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
++        %k_off_p1 = func.call @g_kv_offset(%origins, %row, %kp_p1, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
+@@ -26153,6 +26147,4 @@
+-        %k_cache_p1 = buffer.view %arena[%k_off_p1] : buffer -> view<8x128xf8E4M3>
+-        %v_cache_p1 = buffer.view %arena[%v_off_p1] : buffer -> view<8x128xf8E4M3>
+-        %kh8_p1 = vector.load %k_cache_p1[%kv, %st_dim_p1] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
+-        %vh8_p1 = vector.load %v_cache_p1[%kv, %st_dim_p1] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
+-        %kh_p1 = vector.extf %kh8_p1 : vector<16xf8E4M3> to vector<16xf16>
+-        %vh_p1 = vector.extf %vh8_p1 : vector<16xf8E4M3> to vector<16xf16>
++        %k_cache_p1 = buffer.view %arena[%k_off_p1] : buffer -> view<8x128xf16>
++        %v_cache_p1 = buffer.view %arena[%v_off_p1] : buffer -> view<8x128xf16>
++        %kh_p1 = vector.load %k_cache_p1[%kv, %st_dim_p1] : view<8x128xf16> -> vector<16xf16>
++        %vh_p1 = vector.load %v_cache_p1[%kv, %st_dim_p1] : view<8x128xf16> -> vector<16xf16>
+@@ -84392,0 +84385 @@
++
