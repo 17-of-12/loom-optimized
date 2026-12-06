@@ -203,7 +203,7 @@ def act_b(f):
     ] + shared_inputs(f, fill("y", T["y"], "0.0")) + [
         wr("y", "act_b_%s_y.npy" % f, T["y"]),
         gu_launch("%ti128", GU128, "%cnt128, %n", "[%s, index]" % T["cnt"], T["ti128"]),
-        gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti128"]),
+        gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti64s"]),
     ])
     emit("m128_act_b_%s" % f, body)
 
@@ -245,7 +245,7 @@ def t_cases(f):
     # pair (arm B, two-launch chain)
     timing_case(f, "pair_%s" % f,
                 [gu_launch("%ti128", GU128, "%cnt128, %n", "[%s, index]" % T["cnt"], T["ti128"]),
-                 gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti128"])],
+                 gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti64s"])],
                 [read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
                  read("cnt128", "mat_b_%s_cnt128.npy" % f, T["cnt"]),
                  read("ti64s", "mat_b_%s_tile_info64s.npy" % f, T["ti64s"]),
@@ -260,7 +260,7 @@ def t_cases(f):
                  read("cnt64", "mat_b_%s_cnt64.npy" % f, T["cnt"]),
                  read("rm", "mat_b_%s_rowmap.npy" % f, T["rm"])])
     timing_case(f, "s64_%s" % f,
-                [gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti128"])],
+                [gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti64s"])],
                 [read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
                  read("cnt128", "mat_b_%s_cnt128.npy" % f, T["cnt"]),
                  read("ti64s", "mat_b_%s_tile_info64s.npy" % f, T["ti64s"]),
