@@ -124,3 +124,21 @@ Window restore path (and final-verify record): units `loom-serve-apu` + `loom-po
 - `window.py` — the whole window (stop-units → probe/pf2k/pf8k/dec kit sessions → admission → c262 126k/261k → restore → verify), with trap-based restore.
 - `flagtest.sh` / `flagtest2.sh` — the 4096-ring proof and the flush-fix proof.
 - `results/` (on the APU, mirrored below): `records.jsonl` (every phase), `table-prof-{pf2k,pf8k,dec}.md`, `table-c{126,261}.md` (+ `.json`), `samples-{warm,repeat}.csv`, `status-peak-warm.json`, `verify-live.json`, `prompt-261k.json`, serve logs `../logs/serve-*.log`.
+
+---
+
+## Correction 2026-12-06 (from `apu-decode-idle-20261206`): the 58.9 % utilisation is an artefact
+
+The `dec`-scenario utilisation figure in this window (58.9 % device busy) is **wrong**, and the error is
+in the statistics route, not in the service. The `--print_device_statistics` histogram **dropped 258,345
+of 654,555 dispatches** (`dropped_records`), so its busy total covered ~60 % of the work.
+
+Reconciliation, exact: retained 396,210 + dropped 258,345 = 654,555 = the IRPF bundle's dispatch total for
+the same shape. Scaled for the drop, the histogram's 5,803.7 ms becomes **9,584 ms** against the bundle's
+raw-timeline union of 9,521.4 ms — 0.7 % apart. The real figure is **95.3-97.8 % busy**, with ~5 % true
+idle (601 ns p50 inter-dispatch launch gaps, ~0.16 ms inter-step).
+
+Consequences for anyone reading the tables above: the *shares* are still usable (they are ratios within
+the retained set), but **no absolute busy fraction from this window is**. The rule now recorded in
+`lean-kernel/docs/45-PROFILING-STACK.md`: if `dropped_records > 0`, the busy total is a lower bound and
+must be reconciled against a bundle before it is quoted.
