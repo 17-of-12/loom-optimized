@@ -40,7 +40,7 @@ TIMRAW = os.path.join(C.DATA, "timing_raw")
 
 def run_bench(args, out_jsonl, timeout=3600):
     """Run one loom-benchmark invocation; return (rc, parsed rows, raw lines)."""
-    cmd = [C.LOOM_BENCH, "--module=" + MODULE] + args
+    cmd = [C.LOOM_BENCH, MODULE] + args
     t0 = time.time()
     p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     rows, lines = [], []
