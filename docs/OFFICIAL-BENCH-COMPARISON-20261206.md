@@ -147,3 +147,46 @@ Consequence for the lane: the earlier ordering (chase prefill at depth) was half
 the gap at every depth, but decode at 32K is the second-largest and has nothing to do with KV bytes,
 so it is the row to profile next after prefill -- and the 4-stream row remains unmeasured on our
 side in any comparable form.
+
+## The reference profiled on our box (2026-12-06): the gap is three named components
+
+The section above said "we have never profiled their program at the same shape". Now we have:
+`tools/c2/apu-refprofile-20261206/` served `Inkling-2-Mini-Swift` (`a0c2d09a`) and our production
+program (`854354a3`) back to back on strix-play, identical request sequence, identical flags,
+`dropped_records = 0` on both arms, 243,747 tokens each.
+
+| | us | reference | ratio |
+|---|---|---|---|
+| device busy, same work | 98,844.7 ms | 74,583.7 ms | **1.33x** |
+| prefill 12K wall | 1,624 tok/s | 2,312 tok/s | 1.42x |
+| prefill 78K wall | 1,357 tok/s | 1,838 tok/s | 1.35x |
+| decode at 38K | 28.97 tok/s | 33.14 tok/s | 1.14x |
+
+The 24.3 s difference, by function:
+
+| group | ours | theirs | difference | share |
+|---|---|---|---|---|
+| MoE experts + routing | 35,263 ms | 28,257 ms | **+7,006** | 29 % |
+| producer/norm/quant/mix/sconv | 17,715 ms | 11,202 ms | **+6,513** | 27 % |
+| attention (far+swa+ts2) | 26,177 ms | 21,670 ms | **+4,507** | 19 % |
+| GEMM + matvec | 11,618 ms | 12,318 ms | **−700** | at parity |
+
+Three findings that matter more than the ratio:
+
+1. **The far kernel is not the gap.** 1.08x per dispatch. The port we spent two days on is at parity
+   with theirs, which is the best news in the table.
+2. **MoE is a kernel-body problem, not a dispatch problem.** Identical dispatch counts (1,584 each):
+   `g_moe_ggu_nvfp4_fused_sc_k2304` 10,423 vs 8,276 us/dispatch (1.26x), and
+   `g_moe_gdn_nvfp4_k1152` 6,303 vs 4,014 us/dispatch (**1.57x**). The `dn` kernel is the worst single
+   body in the program.
+3. **The producer chain is a fusion problem.** `g_ink_bf16_proj`: ours 3,008 ms across 11,456
+   dispatches (262 us each) against theirs 30.8 ms across 12,160 (**2.5 us each**); `g_ink_mix2`: ours
+   11,098 dispatches against 678. These are not slower kernels, they are dispatches that should not
+   exist -- their program folded the work into neighbours. This is exactly the "fused should be the
+   default state" principle the model's own operating notes state.
+4. **SWA attention is a body problem too**: 5,743 vs 3,541 us per dispatch at identical counts
+   (1.62x, +3.2 s).
+
+Ranked work, from this table alone: fuse the producer chain (biggest, cheapest, no numerics), then the
+`dn` MoE body (1.57x, 3.6 s), then the SWA body (1.62x, 3.2 s). The `ggu` MoE body and the far kernel
+are lower priority than they looked before this window.
