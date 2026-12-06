@@ -547,33 +547,84 @@ def quality_prompt(check, chars, seed=11):
     return "\n".join(log_lines(chars, seed=seed)) + ARITH_TAIL
 
 
+def log_lines_exact(L, seed=11):
+    """Exactly L deterministic log lines (token count depends only on L, seed)."""
+    rng = random.Random(seed)
+    return ["LOG %05d svc=ingest shard=%02d latency_ms=%d status=ok note=retained" % (
+        i, i % 64, rng.randint(3, 900)) for i in range(L)]
+
+
 def fit_key(tag, check, target_served, overhead, seed):
-    """Text whose served prompt_tokens will be exactly target_served."""
+    """Text whose served prompt_tokens is exactly target_served.
+
+    Structure: L deterministic log lines, an optional line of N " pad" tokens,
+    then the question tail. The char-budget builder is a step function with
+    ~20-token jumps (line granularity), so it cannot hit an arbitrary target;
+    the pad line tokenizes one token per " pad" (calibrated below), making
+    tokens = base(L) + N exactly solvable in (L, N)."""
     target_raw = target_served - overhead
-    chars = max(200, int(target_raw * 2.71))   # ~2.71 chars/token for this line format
-    text = quality_prompt(check, chars, seed=seed)
-    toks = tokenize(text)
-    it = 0
-    while abs(toks - target_raw) > 40 and it < 40:
-        chars = max(200, int(chars * target_raw / max(1, toks)))
-        text = quality_prompt(check, chars, seed=seed)
-        toks = tokenize(text)
-        it += 1
-    for _ in range(2000):
-        if toks == target_raw:
+    tail = NEEDLE_TAIL if check == "needle" else ARITH_TAIL
+
+    def build(L, N):
+        lines = log_lines_exact(L, seed=seed)
+        if check == "needle":
+            lines[int(L * 0.97)] = "The needle is %s." % NEEDLE
+        text = "\n".join(lines)
+        if N:
+            text += "\n" + " pad" * N
+        return text + tail
+
+    # calibrate the per-line cost (a log line is ~25 tokens, not a round
+    # number; the BPE cost also varies a little line to line)
+    b10 = tokenize(build(10, 0))
+    b20 = tokenize(build(20, 0))
+    line_cost = (b20 - b10) / 10.0
+    rec({"rec": "fit-calibrate", "tag": tag, "b10": b10, "b20": b20,
+         "line_cost": line_cost, "f50_L10": tokenize(build(10, 50))})
+    # aim for a mid-range pad run so line-cost estimation error is absorbed
+    L = max(10, int((target_raw - 3100) / line_cost))
+
+    def solve(Li):
+        # two non-zero points: the per-pad increment (both include the pad
+        # line's newline) and the per-L intercept
+        f50 = tokenize(build(Li, 50))
+        f100 = tokenize(build(Li, 100))
+        slope = (f100 - f50) / 50.0
+        intercept = f50 - 50 * slope
+        Nf = (target_raw - intercept) / slope
+        N = int(round(Nf))
+        if 0 <= N <= 6000 and abs(N - Nf) < 0.51 and tokenize(build(Li, N)) == target_raw:
+            return N
+        return None
+
+    found = None
+    for span in (20, 80, 200):
+        for dl in range(-span, span + 1):
+            Li = L + dl
+            if Li < 10:
+                continue
+            N = solve(Li)
+            if N is not None:
+                found = (Li, N)
+                break
+        if found:
             break
-        chars = max(200, chars + (8 if toks < target_raw else -8))
-        text = quality_prompt(check, chars, seed=seed)
-        toks = tokenize(text)
-    else:
-        raise SystemExit("fit %s failed: raw %d want %d" % (tag, toks, target_raw))
+    if found is None:
+        raise SystemExit("fit %s failed: no (L, N) hits raw %d (line_cost %s)"
+                         % (tag, target_raw, line_cost))
+    Li, N = found
+    text = build(Li, N)
+    toks = tokenize(text)
+    if toks != target_raw:
+        raise SystemExit("fit %s final check failed: %d != %d" % (tag, toks, target_raw))
     return {"tag": tag, "check": check, "target_served": target_served, "seed": seed,
-            "chars": len(text), "raw_tokens": toks,
+            "lines": Li, "pad_tokens": N, "chars": len(text), "raw_tokens": toks,
             "sha256": sha256_text(text), "text": text}
 
 
 # ----------------------------------------------------------------------------- phases
 def phase_preflight():
+    global CUR
     deadline_check("preflight")
     out = {
         "hostname": subprocess.run(["hostname"], capture_output=True, text=True).stdout.strip(),
@@ -745,7 +796,7 @@ def phase_stage_candidate():
     subprocess.run(["cp", "-a", PROD_PKG, CAND_PKG], check=True)
     shutil_copy_programs()
     # verify: every file identical to production except the two swapped
-    swapped = {"program/llm.loom", "program/storage.loom"}
+    swapped = {"llm.loom", "storage.loom"}
     drift = []
     for root, dirs, files in os.walk(os.path.join(PROD_PKG, "program")):
         for f in files:
@@ -1114,6 +1165,7 @@ def admission_round(label, rows, expect_cold):
 
     def one(row):
         key, seed, session, text = row
+        trigger.notify(session)
         r, _, _ = chat_full(text, 256, seed, session, timeout=2700)
         r["row"], r["key"] = key, session
         r["expect_cold"] = expect_cold
@@ -1318,6 +1370,7 @@ def phase_gate(stage0q, c261, c126, adm, pf8k, dec):
 def phase_deploy(decision):
     """Only on DEPLOY: atomic program swap into the production package, unit
     restart, verify. Backups kept next to the files."""
+    global CUR
     deadline_check("deploy")
     ts = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     for name in ("llm.loom", "storage.loom"):
@@ -1332,6 +1385,7 @@ def phase_deploy(decision):
     sudo(["systemctl", "restart", "loom-serve-apu"])
     if unit_active("loom-pool-guard-apu") != "active":
         sudo(["systemctl", "start", "loom-pool-guard-apu"])
+    CUR = Serve(URL, PROD_MODEL)  # the unit serves the production deck's name
     v = verify_live({"reason": "deploy"})
     rec({"rec": "deploy-verify", "ok": v["ok"]})
     return v
@@ -1339,6 +1393,7 @@ def phase_deploy(decision):
 
 # ----------------------------------------------------------------------------- main
 def main():
+    global CUR
     os.makedirs(DATA, exist_ok=True)
     os.makedirs(LOGS, exist_ok=True)
     os.makedirs(RESULTS, exist_ok=True)

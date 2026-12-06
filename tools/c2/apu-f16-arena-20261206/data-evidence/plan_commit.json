@@ -1,0 +1,55 @@
+{
+ "committed_before": "first graded request",
+ "fixtures": {
+  "ours_f16.llm": "8b470204886afd5f8513fb21015372a161f8d88427897eb696bd5b2ea27fb39b",
+  "prompt-126k.json": "3f23bca59e82247e7814afcd93c943334e6e293d26b3d096f8efb351114e0bda",
+  "prompt-261k.json": "f87fb71a8e2fb36c03e4f26543e0cedd2ea4d26fe42a4d3bd105355dc09ea507",
+  "ref_storage.loom": "d1b75d6420b892c6b297ed3f73331faa349f0f0f4f514e7a450d8f9327ebc666",
+  "soakprompts.json": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507"
+ },
+ "margins": {
+  "bf_126_ttft_s": 106.013,
+  "bf_261_ttft_s": 289.002,
+  "bf_repeat_wall_s": 58.96,
+  "bf_warm_wall_s": 960.87,
+  "margin_126": 0.98,
+  "margin_261": 0.95,
+  "pool_gate_bytes": 62277025792,
+  "repeat_cached_bar": 180000,
+  "repeat_wall_bar_s": 59.0,
+  "rule": "DEPLOY only if stage0 ok AND quality 6/6 AND 261k TTFT <= 274.552 s AND 126k TTFT <= 103.893 s AND 4/4 admitted, warm all cached 0, repeat 4/4 cached >= 180000, repeat wall <= 59.0 s, peak retained committed <= 62277025792 B. Otherwise KEEP-BF.",
+  "t126_bar_s": 103.893,
+  "t261_bar_s": 274.552
+ },
+ "quality": {
+  "keys": [
+   {
+    "check": "arith",
+    "served_tokens": 2005,
+    "tag": "2k"
+   },
+   {
+    "check": "needle",
+    "served_tokens": 32780,
+    "tag": "32k"
+   },
+   {
+    "check": "arith",
+    "served_tokens": 180045,
+    "tag": "180k"
+   }
+  ],
+  "max_tokens": 1024,
+  "rule": "per key x 2 reps against the candidate: ok, finish_reason == 'stop', cached_tokens == 0, len(content) > 0, sha256(content) == pinned sha (pinned from the incumbent, production package, cap0). Reasoning channel hashed separately and reported, never gated (expected to differ; documented incumbent non-determinism past one prefill epoch)."
+ },
+ "stage0": {
+  "assert": "pool x 32768 == memory_bytes (68,719,476,736); a 4,194,304 readback bills a 128 GiB pool -> stop, variant not servable",
+  "bytes_per_position": 32768,
+  "expected_pool": 2097152,
+  "invalid_pool": 4194304,
+  "kv_position_bytes_declared": 2048,
+  "memory_bytes": 68719476736,
+  "plane_count_declared": 16
+ },
+ "window": "apu-f16-arena-20261206"
+}

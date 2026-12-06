@@ -1,0 +1,49 @@
+{
+ "checks": {
+  "admission": null,
+  "far_table_present": false,
+  "legs_missing": true,
+  "quality_clean": null,
+  "quality_note": "0/6 rows, all HTTP 503 model-unavailable (device faulted mid-session)",
+  "stage0_note": "pool math holds; first-run device fault makes the arm not servable",
+  "stage0_ok": true,
+  "t126": null,
+  "t261": null
+ },
+ "final": true,
+ "reason": "Stage 0 pool assertion HOLDS (readback pool 2,097,152 x 32,768 B == 68,719,476,736 B; storage.loom constants 2048 x 16 live-verified), but the variant is not servable: the first inference run on the candidate program (ours_f16.llm 8b470204 + f16 storage.loom d1b75d64) faulted the device. Both candidate serves logged IREE HAL driver_failure DATA_LOSS(15) on gpu.event_wait at first kernel use; the c261 candidate serve then hung the compute ring (timeout seq=178491/178492, 08:09:13Z), the kernel GPU reset partially succeeded and the follow-up MES queue teardown failed (MES might be in unrecoverable state; Pasid 0x9f8 destroy queue 1 failed, ret -110). Quality rows returned 503 model-unavailable (not a quality judgment); the 261k/126k/admission/pf8k/dec legs did not run. KEEP-BF. The box GPU is wedged: no process can open /dev/kfd, the production unit is stuck D-state in the driver workqueue, halogen and strix-console are down. Human reboot required before any further GPU work on this box.",
+ "values": {
+  "driver_failure": {
+   "c261": "DATA_LOSS(15) gpu.event_wait; DEADLINE_EXCEEDED(4) 0x30000006e GPU terminal native access unproven; preserving ownership",
+   "q0": "DATA_LOSS(15) backend_result=0x9 message=gpu.event_wait"
+  },
+  "pins": "3/3 pinned from the incumbent (2k=391, 32k=GOLDEN-HERON-4471, 180k pinned; data/pins.json)",
+  "stage0": {
+   "dmesg_faults_after": 27,
+   "dmesg_faults_before": 27,
+   "expected_pool": 2097152,
+   "kv_position_bytes": 2048,
+   "memory_bytes_cmd": 68719476736,
+   "memory_bytes_status": 68719476736,
+   "plane_count": 16,
+   "bytes_per_position": 32768,
+   "derived_pool": 2097152,
+   "probe_ok": false
+  }
+ },
+ "box_state": {
+  "as_of": "2026-12-06T09:10Z",
+  "desktop": "labwc pid 855949 alive",
+  "gpu_wedged": true,
+  "kernel_reset": "08:09:13Z GPU reset(64) succeeded / device wedged but recovered through reset; 08:09:15Z second reset, MES unrecoverable, KFD queue teardown failed",
+  "reboot_required": "human only, per strix-play skill (repeated failed amdgpu reset + wedged KFD, no game running)",
+  "sysfs_gpu_busy_percent": "read fails: Device or resource busy",
+  "units": {
+   "halogen": "inactive (down)",
+   "loom-pool-guard-apu": "active",
+   "loom-serve-apu": "active (stuck, D-state, 11ms CPU total, no /dev/kfd fd)",
+   "strix-console": "inactive (down)"
+  }
+ },
+ "verdict": "NOT-SERVABLE"
+}
