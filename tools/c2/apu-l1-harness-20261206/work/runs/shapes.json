@@ -1,0 +1,302 @@
+{
+  "program": "/home/user/projects/loom-optimized/tools/c2/apu-l1-harness-20261206/work/arm_f_small.llm",
+  "program_sha256": "db010413b9ac43bb7367bc1d88ab96c3bf0c0cda001aaa76bcd664009d08a73a",
+  "tokens": 128,
+  "context": 1280,
+  "pool": 1280,
+  "layer": 0,
+  "blocks": 80,
+  "command": "llm_advance",
+  "command_def_line": 51602,
+  "arena_plane_bytes": 1024,
+  "kernels": {
+    "far_zero": {
+      "symbol": "g_ink_far_zero",
+      "def_line": 25800,
+      "grid": [
+        1,
+        1,
+        1
+      ],
+      "block": [
+        256,
+        1,
+        1
+      ],
+      "via": "command:llm_advance",
+      "args": [
+        {
+          "name": "tokens_arg",
+          "type": "index",
+          "value": 128
+        },
+        {
+          "name": "far_end",
+          "type": "buffer",
+          "dtype": "i32",
+          "size_bytes": 512,
+          "src": "kernel_view",
+          "caller": "%far_end"
+        }
+      ],
+      "arena_plane_bytes": null
+    },
+    "far": {
+      "symbol": "g_ink_attention_flash2_far",
+      "def_line": 25209,
+      "grid": [
+        8,
+        8,
+        1
+      ],
+      "block": [
+        768,
+        1,
+        1
+      ],
+      "via": "command:llm_advance",
+      "args": [
+        {
+          "name": "tokens_arg",
+          "type": "index",
+          "value": 128
+        },
+        {
+          "name": "layer_arg",
+          "type": "index",
+          "value": 0
+        },
+        {
+          "name": "context_arg",
+          "type": "index",
+          "value": 1280
+        },
+        {
+          "name": "pool_arg",
+          "type": "index",
+          "value": 1280
+        },
+        {
+          "name": "q",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 1572864,
+          "src": "kernel_view",
+          "caller": "%q"
+        },
+        {
+          "name": "info",
+          "type": "buffer",
+          "dtype": "i32",
+          "size_bytes": 2048,
+          "src": "kernel_view",
+          "caller": "%info"
+        },
+        {
+          "name": "tiles",
+          "type": "buffer",
+          "dtype": "i32",
+          "size_bytes": 512,
+          "src": "kernel_view",
+          "caller": "%flash_tiles"
+        },
+        {
+          "name": "origins",
+          "type": "buffer",
+          "dtype": "i32",
+          "size_bytes": 360,
+          "src": "layout",
+          "caller": "%origins"
+        },
+        {
+          "name": "arena",
+          "type": "buffer",
+          "dtype": "f8E4M3",
+          "size_bytes": 2621440,
+          "src": "layout",
+          "caller": "%arena"
+        },
+        {
+          "name": "out",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 1572864,
+          "src": "caller",
+          "caller": "%att"
+        },
+        {
+          "name": "far_m",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 12288,
+          "src": "kernel_view",
+          "caller": "%far_m"
+        },
+        {
+          "name": "far_l",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 12288,
+          "src": "kernel_view",
+          "caller": "%far_l"
+        },
+        {
+          "name": "far_end",
+          "type": "buffer",
+          "dtype": "i32",
+          "size_bytes": 512,
+          "src": "kernel_view",
+          "caller": "%far_end"
+        }
+      ],
+      "arena_plane_bytes": 1024
+    },
+    "ts2": {
+      "symbol": "g_ink_attention_flash2_ts2",
+      "def_line": 25824,
+      "grid": [
+        8,
+        8,
+        1
+      ],
+      "block": [
+        192,
+        1,
+        1
+      ],
+      "via": "command:llm_advance",
+      "args": [
+        {
+          "name": "tokens_arg",
+          "type": "index",
+          "value": 128
+        },
+        {
+          "name": "layer_arg",
+          "type": "index",
+          "value": 0
+        },
+        {
+          "name": "sliding",
+          "type": "index",
+          "value": 0
+        },
+        {
+          "name": "context_arg",
+          "type": "index",
+          "value": 1280
+        },
+        {
+          "name": "pool_arg",
+          "type": "index",
+          "value": 1280
+        },
+        {
+          "name": "q",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 1572864,
+          "src": "kernel_view",
+          "caller": "%q"
+        },
+        {
+          "name": "r",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 196608,
+          "src": "kernel_view",
+          "caller": "%r_buf"
+        },
+        {
+          "name": "rel_bias",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 65536,
+          "src": "kernel_view",
+          "caller": "%rbias_5"
+        },
+        {
+          "name": "sinks",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 12288,
+          "src": "kernel_view",
+          "caller": "%sink_buf"
+        },
+        {
+          "name": "gate",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 1572864,
+          "src": "caller",
+          "caller": "%gate"
+        },
+        {
+          "name": "info",
+          "type": "buffer",
+          "dtype": "i32",
+          "size_bytes": 2048,
+          "src": "kernel_view",
+          "caller": "%info"
+        },
+        {
+          "name": "tiles",
+          "type": "buffer",
+          "dtype": "i32",
+          "size_bytes": 512,
+          "src": "kernel_view",
+          "caller": "%flash_tiles"
+        },
+        {
+          "name": "origins",
+          "type": "buffer",
+          "dtype": "i32",
+          "size_bytes": 360,
+          "src": "layout",
+          "caller": "%origins"
+        },
+        {
+          "name": "arena",
+          "type": "buffer",
+          "dtype": "f8E4M3",
+          "size_bytes": 2621440,
+          "src": "layout",
+          "caller": "%arena"
+        },
+        {
+          "name": "out",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 1572864,
+          "src": "caller",
+          "caller": "%att"
+        },
+        {
+          "name": "far_m",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 12288,
+          "src": "kernel_view",
+          "caller": "%far_m"
+        },
+        {
+          "name": "far_l",
+          "type": "buffer",
+          "dtype": "f32",
+          "size_bytes": 12288,
+          "src": "kernel_view",
+          "caller": "%far_l"
+        },
+        {
+          "name": "far_end",
+          "type": "buffer",
+          "dtype": "i32",
+          "size_bytes": 512,
+          "src": "kernel_view",
+          "caller": "%far_end"
+        }
+      ],
+      "arena_plane_bytes": null
+    }
+  }
+}
