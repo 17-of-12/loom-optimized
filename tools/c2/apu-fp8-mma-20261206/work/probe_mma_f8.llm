@@ -1,0 +1,18 @@
+kernel.def export("g_probe_mma_f8") @g_probe_mma_f8() {
+  %one = index.constant 1 : index
+  kernel.launch.config workgroups(%one, %one, %one) workgroup_size(%one, %one, %one) : index
+} launch(%in: buffer, %out: buffer) {
+  %c0 = index.constant 0 : index
+  %c16 = index.constant 16 : index
+  %origin = index.constant 0 : offset
+  %kview = buffer.view %in[%origin] : buffer -> view<16x16xf8E4M3>
+  %qview = buffer.view %in[%origin] : buffer -> view<16x16xf8E4M3>
+  %outv = buffer.view %out[%origin] : buffer -> view<16xf32>
+  %kl = vector.fragment.load<lhs> %kview[%c0, %c0] shape [%c16, %c16] : view<16x16xf8E4M3> -> vector<8xi32>
+  %qh = vector.fragment.load<rhs> %qview[%c0, %c0] shape [%c16, %c16] : view<16x16xf8E4M3> -> vector<8xi32>
+  %zero8 = vector.splatf 0.0 : vector<8xf32>
+  %init = vector.fragment<init> %zero8 shape [%c16, %c16] : vector<8xf32>
+  %r = vector.mma %kl, %qh, %init : vector<8xi32>, vector<8xi32>, vector<8xf32>
+  vector.store %r, %outv[%c0] : vector<8xf32>, view<16xf32>
+  kernel.return
+}

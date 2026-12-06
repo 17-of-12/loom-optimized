@@ -1,0 +1,86 @@
+# probe log — apu-fp8-mma-20261206 (compile-only, no GPU)
+## toolchain
+AMD LLVM version 22.0.0git
+  Optimized build.
+[31mFLAGS ERROR: (╯°□°)╯︵👻[0m
+runtime/src/iree/base/tooling/flags.c:521: INVALID_ARGUMENT; flag 'version' not recognized
+
+## llvm-mc mnemonic battery (v0 v1 v2 v3 operands; 'not supported' = ISA-absent on that CPU)
+v_wmma_f32_16x16x16_f16              gfx1151  PRESENT(parse)
+v_wmma_f32_16x16x16_fp8_fp8          gfx1151  ABSENT-on-gfx1151
+v_wmma_f32_16x16x16_fp8_bf8          gfx1151  ABSENT-on-gfx1151
+v_wmma_f32_16x16x16_bf8_fp8          gfx1151  ABSENT-on-gfx1151
+v_wmma_f32_16x16x16_bf8_bf8          gfx1151  ABSENT-on-gfx1151
+v_wmma_f32_16x16x128_f8f6f4          gfx1151  ABSENT-on-gfx1151
+v_wmma_f16_16x16x128_fp8_fp8         gfx1151  ABSENT-on-gfx1151
+v_wmma_scale_f32_16x16x128_f8f6f4    gfx1151  ABSENT-on-gfx1151
+v_mfma_f32_16x16x128_f8f6f4          gfx1151  ABSENT-on-gfx1151
+v_dot4_f32_fp8_fp8                   gfx1151  ABSENT-on-gfx1151
+v_cvt_f16_fp8                        gfx1151  ABSENT-on-gfx1151
+v_wmma_f32_16x16x16_f16              gfx1100  PRESENT(parse)
+v_wmma_f32_16x16x16_fp8_fp8          gfx1100  ABSENT-on-gfx1100
+v_wmma_f32_16x16x16_fp8_bf8          gfx1100  ABSENT-on-gfx1100
+v_wmma_f32_16x16x16_bf8_fp8          gfx1100  ABSENT-on-gfx1100
+v_wmma_f32_16x16x16_bf8_bf8          gfx1100  ABSENT-on-gfx1100
+v_wmma_f32_16x16x128_f8f6f4          gfx1100  ABSENT-on-gfx1100
+v_wmma_f16_16x16x128_fp8_fp8         gfx1100  ABSENT-on-gfx1100
+v_wmma_scale_f32_16x16x128_f8f6f4    gfx1100  ABSENT-on-gfx1100
+v_mfma_f32_16x16x128_f8f6f4          gfx1100  ABSENT-on-gfx1100
+v_dot4_f32_fp8_fp8                   gfx1100  ABSENT-on-gfx1100
+v_cvt_f16_fp8                        gfx1100  ABSENT-on-gfx1100
+v_wmma_f32_16x16x16_f16              gfx1200  PRESENT(parse)
+v_wmma_f32_16x16x16_fp8_fp8          gfx1200  PRESENT(parse)
+v_wmma_f32_16x16x16_fp8_bf8          gfx1200  PRESENT(parse)
+v_wmma_f32_16x16x16_bf8_fp8          gfx1200  PRESENT(parse)
+v_wmma_f32_16x16x16_bf8_bf8          gfx1200  PRESENT(parse)
+v_wmma_f32_16x16x128_f8f6f4          gfx1200  ABSENT-on-gfx1200
+v_wmma_f16_16x16x128_fp8_fp8         gfx1200  ABSENT-on-gfx1200
+v_wmma_scale_f32_16x16x128_f8f6f4    gfx1200  ABSENT-on-gfx1200
+v_mfma_f32_16x16x128_f8f6f4          gfx1200  ABSENT-on-gfx1200
+v_dot4_f32_fp8_fp8                   gfx1200  OTHER
+v_cvt_f16_fp8                        gfx1200  ABSENT-on-gfx1200
+v_wmma_f32_16x16x16_f16              gfx1201  PRESENT(parse)
+v_wmma_f32_16x16x16_fp8_fp8          gfx1201  PRESENT(parse)
+v_wmma_f32_16x16x16_fp8_bf8          gfx1201  PRESENT(parse)
+v_wmma_f32_16x16x16_bf8_fp8          gfx1201  PRESENT(parse)
+v_wmma_f32_16x16x16_bf8_bf8          gfx1201  PRESENT(parse)
+v_wmma_f32_16x16x128_f8f6f4          gfx1201  ABSENT-on-gfx1201
+v_wmma_f16_16x16x128_fp8_fp8         gfx1201  ABSENT-on-gfx1201
+v_wmma_scale_f32_16x16x128_f8f6f4    gfx1201  ABSENT-on-gfx1201
+v_mfma_f32_16x16x128_f8f6f4          gfx1201  ABSENT-on-gfx1201
+v_dot4_f32_fp8_fp8                   gfx1201  OTHER
+v_cvt_f16_fp8                        gfx1201  ABSENT-on-gfx1201
+
+## loom-compile probes
+### probe_dot4f8 (vector.dot4f8<fp8fp8>) @ gfx1151: compiled OK
+### probe_dot4f8 @ gfx1201: compiled OK
+### probe_mma_f16 (vector.mma 16xf16 control) @ gfx1151: compiled OK; @ gfx1201: AMDGPU/021 processor_features (source_bits=0, target_bits=128)
+### probe_mma_f8 (fragment.load from view<16x16xf8E4M3> + vector.mma): AMDGPU/023 fragment_memory.target_layout on BOTH targets
+
+## disassembly census
+### probe_dot4f8.gfx1151.hsaco (9069484a...): instruction census
+    224 v_and_b32_e32
+    192 v_cndmask_b32_e32
+    160 v_lshlrev_b32_e32
+    160 v_cndmask_b32_e64
+    128 v_or_b32_e32
+     64 v_add_nc_u32_e32
+     33 v_mov_b32_e32
+     32 v_sub_nc_u32_e32
+     32 v_lshrrev_b32_e32
+     16 v_fma_f32
+v_dot/v_wmma count: 0
+### probe_dot4f8.gfx1201.hsaco (0ed897f0...): matrix instrs
+	v_dot4_f32_fp8_fp8 v16, v1, v5, v9                         // 000000001060: CC264010 1C260B01
+	v_dot4_f32_fp8_fp8 v17, v2, v6, v10                        // 000000001068: CC264011 1C2A0D02
+	v_dot4_f32_fp8_fp8 v18, v3, v7, v11                        // 000000001074: CC264012 1C2E0F03
+	v_dot4_f32_fp8_fp8 v19, v4, v8, v12                        // 00000000107C: CC264013 1C321104
+### probe_mma_f16.gfx1151.hsaco (308fd12d...): wmma count 1
+
+## sha256
+cd58ccf01e8fc9f4cbb38087d14d96935f8638c8be2e938de38c69182783c35f  probe_dot4f8.llm
+9803eeb04bb6c3f94fad1b86e423f36b497fb22199c22c599aed22e96fb58556  probe_mma_f16.llm
+4578b4e05d351d431b78eb45837bf4e379851819aca69899bd14fba9539d99d4  probe_mma_f8.llm
+9069484ae1fcb2094c31a9a937429bb5549267a861f9c3a3b69427c1dfdb5961  probe_dot4f8.gfx1151.hsaco
+0ed897f0aa25a79da53b335a4993bd503eb709109bc254b4f10b4c5583265cab  probe_dot4f8.gfx1201.hsaco
+308fd12d10246b074e63fb415b081a31a72a7ef2f56f58a161c494da4fa73937  probe_mma_f16.gfx1151.hsaco
