@@ -45,6 +45,13 @@ full-causal reference of tools/c2/fixtures.py -- PROVIDED the chain inputs are r
 Two rev-1 bugs in att_reference are fixed here: token positions come from the fixture
 (info col 1 = 1152..1279), not arange(t); and the key rows go through the page map.
 
+REV 3 (REPORT3) adds the WRITER to the model: `writer_reference` ports g_ink_kv_prep_store
+(arm_f_small.llm:23348) -- per (token, kv head): K is scaled by min(qk_thr/(||k||+eps), 1)
+and V by rsqrt(mean(k^2)+eps), both f32, then fptrunc to e4m3 and stored at the page-mapped
+slot (g_kv_offset8: slot = physical*16 + pos%16, plane_slot = plane*pool + slot, 1024 B/plane).
+It also fixes att_reference's caller to pass the fixture's page map (identity keeps REPORT2's
+rows bit-identical; the boundary map moves them, and the reference must follow).
+
 Known-unemulated device roundings are the ones fixtures.py lists (P->f16 truncation
 before the PV mma, bounded ~5e-4*||V||; fast exp/exp2f <= 2 ulp; wmma f32 accumulation
 order), so results are reported as max-abs / max-rel / element counts rather than
@@ -68,6 +75,11 @@ LN2 = 0.6931471805599453                    # far's %ln2_f
 FAR_MIN = 1056                              # far's %cFAR_MIN
 EXT = 1024                                  # far's %cEXT
 TS = 8                                      # far's %cTS (owner supercluster)
+
+# g_ink_kv_prep_store's own f32 constants (arm_f_small.llm:23368-23372)
+W_EPS = np.float32("9.999999974752427e-07")    # %eps
+W_QK_THR = np.float32("22.627416610717773")    # %qk_thr
+W_INV_D = np.float32("0.0078125")              # %inv_D = 1/128
 
 
 # ------------------------------------------------------- program predicate models
@@ -241,7 +253,9 @@ def att_reference(q, r, rb, sinks, gate, k_f16, v_f16, t, pos, page_map=None):
     to its own keys, and by this reference to keys with 0 <= dist < 1024 -- never
     touches a far key either way. `pos` are the fixture's absolute positions (info
     col 1); rev 1 used arange(t) and so scored the wrong mask and the wrong bias
-    distances. page_map (optional) maps a key position's page to its arena rows."""
+    distances. page_map (optional) maps a key position's page to its arena rows --
+    REPORT3 passes the fixture's map (identity keeps REPORT2's rows bit-identical;
+    the boundary map moves them and the reference must follow)."""
     ctx = k_f16.shape[0]
     qd = q.reshape(t, QH, D).astype(np.float16).astype(np.float64)
     rd = r.reshape(t, QH, 16).astype(np.float64)
@@ -340,9 +354,114 @@ def expectations(sh=None, arrays=None, kinds=None, chained=True):
             if pos is None:
                 pos = gi.context_pos(sh)
             att = att_reference(q, r, rb, sinks, gate, k_f16, v_f16, t, pos,
-                                page_map=None)
+                                page_map=page_map)
             out[("ts2", "out")] = att.reshape(t, QH * D)
     return out
+
+
+# ------------------------------------------------------- the writer (REPORT3)
+
+def _map_origin(origins, row):
+    """The page-map origin (bytes) the kernel reads from the origins record `row`.
+
+    g_kv_offset8 reads record `row` at byte 40*row, word 8 (bytes +32..+39) as an i64 --
+    the same two i32 words the fixture writes (record 0: arr[8] = 40). Read it the way
+    the kernel reads it, not the way we happen to have stored it."""
+    o = np.asarray(origins)
+    b = 40 * int(row) + 32
+    lo, hi = int(o[b // 4]), int(o[b // 4 + 1])
+    return lo | (hi << 32)
+
+
+def writer_reference(k_in, v_in, info, origins, sh, pos_bytes=1024):
+    """What g_ink_kv_prep_store must have stored: {(plane, slot): (k_row, v_row)}.
+
+    The port of arm_f_small.llm:23348-23400, in the kernel's own f32 terms:
+      live   = info[tok, 2] != 0
+      slot   = physical*16 + pos%16,  physical = page_map[pos//16]   (g_kv_offset8)
+      k_row  = e4m3( k0 * min(qk_thr/(sqrt(sum k0^2) + eps), 1) )    per kv head
+      v_row  = e4m3( v0 * rsqrt(sum v0^2 / 128 + eps) )
+    stored at plane 2*layer (K) and 2*layer+1 (V), 1024 B rows (8 heads x 128 dims).
+    The dot/reduce accumulation order inside the device (per-lane dot4 + subgroup tree)
+    is not reproducible bit-exactly on the host; the f32 residual is ~1e-7 relative and
+    the e4m3 quantisation absorbs it except at rounding boundaries -- the byte counts in
+    the run record say how many, they are reported, not assumed zero."""
+    t = sh["tokens"]
+    pool, layer = sh["pool"], sh["layer"]
+    blocks = sh["blocks"]
+    page_map = np.asarray(origins)[10:10 + blocks]
+    overlay = {}
+    for tok in range(t):
+        if int(info[tok, 2]) == 0:
+            continue
+        row, pos = int(info[tok, 0]), int(info[tok, 1])
+        physical = int(page_map[pos // 16])
+        slot = physical * 16 + pos % 16
+        if slot >= pool:
+            raise SystemExit("oracle: REFUSE page map slot %d >= pool %d" % (slot, pool))
+        k0 = np.asarray(k_in[tok], np.float32).reshape(KVH, D)
+        v0 = np.asarray(v_in[tok], np.float32).reshape(KVH, D)
+        # per-head norms: the device reduces inside each subgroup (one kv head per
+        # subgroup), so the dot is per head -- axis=1, not the whole token
+        ktot = np.sum(k0 * k0, dtype=np.float32, axis=1)          # (KVH,)
+        kn = np.sqrt(ktot.astype(np.float32), dtype=np.float32) + W_EPS
+        kf = np.minimum(W_QK_THR / kn.astype(np.float32), np.float32(1.0))
+        k8 = gi.fp8_e4m3_encode_rne((k0 * kf[:, None]).astype(np.float32))
+        vtot = np.sum(v0 * v0, dtype=np.float32, axis=1)          # (KVH,)
+        vvr = (vtot.astype(np.float32) * W_INV_D) + W_EPS
+        vir = np.float32(1.0) / np.sqrt(vvr.astype(np.float32), dtype=np.float32)
+        v8 = gi.fp8_e4m3_encode_rne((v0 * vir[:, None]).astype(np.float32))
+        overlay[(2 * layer, slot)] = k8.reshape(KVH * D).astype(np.uint8)
+        overlay[(2 * layer + 1, slot)] = v8.reshape(KVH * D).astype(np.uint8)
+    return overlay
+
+
+def expected_arena(base, overlay, pool, pos_bytes):
+    """The full arena the writer must have left: the fixture base with the overlay placed."""
+    out = np.array(base, np.uint8).reshape(-1)
+    for (plane, slot), row in overlay.items():
+        off = (plane * pool + slot) * pos_bytes
+        out[off:off + pos_bytes] = row
+    return out
+
+
+def reader_planes(arena_raw, pool, layer, pos_bytes, elem):
+    """(k, v) as the READER views them: planes 2*layer / 2*layer+1 decoded at the
+    reader's own pos_bytes and element type. For the fp8 kernels elem = f8E4M3
+    (1024 B planes); for the f16 variant's readers elem = f16 (2048 B planes)."""
+    if isinstance(arena_raw, (bytes, bytearray, memoryview)):
+        raw = np.frombuffer(bytes(arena_raw), np.uint8)
+    else:
+        raw = np.asarray(arena_raw, np.uint8)
+    raw = raw.reshape(-1)
+    need = (2 * layer + 2) * pool * pos_bytes
+    if raw.size < need:
+        raise SystemExit("oracle: REFUSE arena %d bytes < reader's %d" % (raw.size, need))
+    if elem == "f8E4M3":
+        k = gi.fp8_e4m3_decode(raw[2 * layer * pool * pos_bytes:
+                                    (2 * layer + 1) * pool * pos_bytes])
+        v = gi.fp8_e4m3_decode(raw[(2 * layer + 1) * pool * pos_bytes:
+                                    (2 * layer + 2) * pool * pos_bytes])
+    elif elem == "f16":
+        k = np.frombuffer(raw[2 * layer * pool * pos_bytes:
+                              (2 * layer + 1) * pool * pos_bytes].tobytes(), np.float16)
+        v = np.frombuffer(raw[(2 * layer + 1) * pool * pos_bytes:
+                              (2 * layer + 2) * pool * pos_bytes].tobytes(), np.float16)
+    else:
+        raise SystemExit("oracle: REFUSE unknown arena element %r" % elem)
+    return k.reshape(pool, KVH, D), v.reshape(pool, KVH, D)
+
+
+def score_raw(raw, expected):
+    """Byte-level score of a written buffer against its expectation."""
+    a = np.frombuffer(bytes(raw), np.uint8)
+    e = np.asarray(expected, np.uint8).reshape(-1)
+    if a.size != e.size:
+        raise SystemExit("oracle: REFUSE score_raw size %d != %d" % (a.size, e.size))
+    diff = a != e
+    return {"n": int(a.size), "n_exact": int((~diff).sum()), "n_diff": int(diff.sum()),
+            "max_byte_delta": int(np.abs(a.astype(np.int32) - e.astype(np.int32)).max())
+            if diff.any() else 0}
 
 
 def compare(actual, expected):

@@ -77,10 +77,19 @@ MANIFEST = os.path.join(HERE, "reduced_manifest.json")
 BRIDGE = "/home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge"
 QUAL_GUEST = os.environ.get("QUAL", "/home/austinsr/rocjitsu-venus") + "/guest"
 
-KERNELS = ("far_zero", "far", "ts2")
+KERNELS = ("far_zero", "far", "ts2", "kv_prep_store")
 KERNEL_SYM = {"far_zero": "g_ink_far_zero",
               "far": "g_ink_attention_flash2_far",
-              "ts2": "g_ink_attention_flash2_ts2"}
+              "ts2": "g_ink_attention_flash2_ts2",
+              "kv_prep_store": "g_ink_kv_prep_store"}
+
+# Canonical stage order for make_arrays' rng consumption. The writer was added in
+# REPORT3; its k_in/v_in come from a SEPARATE rng (rng_kv) so the main rng stream --
+# q, arena, r, rel_bias, sinks, gate, in this order -- is byte-identical to the stream
+# REPORT2's fixture used (its far/ts2 shas must stay reproducible), and the writer's
+# arena never consumes the main stream at a different position than far's did.
+KIND_ORDER = ("far_zero", "far", "ts2", "kv_prep_store")
+KV_IN_SEED_DELTA = 0xE717
 
 ELEM_BYTES = {"f8E4M3": 1, "f8E5M2": 1, "f16": 2, "bf16": 2, "f32": 4, "i8": 1,
               "i16": 2, "i32": 4, "i64": 8}
@@ -136,8 +145,14 @@ def fp8_e4m3_encode(x):
     """float32 -> the e4m3fn byte pattern (this numpy build has no float8 dtype).
 
     e4m3fn: bias 7, 4 exponent bits, 3 mantissa bits, max finite 448, smallest
-    subnormal 2^-9, round-to-nearest-even. Verified exhaustively: encoding the decode
-    of every pattern 0x00..0x7e is the identity.
+    subnormal 2^-9. NOTE (REPORT3): this encoder has a carry bug -- when the mantissa
+    rounds up to 16 it clamps to 15 instead of carrying into the exponent (1.9987
+    encodes as 1.875, not 2.0; ~5% of values affected). The arena FIXTURE stream stays
+    on this encoder so REPORT2's staged bytes remain reproducible -- the fixture only
+    needs to be *random fp8 bytes*, which this still delivers. The DEVICE's fptrunc is
+    true round-to-nearest (measured: the writer's K rows match fp8_e4m3_encode_rne
+    1024/1024, this one 977/1024), so anything modelling device stores -- the oracle's
+    writer model -- uses fp8_e4m3_encode_rne.
     """
     x = np.asarray(x, np.float64)
     sign = (x < 0)
@@ -156,6 +171,37 @@ def fp8_e4m3_encode(x):
     return np.where(sign, bits | np.uint8(0x80), bits).astype(np.uint8)
 
 
+def fp8_e4m3_encode_rne(x, ties="even"):
+    """float32 -> e4m3fn byte pattern, true round-to-nearest WITH mantissa carry.
+
+    The device's vector.fptrunc-to-e4m3 (measured in REPORT3's writer runs: the K rows
+    match this encoder byte-for-byte where fp8_e4m3_encode misses ~5% at binade
+    boundaries). Nearest grid value, ties per `ties` ('even' = IEEE RNE, 'down'/'up'
+    for the probe); values above 448 saturate to 0x7e (the device's overflow behaviour
+    is untested -- no fixture value comes near it)."""
+    x = np.asarray(x, np.float64)
+    sign = np.signbit(x)
+    a = np.abs(x)
+    idx = np.searchsorted(_E4M3_POS_VALS, a, side="left")
+    idx = np.clip(idx, 1, len(_E4M3_POS_VALS) - 1)
+    lo, hi = idx - 1, idx
+    vlo = _E4M3_POS_VALS[lo]
+    vhi = _E4M3_POS_VALS[hi]
+    dlo, dhi = a - vlo, vhi - a
+    take_hi = dhi < dlo
+    if ties == "even":
+        mid = (dlo == dhi)
+        take_hi |= mid & ((_E4M3_POS_CODES[hi] & 1) == 0)
+    elif ties == "up":
+        take_hi |= (dlo == dhi)
+    elif ties != "down":
+        raise ValueError("ties must be even/down/up")
+    code = np.where(take_hi, _E4M3_POS_CODES[hi], _E4M3_POS_CODES[lo])
+    code = np.where(a > _E4M3_POS_VALS[-1], np.uint8(0x7E), code)   # saturate
+    code = np.where(sign & (a > 0), code | np.uint8(0x80), code)
+    return code.astype(np.uint8)
+
+
 def fp8_e4m3_decode(b):
     """e4m3fn byte pattern -> float32 (exactly what `vector.extf` yields on device)."""
     b = np.asarray(b, np.uint8)
@@ -166,6 +212,10 @@ def fp8_e4m3_decode(b):
     sub = e == -7
     normal = np.ldexp(1.0, np.clip(e, -6, 8).astype(np.int32)) * (1.0 + mant / 8.0)
     return (sign * np.where(sub, mant * 2.0 ** -9, normal)).astype(np.float32)
+
+
+_E4M3_POS_CODES = np.arange(0x7F, dtype=np.uint8)          # 0x7F is NaN in e4m3fn
+_E4M3_POS_VALS = fp8_e4m3_decode(_E4M3_POS_CODES).astype(np.float64)
 
 
 # ------------------------------------------------------------- program parsing
@@ -473,7 +523,8 @@ def all_sizes(scopes, seed=None):
 # Buffers the caller passes in but whose size is a *layout* fact, spelled out from the
 # program's own numbers (see the module docstring) rather than from a declaration.
 CALLER_SIZED = {
-    "arena": lambda sh: (sh["layer"] * 2 + 2) * sh["pool"] * sh["arena_plane_bytes"],
+    "arena": lambda sh: sh.get("arena_bytes")
+    or (sh["layer"] * 2 + 2) * sh["pool"] * sh["arena_plane_bytes"],
     "origins": lambda sh: 40 + 4 * sh["blocks"],
 }
 CALLER_DTYPE = {"arena": "f8E4M3", "origins": "i32"}
@@ -495,21 +546,43 @@ def arena_plane(sc, env, body):
 
 
 def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
-                expect_sha=None, command="llm_advance", kernels=KERNELS):
+                expect_sha=None, command="llm_advance", kernels=KERNELS,
+                layer=None, arena_plane_bytes=None, arena_bytes=None,
+                page_map="identity"):
     """The derived shape table. `kernels` chooses which kernels get specs; the layout
-    pass always reads all three, because the arena layout is a program-wide fact that an
-    individual kernel (far_zero) references without defining."""
+    pass always reads all of KERNELS, because the arena layout is a program-wide fact
+    that an individual kernel (far_zero) references without defining.
+
+    REPORT3 overrides (all recorded in the table, none silent):
+      layer               the layer the chain runs at (default: the reduced program's
+                          manifest max_far_layer). The writer admits [0, 7], far/ts2
+                          [0, 47]; the arena formula is (layer*2+2) planes.
+      arena_plane_bytes   override the derived per-position bytes (REPORT3 never needs
+                          it: the variant's 2048 is derived from the variant program's
+                          own constants -- kept for completeness, and a disagreement
+                          with EVERY kernel's derived value is a refusal).
+      arena_bytes         override the arena's TOTAL bytes -- this is how the bound
+                          refusal is demonstrated (a layer-0-sized arena handed to a
+                          layer-7 kernel). The bounds check (bounds.py) is what decides
+                          whether the override is runnable.
+      page_map            "identity" (block i -> physical i, REPORT2's fixture) or
+                          "boundary" (the run's referenced blocks reversed, so the
+                          first tokens of the run land on physical pool/16 - 1 and the
+                          max-slot term sits on the arena's last byte)."""
+    if page_map not in ("identity", "boundary"):
+        die("page_map must be identity|boundary, got %r" % page_map)
     if not os.path.exists(program):
         die("program %s does not exist" % program)
     sha = sha256_file(program)
     lines = open(program).read().split("\n")
-    layer = 0
-    if expect_sha is None and os.path.exists(MANIFEST):
-        man = json.load(open(MANIFEST))
-        if os.path.abspath(man.get("output", "")) == os.path.abspath(program):
-            expect_sha = man["output_sha256"]
-            pool = man.get("pool", pool)
-            layer = man.get("derived", {}).get("max_far_layer", 0)
+    if layer is None:
+        layer = 0
+        if expect_sha is None and os.path.exists(MANIFEST):
+            man = json.load(open(MANIFEST))
+            if os.path.abspath(man.get("output", "")) == os.path.abspath(program):
+                expect_sha = man["output_sha256"]
+                pool = man.get("pool", pool)
+                layer = man.get("derived", {}).get("max_far_layer", 0)
     if expect_sha and sha != expect_sha:
         die("program sha256 %s != expected %s" % (sha, expect_sha))
 
@@ -526,7 +599,10 @@ def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
     sh = {"program": os.path.abspath(program), "program_sha256": sha,
           "tokens": tokens, "context": context, "pool": pool, "layer": layer,
           "blocks": (context + 15) // 16, "command": command,
-          "command_def_line": cmd.line, "arena_plane_bytes": None, "kernels": {}}
+          "command_def_line": cmd.line, "arena_plane_bytes": None, "kernels": {},
+          "page_map": page_map}
+    if arena_bytes is not None:
+        sh["arena_bytes"] = arena_bytes          # the bounds check judges this, not us
 
     parsed = {}
     for kind in KERNELS:
@@ -549,6 +625,10 @@ def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
         parsed[kind] = (ks, params, env, grid, block, plane)
     if sh["arena_plane_bytes"] is None:
         die("no kernel defines the arena plane size (no %page_bytes, no fp8 view)")
+    sh["arena_plane_bytes_derived"] = sh["arena_plane_bytes"]
+    if arena_plane_bytes is not None and arena_plane_bytes != sh["arena_plane_bytes"]:
+        die("--arena-plane-bytes %d disagrees with every kernel's derived %d" 
+            % (arena_plane_bytes, sh["arena_plane_bytes"]))
 
     for kind in kernels:
         if kind not in parsed:
@@ -564,7 +644,9 @@ def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
                 val = {"tokens": tokens, "tokens_arg": tokens,
                        "context": context, "context_arg": context,
                        "pool": pool, "pool_arg": pool,
-                       "layer": layer, "layer_arg": layer, "sliding": 0}.get(nm)
+                       "layer": layer, "layer_arg": layer, "sliding": 0,
+                       "blocks": (context + 15) // 16,
+                       "blocks_arg": (context + 15) // 16}.get(nm)
                 if val is None:
                     missing.append("%s (%s)" % (name, ty))
                     continue
@@ -650,6 +732,10 @@ def authored_shape(sh, name, dtype):
         "q": (t, QH, D), "out": (t, QH, D), "att": (t, QH, D), "gate": (t, QH, D),
         "r": (t, QH, 16), "sinks": (t, QH), "far_m": (t, QH), "far_l": (t, QH),
         "rel_bias": (1024, 16),
+        # the writer's pre-RMSNorm inputs (REPORT3): (tokens, 8 KV heads, 32 lanes,
+        # 4 f32) = one 128-dim row per (token, head), the shape the kernel's own
+        # view<[%tokens]x8x32x4xf32> and the command's %kv_bytes = 4096 alloca name.
+        "k_in": (t, KVH, 32, 4), "v_in": (t, KVH, 32, 4),
     }
     if name in table:
         return table[name], NP_TYPE[dtype]
@@ -664,9 +750,13 @@ def authored_shape(sh, name, dtype):
     if name in ("arena", "k_plane", "v_plane") and sh["arena_plane_bytes"]:
         pb = sh["arena_plane_bytes"]
         # `arena`: (layer*2 + 2) planes of `pool` tokens x `pb` bytes; a single plane is
-        # `pool` x `pb` (8 KV heads x 128 dims, one byte per fp8 value)
+        # `pool` x `pb` (8 KV heads x 128 dims, one byte per fp8 value). An explicit
+        # arena_bytes override (the bounds-refusal demo) names the row count directly;
+        # bounds.py is what decides whether that size is runnable.
         if name == "arena":
-            return ((sh["layer"] * 2 + 2) * pool_rows(sh), pb), np.uint8
+            rows = (sh["arena_bytes"] // pb) if sh.get("arena_bytes") \
+                else (sh["layer"] * 2 + 2) * pool_rows(sh)
+            return (rows, pb), np.uint8
         return (pool_rows(sh), pb), np.uint8
     return None
 
@@ -682,6 +772,7 @@ def make_arrays(sh, seed=0x5EED):
     the kernels and the oracle both score against."""
     t, blocks, ctx = sh["tokens"], sh["blocks"], sh["context"]
     rng = np.random.default_rng(seed)
+    rng_kv = np.random.default_rng(seed + KV_IN_SEED_DELTA)
     pos = context_pos(sh)
     out = {}
 
@@ -704,6 +795,9 @@ def make_arrays(sh, seed=0x5EED):
             arr = rng.uniform(-1.0, 1.0, shape).astype(np.float32)
         elif name in ("arena", "k_plane", "v_plane"):
             arr = fp8_e4m3_encode(rng.uniform(-1, 1, shape).astype(np.float32))
+        elif name in ("k_in", "v_in"):
+            # separate rng (rng_kv): see KIND_ORDER -- the main stream stays REPORT2's
+            arr = rng_kv.standard_normal(shape).astype(np.float32)
         elif name == "info":
             # row record per token: [row, absolute position, valid, reserved]
             arr = np.zeros(shape, np.int32)
@@ -720,10 +814,10 @@ def make_arrays(sh, seed=0x5EED):
                 arr[1:1 + n_full] = 16 * np.arange(n_full)
         elif name == "origins":
             # 40-byte row record (word 8, i.e. bytes 32..39, = the page-map origin, in
-            # bytes) followed by the identity page map: block i -> physical page i
+            # bytes) followed by the page map: block i -> physical page map[i]
             arr = np.zeros(shape, np.int32)
             arr[8] = 40
-            arr[10:10 + blocks] = np.arange(blocks, dtype=np.int32)
+            arr[10:10 + blocks] = page_map_of(sh)
         elif name in ("out", "att", "far_m", "far_l", "far_end"):
             # written by the kernel: poison (0xff bytes -> NaN as f32, -1 as i32) so an
             # unwritten buffer shows up as a mismatch instead of a false match
@@ -739,14 +833,23 @@ def make_arrays(sh, seed=0x5EED):
                 % (name, arr.nbytes, size_bytes, shape, npdt.__name__))
         return arr
 
-    for kind in sh["kernels"]:
+    for kind in [k for k in KIND_ORDER if k in sh["kernels"]] + \
+            [k for k in sh["kernels"] if k not in KIND_ORDER]:
         for a in sh["kernels"][kind]["args"]:
             if a["type"] != "buffer":
                 continue
             key = a["name"]
             if key in out:
                 continue
+            if key in ("k_in", "v_in"):
+                continue                      # built below, from rng_kv
             out[key] = build(a["name"], a["dtype"], a["size_bytes"])
+    for key in ("k_in", "v_in"):
+        if key not in out:
+            for kind in sh["kernels"]:
+                for a in sh["kernels"][kind]["args"]:
+                    if a["type"] == "buffer" and a["name"] == key:
+                        out[key] = build(key, a["dtype"], a["size_bytes"])
 
     # the two arena planes, in the shape the oracle indexes them (one plane is `pool`
     # tokens x `plane_bytes` bytes: 8 KV heads x 128 dims, fp8 -> one byte per value)
@@ -754,16 +857,22 @@ def make_arrays(sh, seed=0x5EED):
     if arena is not None:
         arena = np.asarray(arena).ravel()          # planes are byte-contiguous
         pool, layer, pb = sh["pool"], sh["layer"], sh["arena_plane_bytes"]
-        if arena.size != (layer * 2 + 2) * pool * pb:
+        full = (layer * 2 + 2) * pool * pb
+        declared = sh.get("arena_bytes", full)
+        if arena.size != declared:
             die("arena holds %d bytes, the layout says %d ((layer*2+2) * pool * "
-                "plane_bytes = (%d*2+2) * %d * %d)"
-                % (arena.size, (layer * 2 + 2) * pool * pb, layer, pool, pb))
-        out["k_plane"] = fp8_e4m3_decode(
-            arena[layer * 2 * pool * pb:(layer * 2 + 1) * pool * pb]) \
-            .reshape(pool, KVH, D).astype(np.float16)
-        out["v_plane"] = fp8_e4m3_decode(
-            arena[(layer * 2 + 1) * pool * pb:(layer * 2 + 2) * pool * pb]) \
-            .reshape(pool, KVH, D).astype(np.float16)
+                "plane_bytes = (%d*2+2) * %d * %d; override %r)"
+                % (arena.size, full, layer, pool, pb, sh.get("arena_bytes")))
+        if arena.size == full:
+            # only a full-layout arena can be sliced into the reader's k/v planes; an
+            # override-sized arena (the bounds-refusal demo) has no k_plane/v_plane and
+            # is never scored as one
+            out["k_plane"] = fp8_e4m3_decode(
+                arena[layer * 2 * pool * pb:(layer * 2 + 1) * pool * pb]) \
+                .reshape(pool, KVH, D).astype(np.float16)
+            out["v_plane"] = fp8_e4m3_decode(
+                arena[(layer * 2 + 1) * pool * pb:(layer * 2 + 2) * pool * pb]) \
+                .reshape(pool, KVH, D).astype(np.float16)
     out["pos"] = pos.astype(np.int32)
     return out
 
@@ -772,6 +881,31 @@ def context_pos(sh):
     """Absolute position of each token: the last `tokens` entries of the context."""
     t, ctx = sh["tokens"], sh["context"]
     return ctx - t + np.arange(t)
+
+
+def page_map_of(sh):
+    """The fixture's page map (block -> physical page), per sh["page_map"].
+
+    identity: block i -> physical i (REPORT2's fixture).
+    boundary: the run's referenced blocks (pos//16 over the fixture's positions) are
+    REVERSED within their contiguous range, every other block stays identity. For
+    context 1280 the run references blocks 72..79, so map[72+k] = 79-k: the run's
+    FIRST 16 tokens (positions 1152..1167) land on physical page 79 = pool/16 - 1,
+    slots 1264..1279, and the max-slot term (plane 15, slot pool-1) sits exactly on
+    the arena's last byte. It is a bijection on the referenced range, so no two tokens
+    race for one slot (a map that folds several blocks onto one physical page would).
+    """
+    blocks = sh["blocks"]
+    pm = np.arange(blocks, dtype=np.int32)
+    if sh.get("page_map", "identity") == "boundary":
+        pos = context_pos(sh)
+        referenced = sorted({int(p) // 16 for p in pos})
+        lo, hi = referenced[0], referenced[-1]
+        if hi - lo + 1 != len(referenced):
+            die("page_map=boundary: referenced blocks %s..%s are not contiguous"
+                % (lo, hi))
+        pm[lo:hi + 1] = np.arange(hi, lo - 1, -1, dtype=np.int32)
+    return pm
 
 
 # ------------------------------------------------------------------ spec write
@@ -789,6 +923,10 @@ WRITTEN = {
     "far": {"out": ("output", 255), "far_m": ("output", 255),
             "far_l": ("output", 255), "far_end": ("output", 255)},
     "ts2": {"out": ("rw", None)},
+    # the writer stores into the arena through g_kv_offset8; the arena is staged from
+    # the fixture (random fp8) and copied back after the run, so "rw" (no memset --
+    # an init would erase the staged bytes the writer does not overwrite)
+    "kv_prep_store": {"arena": ("rw", None)},
 }
 
 
@@ -897,6 +1035,10 @@ def main(argv=None):
     ap.add_argument("--pool", type=int, default=1280)
     ap.add_argument("--expect-sha256", default=None)
     ap.add_argument("--command", default="llm_advance")
+    ap.add_argument("--layer", type=int, default=None)
+    ap.add_argument("--arena-plane-bytes", type=int, default=None)
+    ap.add_argument("--arena-bytes", type=int, default=None)
+    ap.add_argument("--page-map", default="identity", choices=["identity", "boundary"])
     ap.add_argument("--preset", default="gfx1151")
     ap.add_argument("--hsaco-dir", default=None)
     ap.add_argument("--kernel", default=",".join(KERNELS))
@@ -906,7 +1048,9 @@ def main(argv=None):
 
     kinds = [k.strip() for k in a.kernel.split(",") if k.strip()]
     sh = shape_table(a.program, a.tokens, a.context, a.pool, a.expect_sha256,
-                     a.command, kernels=tuple(kinds))
+                     a.command, kernels=tuple(kinds), layer=a.layer,
+                     arena_plane_bytes=a.arena_plane_bytes, arena_bytes=a.arena_bytes,
+                     page_map=a.page_map)
     if a.cmd == "shapes":
         print(json.dumps(sh, indent=2))
         return 0
