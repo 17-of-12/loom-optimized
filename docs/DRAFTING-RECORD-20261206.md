@@ -34,7 +34,7 @@ separate draft model and it is not a download we should replace. Card table:
 | host | live setting | why | verify |
 |---|---|---|---|
 | casper (R9700, 31.5 GiB pool) | `draft_depth 2`, cache 2, rows 4, ctx 196,608 (`/home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.json`) | the 11-30 window's 1.46x; the 12-02 retention trap was fixed by pinning weights and guarding the pool (rows 13, and `loom-pool-guard.service`), not by dropping the depth | `systemctl show loom-serve-gfx12 -p ExecStart`, then `/v1/metrics` fields `draft_proposed_tokens` and `draft_accepted_inputs` (live reading on 2026-12-06: 3,788 / 10,804 = 35.1 %) |
-| strix-play (gfx1151, 64 GiB pool) | `draft_depth 0` (`/home/austinsr/loom-decks/inkling-apu-pool64.json`) | the 2026-12-06 32K measurement above: it costs 9 % at this depth; earlier windows measured +12 % at 2.9K, parity at 127K | same metrics endpoint; a depth-0 deck reports 0/0 |
+| strix-play (gfx1151, 64 GiB program bound in a 124.5 GiB GTT box) | `draft_depth 0` (`/home/austinsr/loom-decks/inkling-apu-pool64.json`) | the 2026-12-06 32K measurement above: it costs 9 % at this depth; earlier windows measured +12 % at 2.9K, parity at 127K | same metrics endpoint; a depth-0 deck reports 0/0 |
 
 **Record note**: `lean-kernel:docs/34-DEPLOYMENT-LEDGER.md` carries a "serving config" block that is a
 snapshot dated 2026-12-02 17:10 UTC, when casper genuinely ran `draft_depth 0`. It is not wrong, but
