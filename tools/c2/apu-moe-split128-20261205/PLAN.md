@@ -258,3 +258,44 @@ is X % (F1) / Y % (F2): end-to-end prefill dispatch time saves ≈ `0.40 × X % 
 from the per-kernel device times; dn/combine unchanged and reported separately). A serve window
 is worth it iff the pre-registered bar (≥ 10 % F1 median) holds, with the standing caveat that
 production runs the pair concurrently and the measured span is the serialized upper bound.
+### Pilot addendum (2026-12-06, recorded before Phase 2 — ungraded findings)
+
+The pilot (F1, R = 10, both modes) ran clean end-to-end on the first successful attempt
+after two harness fixes; graded phases proceed with:
+
+1. **Buffer-workload fallback triggered (pre-registered).** The check dialect's launch-config
+   specialization rejects a buffer-typed workload: m128i/s64i's config block reads the cnt
+   buffer on the device (`launch_config_program.c:544 FAILED_PRECONDITION … still depends on
+   non-scalar workload argument 0 (%cnt_buf)`). Source check: `%cnt_buf` is consumed ONLY by
+   the config preamble; the launch body is self-contained (reads tile_info/rowmap; validity
+   from the rowmap −1 padding). Applied the plan's fallback in its exact form — host-computed
+   grid `[18, cnt, 1]`, `workgroup_size(256,1,1)` — as scalar-config wrapper kernels in the
+   check module: workload0 = `check.literal value(cnt) : index` (host-computed from the
+   fixture counts, identical to the bucket kernel's device output — cross-validated by the
+   in-module cnt expectations in mat_b), workload1 = %n. **Launch bodies byte-identical to
+   verbatim** (launch_body sha256: m128i `5181501086731664`, s64i `58e5ad6ab5b20c07`;
+   verbatim blocks `b3e6d52bb86db71d` / `3d9733109c15143d`). The config preamble is not part
+   of the measured dispatch in either path (plan-time specialization in the check dialect;
+   separate launch_config_program dispatch in production).
+2. **Geometry reference bug, fixed pre-graded.** First pilot run: ti64s expectation failed
+   (field 0/2 of the kernel output disagreed with the host reference). Root cause: the
+   reference's `lastoff` omitted the per-expert 64-tile base; the kernel's formula is
+   `lastoff = (base + tiles32 − 1) × 64` (the global rowmap origin of the odd tile) and
+   `lrows = counts[e] − lastoff` (negative; **field 1 is never read by any gu kernel** — the
+   s64i/m128i bodies read only fields 0 and 2, source-verified). Verified against all
+   odd-tile experts of f1. Fixture regeneration left every input byte-identical (double-gen
+   shas unchanged except the ref file).
+3. **Graded device mode = `split`.** The pilot's auto-decision keyed on `count == 64` alone
+   and chose `pair`, but the pair batch is heterogeneous (jsonl:
+   `homogeneous_function: false`) — 2 kernels × 32 dispatches — so the pooled p50 (≈ the
+   s64i dispatch) is not the pair span and `2 × p50` is wrong. Graded statistic uses
+   **pair span = p50(m128) + p50(s64) per round** — for the serialized 32-iteration batch
+   this equals batch-total ÷ 32, i.e. exactly the serialized chain time. `R = 100` stands
+   (pilot σ_d = 0.68 % < 5 %; that σ measures gu drift alone, so the paired split
+   differences are at least as stable).
+4. **Pilot device p50s (F1, ungraded, first 10 alternating rounds):** gu ≈ 12.5–13.3 ms
+   (drifting up with the session), m128i ≈ 10.4–10.6 ms, s64i ≈ 1.33–1.39 ms, pair span
+   ≈ 11.8–12.0 ms. Preliminary direction: arm B **faster** than the 44.6 % traffic model
+   predicted — the graded window decides.
+
+Nothing above changes the gates, bars, or the verdict rule.
