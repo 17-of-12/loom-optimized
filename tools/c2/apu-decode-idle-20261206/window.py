@@ -4,12 +4,10 @@
 Window protocol (all in ONE on-box python process; every failure path restores production):
 
   preflight     units, program sha (854354a3...), registration, pool, dmesg fault baseline,
-                game state (benchmark invalid if a game holds the GPU), kfd holders,
+                game process state (benchmark invalid if a game holds the GPU), kfd holders,
                 staged-kit sha verification.
   stop units    loom-pool-guard-apu then loom-serve-apu (TRAP armed from here: any
                 exception / SIGINT / SIGTERM runs the full restore + verify).
-  S0 probe      serve with mode + flush + print + output together; one tiny kit request.
-                Confirms --print_device_statistics and --device_profiling_output compose.
   S1 dec stats  the kit `dec` scenario (400 tokens, the bf-profile shape) with the three
                 required statistics flags. Reproduces the 58.9 %: busy_ms / wall_ms.
   S2 dec irpf   same shape, plus --device_profiling_output=dec-timeline.irpf. The timeline
@@ -17,8 +15,14 @@ Window protocol (all in ONE on-box python process; every failure path restores p
                 decode run.
   S3..S6 32k    single-row vs four-row decode at the same ~32k context, interleaved
                 (1r, 4r, 1r, 4r) so drift cannot masquerade into a concurrency effect.
-                Each arm: mode + flush + print + output, 128-token counting round,
-                nonces keep the prefix cache cold per row.
+                Each arm: 128-token counting round, nonces keep the prefix cache cold per
+                row, plus its own IRPF bundle.
+
+  Flag combination: --print_device_statistics and --device_profiling_output are a HARD
+  runtime error (INVALID_ARGUMENT at serve start, observed 2026-12-06 in the first S0
+  attempt, log kept on-box). Bundle sessions therefore run without --print; their busy
+  total comes from the bundle itself, and S1's HAL table (identical dec shape) is the
+  cross-check for it.
   restore       serve_deck.sh <production deck> 64gib <tag> (the sanctioned restore path:
                 unit backup, render, restart, ready + compile-errors + real-391 probe,
                 revert on any failure), then the full verification battery.
@@ -46,6 +50,7 @@ RESULTS = BASE / "results"
 STATE = BASE / "state"
 PY = "/usr/bin/python3"
 URL = "http://127.0.0.1:8402"
+LISTEN = "127.0.0.1:8402"
 MODEL = "inkling-apu-pool64"
 SERVE_BIN = "/home/austinsr/loom03/bin/loom-serve"
 SERVE_CWD = "/home/austinsr/loom03"
@@ -140,7 +145,8 @@ def kfd_holders():
 
 
 def serve_pid():
-    rc, out, err = sh("pgrep -f 'loom-serve --device' || true", timeout=30)
+    # [l]oom bracket: without it, pgrep -f matches this check's own bash -c command line.
+    rc, out, err = sh("pgrep -f '[l]oom-serve --device' || true", timeout=30)
     pids = out.split()
     return pids[0] if pids else None
 
@@ -165,7 +171,7 @@ def stop_units():
     while (port_open() or serve_pid()) and time.time() - t0 < 90:
         time.sleep(1)
     if serve_pid():
-        sh("sudo -n pkill -9 -f 'loom-serve --device' 2>&1 || true", timeout=30)
+        sh("sudo -n pkill -9 -f '[l]oom-serve --device' 2>&1 || true", timeout=30)
         time.sleep(3)
     out["port_free"] = not port_open()
     out["serve_pid_gone"] = serve_pid() is None
@@ -178,6 +184,11 @@ def stop_units():
 
 FLAGS_MODE = "--device_profiling_mode=dispatch-events"
 FLAGS_FLUSH = "--device_profiling_flush_interval_ms=100"
+# Bundle sessions: the raw 4096-record ring is drained to the output file each flush. A
+# single-row short-context decode emits ~44k dispatch records/s, so 100 ms would overflow
+# the ring (the 12-03 4x192k bundle ran at ~18k/s and fit flush=200). 40 ms keeps the
+# per-window count well under 4096; retention is verified after the fact with the reader.
+FLAGS_FLUSH_BUNDLE = "--device_profiling_flush_interval_ms=40"
 FLAGS_PRINT = "--print_device_statistics"
 
 
@@ -187,7 +198,7 @@ def serve_start(name, extra_flags, warmup=True):
     log = LOGS / ("%s-serve.log" % name)
     cmd = [SERVE_BIN, "--device=" + DEVICE, "--model=" + PROD_DECK,
            "--pool_backing=elastic", "--parameter_idle_ms=0",
-           "--memory_bytes=64gib", "--listen=" + URL] + extra_flags
+           "--memory_bytes=64gib", "--listen=" + LISTEN] + extra_flags
     env = dict(os.environ, LD_LIBRARY_PATH=SERVE_LDP)
     with open(log, "wb") as f:
         p = subprocess.Popen(cmd, cwd=SERVE_CWD, env=env, stdout=f, stderr=subprocess.STDOUT)
@@ -196,6 +207,10 @@ def serve_start(name, extra_flags, warmup=True):
     reg = None
     t0 = time.time()
     while time.time() - t0 < 600:
+        if p.poll() is not None:
+            tail = log.read_text(errors="replace")[-2500:]
+            raise SystemExit("serve %s: process exited early (rc=%r) while waiting for ready.\n--- log tail ---\n%s"
+                             % (name, p.returncode, tail))
         time.sleep(3)
         st, body = http("/v1/status", timeout=10)
         if st == 200:
@@ -243,16 +258,21 @@ def serve_stop(p, name):
 
 
 def hal_stats(log):
-    """The ==== loom device statistics ==== block of a serve log (or None)."""
+    """The IREE HAL device statistics block of a serve log (header to EOF), or None.
+
+    The per-kernel histogram in this block is COMPLETE even when dropped_records > 0:
+    the drop count is from the raw 4096-record timeline ring, not from the histogram
+    (verified against the bf-profile serve log: identical drop pattern, identical
+    5580.2 ms total)."""
     txt = log.read_text(errors="replace")
-    m = re.search(r"^==== loom device statistics ====\n(.*?)^==== loom device statistics ====",
-                  txt, re.M | re.S)
-    return m.group(1) if m else None
+    i = txt.find("IREE HAL device statistics:")
+    return txt[i:] if i >= 0 else None
 
 
 # ---------------------------------------------------------------- drivers -----------------
 
-def kit_dec(name, process_io):
+def kit_request(name, process_io):
+    """Fire the kit `dec` requests at a RUNNING serve (must be before serve_stop)."""
     deadline()
     req = RESULTS / ("%s-req.json" % name)
     extra = ["--trace-gaps"] + (["--process-io"] if process_io else [])
@@ -262,15 +282,21 @@ def kit_dec(name, process_io):
     if rc != 0:
         raise SystemExit("kit dec %s failed rc=%d\n%s\n%s" % (name, rc, o[-2000:], e[-2000:]))
     req.write_text(o)
-    # render the HAL table for this session's log
+    return json.loads(o)
+
+
+def render_table(name):
+    """Render the HAL per-kernel table from a serve log (must be AFTER serve_stop -
+    the IREE HAL statistics block is only emitted at process exit)."""
+    deadline()
+    req = RESULTS / ("%s-req.json" % name)
     table_md = RESULTS / ("table-%s.md" % name)
     tj = RESULTS / ("table-%s.json" % name)
     rc2, o2, e2 = run([PY, str(KIT / "profile_stats.py"), str(LOGS / ("%s-serve.log" % name)),
                        str(req), "--md", str(table_md), "--json", str(tj),
                        "--families", str(KIT / "profile_families.json")],
                       timeout=300, cwd=str(KIT))
-    table_json = json.loads(tj.read_text()) if rc2 == 0 and tj.exists() else {}
-    return json.loads(o), table_json
+    return json.loads(tj.read_text()) if rc2 == 0 and tj.exists() else {}
 
 
 def gap_stats(gaps):
@@ -462,34 +488,34 @@ def main():
     try:
         sessions = {}
 
-        # S0: the flag combination probe
-        s0ir = BASE / "probe.irpf"
-        s0ir.unlink(missing_ok=True)
-        p, log = serve_start("s0-probe", [FLAGS_MODE, FLAGS_FLUSH, FLAGS_PRINT,
-                                          "--device_profiling_output=" + str(s0ir)])
-        req, table = kit_dec("s0-probe", process_io=False)
-        serve_stop(p, "s0-probe")
-        combo = (hal_stats(log) is not None) and file_info(s0ir) is not None
-        sessions["s0"] = dict(flags=[FLAGS_MODE, FLAGS_FLUSH, FLAGS_PRINT,
-                                     "--device_profiling_output=<probe.irpf>"],
-                              combo_ok=combo, irpf=file_info(s0ir),
-                              hal_block=bool(hal_stats(log)), req=req)
+        # S0 finding (recorded, not re-run): --print_device_statistics and
+        # --device_profiling_output are a HARD runtime error -
+        #   "INVALID_ARGUMENT; --print_device_statistics cannot be combined with --device_profiling_output"
+        # The first attempt to serve with both exited before binding. So the bundle sessions run
+        # without --print and take their busy total from the IRPF bundle itself; S1 (the identical
+        # dec shape, with --print and no output) supplies the HAL table for the cross-check.
+        sessions["s0"] = dict(
+            combo_ok=False,
+            finding=("--print_device_statistics cannot be combined with "
+                     "--device_profiling_output (runtime INVALID_ARGUMENT at serve start)"),
+            log="logs/s0-probe-serve.log (first attempt, on-box)")
         jdump("s0.json", sessions["s0"])
-        if not combo:
-            print("S0: print+output did not compose (hal=%s irpf=%s) - dropping --print_device_statistics "
-                  "from the bundle sessions; HAL totals for those sessions will come from the bundle itself."
-                  % (hal_stats(log) is not None, file_info(s0ir) is not None), flush=True)
 
-        # S1: reproduce the 58.9 % (statistics flags exactly as the bf-profile window)
+        # S1: reproduce the 58.9 % (statistics flags exactly as the bf-profile window).
+        # Order matters: fire the requests while the serve is up, STOP it (the HAL block
+        # is emitted at exit), then render the table from the log.
         p, log = serve_start("s1-dec-stats", [FLAGS_MODE, FLAGS_FLUSH, FLAGS_PRINT])
-        req, table = kit_dec("s1-dec-stats", process_io=True)
+        req = kit_request("s1-dec-stats", process_io=True)
         serve_stop(p, "s1-dec-stats")
+        table = render_table("s1-dec-stats")
         block = hal_stats(log)
         if not block:
             raise SystemExit("S1: no HAL statistics block in the log")
         (RESULTS / "s1-hal-block.txt").write_text(block)
         r = req["requests"][0]
         busy = table.get("busy_ms"); wall = table.get("wall_ms")
+        if not busy:
+            raise SystemExit("S1: table busy_ms is 0 - stats block not parsed")
         sessions["s1"] = dict(
             req=r, wall_ms=req.get("wall_ms"), busy_ms=busy,
             util_pct=round(100.0 * busy / wall, 3) if busy and wall else None,
@@ -504,40 +530,32 @@ def main():
               (busy, wall, sessions["s1"]["util_pct"], sessions["s1"]["dispatch_total"]),
               flush=True)
 
-        # S2: the timeline (same shape, plus the bundle)
+        # S2: the timeline (same shape, plus the bundle; NO --print - see S0 finding)
         s2ir = BASE / "dec-timeline.irpf"
         s2ir.unlink(missing_ok=True)
-        s2flags = [FLAGS_MODE, FLAGS_FLUSH] + ([FLAGS_PRINT] if sessions["s0"]["combo_ok"] else []) \
-            + ["--device_profiling_output=" + str(s2ir)]
+        s2flags = [FLAGS_MODE, FLAGS_FLUSH_BUNDLE, "--device_profiling_output=" + str(s2ir)]
         p, log = serve_start("s2-dec-irpf", s2flags)
-        req, table = kit_dec("s2-dec-irpf", process_io=False)
+        req = kit_request("s2-dec-irpf", process_io=False)
         serve_stop(p, "s2-dec-irpf")
         sessions["s2"] = dict(flags=s2flags, req=req["requests"][0],
                               irpf=file_info(s2ir),
-                              stream_gaps=gap_stats(req.get("stream_chunk_gaps_s") or []),
-                              hal_block=bool(hal_stats(log)))
+                              stream_gaps=gap_stats(req.get("stream_chunk_gaps_s") or []))
         if sessions["s2"]["irpf"] is None:
             raise SystemExit("S2: no IRPF bundle written")
-        if sessions["s2"]["hal_block"]:
-            (RESULTS / "s2-hal-block.txt").write_text(hal_stats(log))
         jdump("s2.json", sessions["s2"])
         print("S2 irpf: %s" % sessions["s2"]["irpf"], flush=True)
 
-        # S3..S6: 32k single-row vs four-row, interleaved
+        # S3..S6: 32k single-row vs four-row, interleaved (NO --print - bundle sessions)
         for tag, rows in (("s3-1r-a", 1), ("s4-4r-a", 4), ("s5-1r-b", 1), ("s6-4r-b", 4)):
             deadline()
             ir = BASE / ("rows32k-%s.irpf" % tag)
             ir.unlink(missing_ok=True)
-            flags = [FLAGS_MODE, FLAGS_FLUSH] + ([FLAGS_PRINT] if sessions["s0"]["combo_ok"] else []) \
-                + ["--device_profiling_output=" + str(ir)]
+            flags = [FLAGS_MODE, FLAGS_FLUSH_BUNDLE, "--device_profiling_output=" + str(ir)]
             p, log = serve_start(tag, flags)
             rd = rows32k(tag, rows)
             serve_stop(p, tag)
             entry = dict(rows=rows, rows32k=rd, irpf=file_info(ir),
-                         hal_block=bool(hal_stats(log)),
                          round_wall_ms=round(rd.get("round_wall_s", 0) * 1000, 2))
-            if entry["hal_block"]:
-                (RESULTS / ("s-hal-block-%s.txt" % tag)).write_text(hal_stats(log))
             sessions[tag] = entry
             jdump(tag + ".json", entry)
             print("%s (%s rows): round_wall=%sms irpf=%s" %
