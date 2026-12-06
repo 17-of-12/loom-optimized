@@ -40,3 +40,27 @@ on the APU (serve logs, stage0.json, pins.json, dmesg snapshot, decision.json).
 - `devcoredump/data` was 0 bytes at this fault — consider enabling/verifying
   the coredump size limit before the next supervised run
   (`/sys/module/amdgpu/parameters/...` or the dmesg path in the skill §5.1).
+
+## Recovery 2026-12-06 14:23Z (human-authorised reboot, no other tenant on the box)
+
+The wedge was cleared by `systemctl reboot`, with the operator confirming strix-play had no other
+tenant. Post-boot state, read back:
+
+| check | result |
+|---|---|
+| uptime | `up 0 minute`, boot `2026-12-06 09:23:44` local |
+| GPU | `gpu_busy_percent` = 0 (readable again), `/dev/kfd` present |
+| `loom-serve-apu` | active, process state `Ssl` (was `Dsl`), `loom-pool-guard-apu` active |
+| journal | 9 `{"event":"ready"}` records for the boot |
+| dmesg | 0 matches for `unrecoverable|MES.*fail|ring .* timeout|amdgpu.*ERROR` |
+| /v1/models | serves `inkling-apu-pool64` on :8402 |
+| program on disk | `854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360` (BF), 5,909,119 B |
+| probe | "product of 17 and 23" -> content `391`, finish `stop`, 64 completion tokens, 5 s wall, `cached_tokens` 0 |
+
+So the box came back on BF, not on the quarantined variant: the variant was served from a scratch
+package and the live model directory was never repointed at it. The recovery cost is one reboot and
+no data; the cost of *not* knowing it needed one was 11 hours of a dead service that systemd still
+reported `active`.
+
+`/tmp/probe.json` is the raw reply. Nothing else was run on the card after the reboot beyond this
+probe.
