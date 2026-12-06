@@ -10,9 +10,16 @@ Case map (f in f1/f2):
   m128_act_b_<f>   m128i + s64i chain (same y); dumps y
   m128_rs_a_<f> / m128_rs_b_<f>   g_row_scale_f16_tiles on the arm's own y + ti;
                    dumps s_rows, act16
-  m128_t_gu_<f> / m128_t_pair_<f> / m128_t_m128_<f> / m128_t_s64_<f> /
-  m128_t_bkta_<f> / m128_t_bktb_<f>   timing cases (no expectations, no writes)
+  m128_gu_<f> / m128_pair_<f> / m128_m128_<f> / m128_s64_<f> /
+  m128_bkta_<f> / m128_bktb_<f>   timing cases (no expectations, no writes)
 Benchmarks: @moe128bm_<suffix> per case (one per case, c25 style).
+
+Check-dialect constraints (learned from the 12-06 parse diagnostics):
+  * launch argument type annotations must be the EXACT value types of the
+    operands (tensor<...>/index), never `buffer` or `view<...>`;
+  * kernel.launch is the LAST op of a case: file writes of kernel outputs are
+    authored before the launch (they capture the post-launch buffer, c25 style);
+  * the case body ends with check.return.
 
 Cross-arm correctness (Gate E/S) is judged in TOKEN SPACE on the host (the bucket
 row order is atomic-order dependent); in-module expectations cover only the
@@ -32,16 +39,24 @@ RS = "g_row_scale_f16_tiles"
 BT = "g_moe_bucket"
 BT128 = "g_moe_bucket_pair128"
 
-Y_SH = "tensor<%dx%df32>" % (C.MAX_ROWS, C.NFE)
-Y16_SH = "tensor<%dx%df16>" % (C.MAX_ROWS, C.NFE)
-SR_SH = "tensor<%dx2xf32>" % C.MAX_ROWS
-TI_SH = "tensor<%dx2xi32>" % C.MAX_TILES
-TI128_SH = "tensor<%dx4xi32>" % C.MAX_TILES
-TI64S_SH = "tensor<%dx4xi32>" % C.E
-RM_SH = "tensor<%dxi32>" % C.MAX_ROWS
-POS_SH = "tensor<%dxi32>" % C.TA
-CNT_SH = "tensor<1xi32>"
-MGU_SH = "tensor<382205952xi8>"
+# exact value-type annotations for every tensor used in a launch
+T = {
+    "ti": "tensor<%dx2xi32>" % C.MAX_TILES,
+    "ti128": "tensor<%dx4xi32>" % C.MAX_TILES,
+    "ti64s": "tensor<%dx4xi32>" % C.E,
+    "cnt": "tensor<1xi32>",
+    "rm": "tensor<%dxi32>" % C.MAX_ROWS,
+    "pos": "tensor<%dxi32>" % C.TA,
+    "ids": "tensor<4096x8xi32>",
+    "info": "tensor<4096x4xi32>",
+    "h16": "tensor<4096x2304xf16>",
+    "sh": "tensor<4096x2xf32>",
+    "mgu": "tensor<382205952xi8>",
+    "gus": "tensor<128xf32>",
+    "y": "tensor<%dx%df32>" % (C.MAX_ROWS, C.NFE),
+    "y16": "tensor<%dx%df16>" % (C.MAX_ROWS, C.NFE),
+    "sr": "tensor<%dx2xf32>" % C.MAX_ROWS,
+}
 
 cases = []
 benchmarks = []
@@ -77,14 +92,22 @@ def emit(name, body):
 def shared_inputs(f, y=None):
     fx = "fixtures/%s" % f
     b = [
-        read("h16", fx + "/h16_f16.npy", "tensor<4096x2304xf16>"),
-        read("sh", fx + "/s_h_f32.npy", "tensor<4096x2xf32>"),
-        read("mgu", fx + "/mgu_i8.npy", MGU_SH),
-        read("gus", fx + "/gus_f32.npy", "tensor<128xf32>"),
+        read("h16", fx + "/h16_f16.npy", T["h16"]),
+        read("sh", fx + "/s_h_f32.npy", T["sh"]),
+        read("mgu", fx + "/mgu_i8.npy", T["mgu"]),
+        read("gus", fx + "/gus_f32.npy", T["gus"]),
     ]
     if y:
         b.append(y)
     return b
+
+
+# launch argument annotations, in the kernel's launch() parameter order
+def gu_launch(args_ti, kern, spec, wtypes, ti_type=T["ti"]):
+    args = "(index, index, index, index, %s, %s, %s, %s, %s, %s, %s, %s)" % (
+        ti_type, T["rm"], T["h16"], T["sh"], T["mgu"], T["mgu"], T["gus"], T["y"])
+    return ("  kernel.launch @%s[%s](%%rows, %%k, %%n, %%xrows, %s, %%rm, %%h16, %%sh, "
+            "%%mgu, %%mgu, %%gus, %%y) : %s%s" % (kern, spec, args_ti, wtypes, args))
 
 
 def mat_a(f):
@@ -92,18 +115,19 @@ def mat_a(f):
     body = "\n".join([
         lit("t", C.T),
         lit("mt", C.MAX_TILES),
-        read("ids", fx + "/ids_i32.npy", "tensor<4096x8xi32>"),
-        read("info", fx + "/info_i32.npy", "tensor<4096x4xi32>"),
-        fill("ti", TI_SH, "0"),
-        fill("rm", RM_SH, "-1"),
-        fill("pos", POS_SH, "-1"),
+        read("ids", fx + "/ids_i32.npy", T["ids"]),
+        read("info", fx + "/info_i32.npy", T["info"]),
+        fill("ti", T["ti"], "0"),
+        fill("rm", T["rm"], "-1"),
+        fill("pos", T["pos"], "-1"),
+        read("ti_ref", fx + "/ref_tile_info_i32.npy", T["ti"]),
+        eq("%ti", "%ti_ref", T["ti"]),
+        wr("ti", "mat_a_%s_tile_info.npy" % f, T["ti"]),
+        wr("rm", "mat_a_%s_rowmap.npy" % f, T["rm"]),
+        wr("pos", "mat_a_%s_pos.npy" % f, T["pos"]),
         "  kernel.launch @%s[%%t](%%t, %%mt, %%info, %%ids, %%ti, %%rm, %%pos) "
-        ": [index](index, index, buffer, buffer, buffer, buffer, buffer)" % BT,
-        read("ti_ref", fx + "/ref_tile_info_i32.npy", TI_SH),
-        eq("%ti", "%ti_ref", TI_SH),
-        wr("ti", "mat_a_%s_tile_info.npy" % f, TI_SH),
-        wr("rm", "mat_a_%s_rowmap.npy" % f, RM_SH),
-        wr("pos", "mat_a_%s_pos.npy" % f, POS_SH),
+        ": [index](index, index, %s, %s, %s, %s, %s)" % (
+            BT, T["info"], T["ids"], T["ti"], T["rm"], T["pos"]),
     ])
     emit("m128_mat_a_%s" % f, body)
 
@@ -113,46 +137,41 @@ def mat_b(f):
     body = "\n".join([
         lit("t", C.T),
         lit("mt", C.MAX_TILES),
-        read("ids", fx + "/ids_i32.npy", "tensor<4096x8xi32>"),
-        read("info", fx + "/info_i32.npy", "tensor<4096x4xi32>"),
-        fill("ti", TI_SH, "0"),
-        fill("rm", RM_SH, "-1"),
-        fill("pos", POS_SH, "-1"),
-        fill("ti128", TI128_SH, "0"),
-        fill("cnt128", CNT_SH, "0"),
-        fill("ti64s", TI64S_SH, "0"),
-        fill("cnt64", CNT_SH, "0"),
+        read("ids", fx + "/ids_i32.npy", T["ids"]),
+        read("info", fx + "/info_i32.npy", T["info"]),
+        fill("ti", T["ti"], "0"),
+        fill("rm", T["rm"], "-1"),
+        fill("pos", T["pos"], "-1"),
+        fill("ti128", T["ti128"], "0"),
+        fill("cnt128", T["cnt"], "0"),
+        fill("ti64s", T["ti64s"], "0"),
+        fill("cnt64", T["cnt"], "0"),
+        read("ti_a", "mat_a_%s_tile_info.npy" % f, T["ti"]),
+        eq("%ti", "%ti_a", T["ti"]),
+        read("ti_ref", fx + "/ref_tile_info_i32.npy", T["ti"]),
+        eq("%ti", "%ti_ref", T["ti"]),
+        read("ti128_ref", fx + "/ref_tile_info128_i32.npy", T["ti128"]),
+        eq("%ti128", "%ti128_ref", T["ti128"]),
+        read("ti64s_ref", fx + "/ref_tile_info64s_i32.npy", T["ti64s"]),
+        eq("%ti64s", "%ti64s_ref", T["ti64s"]),
+        read("cnt128_ref", fx + "/ref_cnt128_i32.npy", T["cnt"]),
+        eq("%cnt128", "%cnt128_ref", T["cnt"]),
+        read("cnt64_ref", fx + "/ref_cnt64_i32.npy", T["cnt"]),
+        eq("%cnt64", "%cnt64_ref", T["cnt"]),
+        wr("ti", "mat_b_%s_tile_info.npy" % f, T["ti"]),
+        wr("rm", "mat_b_%s_rowmap.npy" % f, T["rm"]),
+        wr("pos", "mat_b_%s_pos.npy" % f, T["pos"]),
+        wr("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
+        wr("cnt128", "mat_b_%s_cnt128.npy" % f, T["cnt"]),
+        wr("ti64s", "mat_b_%s_tile_info64s.npy" % f, T["ti64s"]),
+        wr("cnt64", "mat_b_%s_cnt64.npy" % f, T["cnt"]),
         "  kernel.launch @%s[%%t](%%t, %%mt, %%info, %%ids, %%ti, %%rm, %%pos, %%ti128, "
-        "%%cnt128, %%ti64s, %%cnt64) : [index](index, index, buffer, buffer, buffer, "
-        "buffer, buffer, buffer, buffer, buffer, buffer)" % BT128,
-        read("ti_a", "mat_a_%s_tile_info.npy" % f, TI_SH),
-        eq("%ti", "%ti_a", TI_SH),
-        read("ti_ref", fx + "/ref_tile_info_i32.npy", TI_SH),
-        eq("%ti", "%ti_ref", TI_SH),
-        read("ti128_ref", fx + "/ref_tile_info128_i32.npy", TI128_SH),
-        eq("%ti128", "%ti128_ref", TI128_SH),
-        read("ti64s_ref", fx + "/ref_tile_info64s_i32.npy", TI64S_SH),
-        eq("%ti64s", "%ti64s_ref", TI64S_SH),
-        read("cnt128_ref", fx + "/ref_cnt128_i32.npy", CNT_SH),
-        eq("%cnt128", "%cnt128_ref", CNT_SH),
-        read("cnt64_ref", fx + "/ref_cnt64_i32.npy", CNT_SH),
-        eq("%cnt64", "%cnt64_ref", CNT_SH),
-        wr("ti", "mat_b_%s_tile_info.npy" % f, TI_SH),
-        wr("rm", "mat_b_%s_rowmap.npy" % f, RM_SH),
-        wr("pos", "mat_b_%s_pos.npy" % f, POS_SH),
-        wr("ti128", "mat_b_%s_tile_info128.npy" % f, TI128_SH),
-        wr("cnt128", "mat_b_%s_cnt128.npy" % f, CNT_SH),
-        wr("ti64s", "mat_b_%s_tile_info64s.npy" % f, TI64S_SH),
-        wr("cnt64", "mat_b_%s_cnt64.npy" % f, CNT_SH),
+        "%%cnt128, %%ti64s, %%cnt64) : [index](index, index, %s, %s, %s, %s, %s, "
+        "%s, %s, %s, %s)" % (
+            BT128, T["info"], T["ids"], T["ti"], T["rm"], T["pos"], T["ti128"],
+            T["cnt"], T["ti64s"], T["cnt"]),
     ])
     emit("m128_mat_b_%s" % f, body)
-
-
-def gu_launch(args_ti, kern, spec, wtypes):
-    return ("  kernel.launch @%s[%s](%%rows, %%k, %%n, %%xrows, %s, %%rm, %%h16, %%sh, "
-            "%%mgu, %%mgu, %%gus, %%y) : %s(index, index, index, index, "
-            "buffer, buffer, buffer, buffer, view<382205952xi8>, view<382205952xi8>, "
-            "view<128xf32>, buffer)" % (kern, spec, args_ti, wtypes))
 
 
 def act_a(f):
@@ -161,11 +180,11 @@ def act_a(f):
         lit("k", C.NH),
         lit("n", C.NFE),
         lit("xrows", C.T),
-        read("ti", "mat_a_%s_tile_info.npy" % f, TI_SH),
-        read("rm", "mat_a_%s_rowmap.npy" % f, RM_SH),
-    ] + shared_inputs(f, fill("y", Y_SH, "0.0")) + [
+        read("ti", "mat_a_%s_tile_info.npy" % f, T["ti"]),
+        read("rm", "mat_a_%s_rowmap.npy" % f, T["rm"]),
+    ] + shared_inputs(f, fill("y", T["y"], "0.0")) + [
+        wr("y", "act_a_%s_y.npy" % f, T["y"]),
         gu_launch("%ti", GU, "%rows, %n", "[index, index]"),
-        wr("y", "act_a_%s_y.npy" % f, Y_SH),
     ])
     emit("m128_act_a_%s" % f, body)
 
@@ -176,15 +195,15 @@ def act_b(f):
         lit("k", C.NH),
         lit("n", C.NFE),
         lit("xrows", C.T),
-        read("ti128", "mat_b_%s_tile_info128.npy" % f, TI128_SH),
-        read("cnt128", "mat_b_%s_cnt128.npy" % f, CNT_SH),
-        read("ti64s", "mat_b_%s_tile_info64s.npy" % f, TI64S_SH),
-        read("cnt64", "mat_b_%s_cnt64.npy" % f, CNT_SH),
-        read("rm", "mat_b_%s_rowmap.npy" % f, RM_SH),
-    ] + shared_inputs(f, fill("y", Y_SH, "0.0")) + [
-        gu_launch("%ti128", GU128, "%cnt128, %n", "[buffer, index]"),
-        gu_launch("%ti64s", GU64, "%cnt64, %n", "[buffer, index]"),
-        wr("y", "act_b_%s_y.npy" % f, Y_SH),
+        read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
+        read("cnt128", "mat_b_%s_cnt128.npy" % f, T["cnt"]),
+        read("ti64s", "mat_b_%s_tile_info64s.npy" % f, T["ti64s"]),
+        read("cnt64", "mat_b_%s_cnt64.npy" % f, T["cnt"]),
+        read("rm", "mat_b_%s_rowmap.npy" % f, T["rm"]),
+    ] + shared_inputs(f, fill("y", T["y"], "0.0")) + [
+        wr("y", "act_b_%s_y.npy" % f, T["y"]),
+        gu_launch("%ti128", GU128, "%cnt128, %n", "[%s, index]" % T["cnt"], T["ti128"]),
+        gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti128"]),
     ])
     emit("m128_act_b_%s" % f, body)
 
@@ -195,14 +214,14 @@ def rs(f, arm):
     body = "\n".join([
         lit("rows", C.MAX_ROWS),
         lit("n", C.NFE),
-        read("y", yf, Y_SH),
-        read("ti", tif, TI_SH),
-        fill("sr", SR_SH, "0.0"),
-        fill("a16", Y16_SH, "0.0"),
+        read("y", yf, T["y"]),
+        read("ti", tif, T["ti"]),
+        fill("sr", T["sr"], "0.0"),
+        fill("a16", T["y16"], "0.0"),
+        wr("sr", "rs_%s_%s_srows.npy" % (arm, f), T["sr"]),
+        wr("a16", "rs_%s_%s_act16.npy" % (arm, f), T["y16"]),
         "  kernel.launch @%s[%%rows](%%rows, %%n, %%y, %%sr, %%a16, %%ti) "
-        ": [index](index, index, buffer, buffer, buffer, buffer)" % RS,
-        wr("sr", "rs_%s_%s_srows.npy" % (arm, f), SR_SH),
-        wr("a16", "rs_%s_%s_act16.npy" % (arm, f), Y16_SH),
+        ": [index](index, index, %s, %s, %s, %s)" % (RS, T["y"], T["sr"], T["y16"], T["ti"]),
     ])
     emit("m128_rs_%s_%s" % (arm, f), body)
 
@@ -213,7 +232,7 @@ def timing_case(f, suffix, launches, reads):
         lit("k", C.NH),
         lit("n", C.NFE),
         lit("xrows", C.T),
-    ] + reads + shared_inputs(f, fill("y", Y_SH, "0.0")) + launches)
+    ] + reads + shared_inputs(f, fill("y", T["y"], "0.0")) + launches)
     emit("m128_%s" % suffix, body)
 
 
@@ -221,60 +240,63 @@ def t_cases(f):
     # gu (arm A, single dispatch)
     timing_case(f, "gu_%s" % f,
                 [gu_launch("%ti", GU, "%rows, %n", "[index, index]")],
-                [read("ti", "mat_a_%s_tile_info.npy" % f, TI_SH),
-                 read("rm", "mat_a_%s_rowmap.npy" % f, RM_SH)])
+                [read("ti", "mat_a_%s_tile_info.npy" % f, T["ti"]),
+                 read("rm", "mat_a_%s_rowmap.npy" % f, T["rm"])])
     # pair (arm B, two-launch chain)
     timing_case(f, "pair_%s" % f,
-                [gu_launch("%ti128", GU128, "%cnt128, %n", "[buffer, index]"),
-                 gu_launch("%ti64s", GU64, "%cnt64, %n", "[buffer, index]")],
-                [read("ti128", "mat_b_%s_tile_info128.npy" % f, TI128_SH),
-                 read("cnt128", "mat_b_%s_cnt128.npy" % f, CNT_SH),
-                 read("ti64s", "mat_b_%s_tile_info64s.npy" % f, TI64S_SH),
-                 read("cnt64", "mat_b_%s_cnt64.npy" % f, CNT_SH),
-                 read("rm", "mat_b_%s_rowmap.npy" % f, RM_SH)])
+                [gu_launch("%ti128", GU128, "%cnt128, %n", "[%s, index]" % T["cnt"], T["ti128"]),
+                 gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti128"])],
+                [read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
+                 read("cnt128", "mat_b_%s_cnt128.npy" % f, T["cnt"]),
+                 read("ti64s", "mat_b_%s_tile_info64s.npy" % f, T["ti64s"]),
+                 read("cnt64", "mat_b_%s_cnt64.npy" % f, T["cnt"]),
+                 read("rm", "mat_b_%s_rowmap.npy" % f, T["rm"])])
     # per-kernel attribution: m128 / s64 alone
     timing_case(f, "m128_%s" % f,
-                [gu_launch("%ti128", GU128, "%cnt128, %n", "[buffer, index]")],
-                [read("ti128", "mat_b_%s_tile_info128.npy" % f, TI128_SH),
-                 read("cnt128", "mat_b_%s_cnt128.npy" % f, CNT_SH),
-                 read("ti64s", "mat_b_%s_tile_info64s.npy" % f, TI64S_SH),
-                 read("cnt64", "mat_b_%s_cnt64.npy" % f, CNT_SH),
-                 read("rm", "mat_b_%s_rowmap.npy" % f, RM_SH)])
+                [gu_launch("%ti128", GU128, "%cnt128, %n", "[%s, index]" % T["cnt"], T["ti128"])],
+                [read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
+                 read("cnt128", "mat_b_%s_cnt128.npy" % f, T["cnt"]),
+                 read("ti64s", "mat_b_%s_tile_info64s.npy" % f, T["ti64s"]),
+                 read("cnt64", "mat_b_%s_cnt64.npy" % f, T["cnt"]),
+                 read("rm", "mat_b_%s_rowmap.npy" % f, T["rm"])])
     timing_case(f, "s64_%s" % f,
-                [gu_launch("%ti64s", GU64, "%cnt64, %n", "[buffer, index]")],
-                [read("ti128", "mat_b_%s_tile_info128.npy" % f, TI128_SH),
-                 read("cnt128", "mat_b_%s_cnt128.npy" % f, CNT_SH),
-                 read("ti64s", "mat_b_%s_tile_info64s.npy" % f, TI64S_SH),
-                 read("cnt64", "mat_b_%s_cnt64.npy" % f, CNT_SH),
-                 read("rm", "mat_b_%s_rowmap.npy" % f, RM_SH)])
+                [gu_launch("%ti64s", GU64, "%cnt64, %n", "[%s, index]" % T["cnt"], T["ti128"])],
+                [read("ti128", "mat_b_%s_tile_info128.npy" % f, T["ti128"]),
+                 read("cnt128", "mat_b_%s_cnt128.npy" % f, T["cnt"]),
+                 read("ti64s", "mat_b_%s_tile_info64s.npy" % f, T["ti64s"]),
+                 read("cnt64", "mat_b_%s_cnt64.npy" % f, T["cnt"]),
+                 read("rm", "mat_b_%s_rowmap.npy" % f, T["rm"])])
     # buckets
     body = "\n".join([
         lit("t", C.T),
         lit("mt", C.MAX_TILES),
-        read("ids", "fixtures/%s/ids_i32.npy" % f, "tensor<4096x8xi32>"),
-        read("info", "fixtures/%s/info_i32.npy" % f, "tensor<4096x4xi32>"),
-        fill("ti", TI_SH, "0"),
-        fill("rm", RM_SH, "-1"),
-        fill("pos", POS_SH, "-1"),
+        read("ids", "fixtures/%s/ids_i32.npy" % f, T["ids"]),
+        read("info", "fixtures/%s/info_i32.npy" % f, T["info"]),
+        fill("ti", T["ti"], "0"),
+        fill("rm", T["rm"], "-1"),
+        fill("pos", T["pos"], "-1"),
         "  kernel.launch @%s[%%t](%%t, %%mt, %%info, %%ids, %%ti, %%rm, %%pos) "
-        ": [index](index, index, buffer, buffer, buffer, buffer, buffer)" % BT,
+        ": [index](index, index, %s, %s, %s, %s, %s)" % (
+            BT, T["info"], T["ids"], T["ti"], T["rm"], T["pos"]),
     ])
     emit("m128_bkta_%s" % f, body)
     body = "\n".join([
         lit("t", C.T),
         lit("mt", C.MAX_TILES),
-        read("ids", "fixtures/%s/ids_i32.npy" % f, "tensor<4096x8xi32>"),
-        read("info", "fixtures/%s/info_i32.npy" % f, "tensor<4096x4xi32>"),
-        fill("ti", TI_SH, "0"),
-        fill("rm", RM_SH, "-1"),
-        fill("pos", POS_SH, "-1"),
-        fill("ti128", TI128_SH, "0"),
-        fill("cnt128", CNT_SH, "0"),
-        fill("ti64s", TI64S_SH, "0"),
-        fill("cnt64", CNT_SH, "0"),
+        read("ids", "fixtures/%s/ids_i32.npy" % f, T["ids"]),
+        read("info", "fixtures/%s/info_i32.npy" % f, T["info"]),
+        fill("ti", T["ti"], "0"),
+        fill("rm", T["rm"], "-1"),
+        fill("pos", T["pos"], "-1"),
+        fill("ti128", T["ti128"], "0"),
+        fill("cnt128", T["cnt"], "0"),
+        fill("ti64s", T["ti64s"], "0"),
+        fill("cnt64", T["cnt"], "0"),
         "  kernel.launch @%s[%%t](%%t, %%mt, %%info, %%ids, %%ti, %%rm, %%pos, %%ti128, "
-        "%%cnt128, %%ti64s, %%cnt64) : [index](index, index, buffer, buffer, buffer, "
-        "buffer, buffer, buffer, buffer, buffer, buffer)" % BT128,
+        "%%cnt128, %%ti64s, %%cnt64) : [index](index, index, %s, %s, %s, %s, %s, "
+        "%s, %s, %s, %s)" % (
+            BT128, T["info"], T["ids"], T["ti"], T["rm"], T["pos"], T["ti128"],
+            T["cnt"], T["ti64s"], T["cnt"]),
     ])
     emit("m128_bktb_%s" % f, body)
 
