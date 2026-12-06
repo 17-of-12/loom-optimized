@@ -92,3 +92,24 @@ deployment on casper - fp8 KV, far/near port, our ablation harness - has no publ
 Next measurements that would settle it, both cheap: (a) a proper steady-state 4-stream run, four
 streams decoding simultaneously inside a fixed window, tokens counted in-window; (b) the same 32K
 single-row request with speculation enabled at the depth the 64 GiB pool can afford.
+
+## Second correction (same day): speculation does not explain the gap
+
+The correction above said the residual single-stream gap was "the size of speculation". Measured,
+that is wrong. On the APU at 32K with the production program, and the model's own in-model drafter
+(`dspark-Inkling-2-Mini-Q8_0.gguf`, the same file casper serves):
+
+| deck | decode tok/s | acceptance |
+|---|---|---|
+| `draft_depth 0` | 29.45 | 0/0 |
+| `draft_depth 2` (casper's live setting, cache 2) | 26.79 | 46.3 % (62/134) |
+
+The head accepts at 46 % and still costs ~9 % of decode at this depth, so it is not the gap and
+enabling it is not a win at 32K. It is consistent with the earlier APU measurement (+12 % at 2.9K,
+-4 % at 4x192K): the head pays only at short context on this box.
+
+Where the 1.8x single-row gap to the official run then lives is **unexplained** -- candidates are
+the looped-layer schedule in the published port (48 visits with the middle 12 repeated, which a
+hand-written program can mis-schedule), the MoE/GEMV per-token cost, or the official arm's
+batching. Nothing in the evidence selects one yet, and the next measurement should be a bucket
+profile of the published port's own deployment alongside ours, not more prefill work.
