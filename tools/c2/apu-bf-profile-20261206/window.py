@@ -288,7 +288,8 @@ def serve_start(tag, deck):
     cmd = [SERVE_BIN, "--device=%s" % DEVICE, "--model=%s" % deck,
            "--pool_backing=elastic", "--parameter_idle_ms=0",
            "--memory_bytes=64gib", "--listen=0.0.0.0:8402",
-           "--device_profiling_mode=dispatch-events", "--print_device_statistics"]
+           "--device_profiling_mode=dispatch-events", "--print_device_statistics",
+           "--device_profiling_flush_interval_ms=100"]
     p = subprocess.Popen(cmd, stdout=logf, stderr=subprocess.STDOUT, cwd=SERVE_CWD,
                          env=env, start_new_session=True)
     rec({"rec": "serve-start", "tag": tag, "deck": deck, "model": CUR_MODEL,
@@ -323,7 +324,9 @@ def stats_present(tag):
     log = serve_log(tag)
     m = re.search(r"IREE HAL device statistics", log)
     n_rows = len(re.findall(r"^session=\d+ dispatch ", log, re.M))
+    dft = re.search(r"dispatch_function_total=([\d.]+) (ns|us|ms|s)", log)
     rec({"rec": "stats-check", "tag": tag, "marker": bool(m), "rows": n_rows,
+         "dispatch_function_total": (dft.group(1) + " " + dft.group(2)) if dft else None,
          "log_bytes": len(log)})
     return bool(m), n_rows
 
@@ -532,16 +535,16 @@ def phase_preflight():
     out["dmesg_faults"] = len(re.findall(r"page fault|GCVM|oom", r.stdout, re.I))
     with open(os.path.join(RESULTS, "preflight.json"), "w") as fh:
         json.dump(out, fh, indent=1, sort_keys=True)
-    rec({"rec": "preflight", **{k: out[k] for k in ("hostname", "units", "program_sha256",
-                                                    "program_bytes", "deck_sha256", "readyz",
-                                                    "registration")}})
-    log("preflight: %s" % json.dumps({k: out[k] for k in ("units", "program_sha256", "readyz", "registration")}))
+    rec({"rec": "preflight", **{k: out.get(k) for k in ("hostname", "units", "program_sha256",
+                                                       "program_bytes", "deck_sha256", "readyz",
+                                                       "registration", "http_error")}})
+    log("preflight: %s" % json.dumps({k: out.get(k) for k in ("units", "program_sha256", "readyz", "registration")}))
     if out["units"]["serve"] != "active" or out["units"]["guard"] != "active":
         raise SystemExit("preflight: units not both active: %s" % out["units"])
     if out["program_sha256"] != BF_SHA:
         raise SystemExit("preflight: program sha mismatch: %s" % out["program_sha256"])
-    if out["registration"] != "ready":
-        raise SystemExit("preflight: registration not ready: %s" % out["registration"])
+    if out.get("registration") != "ready":
+        raise SystemExit("preflight: registration not ready: %s" % out.get("registration"))
     return out
 
 
@@ -873,7 +876,17 @@ def long_prefill_session(tag, deck, content, label, seed, expect_raw):
         r = chat_stream(content, 4, seed, label, timeout=2700)
         serve_stop(p, tag)
         marker, rows = stats_present(tag)
-        table = stats_render(tag, os.path.join(RESULTS, "req-%s.json" % label)) if marker else None
+        table = None
+        if marker and r["ok"]:
+            # kit-format requests file so the unmodified renderer attributes the
+            # prompt tokens (scenario "pf8k" selects prompt-token accounting)
+            reqs_path = os.path.join(RESULTS, "req-%s.json" % label)
+            with open(reqs_path, "w") as fh:
+                fh.write(json.dumps({"scenario": "pf8k", "requests": [
+                    {"prompt_tokens": (r["usage"] or {}).get("prompt_tokens"),
+                     "completion_tokens": (r["usage"] or {}).get("completion_tokens"),
+                     "ttft_s": r.get("ttft_s"), "total_s": r.get("wall_s")}]}) + "\n")
+            table = stats_render(tag, reqs_path)
         rec({"rec": "long-prefill", "label": label, "tag": tag,
              "served_prompt_tokens": (r["usage"] or {}).get("prompt_tokens") if r["ok"] else None,
              "expected_served": expect_raw,
