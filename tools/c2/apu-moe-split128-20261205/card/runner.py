@@ -63,7 +63,7 @@ def bench_common(file_root=True):
     return a
 
 
-def phase_preflight():
+def phase_preflight(R=None):
     C.log("preflight: checking production pins")
     rb = C.readback()
     units = C.units_active()
@@ -89,7 +89,7 @@ def phase_preflight():
     return rec
 
 
-def phase_stop():
+def phase_stop(R=None):
     C.stop_guard()
     C.stop_serve()
     time.sleep(5)
@@ -103,7 +103,7 @@ def phase_stop():
     return rec
 
 
-def phase_fixtures():
+def phase_fixtures(R=None):
     os.makedirs(os.path.join(C.WORK, "fixtures"), exist_ok=True)
     out = {}
     for f in FIX:
@@ -135,7 +135,7 @@ def phase_fixtures():
     return out
 
 
-def phase_build():
+def phase_build(R=None):
     checks = os.path.join(C.WORK, "checks.loom")
     r = subprocess.run([sys.executable, os.path.join(C.HERE, "gen_checks.py"), checks],
                        capture_output=True, text=True)
@@ -331,7 +331,7 @@ def phase_pilot(R=None):
     return rec
 
 
-def phase_mat():
+def phase_mat(R=None):
     out = {}
     for f in FIX:
         for arm in ("a", "b"):
@@ -353,7 +353,7 @@ def phase_mat():
     return out
 
 
-def phase_gate_e():
+def phase_gate_e(R=None):
     out = {}
     for f in FIX:
         for arm in ("a", "b"):
@@ -370,7 +370,7 @@ def phase_gate_e():
     return out
 
 
-def phase_gate_s():
+def phase_gate_s(R=None):
     out = {}
     for f in FIX:
         for arm in ("a", "b"):
@@ -464,7 +464,7 @@ def phase_perkernel(N=None):
     return out
 
 
-def phase_restore():
+def phase_restore(R=None):
     C.start_serve()
     ok, took = C.wait_ready(timeout_s=900)
     C.log("serve ready after %.1fs: %s" % (took, ok))

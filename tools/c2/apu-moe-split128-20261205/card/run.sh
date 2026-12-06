@@ -23,7 +23,7 @@ case "$cmd" in
       "${W}/work/fixture_f1_counts.json" "${W}/work/fixture_f2_counts.json" \
       "${W}/PLAN.md"
     scp -o StrictHostKeyChecking=no /tmp/moe128-stage.tgz "${BOX_HOST}:/tmp/"
-    $SSH "mkdir -p ${BOX_DIR} && tar xzf /tmp/moe128-stage.tgz -C ${BOX_DIR} && \
+    $SSH "mkdir -p ${BOX_DIR} && tar xzf /tmp/moe128-stage.tgz -C \$HOME && \
           rm -f /tmp/moe128-stage.tgz && \
           echo 'staged:' && ls -la ${BOX_DIR} ${BOX_DIR}/card | head -30"
     ;;
