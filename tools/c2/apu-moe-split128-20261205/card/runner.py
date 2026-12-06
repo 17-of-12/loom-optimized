@@ -181,7 +181,10 @@ def phase_pilot(R=None):
     R = R or 10
     rec = {"phase": "pilot", "findings": {}}
     f = "f1"
-    # 1) mat cases (npy round-trip + buffer workload + reference validation)
+    # 1) mat cases (npy round-trip + buffer workload + reference validation).
+    #    reads resolve relative to the .loom file (work/), writes land under
+    #    --file-output-root (work/dumps): copy each arm's dumps to work/ before
+    #    the dependent case runs.
     for arm in ("a", "b"):
         ok, rc, rows, wall, err = run_case("mat_%s_%s" % (arm, f), "pilot_mat_%s" % arm)
         rec["findings"]["mat_%s" % arm] = {"ok": ok, "rc": rc, "wall_s": wall,
@@ -191,11 +194,7 @@ def phase_pilot(R=None):
             rec["stop"] = "mat_%s failed" % arm
             C.record(rec)
             return rec
-    copy_dumps(["mat_a_%s_tile_info.npy" % f, "mat_a_%s_rowmap.npy" % f,
-                "mat_a_%s_pos.npy" % f,
-                "mat_b_%s_tile_info.npy" % f, "mat_b_%s_tile_info128.npy" % f,
-                "mat_b_%s_cnt128.npy" % f, "mat_b_%s_tile_info64s.npy" % f,
-                "mat_b_%s_cnt64.npy" % f])
+        copy_dumps(_mat_dumps(f, arm))
     # 2) npy round-trip: read back a written dump and byte-compare with the dump file
     import npy as N
     p = os.path.join(C.WORK, "mat_a_%s_tile_info.npy" % f)
@@ -331,6 +330,14 @@ def phase_pilot(R=None):
     return rec
 
 
+def _mat_dumps(f, arm):
+    if arm == "a":
+        return ["mat_a_%s_tile_info.npy" % f, "mat_a_%s_rowmap.npy" % f, "mat_a_%s_pos.npy" % f]
+    return ["mat_b_%s_tile_info.npy" % f, "mat_b_%s_rowmap.npy" % f, "mat_b_%s_pos.npy" % f,
+            "mat_b_%s_tile_info128.npy" % f, "mat_b_%s_cnt128.npy" % f,
+            "mat_b_%s_tile_info64s.npy" % f, "mat_b_%s_cnt64.npy" % f]
+
+
 def phase_mat(R=None):
     out = {}
     for f in FIX:
@@ -340,13 +347,9 @@ def phase_mat(R=None):
             C.log("mat %s_%s ok=%s" % (f, arm, ok))
             if not ok:
                 break
+            copy_dumps(_mat_dumps(f, arm))
         if not out[f + "_a"]["ok"]:
             break
-        copy_dumps(["mat_a_%s_tile_info.npy" % f, "mat_a_%s_rowmap.npy" % f,
-                    "mat_a_%s_pos.npy" % f, "mat_b_%s_tile_info.npy" % f,
-                    "mat_b_%s_rowmap.npy" % f, "mat_b_%s_pos.npy" % f,
-                    "mat_b_%s_tile_info128.npy" % f, "mat_b_%s_cnt128.npy" % f,
-                    "mat_b_%s_tile_info64s.npy" % f, "mat_b_%s_cnt64.npy" % f])
     C.record({"phase": "mat", "cases": out})
     if not all(v["ok"] for v in out.values()):
         raise SystemExit("mat phase failed")
