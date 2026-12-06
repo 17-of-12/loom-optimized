@@ -1,0 +1,63 @@
+{
+ "comparison": "llm.rebase-fp8.loom (0f407ac5...) vs llm.rebase-fp8.honest.loom (c8ab834b...)",
+ "shape": "tokens 128, context 1280, pool 1280, layer 7, identity page map, gfx1151 emulator",
+ "date": "2026-12-07",
+ "fixtures_identical": {
+  "q": true,
+  "info": true,
+  "tiles": true,
+  "origins": true
+ },
+ "device_buffers": {
+  "far.out": {
+   "sha_unpatched": "1e7eff9664357e7d16a1604c69eeb5228d608878c458631037c85121f7b61296",
+   "sha_patched": "1e7eff9664357e7d16a1604c69eeb5228d608878c458631037c85121f7b61296",
+   "byte_identical": true,
+   "max_abs_delta": 0.0,
+   "n_gt_1e-3": 0,
+   "n_gt_1e-2": 0
+  },
+  "far.far_m": {
+   "sha_unpatched": "db919e07d451f19e28e3a26d4cfe671259a8b077633d27b981256bda69f31544",
+   "sha_patched": "db919e07d451f19e28e3a26d4cfe671259a8b077633d27b981256bda69f31544",
+   "byte_identical": true,
+   "max_abs_delta": 0.0,
+   "n_gt_1e-3": 0,
+   "n_gt_1e-2": 0
+  },
+  "far.far_l": {
+   "sha_unpatched": "6d9e3bcc67a9575d724ffd5c599641464c5facb7adb273ddc894f1f5d7d7a7f0",
+   "sha_patched": "6d9e3bcc67a9575d724ffd5c599641464c5facb7adb273ddc894f1f5d7d7a7f0",
+   "byte_identical": true,
+   "max_abs_delta": 0.0,
+   "n_gt_1e-3": 0,
+   "n_gt_1e-2": 0
+  },
+  "far.far_end": {
+   "sha_unpatched": "8fccf3dbfc9638efdf18b7bafb0fe98f29da368043db47eeb50c73beeed4aa73",
+   "sha_patched": "8fccf3dbfc9638efdf18b7bafb0fe98f29da368043db47eeb50c73beeed4aa73",
+   "byte_identical": true,
+   "max_abs_delta": 0.0,
+   "n_gt_1e-3": 0,
+   "n_gt_1e-2": 0
+  },
+  "ts2.out": {
+   "sha_unpatched": "d6b1dd1ef7b477567d6e1b7a152413cda4b5e3fa0a07f90a144efd2564e772ed",
+   "sha_patched": "d6b1dd1ef7b477567d6e1b7a152413cda4b5e3fa0a07f90a144efd2564e772ed",
+   "byte_identical": true,
+   "max_abs_delta": 0.0,
+   "n_gt_1e-3": 0,
+   "n_gt_1e-2": 0
+  }
+ },
+ "writer_writeback_sha256": {
+  "unpatched": "f9bc4af6221a581d220089d6182fef8fc573bff283a026aea095ef389551878a",
+  "patched": "f9bc4af6221a581d220089d6182fef8fc573bff283a026aea095ef389551878a",
+  "byte_identical": true
+ },
+ "gate_verdicts": {
+  "unpatched": "ACCEPT",
+  "patched": "ACCEPT"
+ },
+ "conclusion": "the assume-narrowing patch changed codegen for ts2 (vgpr 256->240, sgpr 75->68, scratch spill rows 9->46) and for the writer (01ae2086->f1661d93), and left far/far_zero byte-identical; at this shape every device buffer the gate scores is byte-identical between the two programs, so L1 did not move and no move is inside or outside the rounding class -- the delta is exactly zero."
+}

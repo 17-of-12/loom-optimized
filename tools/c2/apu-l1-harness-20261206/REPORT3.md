@@ -243,3 +243,42 @@ gate's self-test disagrees with its own `--pairs` wiring on `f16-window-base`.
 Missing tooling: a harness-level buffer-size check (spec `size_bytes` vs staged file)
 would catch the truncation class without the bound model; until then `bounds.py` covers
 it for the chain's kernels.
+
+---
+
+## Addendum (2026-12-07): the `n_exact` column above, and the gate that now reads it
+
+Nothing in the tables above changed. This addendum states what the recorded scores
+mean, because they were recorded by a harness that never judged them.
+
+`n_exact` is elementwise bit-equality (`a == e`, cast to f64) of the device buffer
+against the host oracle's expected value. It is a **rounding fingerprint**, not a
+correctness rate, and `oracle.py`'s own docstring says the distributions are
+"reported ... rather than pass-fail at an invented tolerance". Two consequences, both
+visible in the tables above and both measured, not assumed:
+
+* A **correct** arm scores low: the deployed chain's `ts2.out` is 3,768/393,216 exact
+  (0.96%) and the rebased arm's is 1,661/393,216 — both are inside the documented
+  device-rounding class (max_abs 8.1e-4 / 8.4e-4, every element <= 1e-3, zero elements
+  > 1e-2). Read as a match-rate, a correct kernel looks broken.
+* The **known-bad** arm scores 100%: the variant's readers (2,048 B/plane) view bytes
+  the writer never wrote, and `chain3.py` scored them against the expectation built
+  from *those* bytes — the zero model. `out/far_m/far_l/far_end 393,216/393,216 exact,
+  max_abs 0` (§4 above) is the readers agreeing with their own addressing, not with
+  the chain. Read as a match-rate, the split looks perfect. That is why the recorded
+  metric is **inverted for the controls**.
+
+The corrected metric now lives in the tree as a command: **`work/chain-gate.py`** (with
+`work/chain_metric.py` for the metric and thresholds, `work/diag_de.py` for the
+rounding-class diagnostic; promoted from the 913fd366 prototype, thresholds unchanged).
+It compares each device buffer against the **chain-contract** oracle — what the readers
+must output if they see the writer's stored K/V — and returns ACCEPT / REFUSE /
+BOUNDS-REFUSED, with `--controls` as the calibration battery (known-good ACCEPT,
+known-bad REFUSE, bounds-refusal reported, never faked). Current results, committed
+under `records/`: deployed ACCEPT (exit 0), rebase-fp8 ACCEPT, rebase-fp8-honest
+(`c8ab834b...`, the assume-narrowed program) ACCEPT, variant-rf16 REFUSE (exit 1:
+far.out max_abs 508.1 vs a 5.0e-2 threshold), variant-rfp8 BOUNDS-REFUSED (exit 2:
+margins -18,612,224 / -20,971,520). The patched-vs-unpatched device delta is exactly
+zero on every scored buffer (`records/patched-vs-unpatched-l1.json`): the assume patch
+changed ts2/writer codegen (ts2 vgpr 256->240, sgpr 75->68, spill rows 9->46) without
+moving a single device bit at this shape.

@@ -203,3 +203,34 @@ derived (`f8E4M3`) where the older record had `null`. Verdicts unchanged.
   fixtures gitignored per the window's rule).
 * `work/.gitignore` — ignore `work/compile1151_rebase-fp8/*.report.json` (multi-MB
   compile reports; the hsaco and its log are the record, as for `compile1151_small`).
+
+---
+
+## Addendum (2026-12-07): what the `n_exact` column in §3's table means, and the gate
+
+The §3 table is unchanged; this addendum corrects how its last row may be read.
+
+`n_exact` (exact-matching elements, e.g. "3,768 exact" ours vs "1,661 exact" rebased,
+of 393,216) is bit-equality against the f64 host oracle — a rounding fingerprint, not
+a correctness rate. Both arms in that table are inside the documented device-rounding
+class (max_abs 8.1e-4 vs 8.4e-4, every element <= 1e-3, zero > 1e-2); the 3,768 ->
+1,661 difference between them is a different-but-legal rounding, **not** a correctness
+difference, and the same metric read against the known-bad variant's zero model gives
+100% — inverted for the controls. §3's framing ("a rebase-correctness question for the
+rebase lane") overstated it: the gate that exists to answer exactly that question now
+lives in the tree as **`work/chain-gate.py`** (metric + thresholds in
+`work/chain_metric.py`, promoted from prototype 913fd366; historical numbers in this
+report untouched).
+
+Committed results (`records/`, exit codes in `records/gate-run-20261207.txt`):
+deployed-L7-identity **ACCEPT** (0); rebase-fp8-L7-identity **ACCEPT** (0);
+rebase-fp8-honest-L7-identity (`c8ab834b...`, the assume-narrowed patch, fresh
+emulator run this session) **ACCEPT** (0); variant-L7-identity-rf16 **REFUSE** (1);
+variant-L7-identity-rfp8 **BOUNDS-REFUSED** (2). `--controls` is the battery and
+passes. The patched program's device buffers are byte-identical to the unpatched
+arm's on every scored buffer (`records/patched-vs-unpatched-l1.json`), so the honest
+patch's codegen change (ts2 vgpr 256->240, sgpr 75->68, spill rows 9->46; writer
+01ae2086->f1661d93) moves no L1 output at this shape; `far`/`far_zero` objects are
+byte-identical already. Kernel-map provenance for the honest arm:
+`../../apu-rebase-20261206/kernel-map.l1.json` (+ `compiled-hashes.json`; the
+unpatched arm's map is kept as `kernel-map.l1.unpatched.json`).
