@@ -1,0 +1,61 @@
+{
+ "schema": "research-gate/claims/1",
+ "_doc": [
+  "Each claim is a verbatim sentence of the rendering, bound to the measurements behind it, with the context it holds under."
+ ],
+ "claims": [
+  {
+   "id": "c.draft-head",
+   "text": "the model's own drafter, running at depth 2, accepts 46.3 percent of its proposals and still costs 9.0 percent of decode",
+   "metrics": [
+    "m.draft.d0_tps",
+    "m.draft.d2_tps",
+    "m.draft.accepted",
+    "m.draft.proposed",
+    "m.draft.acceptance_pct",
+    "m.draft.cost_pct"
+   ],
+   "context": "strix-play, production program BF, 38,426-token prompt, temperature 1.0, 8-vs-256-token delta over two warm requests; deck inkling-apu-d2 (draft_depth 2, prefix cache 2) against inkling-apu-pool64 (draft_depth 0)",
+   "where": [
+    "record"
+   ]
+  },
+  {
+   "id": "c.roofline-target",
+   "text": "a decode target of 76.8 tokens per second",
+   "metrics": [
+    "m.roofline.decode_tps.target",
+    "m.roofline.decode_tps.ceiling"
+   ],
+   "context": "loom-roofline/roofline.py, --device strix-halo, Inkling-2-Mini UD-Q4_K_XL GGUF (17,629,759,456 B), ctx 196608, budget 20 h; leader floors decode_tps=60.4 decode_tps_196k=37.0 prefill_196608=1599 c4_steady=109.1",
+   "where": [
+    "record"
+   ]
+  },
+  {
+   "id": "c.tiers-shape",
+   "text": "a probe costs 1.51 seconds and a long request costs 22.6 seconds",
+   "metrics": [
+    "m.tiers.probe2k",
+    "m.tiers.req32k"
+   ],
+   "context": "strix-play, production deck inkling-apu-pool64 (rows 4, context 196,608, prefix cache 16), posts to /v1/chat/completions at temperature 0 or 1 as recorded, wall clock in seconds",
+   "where": [
+    "record"
+   ]
+  },
+  {
+   "id": "c.official-gap",
+   "text": "the official undrafted arm measures 47.5 tokens per second of decode at 2,000 tokens and 2692.6 tokens per second of prefill at 8,000 tokens, over 3 four-stream trials",
+   "metrics": [
+    "m.official.decode_2000_undrafted",
+    "m.official.prefill_8000_undrafted",
+    "m.official.c4_trials_undrafted"
+   ],
+   "context": "loom-fun/loom-bench inkling/2026-12-02-91ce55f0, model revision 91ce55f0, SDK hrx_loom 0.3.0 from PyPI, AMD Ryzen AI Max+ 395 / Radeon 8060S, sampling temperature 1.0",
+   "where": [
+    "record"
+   ]
+  }
+ ]
+}
