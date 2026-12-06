@@ -498,17 +498,43 @@ def caller_map(scopes, kernel_key, params, cmd_key, cmd_scope):
         % (kernel_key, cmd_key))
 
 
-def all_sizes(scopes, seed=None):
+def scope_closure(scopes, cmd_key):
+    """{cmd_key} plus every template/procedure scope it invokes, transitively."""
+    wanted, stack = set(), [cmd_key]
+    while stack:
+        k = stack.pop()
+        if k in wanted:
+            continue
+        sc = scopes.get(k)
+        if sc is None or sc.kind not in ("command", "template", "procedure"):
+            continue
+        wanted.add(k)
+        for callee, _args in invocations(sc.body):
+            if callee in scopes:
+                stack.append(callee)
+    return wanted
+
+
+def all_sizes(scopes, seed=None, only=None):
     """{ssa_buffer_name: (bytes, elem_type)} merged over every scope. Two scopes that
     give the same buffer different sizes are a refusal.
 
     `seed` carries the shape values the caller was asked for (tokens/context/pool/layer),
     because a command's buffer sizes are written as `index.scale %t, %q_bytes` -- without
     knowing %t there is nothing to fold, and the sizes of the *caller's* buffers are half
-    of what a spec needs (the kernel only ever views tiles of them)."""
+    of what a spec needs (the kernel only ever views tiles of them).
+
+    `only` (a set of scope keys, from scope_closure) restricts the merge to those scopes.
+    The rebase lane uses it to size a program from the command under test: the reference
+    program declares %head at 492,106,752 B in @llm_advance and @llm_verify but at
+    84,934,656 B in @llm_dflash_propose (the drafter's token count), and a program-wide
+    merge refuses the program although the command the chain drives answers the question
+    that matters. With `only` the disagreement is still a refusal - inside that closure."""
     out = {}
     for key, sc in sorted(scopes.items()):
         if sc.kind not in ("command", "template", "procedure"):
+            continue
+        if only is not None and key not in only:
             continue
         for name, (b, d) in buffer_sizes(sc.body, fold(sc.body, seed)).items():
             if name in out and out[name][0] != b:
@@ -569,10 +595,20 @@ def arena_plane(sc, env, body):
 def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
                 expect_sha=None, command="llm_advance", kernels=KERNELS,
                 layer=None, arena_plane_bytes=None, arena_bytes=None,
-                page_map="identity"):
+                page_map="identity", kernel_sym=None, layout_scope="program"):
     """The derived shape table. `kernels` chooses which kernels get specs; the layout
     pass always reads all of KERNELS, because the arena layout is a program-wide fact
     that an individual kernel (far_zero) references without defining.
+
+    `layout_scope` (added by the rebase lane) is "program" (the rule above, every scope)
+    or "command" (only the closure of `command=`), which is what a program with several
+    command shapes needs - see all_sizes' `only`.
+
+    `kernel_sym` (added by the rebase lane) replaces the built-in KERNEL_SYM kind->symbol
+    table so the harness can be driven against a program whose kernels are named
+    differently (the reference/rebased Inkling program). It must cover every requested
+    kind and may not invent kinds: an unknown kind or a missing symbol is a die(), never
+    a silent fall back to the built-in name.
 
     REPORT3 overrides (all recorded in the table, none silent):
       layer               the layer the chain runs at (default: the reduced program's
@@ -607,6 +643,20 @@ def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
     if expect_sha and sha != expect_sha:
         die("program sha256 %s != expected %s" % (sha, expect_sha))
 
+    sym_map = dict(KERNEL_SYM)
+    if kernel_sym is not None:
+        if not isinstance(kernel_sym, dict) or not kernel_sym:
+            die("kernel_sym must be a non-empty {kind: symbol} mapping, got %r" % (kernel_sym,))
+        unknown = sorted(set(kernel_sym) - set(KERNELS))
+        if unknown:
+            die("kernel_sym has no such kernel kind(s) %s (known: %s)"
+                % (unknown, ",".join(KERNELS)))
+        missing = sorted(set(kernels) - set(kernel_sym))
+        if missing:
+            die("kernel_sym has no symbol for %s (requested kernels: %s)"
+                % (missing, ",".join(kernels)))
+        sym_map.update(kernel_sym)
+
     scopes = parse_scopes(lines)
     seed = {"%t": tokens, "%tokens": tokens, "%tokens_arg": tokens,
             "%context": context, "%context_arg": context,
@@ -616,7 +666,10 @@ def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
     if cmd_key not in scopes:
         die("command @%s not found in the program" % command)
     cmd = scopes[cmd_key]
-    sizes = all_sizes(scopes, seed)
+    if layout_scope not in ("program", "command"):
+        die("layout_scope must be program|command, got %r" % layout_scope)
+    sizes = all_sizes(scopes, seed,
+                      scope_closure(scopes, cmd_key) if layout_scope == "command" else None)
     sh = {"program": os.path.abspath(program), "program_sha256": sha,
           "tokens": tokens, "context": context, "pool": pool, "layer": layer,
           "blocks": (context + 15) // 16, "command": command,
@@ -627,7 +680,7 @@ def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
 
     parsed = {}
     for kind in KERNELS:
-        sym = KERNEL_SYM[kind]
+        sym = sym_map[kind]
         ks = find_kernel(scopes, sym)
         params = launch_sig(ks.body)
         if params is None:
@@ -1000,13 +1053,21 @@ def spec_for(sh, kind, preset, hsaco):
     return spec
 
 
-def find_hsaco(hdir, kind):
+def find_hsaco(hdir, kind, symbol=None):
     """The hsaco for `kind` inside `hsaco_dir`.
 
     Naming follows the compile convention (`<program>.<symbol>.hsaco`), so the plain
     names are tried first and then any `<anything>.<symbol>.hsaco` the directory holds
-    (a control compiles `arm_f_p1055.g_ink_attention_flash2_far.hsaco`)."""
-    sym = KERNEL_SYM[kind]
+    (a control compiles `arm_f_p1055.g_ink_attention_flash2_far.hsaco`).
+
+    `symbol` overrides the built-in KERNEL_SYM name for `kind` (the rebase lane compiles
+    programs whose kernels are named elsewhere); omitting it keeps the old behaviour."""
+    if symbol is None:
+        if kind not in KERNEL_SYM:
+            die("no symbol for kernel kind %r (known: %s)" % (kind, ",".join(KERNELS)))
+        sym = KERNEL_SYM[kind]
+    else:
+        sym = symbol
     for c in (os.path.join(hdir, "arm_f_small.%s.hsaco" % sym),
               os.path.join(hdir, "arm_f.%s.hsaco" % sym),
               os.path.join(hdir, "%s.hsaco" % sym)):

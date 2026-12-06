@@ -41,6 +41,15 @@ Usage:
   python3 chain3.py --mode deployed --layer 7 [--page-map identity|boundary]
   python3 chain3.py --mode variant  --layer 7 --reader-arena fp8|f16
   python3 chain3.py --mode deployed --layer 7 --control-perturb-kv
+  python3 chain3.py --mode program --kernel-map FILE --layer 7 [--page-map ...] [--out DIR]
+        FILE is a kernel map ({"schema":"l1-kernel-map/1","name",...,"program",
+        "program_sha256","hsaco_dir","kernels":{kind:symbol}}) -- see
+        work/kernel-map.our-reduced.json and
+        ../apu-rebase-20261206/kernel-map.l1.json. The chain runs the mapped program's
+        own kernels; an unmapped kind, a program whose sha moved or a missing hsaco is a
+        named refusal (never a silent skip). --program/--expect-sha/--hsaco-dir are the
+        inline form of a map and are refused with --mode deployed/variant, which name
+        their own programs.
 """
 import argparse
 import hashlib
@@ -62,6 +71,168 @@ VARIANT_WINDOW = "/home/user/projects/loom-optimized/tools/c2/apu-f16-arena-2026
 VARIANT_PROGRAM = os.path.join(VARIANT_WINDOW, "ours_f16.llm")
 VARIANT_SHA = "8b470204886afd5f8513fb21015372a161f8d88427897eb696bd5b2ea27fb39b"
 VARIANT_COMPILE = os.path.join(VARIANT_WINDOW, "compile")
+
+# The chain's own shape: the four stages it drives, in order, and the three whose bodies
+# carry an arena address (far_zero writes far_end only, so it has no arena geometry).
+GEOM_KINDS = ("kv_prep_store", "far", "ts2")
+
+
+def refuse(code, msg):
+    """A named, fail-closed refusal of the invocation itself (not a stage verdict)."""
+    sys.stderr.write("chain3: REFUSE %s: %s\n" % (code, msg))
+    sys.exit(1)
+
+
+# ------------------------------------------------------------------- targets
+# Everything the chain runs against used to be four module constants: the reduced
+# program, its manifest sha, gen_inputs.KERNEL_SYM and compile1151_small. The rebase
+# lane (tools/c2/apu-rebase-20261206) needs the same chain driven against a program
+# whose kernels are named by a map instead, so the target is now resolved:
+#
+#   --mode deployed / --mode variant   the built-in targets (the old constants, and the
+#                                      f16 window's reader program / f16.* hsacos)
+#   --mode program --kernel-map FILE   any program described by a kernel-map JSON:
+#                                      {schema,name,program,program_sha256,hsaco_dir,
+#                                       kernels:{kind:symbol}}
+# An unknown kind, a missing symbol, a program whose sha moved or a missing hsaco is a
+# named refusal (never a silent skip), and --program/--kernel-map/--hsaco-dir are
+# refused unless --mode program asked for them.
+
+def load_kernel_map(path):
+    """Read and validate a kernel-map file. Fail closed on every field."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            m = json.load(fh)
+    except (OSError, ValueError) as exc:
+        refuse("KERNEL_MAP_UNREADABLE", "%s: %s" % (path, exc))
+    if not isinstance(m, dict):
+        refuse("KERNEL_MAP_SCHEMA", "%s is not an object" % path)
+    if m.get("schema") != "l1-kernel-map/1":
+        refuse("KERNEL_MAP_SCHEMA", "%s has schema %r, expected 'l1-kernel-map/1'"
+               % (path, m.get("schema")))
+    for key in ("name", "program", "program_sha256", "kernels"):
+        if not m.get(key):
+            refuse("KERNEL_MAP_SCHEMA", "%s has no %r" % (path, key))
+    kernels = m["kernels"]
+    if not isinstance(kernels, dict) or not kernels:
+        refuse("KERNEL_MAP_SCHEMA", "%s: 'kernels' must be a non-empty {kind: symbol}" % path)
+    unknown = sorted(set(kernels) - set(gi.KIND_ORDER))
+    if unknown:
+        refuse("UNKNOWN_KERNEL_KIND",
+               "%s: %r is not a chain kernel kind (known: %s)"
+               % (path, ",".join(unknown), ",".join(gi.KIND_ORDER)))
+    missing = sorted(set(gi.KIND_ORDER) - set(kernels))
+    if missing:
+        # the chain is writer -> far_zero -> far -> ts2; a map that shrinks it would run
+        # a shorter chain under the same name, so it has to say so somewhere else
+        refuse("INCOMPLETE_KERNEL_MAP",
+               "%s: no symbol for %s (the chain runs %s)"
+               % (path, ",".join(missing), ",".join(gi.KIND_ORDER)))
+    for kind, sym in kernels.items():
+        if not isinstance(sym, str) or not sym.strip():
+            refuse("KERNEL_MAP_SCHEMA", "%s: kernel %r has no symbol" % (path, kind))
+    program = m["program"]
+    if not os.path.isfile(program):
+        refuse("MAP_PROGRAM_MISSING", "%s: program %s does not exist" % (path, program))
+    got = gi.sha256_file(program)
+    if got != m["program_sha256"]:
+        refuse("MAP_PROGRAM_SHA",
+               "%s: program %s is %s but the map pins %s"
+               % (path, program, got, m["program_sha256"]))
+    hsacos = m.get("hsacos") or {}
+    if not isinstance(hsacos, dict):
+        refuse("KERNEL_MAP_SCHEMA", "%s: 'hsacos' must be an object" % path)
+    for kind, p in hsacos.items():
+        if kind not in kernels:
+            refuse("UNKNOWN_KERNEL_KIND", "%s: hsacos names %r, not a mapped kind" % (path, kind))
+        if not os.path.isfile(p):
+            refuse("MAP_HSACO_MISSING", "%s: hsaco for %s is missing: %s" % (path, kind, p))
+    hsaco_dir = m.get("hsaco_dir")
+    if not hsacos and not hsaco_dir:
+        refuse("KERNEL_MAP_SCHEMA", "%s: neither 'hsacos' nor 'hsaco_dir' is given" % path)
+    if hsaco_dir and not os.path.isdir(hsaco_dir):
+        refuse("MAP_HSACO_DIR_MISSING", "%s: hsaco_dir %s does not exist" % (path, hsaco_dir))
+    return {"name": m["name"], "program": program, "expect_sha": m["program_sha256"],
+            "kernel_sym": dict(kernels), "hsaco_dir": hsaco_dir or "", "hsacos": dict(hsacos),
+            "kinds": tuple(k for k in gi.KIND_ORDER if k in kernels),
+            "layout_scope": m.get("layout_scope", "program"),
+            "reader_program": m.get("reader_program"),
+            "reader_expect_sha": m.get("reader_expect_sha"),
+            "reader_kernels": tuple(m.get("reader_kernels") or ()),
+            "map": os.path.abspath(path)}
+
+
+def target_deployed():
+    """The reduced fp8 program - the target chain3.py drove before the rebase lane."""
+    return {"name": "deployed", "program": gi.DEFAULT_PROGRAM, "expect_sha": None,
+            "kernel_sym": dict(gi.KERNEL_SYM),
+            "hsaco_dir": os.path.join(HERE, "compile1151_small"), "hsacos": {},
+            "kinds": tuple(gi.KIND_ORDER), "layout_scope": "program",
+            "reader_program": None,
+            "reader_expect_sha": None, "reader_kernels": (),
+            "map": None}
+
+
+def target_variant():
+    """The f16 window's program: our reduced program's writer, the variant's readers."""
+    return {"name": "variant", "program": gi.DEFAULT_PROGRAM, "expect_sha": None,
+            "kernel_sym": dict(gi.KERNEL_SYM), "hsaco_dir": VARIANT_COMPILE,
+            "hsacos": {"kv_prep_store": os.path.join(VARIANT_COMPILE, "f16.g_ink_kv_prep_store.hsaco"),
+                       "far_zero": os.path.join(VARIANT_COMPILE, "f16.g_ink_far_zero.hsaco"),
+                       "far": os.path.join(VARIANT_COMPILE, "f16.g_ink_attention_flash2_far.hsaco"),
+                       "ts2": os.path.join(VARIANT_COMPILE, "f16.g_ink_attention_flash2_ts2.hsaco")},
+            "kinds": tuple(gi.KIND_ORDER), "layout_scope": "program",
+            "reader_program": VARIANT_PROGRAM,
+            "reader_expect_sha": VARIANT_SHA, "reader_kernels": ("far", "ts2"),
+            "map": None}
+
+
+def resolve_target(a):
+    """The target the chain runs against, from --mode and the --program/--kernel-map flags."""
+    given = [n for n, v in (("--kernel-map", a.kernel_map), ("--program", a.program),
+                            ("--hsaco-dir", a.hsaco_dir)) if v]
+    if a.mode == "program":
+        if a.kernel_map:
+            t = load_kernel_map(a.kernel_map)
+            if a.program and os.path.abspath(a.program) != t["program"]:
+                refuse("PROGRAM_DISAGREES",
+                       "--program %s is not the map's program %s" % (a.program, t["program"]))
+            if a.hsaco_dir and os.path.abspath(a.hsaco_dir) != t["hsaco_dir"]:
+                refuse("HSACO_DIR_DISAGREES",
+                       "--hsaco-dir %s is not the map's hsaco_dir %s" % (a.hsaco_dir, t["hsaco_dir"]))
+            if a.expect_sha and a.expect_sha != t["expect_sha"]:
+                refuse("EXPECT_SHA_DISAGREES",
+                       "--expect-sha %s is not the map's program_sha256 %s"
+                       % (a.expect_sha, t["expect_sha"]))
+            return t
+        if not a.program or not a.expect_sha:
+            refuse("KERNEL_MAP_REQUIRED",
+                   "--mode program needs --kernel-map FILE (or --program with --expect-sha)")
+        if not os.path.isfile(a.program):
+            refuse("MAP_PROGRAM_MISSING", "%s does not exist" % a.program)
+        if a.expect_sha != gi.sha256_file(a.program):
+            refuse("MAP_PROGRAM_SHA", "%s is %s, not the given --expect-sha %s"
+                   % (a.program, gi.sha256_file(a.program), a.expect_sha))
+        if not a.hsaco_dir:
+            refuse("HSACO_DIR_REQUIRED", "--mode program with a bare --program needs --hsaco-dir")
+        return {"name": os.path.basename(a.program), "program": os.path.abspath(a.program),
+                "expect_sha": a.expect_sha, "kernel_sym": dict(gi.KERNEL_SYM),
+                "hsaco_dir": os.path.abspath(a.hsaco_dir), "hsacos": {},
+                "kinds": tuple(gi.KIND_ORDER), "layout_scope": "program",
+                "reader_program": None,
+                "reader_expect_sha": None, "reader_kernels": (), "map": None}
+    if given:
+        refuse("MODE_CONFLICT",
+               "%s is only honoured by --mode program (--mode %s names its own program)"
+               % (",".join(given), a.mode))
+    return target_variant() if a.mode == "variant" else target_deployed()
+
+
+def hsaco_for(t, kind):
+    """The compiled HSACO for one chain stage of a target."""
+    if kind in t["hsacos"]:
+        return t["hsacos"][kind]
+    return gi.find_hsaco(t["hsaco_dir"], kind, t["kernel_sym"][kind])
 
 
 def sha_bytes(b):
@@ -148,7 +319,18 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--preset", default=PRESET_DEFAULT)
     ap.add_argument("--timeout", type=int, default=600)
-    ap.add_argument("--mode", choices=["deployed", "variant"], default="deployed")
+    ap.add_argument("--mode", choices=["deployed", "variant", "program"], default="deployed",
+                    help="deployed/variant: the built-in programs (the reduced fp8 one, the "
+                         "f16 window's); program: any program given by --kernel-map FILE "
+                         "(or --program/--expect-sha/--hsaco-dir)")
+    ap.add_argument("--kernel-map", default=None,
+                    help="--mode program: a kernel-map JSON ({schema,name,program,"
+                         "program_sha256,hsaco_dir,kernels:{kind:symbol}})")
+    ap.add_argument("--program", default=None, help="--mode program: the program under test")
+    ap.add_argument("--expect-sha", default=None,
+                    help="--mode program: the program's sha256 (refused if the file moved)")
+    ap.add_argument("--hsaco-dir", default=None,
+                    help="--mode program: where the program's compiled HSACOs live")
     ap.add_argument("--layer", type=int, default=7)
     ap.add_argument("--page-map", default="identity", choices=["identity", "boundary"])
     ap.add_argument("--reader-arena", default="f16", choices=["fp8", "f16"],
@@ -157,9 +339,14 @@ def main():
                     help="rerun writer+ts2 with perturbed k_in/v_in: ts2's output must "
                          "move (the writer's data reaches the reader), far's must not")
     a = ap.parse_args()
+    t = resolve_target(a)
 
-    tag = "%s-L%d-%s%s" % (a.mode, a.layer, a.page_map,
-                           "" if a.mode == "deployed" else "-r" + a.reader_arena)
+    if a.mode == "program":
+        tag = "%s-L%d-%s" % (t["name"], a.layer, a.page_map)
+    elif a.mode == "deployed":
+        tag = "%s-L%d-%s" % (a.mode, a.layer, a.page_map)
+    else:
+        tag = "%s-L%d-%s-r%s" % (a.mode, a.layer, a.page_map, a.reader_arena)
     if a.control_perturb_kv:
         tag += "-pert"
     out = a.out or os.path.join(HERE, "runs", "chain3", tag)
@@ -167,11 +354,14 @@ def main():
 
     layer, pmap = a.layer, a.page_map
     results = {"mode": a.mode, "layer": layer, "page_map": pmap, "stages": {}}
+    if a.mode == "program":
+        results["target"] = t["name"]
+        results["kernel_map"] = t["map"]
 
     # ------------------------------------------------------------- shape tables
-    deployed_kernels = ("kv_prep_store", "far_zero", "far", "ts2")
-    sh = gi.shape_table(gi.DEFAULT_PROGRAM, kernels=deployed_kernels, layer=layer,
-                        page_map=pmap)
+    sh = gi.shape_table(t["program"], kernels=t["kinds"], layer=layer, page_map=pmap,
+                        kernel_sym=t["kernel_sym"], expect_sha=t["expect_sha"],
+                        layout_scope=t["layout_scope"])
     arrays = gi.make_arrays(sh)
     results["shape"] = {k: v for k, v in sh.items() if k != "kernels"}
     results["program_sha256"] = sh["program_sha256"]
@@ -190,35 +380,34 @@ def main():
     far_max_f = int(far_end_exp.max())
 
     # ------------------------------------------------------------- geometries
-    geoms = {}
-    for kind, sym in (("kv_prep_store", "g_ink_kv_prep_store"),
-                      ("far", "g_ink_attention_flash2_far"),
-                      ("ts2", "g_ink_attention_flash2_ts2")):
-        geoms[kind] = bnd.kernel_geometry(sh["program"], sym)
+    geoms = {kind: bnd.kernel_geometry(sh["program"], t["kernel_sym"][kind])
+             for kind in GEOM_KINDS}
     results["geometries"] = geoms
     pb_w = geoms["kv_prep_store"]["pos_bytes"]
 
     reader_sh, reader_geoms = sh, geoms
-    if a.mode == "variant":
-        # the readers' geometry comes from the variant program's own constants; its
-        # launch signatures must be the reduced program's (the patch touched bodies)
-        scopes_v = gi.parse_scopes(open(VARIANT_PROGRAM).read().split("\n"))
-        scopes_r = gi.parse_scopes(open(gi.DEFAULT_PROGRAM).read().split("\n"))
-        rsh = gi.shape_table(VARIANT_PROGRAM, kernels=("far", "ts2"), layer=layer,
-                             expect_sha=VARIANT_SHA, page_map=pmap)
-        for kind in ("far", "ts2"):
-            if gi.launch_sig(gi.find_kernel(scopes_v, gi.KERNEL_SYM[kind]).body) != \
-               gi.launch_sig(gi.find_kernel(scopes_r, gi.KERNEL_SYM[kind]).body):
-                gi.die("variant %s launch signature differs from the reduced program" % kind)
-            reader_geoms[kind] = bnd.kernel_geometry(VARIANT_PROGRAM, gi.KERNEL_SYM[kind])
+    if t["reader_program"]:
+        # the readers' geometry comes from another program (the f16 variant, or a
+        # --kernel-map that names a separate reader program); its launch signatures
+        # must match the writer program's, or the fixture it is handed is the wrong one
+        scopes_v = gi.parse_scopes(open(t["reader_program"]).read().split("\n"))
+        scopes_r = gi.parse_scopes(open(t["program"]).read().split("\n"))
+        rsh = gi.shape_table(t["reader_program"], kernels=t["reader_kernels"], layer=layer,
+                             expect_sha=t["reader_expect_sha"], page_map=pmap,
+                             kernel_sym=t["kernel_sym"], layout_scope=t["layout_scope"])
+        for kind in t["reader_kernels"]:
+            if gi.launch_sig(gi.find_kernel(scopes_v, t["kernel_sym"][kind]).body) != \
+               gi.launch_sig(gi.find_kernel(scopes_r, t["kernel_sym"][kind]).body):
+                gi.die("%s %s launch signature differs from %s"
+                       % (t["name"], kind, t["program"]))
+            reader_geoms[kind] = bnd.kernel_geometry(t["reader_program"],
+                                                     t["kernel_sym"][kind])
         reader_sh = rsh
         results["variant_reader_geometry"] = reader_geoms
         results["variant_reader_plane_bytes"] = rsh["arena_plane_bytes"]
 
     # ------------------------------------------------------------- stage 1: writer
-    hsaco_w = (os.path.join(VARIANT_COMPILE, "f16.g_ink_kv_prep_store.hsaco")
-               if a.mode == "variant"
-               else gi.find_hsaco(os.path.join(HERE, "compile1151_small"), "kv_prep_store"))
+    hsaco_w = hsaco_for(t, "kv_prep_store")
     bound_w = bnd.stage_bound("kv_prep_store", sh, arrays["origins"],
                               geoms["kv_prep_store"])
     rec_w = run_and_score(a, sh, "kv_prep_store", hsaco_w, out, arrays, "writer",
@@ -256,9 +445,7 @@ def main():
     arena_post = np.frombuffer(arena_back, np.uint8).copy()
 
     # ------------------------------------------------------------- stage 2: far_zero
-    hsaco_fz = (os.path.join(VARIANT_COMPILE, "f16.g_ink_far_zero.hsaco")
-                if a.mode == "variant"
-                else gi.find_hsaco(os.path.join(HERE, "compile1151_small"), "far_zero"))
+    hsaco_fz = hsaco_for(t, "far_zero")
     rec_fz = run_and_score(a, sh, "far_zero", hsaco_fz, out, arrays, "far_zero")
     results["stages"]["far_zero"] = rec_fz
     if rec_fz.get("rc") != 0:
@@ -323,12 +510,7 @@ def main():
         r_arrays["v_plane"] = v_view
         exp_r = orcl.expectations(rsh, r_arrays, kinds=("far", "ts2"), chained=True)
 
-    hsaco_r = {}
-    for kind in ("far", "ts2"):
-        hsaco_r[kind] = (os.path.join(VARIANT_COMPILE, "f16.g_ink_%s.hsaco"
-                                      % ("attention_flash2_" + kind))
-                         if a.mode == "variant"
-                         else gi.find_hsaco(os.path.join(HERE, "compile1151_small"), kind))
+    hsaco_r = {kind: hsaco_for(t, kind) for kind in ("far", "ts2")}
 
     bound_r = {}
     for kind in ("far", "ts2"):
@@ -369,8 +551,8 @@ def main():
 
     # ------------------------------------------------------------- control
     if a.control_perturb_kv:
-        if a.mode != "deployed" or "far" not in recs or recs["far"].get("rc") != 0:
-            gi.die("--control-perturb-kv needs a deployed chain whose far ran")
+        if t["reader_program"] or "far" not in recs or recs["far"].get("rc") != 0:
+            gi.die("--control-perturb-kv needs a single-program chain whose far ran")
         rng_p = np.random.default_rng(0x5EED + gi.KV_IN_SEED_DELTA + 1)
         p_arrays = dict(arrays)
         p_arrays["k_in"] = rng_p.standard_normal((sh["tokens"], 8, 32, 4)).astype(np.float32)
