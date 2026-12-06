@@ -1,0 +1,53 @@
+{
+  "schema": "l1-compiled-hashes/1",
+  "program": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/llm.rebase-fp8.honest.loom",
+  "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "compiler": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile",
+  "compiler_package": "hrx_loom 0.3.0",
+  "target": "amdgpu:gfx1151",
+  "compiled_at": "2026-12-07",
+  "hsaco_dir": "/home/user/projects/loom-optimized/tools/c2/apu-l1-harness-20261206/work/compile1151_rebase-fp8-honest",
+  "kernels": {
+    "kv_prep_store": {
+      "symbol": "g_ink_kv_prep_store",
+      "hsaco": "llm.rebase-fp8.honest.g_ink_kv_prep_store.hsaco",
+      "sha256": "f1661d93dbe39c99452cc235c5c7c0b14f12c4917b688ffd32495c552ba69987",
+      "vgpr": 24, "sgpr": 20, "occupancy_percent": 100, "limiting_resource": "max_waves",
+      "changed_vs_unpatched": true,
+      "unpatched_sha256": "01ae20864d18b6c245f0b7efb47b5b46351fc0a87715ec70e2e9dd2f82e732bf",
+      "note": "the patched object equals the deployed fork's reduced-program writer object (compile1151_small/arm_f_small.g_ink_kv_prep_store.hsaco, sha f1661d93...)"
+    },
+    "far_zero": {
+      "symbol": "g_ink_far_zero",
+      "hsaco": "llm.rebase-fp8.honest.g_ink_far_zero.hsaco",
+      "sha256": "ede5a01c0a9bea0c7aa4483e73239d764691a943ded87b721f2d72a96bd5beac",
+      "vgpr": 2, "sgpr": 6, "occupancy_percent": 100, "limiting_resource": "max_waves",
+      "changed_vs_unpatched": false,
+      "unpatched_sha256": "ede5a01c0a9bea0c7aa4483e73239d764691a943ded87b721f2d72a96bd5beac",
+      "note": "never a patch target (no arena addressing); byte-identical to the unpatched compile and to the reduced program's"
+    },
+    "far": {
+      "symbol": "g_ink_attention_flash2_far",
+      "hsaco": "llm.rebase-fp8.honest.g_ink_attention_flash2_far.hsaco",
+      "sha256": "b7dd6dc7beb9b3bebb3b6527e9b3880cd4fc9b321eb3d76aa9a858e7bef39aea",
+      "vgpr": 238, "sgpr": 62, "occupancy_percent": 37, "limiting_resource": "amdgpu.vgpr",
+      "changed_vs_unpatched": false,
+      "unpatched_sha256": "b7dd6dc7beb9b3bebb3b6527e9b3880cd4fc9b321eb3d76aa9a858e7bef39aea",
+      "note": "the assume patch did NOT change this kernel's codegen (out/compile-honest.json row: identical=true)"
+    },
+    "ts2": {
+      "symbol": "g_ink_attention_flash2_ts2",
+      "hsaco": "llm.rebase-fp8.honest.g_ink_attention_flash2_ts2.hsaco",
+      "sha256": "709eaa04c984af245acf74a57ca54b961699ea1fd58a9113be2788dc6ce93158",
+      "vgpr": 240, "sgpr": 68, "occupancy_percent": 31, "limiting_resource": "amdgpu.lds",
+      "changed_vs_unpatched": true,
+      "unpatched_sha256": "2e7f875298c0749dd8c7add987ff6783be945927cfcd62ad733c0f3559417a81",
+      "note": "vgpr 256->240, sgpr 75->68 (equal or lower, as the brief says); BUT scratch spill rows grew 9 -> 46 (stores 18 -> 62, reloads 18 -> 70) and the limiting resource moved amdgpu.vgpr -> amdgpu.lds. Occupancy unchanged at 31%. Whether this moves L1 output is measured by the gate run, not assumed."
+    }
+  },
+  "cross_check": {
+    "source": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/compile-honest.json",
+    "result": "far/ts2/kv_prep_store gfx1151 shas match the matrix's patched rows exactly (compiled here, 2026-12-07); far_zero byte-identical to compile1151_rebase-fp8",
+    "register_counts_source": "work/compile1151_rebase-fp8-honest/*.report.json target_resources.{vector,scalar}.final.register_count, occupancy_percent, limiting_resource; spill rows from the same reports"
+  }
+}

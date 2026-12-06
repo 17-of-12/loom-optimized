@@ -1,9 +1,9 @@
 {
   "schema": "l1-kernel-map/1",
-  "name": "rebase-fp8",
-  "program": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/llm.rebase-fp8.loom",
-  "program_sha256": "0f407ac57e1f41fe7c50f95cf305daf3cd024c64c32042fd4ced666346d567f7",
-  "hsaco_dir": "/home/user/projects/loom-optimized/tools/c2/apu-l1-harness-20261206/work/compile1151_rebase-fp8",
+  "name": "rebase-fp8-honest",
+  "program": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/llm.rebase-fp8.honest.loom",
+  "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "hsaco_dir": "/home/user/projects/loom-optimized/tools/c2/apu-l1-harness-20261206/work/compile1151_rebase-fp8-honest",
   "layout_scope": "command",
   "kernels": {
     "kv_prep_store": "g_ink_kv_prep_store",
@@ -11,5 +11,6 @@
     "far": "g_ink_attention_flash2_far",
     "ts2": "g_ink_attention_flash2_ts2"
   },
-  "note": "The rebased program (the reference Inkling program a0c2d09a with our fp8-E4M3 KV applied) expressed to the L1 chain. The four chain kinds exist in the reference under the same names, so the map is a copy of the names, not a translation - what the map buys is the program path, its sha and its hsaco directory. program_sha256 is the artifact on disk when this lane ran (the reference lane's regeneration of 13:45); records/rebase-program-record.json still pins the earlier f5a4b38894a01e86b8972a8666bf59925c8ce6e6d05eb62b1de157bccd0b0d08, which the static gate also refuses with the same verdict. HSACOs are llm.rebase-fp8.<symbol>.hsaco, compiled with hrx_loom 0.3.0 --target=amdgpu:gfx1151 into the L1 harness work dir."
+  "note": "Regenerated 2026-12-07 for the honest program: the rebased fp8 program with its assume contract narrowed by script (25 index.assume clauses, commit 33c3346; out/assumes-patch.json): layer/kv_slot assumes 0..47 -> 0..7, pool assumes 16..2147483584 or 1..2147483584 -> 16..4194304 (2^22, the 1,024 B/plane region) or 1..16777216 (2^24, the 2,048 B/plane x 2 drafter region). The unpatched program's map is kept as kernel-map.l1.unpatched.json (name 'rebase-fp8'), and its recorded run runs/chain3/rebase-fp8-L7-identity still resolves by tag. HSACOs are llm.rebase-fp8.honest.<symbol>.hsaco, compiled 2026-12-07 with hrx_loom 0.3.0 --target=amdgpu:gfx1151 into work/compile1151_rebase-fp8-honest; their shas match out/compile-honest.json's patched rows for far/ts2/kv_prep_store exactly, and far_zero (never a patch target) is byte-identical to the unpatched compile. Kernel shas and register counts: compiled-hashes.json.",
+  "compiled_hashes": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/compiled-hashes.json"
 }
