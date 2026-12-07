@@ -221,15 +221,31 @@ class Driver:
             raise RuntimeError("lock refused: %s (another client holds %s)"
                                % (err or "flock -n exited %s" % p.returncode, LOCKFILE))
         self.lock_proc = p
-        try:
-            pids = self.ssh("pgrep -f '%s' | head -5" % remote, timeout=30).split()
-        except Exception:
-            pids = []
+        pids = self._holder_pids(remote)
         self.lock_pids = pids
         self.save("lock.json", {"utc": now_utc(), "lockfile": LOCKFILE,
                                 "local_ssh_pid": p.pid, "remote_holder_pids": pids,
                                 "acquired": True, "state": "held"})
         log("lock held %s (local ssh %s, remote %s)" % (LOCKFILE, p.pid, ",".join(pids) or "?"))
+
+    def _holder_pids(self, remote_cmd=""):
+        """Every pid with the lockfile open. `pgrep -f` alone is not enough: `flock FILE -c CMD`
+        forks a shell that execs CMD, so the fd holder is a *grandchild* whose cmdline is `sleep
+        7200` (run 20261207T123516Z recorded 564786/564794 and left 564787 alive). fuser asks the
+        kernel, so it cannot miss a holder."""
+        pids = set()
+        try:
+            out = self.ssh("fuser %s 2>/dev/null" % LOCKFILE, timeout=30) or ""
+            pids.update(x for x in out.split() if x.isdigit())
+        except Exception:
+            pass
+        if remote_cmd:
+            try:
+                out = self.ssh("pgrep -f '%s' 2>/dev/null" % remote_cmd, timeout=30) or ""
+                pids.update(x for x in out.split() if x.isdigit())
+            except Exception:
+                pass
+        return sorted(pids)
 
     def lock_release(self):
         if self.lock_proc is None:
@@ -245,20 +261,29 @@ class Driver:
                 self.ssh("kill %s 2>/dev/null; true" % pid, timeout=30)
             except Exception:
                 pass
-        try:
-            self.ssh("pkill -f 'flock -n %s sleep' 2>/dev/null; true" % LOCKFILE, timeout=30)
-        except Exception as exc:
-            log("lock_release: pkill failed: %s" % str(exc)[:120])
-        time.sleep(1)
         free = "unknown"
-        try:
-            free = self.ssh("flock -n %s -c true && echo FREE || echo HELD" % LOCKFILE,
-                            timeout=30) or "unknown"
-        except Exception as exc:
-            free = "check-failed(%s)" % str(exc)[:80]
+        for attempt in range(4):
+            try:
+                self.ssh("pkill -f 'flock -n %s' 2>/dev/null; true" % LOCKFILE, timeout=30)
+            except Exception as exc:
+                log("lock_release: pkill failed: %s" % str(exc)[:120])
+            for pid in self._holder_pids():
+                try:
+                    self.ssh("kill %s 2>/dev/null; true" % pid, timeout=30)
+                except Exception:
+                    pass
+            time.sleep(1)
+            try:
+                free = self.ssh("flock -n %s -c true && echo FREE || echo HELD" % LOCKFILE,
+                                timeout=30) or "unknown"
+            except Exception as exc:
+                free = "check-failed(%s)" % str(exc)[:80]
+            if free == "FREE":
+                break
         prev = self.state.get("lock.json", {})
         out = dict(prev)
         out.update({"utc_release": now_utc(), "state": "released",
+                    "release_attempts": attempt + 1,
                     "lock_verified_free_after_release": free})
         self.save("lock.json", out)
         self.state["lock.json"] = out
