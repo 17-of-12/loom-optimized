@@ -210,3 +210,16 @@ Recorded as a pre-existing finding, not fixed here: on this box the 132K single-
 now been observed at 106 s (tiers note), 289 s (tiers note, 261K two-row) and 365 s (attempt 2),
 while the 12K/78K/38K probes land within ~25% of their tiers. The registered D132 budget is the
 one the protocol keeps; a void there is a reportable property of the box, not of either arm.
+
+## 12. Attempt 3 outcome and the deck-builder fix (2026-12-07)
+
+Attempt 3 (`results/20261207T000507Z`) measured **arm A block 1 completely and without voids** —
+P12 1,551.2 tps (12,053 tok, 7.77 s), P78 1,308.1 (78,053, 59.67 s), D32 28.7 (38,450, cached
+36,864, 34.62 s), D132 20.69 (132,050, 102.65 s) — and then aborted in `stage_candidate`: the
+arm-B deck check compared the deck against itself *after* editing `notes`, so it could only fail.
+The reference implementation is now `build_arm_deck()` (pure, and the arm-B deck it produces for
+the real production deck is verified off-box: name and every capacity field identical, only
+`model.path` and the notes stamp differ). `window.py --selftest` runs off-box checks for the deck
+builder, the depth arithmetic of §3 as corrected by amendment 1, and the record writers; all pass.
+Attempt 3's records are kept on the box and in the repo; the window was re-run as attempt 4 with
+no change to any measured rule.

@@ -192,6 +192,71 @@ def preflight():
 
 # --------------------------------------------------------------------------- staging
 
+def build_arm_deck(prod_deck, cand_pkg, note):
+    """Derive the arm-B deck from the production deck: only `model.path` (plus a notes stamp) may
+    differ. Returns (deck, problems); a non-empty problems list means the deck would change
+    something the protocol does not allow. Pure function so it can be unit-tested off-box
+    (attempt 3 died here: it compared the deck against itself *after* editing `notes`, so the
+    check could only ever fail)."""
+    deck = json.loads(json.dumps(prod_deck))
+    if deck.get("name") != MODEL:
+        return deck, ["deck name is %r, expected %r" % (deck.get("name"), MODEL)]
+    if "model" not in deck or "definition" not in deck:
+        return deck, ["deck has no model/definition section"]
+    deck["model"]["path"] = cand_pkg.rstrip("/") + "/model.json"
+    deck["definition"].setdefault("options", {})["notes"] = \
+        (deck["definition"]["options"].get("notes", "") + " " + note).strip()
+    a, b = json.loads(json.dumps(prod_deck)), json.loads(json.dumps(deck))
+    a["model"].pop("path"), b["model"].pop("path")
+    a["definition"]["options"].pop("notes"), b["definition"]["options"].pop("notes")
+    return deck, ([] if a == b else
+                  ["deck differs in a field other than model.path/notes: %s vs %s"
+                   % (json.dumps(a)[:200], json.dumps(b)[:200])])
+
+
+def selftest():
+    """Pure-logic checks that do not need the box: deck derivation, depth arithmetic, records."""
+    global RESULTS
+    import tempfile
+    ok = True
+    def check(name, cond, detail=""):
+        nonlocal ok
+        print(("PASS %-46s %s" % (name, detail)) if cond else ("FAIL %-46s %s" % (name, detail)))
+        ok = ok and bool(cond)
+    prod = {"name": MODEL, "model": {"path": PROD_PKG + "/model.json"},
+            "definition": {"memory_bytes": "64gib", "options": {"notes": "old", "a": 1}}}
+    deck, probs = build_arm_deck(prod, "/tmp/pkgb", "note here")
+    expected = {"name": MODEL, "model": {"path": "/tmp/pkgb/model.json"},
+                "definition": {"memory_bytes": "64gib", "options": {"notes": "old note here",
+                                                                     "a": 1}}}
+    check("deck: builder output is exactly prod + allowed fields",
+          probs == [] and deck == expected, "problems=%s deck=%s" % (probs, json.dumps(deck)[:120]))
+    nokey = {"name": MODEL, "model": {"path": "/x/model.json"}}
+    _, probs = build_arm_deck(nokey, "/tmp/pkgb", "n")
+    check("deck: a deck with no definition is refused", probs != [], "problems=%s" % probs[:1])
+    wrong = {"name": "other-model", "model": {"path": "/x/model.json"}, "definition": {}}
+    _, probs = build_arm_deck(wrong, "/tmp/pkgb", "n")
+    check("deck: a renamed model is refused", probs != [], "problems=%s" % probs[:1])
+    for d in DEPTHS:                       # amendment 1: 45-byte FILLER == 12 tokens per repeat
+        dev = abs(d["reps"] * 12 - d["expect_tokens"]) / float(d["expect_tokens"])
+        check("depth %s: reps*12 == prompt_tokens" % d["id"], dev <= 0.01,
+              "reps=%d*12=%d vs %d (%.2f%%)" % (d["reps"], d["reps"] * 12, d["expect_tokens"], dev * 100))
+    tmp = Path(tempfile.mkdtemp())
+    RESULTS = tmp / "results"
+    jdump("t.json", {"a": 1})
+    check("jdump writes parseable json", json.load(open(RESULTS / "t.json")) == {"a": 1}, "")
+    check("jdump maintains the LATEST symlink", (RESULTS.parent / "LATEST").is_symlink(), "")
+    append_run({"block": 1, "value": 2})
+    append_run({"block": 2, "value": 3})
+    rows = [json.loads(l) for l in open(RESULTS / "runs.jsonl")]
+    check("append_run appends parseable jsonl", [r["value"] for r in rows] == [2, 3], "")
+    RESULTS = tmp / "results2"
+    jdump("t2.json", {"b": 2})
+    check("per-attempt dir is created on demand", (RESULTS / "t2.json").is_file(), "")
+    print("selftest:", "OK" if ok else "FAILED")
+    return 0 if ok else 1
+
+
 def stage_candidate():
     """PROTOCOL §2: copy the arm-A package, swap program/llm.loom for the sha-pinned candidate,
     verify every other program file is byte-identical, then derive the arm-B deck (name unchanged,
@@ -237,22 +302,19 @@ def stage_candidate():
     # deck: identical to the production deck except model.path (+notes); `name` is left as-is so
     # the served model id is the same on both arms and no probe has to special-case an arm.
     rc, out, _ = sh("cat %s" % PROD_DECK, timeout=60)
-    deck = json.loads(out)
-    assert deck["name"] == MODEL, deck["name"]
-    fields_before = json.loads(json.dumps(deck["definition"]))
-    deck["model"]["path"] = CAND_PKG + "/model.json"
-    deck["definition"]["options"]["notes"] = (
-        deck["definition"]["options"].get("notes", "") +
-        " 2026-12-07 (tools/c2/apu-rebase-batch-20261206): arm B of the batched window - "
-        "llm.loom c8ab834b... (rebased honest program), storage unchanged (5133094f...); "
-        "no capacity field touched.")
-    if json.loads(json.dumps(deck["definition"])) != fields_before:
-        raise Abort("the arm-B deck changed a definition field - only model.path may differ")
+    prod_deck = json.loads(out)
+    deck, problems = build_arm_deck(
+        prod_deck, CAND_PKG,
+        "(tools/c2/apu-rebase-batch-20261206) arm B of the batched window: llm.loom c8ab834b... "
+        "(rebased honest program), storage unchanged (5133094f...), no capacity field touched.")
+    if problems:
+        raise Abort("arm-B deck rejected: %s" % "; ".join(problems))
     with open(CAND_DECK + ".new", "w") as f:
         f.write(json.dumps(deck, indent=1))
     os.replace(CAND_DECK + ".new", CAND_DECK)
     st["deck"] = CAND_DECK
-    st["deck_diff_vs_prod"] = {"name": deck["name"], "model.path": deck["model"]["path"]}
+    st["deck_diff_vs_prod"] = {"name": deck["name"], "model.path": deck["model"]["path"],
+                               "notes": deck["definition"]["options"]["notes"][:200]}
     jdump("stage.json", st)
     return st
 
@@ -517,4 +579,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(selftest() if "--selftest" in sys.argv else main())
