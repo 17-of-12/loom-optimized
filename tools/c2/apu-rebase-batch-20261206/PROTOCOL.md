@@ -223,3 +223,8 @@ the real production deck is verified off-box: name and every capacity field iden
 builder, the depth arithmetic of §3 as corrected by amendment 1, and the record writers; all pass.
 Attempt 3's records are kept on the box and in the repo; the window was re-run as attempt 4 with
 no change to any measured rule.
+
+## 13. Result
+
+See `REPORT.md` in this directory: the window is **void** — arm A measured (three blocks), arm B
+unsevable as staged (`error.code 3`, head weight-policy mismatch), arm A restored and verified.
