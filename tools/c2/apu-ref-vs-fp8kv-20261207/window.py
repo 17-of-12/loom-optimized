@@ -242,6 +242,7 @@ def preflight():
     p["dmesg_gpu_events_baseline"] = out.strip()
     rc, out, _ = ssh("free -b | awk 'NR==2{print $7}'", timeout=30)
     p["mem_available_bytes"] = out.strip()
+    jdump("preflight.json", p)          # also carried in window.json["preflight"]
     return p
 
 

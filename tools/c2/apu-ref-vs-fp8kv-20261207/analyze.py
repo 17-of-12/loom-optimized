@@ -169,22 +169,42 @@ def analyze(runs):
             "void_notes": notes}
 
 
+def _columns():
+    """Column labels derived FROM `BLOCK_PLAN` so a rendering can never name a block that the plan
+    does not assign to that arm: value columns are each arm's blocks in `ARMS` order, and pair i is
+    (BLOCK_PLAN['B'][i], BLOCK_PLAN['A'][i])."""
+    vals = ["%s(b%d)" % (arm, blk) for arm in ARMS for blk in BLOCK_PLAN[arm]]
+    pairs = ["r(B%d,A%d)" % (BLOCK_PLAN["B"][i], BLOCK_PLAN["A"][i]) for i in range(2)]
+    return vals, pairs
+
+
+def render_row(r):
+    """One depth row, laid out with `_columns()` so every number sits under its own label."""
+    vals, pairs = _columns()
+    cells = [r["A"][0], r["A"][1], r["B"][0], r["B"][1]]
+    if len(cells) != len(vals):
+        raise SystemExit("analyze: %d value cells but %d value column labels" % (len(cells), len(vals)))
+    return ("%-5s %-12s" % (r["depth"], r["metric"])
+            + "".join(" %8.2f" % v for v in cells)
+            + "".join(" %9.4f" % x for x in r["pair_ratios"])
+            + " %8.4f %-6s" % (r["ratio"], r["verdict"]))
+
+
 def render(s):
     L = []
     L.append("apu-ref-vs-fp8kv-20261207 — analyzer output (protocol §5/§6; %d depth rows)" % len(s["depths"]))
     L.append("arms: A=%s  B=%s" % (ARMS_META["A"][0], ARMS_META["B"][0]))
-    L.append("blocks: %s  pairs=(B1,A2),(B4,A3)  ratio = metric_B / metric_A"
-             % " ".join("%d=%s" % (b, a) for a, bss in BLOCK_PLAN.items() for b in sorted(bss)))
+    L.append("blocks: %s  pairs=%s  ratio = metric_B / metric_A"
+             % (" ".join("%d=%s" % (b, a) for a, bss in BLOCK_PLAN.items() for b in sorted(bss)),
+                ",".join(_columns()[1])))
     L.append("")
-    hdr = "%-5s %-12s %8s %8s %8s %8s %9s %9s %8s %-6s" % (
-        "depth", "metric", "A(block1)", "A(block4)", "B(block2)", "B(block3)",
-        "r(A1,B1)", "r(A2,B2)", "median", "verdict")
+    vals, pairs = _columns()
+    hdr = ("%-5s %-12s" % ("depth", "metric") + "".join(" %8s" % v for v in vals)
+           + "".join(" %9s" % p for p in pairs) + " %8s %-6s" % ("median", "verdict"))
     L.append(hdr)
     L.append("-" * len(hdr))
     for r in s["depths"]:
-        L.append("%-5s %-12s %8.2f %8.2f %8.2f %8.2f %9.4f %9.4f %8.4f %-6s" % (
-            r["depth"], r["metric"], r["A"][0], r["A"][1], r["B"][0], r["B"][1],
-            r["pair_ratios"][0], r["pair_ratios"][1], r["ratio"], r["verdict"]))
+        L.append(render_row(r))
     L.append("")
     L.append("per-pair spread (raw repeatability, %): " + ", ".join(
         "%s=%.3f" % (r["depth"], r["pair_spread_pct"]) for r in s["depths"]))
@@ -312,10 +332,19 @@ def selftest():
     with os.fdopen(fd, "w") as fh:
         fh.write("\n".join(json.dumps(r) for r in _dataset(_scale(BASELINE, 1.12))) + "\n")
     file_ok = analyze(load_runs(tmp))["verdict"] == "SHIP"
-    os.unlink(tmp)
     ok &= file_ok
     print("%-4s a results file round-trips (write jsonl -> load_runs -> analyze)"
           % ("PASS" if file_ok else "FAIL"))
+    os.unlink(tmp)
+    # the rendering names every column from BLOCK_PLAN (a header inherited from the reused window
+    # labelled A's cells as blocks 1/4, which is not what this window's plan assigns to arm A)
+    rendered = analyze(_dataset(_scale(BASELINE, 1.12)))
+    head = render(rendered).splitlines()[4]
+    cols_ok = ("A(b2)" in head and "A(b3)" in head and "B(b1)" in head and "B(b4)" in head
+               and "r(B1,A2)" in head and "r(B4,A3)" in head)
+    ok &= cols_ok
+    print("%-4s the table header labels each cell with the block BLOCK_PLAN assigns to it  %s"
+          % ("PASS" if cols_ok else "FAIL", head.strip()))
     print("\nselftest: %s" % ("ALL PASS" if ok else "FAILURES PRESENT"))
     return 0 if ok else 1
 

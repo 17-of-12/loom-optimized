@@ -1,0 +1,15 @@
+apu-ref-vs-fp8kv-20261207 — analyzer output (protocol §5/§6; 4 depth rows)
+arms: A=reference  Inkling-2-Mini-Swift-loom  llm.loom a0c2d09a893c3bb5 (f16 KV)  B=production Inkling-attnv2-pool64      llm.loom c8ab834bde52a74f (fp8 KV)
+blocks: 1=B 4=B 2=A 3=A  pairs=r(B1,A2),r(B4,A3)  ratio = metric_B / metric_A
+
+depth metric          A(b2)    A(b3)    B(b1)    B(b4)  r(B1,A2)  r(B4,A3)   median verdict
+-------------------------------------------------------------------------------------------
+P12   prefill_tps   2223.80  2340.40  2344.90  2335.90    1.0545    0.9981   1.0263 IND   
+P78   prefill_tps   1829.20  1851.80  1838.70  1815.60    1.0052    0.9805   0.9928 IND   
+D32   decode_tps      44.37    41.55    35.84    35.95    0.8078    0.8652   0.8365 LOSS  
+D132  decode_tps      30.86    29.19    25.09    25.99    0.8130    0.8904   0.8517 LOSS  
+
+per-pair spread (raw repeatability, %): P12=5.649, P78=2.524, D32=6.642, D132=8.687
+composite (geometric mean over depths): 0.9230   [MDE depth 0.070 / composite 0.035]
+VERDICT: REGRESS  (rule 1: depth(s) D32,D132 are a LOSS beyond the per-depth MDE)
+ts2_signal: no prefill regression visible
