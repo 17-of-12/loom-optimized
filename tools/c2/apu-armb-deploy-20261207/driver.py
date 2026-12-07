@@ -204,12 +204,9 @@ def step_preflight(d):
 
     rc2, exec_line, _ = d.ssh("systemctl show loom-serve-apu.service -p ExecStart --value "
                               "2>/dev/null | tr '\\n' ' '")
-    rc3, deck_out, _ = d.ssh("cd /home/austinsr/loom-decks && sha256sum *.json | tr '\\n' '@'")
-    decks = {}
-    for line in deck_out.replace("@", "\n").strip().splitlines():
-        parts = line.split(None, 1)
-        if len(parts) == 2:
-            decks[parts[1].strip()] = parts[0]
+    rc3, deck_out, _ = d.ssh("sha256sum /home/austinsr/loom-decks/*.json")
+    decks = {p.split(None, 1)[1].strip(): p.split()[0]
+             for p in deck_out.strip().splitlines() if len(p.split(None, 1)) == 2}
 
     # the program the live deck resolves to, exactly the way deploy-ledger-check.sh does it
     rc4, deck_json, _ = d.ssh("cat " + DECK)
@@ -285,21 +282,21 @@ def step_preflight(d):
 
 
 def host_health(d):
-    """VRAM / GTT / MemAvailable / dmesg faults / serve processes — the APU's own counters."""
+    """VRAM / GTT / MemAvailable / dmesg faults / serve processes — the APU's own counters.
+    The card is read at /sys/class/drm/card0/device: the gfx1151 GPU there resolves to pci
+    0000:c5:00.0, while the `000000e2…` string in the loom device URI is a device *id*, not a PCI
+    BDF. The first version of this function filtered on e2:00.0 and silently read nothing."""
     prog = (
-        "import json,glob,os,subprocess\n"
+        "import json,os,subprocess\n"
+        "D='/sys/class/drm/card0/device'\n"
         "def read(p):\n"
         "    try:\n"
         "        return int(open(p).read().strip())\n"
         "    except Exception:\n"
         "        return None\n"
-        "cards={}\n"
-        "for c in sorted(glob.glob('/sys/class/drm/card*')):\n"
-        "    if os.path.realpath(os.path.join(c,'device')) == os.path.realpath('/sys/bus/pci/devices/0000:e2:00.0'):\n"
-        "        cards['vram_used']=read(os.path.join(c,'device/mem_info_vram_used'))\n"
-        "        cards['vram_total']=read(os.path.join(c,'device/mem_info_vram_total'))\n"
-        "        cards['gtt_used']=read(os.path.join(c,'device/mem_info_gtt_used'))\n"
-        "        cards['gtt_total']=read(os.path.join(c,'device/mem_info_gtt_total'))\n"
+        "cards={'pci_device':os.path.realpath(D),'vram_used':read(D+'/mem_info_vram_used'),"
+        "'vram_total':read(D+'/mem_info_vram_total'),'gtt_used':read(D+'/mem_info_gtt_used'),"
+        "'gtt_total':read(D+'/mem_info_gtt_total')}\n"
         "mem={l.split(':')[0]:int(l.split()[1]) for l in open('/proc/meminfo') if l.startswith(('MemTotal','MemAvailable'))}\n"
         "o=subprocess.run(['sudo','-n','dmesg'],capture_output=True,text=True).stdout.splitlines()\n"
         "f=[l for l in o if __import__('re').search(r'%s',l,__import__('re').IGNORECASE)]\n"
