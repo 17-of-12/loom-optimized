@@ -50,8 +50,8 @@ ts2_signal: not measurable in this window and not at risk: decode-only. [...] P1
         P78 0.9928 IND -> 'no prefill regression visible'
 ```
 
-| block | arm | D32 | D132 |
-|---|---|---|---|
+| block·arm | D32 | D132 |
+|---|---|---|
 | 1 A | 45.51 / 137 tok / 1.16→4.17 s / acc 124, proposed absent / pool 0.035→0.022 | 28.27 / 80 tok / 1.34→4.17 s / acc 160, proposed absent / pool 0.022→0.075 |
 | 4 A | 45.36 / 137 tok / 1.16→4.18 s / acc 124, proposed absent / pool 0.035→0.022 | 28.17 / 80 tok / 1.36→4.20 s / acc 160, proposed absent / pool 0.022→0.052 |
 | 2 B | 44.02 / 103 tok / 1.21→3.55 s / acc 106, proposed absent / pool 0.038→0.060 | 32.40 / 81 tok / 1.45→3.95 s / acc 148, proposed absent / pool 0.060→0.074 |
