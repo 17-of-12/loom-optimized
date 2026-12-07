@@ -1,0 +1,35 @@
+apu-ref-d3-vs-deployed-d3-20261207 — analyzer output (protocol §5; 2 depth rows, decode only)
+A=reference Inkling-2-Mini-Swift-loom @ draft_depth 3 (mainline, f16 KV)  llm.loom a0c2d09a893c3bb5  deck 6859f22595d135b1 (/home/austinsr/loom-decks/inkling-2-mini-swift-loom.json)
+B=deployed  Inkling-attnv2-pool64          @ draft_depth 3 (ours, fp8 KV)  llm.loom c8ab834bde52a74f  deck 6db07d0a50da0eb1 (/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json)
+restore target: production Inkling-attnv2-pool64 @ draft_depth 0 (the restore target)  deck 890fbb841b699166 (/home/austinsr/loom-decks/inkling-apu-pool64.json)
+blocks: 1=A 4=A 2=B 3=B  pairs=r(B2,A1),r(B3,A4)  ratio = metric_B / metric_A (r>1 => our program faster)
+
+depth metric          A(b1)    A(b4)    B(b2)    B(b3)  r(B2,A1)  r(B3,A4)   median verdict
+-------------------------------------------------------------------------------------------
+D32   decode_tps      45.51    45.36    44.02    52.10    0.9673    1.1486   1.0579 IND   
+D132  decode_tps      28.27    28.17    32.40    29.25    1.1461    1.0383   1.0922 WIN   
+
+per-pair spread (raw repeatability, %): D32=15.787, D132=10.377
+composite (geometric mean over depths): 1.0749   [MDE depth 0.070 / composite 0.035]
+VERDICT: SHIP  (rule 2: composite 1.0749 >= 1.035 and no depth LOSS -> our program is faster than the reference at equal draft depth)
+ts2_signal: not measurable in this window and not at risk: decode-only. Prefill evidence is imported from apu-ref-vs-fp8kv-20261207 (the only window that measured both programs at prefill): P12 1.0263 IND, P78 0.9928 IND -> 'no prefill regression visible'; the flash2_* family incl. g_ink_attention_flash2_ts2 is prefill-only (scf.if %gemm, t>=64)
+
+raw per-run records (block arm depth value prompt_tokens ct8 ct256 wall8 wall256 finish_reasons acceptance pool_before->after GiB reg)
+  b1 A D32  value=   45.51 pt=38450 cached=36864 ct8=8 ct256=145 new=137 w8=1.16 w256=4.17 fr=length,length,length,stop acc=124 accepted, proposed counter absent pool=0.035->0.022 ready
+  b1 A D132 value=   28.27 pt=132050 cached=131072 ct8=8 ct256=88 new=80 w8=1.34 w256=4.17 fr=length,length,length,stop acc=160 accepted, proposed counter absent pool=0.022->0.075 ready
+  b4 A D32  value=   45.36 pt=38450 cached=36864 ct8=8 ct256=145 new=137 w8=1.16 w256=4.18 fr=length,length,length,stop acc=124 accepted, proposed counter absent pool=0.035->0.022 ready
+  b4 A D132 value=   28.17 pt=132050 cached=131072 ct8=8 ct256=88 new=80 w8=1.36 w256=4.20 fr=length,length,length,stop acc=160 accepted, proposed counter absent pool=0.022->0.052 ready
+  b2 B D32  value=   44.02 pt=38450 cached=36864 ct8=8 ct256=111 new=103 w8=1.21 w256=3.55 fr=length,length,length,stop acc=106 accepted, proposed counter absent pool=0.038->0.060 ready
+  b2 B D132 value=   32.40 pt=132050 cached=131072 ct8=8 ct256=89 new=81 w8=1.45 w256=3.95 fr=length,length,length,stop acc=148 accepted, proposed counter absent pool=0.060->0.074 ready
+  b3 B D32  value=   52.10 pt=38450 cached=36864 ct8=8 ct256=95 new=87 w8=1.22 w256=2.89 fr=length,length,length,stop acc=201 accepted, proposed counter absent pool=0.074->0.028 ready
+  b3 B D132 value=   29.25 pt=132050 cached=131072 ct8=8 ct256=94 new=86 w8=1.47 w256=4.41 fr=length,length,length,stop acc=239 accepted, proposed counter absent pool=0.028->0.062 ready
+pool stop rule (§6.3, 10.0 GiB): max after-probe reading 0.075, breaches 0
+
+registered context (all figures from §5b constants and this run, not typed into the report):
+  reference_d3  (apu-ref-vs-fp8kv-20261207 20261207T155547Z (arm A = reference, its own d3 deck)): D32 [44.37, 41.55] D132 [30.86, 29.19] — one of the two numbers this window replaces (window 1 of the cross-window pair)
+  deployed_d3   (apu-deployed-d3-decode-20261207 20261207T180901Z (arm B = deployed at d3)): D32 [45.86, 40.34] D132 [34.77, 35.2] — the other number this window replaces (window 2 of the cross-window pair)
+  reference_d0  (apu-ref-d0-decode-20261207 20261207T162853Z (arm A = reference at d0)): D32 [34.65, 35.33] D132 [23.55, 23.57] — the reference without a drafter: drafting buys it ~+27 % at D32
+  deployed_d0   (apu-ref-vs-fp8kv-20261207 + apu-ref-d0-decode-20261207, four measurements): D32 [35.84, 35.95, 35.96, 35.08] D132 [25.09, 25.99, 25.92, 25.84] — our program without a drafter; apu-deployed-d3-decode measured d3/d0 = 1.1979/1.3542
+  cross-window proxy (trap 13: two sessions, NOT evidence): D32 1.0033 (+0.33 %) D132 1.1652 (+16.52 %) composite 1.0812 — median/median of the two prior windows — the number the brief quotes and the reason this window exists; NOT evidence, because the two sides come from different sessions (trap 13)
+  depth D32: THIS window r=1.0579 (+5.79 %) paired, vs the cross-window proxy 1.0033
+  depth D132: THIS window r=1.0922 (+9.22 %) paired, vs the cross-window proxy 1.1652
