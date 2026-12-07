@@ -1,0 +1,34 @@
+apu-deployed-d3-decode-20261207 — analyzer output (protocol §5; 2 depth rows, decode only)
+arms: A=deployed Inkling-attnv2-pool64 @ draft_depth 0  (live service at window start)
+      B=deployed Inkling-attnv2-pool64 @ draft_depth 3  (this window's deck render)
+      one program, both arms: llm.loom c8ab834bde52a74f  (/home/austinsr/models/Inkling-attnv2-pool64)
+blocks: 1=A 4=A 2=B 3=B  pairs=r(B2,A1),r(B3,A4)  ratio = metric_B / metric_A (r>1 => d3 faster than d0)
+
+depth metric          A(b1)    A(b4)    B(b2)    B(b3)  r(B2,A1)  r(B3,A4)   median verdict
+-------------------------------------------------------------------------------------------
+D32   decode_tps      35.98    35.98    45.86    40.34    1.2746    1.1212   1.1979 WIN   
+D132  decode_tps      25.91    25.76    34.77    35.20    1.3420    1.3665   1.3542 WIN   
+
+per-pair spread (raw repeatability, %): D32=13.684, D132=1.793
+composite (geometric mean over depths): 1.2737   [MDE depth 0.070 / composite 0.035]
+VERDICT: SHIP  (rule 2: composite 1.2737 >= 1.035 and no depth LOSS -> drafting helps, adopt draft_depth 3)
+ts2_signal: not measurable in this window and not at risk: decode-only, and both arms ARE the same program, so the prefill verdicts carry over unchanged (apu-ref-vs-fp8kv-20261207: P12 1.0263 IND, P78 0.9928 IND -> 'no prefill regression visible'; the flash2_* family is prefill-only: scf.if %gemm, t>=64)
+
+raw per-run records (block arm depth value prompt_tokens ct8 ct256 wall8 wall256 finish_reasons acceptance pool_before->after GiB reg)
+  b1 A D32  value=   35.98 pt=38450 cached=36864 ct8=8 ct256=135 new=127 w8=1.23 w256=4.76 fr=length,length,length,stop acc=n/a pool=0.049->0.049 ready
+  b1 A D132 value=   25.91 pt=132050 cached=131072 ct8=8 ct256=93 new=85 w8=1.53 w256=4.81 fr=length,length,length,stop acc=n/a pool=0.049->0.062 ready
+  b4 A D32  value=   35.98 pt=38450 cached=36864 ct8=8 ct256=135 new=127 w8=1.24 w256=4.77 fr=length,length,length,stop acc=n/a pool=0.049->0.049 ready
+  b4 A D132 value=   25.76 pt=132050 cached=131072 ct8=8 ct256=93 new=85 w8=1.53 w256=4.83 fr=length,length,length,stop acc=n/a pool=0.049->0.062 ready
+  b2 B D32  value=   45.86 pt=38450 cached=36864 ct8=8 ct256=91 new=83 w8=1.19 w256=3.00 fr=length,length,length,stop acc=70 accepted, proposed counter absent pool=0.014->0.058 ready
+  b2 B D132 value=   34.77 pt=132050 cached=131072 ct8=8 ct256=121 new=113 w8=1.45 w256=4.70 fr=length,length,length,stop acc=132 accepted, proposed counter absent pool=0.058->0.062 ready
+  b3 B D32  value=   40.34 pt=38450 cached=36864 ct8=8 ct256=102 new=94 w8=1.20 w256=3.53 fr=length,length,length,stop acc=170 accepted, proposed counter absent pool=0.073->0.027 ready
+  b3 B D132 value=   35.20 pt=132050 cached=131072 ct8=8 ct256=140 new=132 w8=1.51 w256=5.26 fr=length,length,length,stop acc=240 accepted, proposed counter absent pool=0.027->0.073 ready
+pool stop rule (§6.3, 10.0 GiB): max after-probe reading 0.073, breaches 0
+
+registered context (all figures from §5b constants, not typed into the report):
+  deployed program at d0, four earlier measurements (apu-ref-vs-fp8kv-20261207 20261207T155547Z + apu-ref-d0-decode-20261207 20261207T162853Z): D32 [35.84, 35.95, 35.96, 35.08] D132 [25.09, 25.99, 25.92, 25.84]
+  the figure under test (apu-test-tiers-20261206/records/d2_fixed.json (program 854354a3, 16 drafter kernels)): d0 29.45 d2 26.79 (-9.0 %) acceptance 46.3 % — the -9.0 % claim under test here, measured on the PRE-REBASE fork program
+  same package at d0 vs d3 pre-rebase (apu-draft-recheck-20261203 (program 4632583b; short 2,911 tok, long 4x192K)): short -12.26 % ms/tok, long +4.07 % tok/s — d3 bought the old program +12.26 % short-context and cost 3.9 % at 4x192K, +7.1 GiB pool
+  what drafting buys the mainline reference: ~+27 % (apu-ref-d0-decode-20261207 §3 (reference a0c2d09a: 44.37/41.55 at d3 vs 34.65/35.33 at d0, D32))
+  depth D32: this window r=1.1979 (+19.79 %) vs the four d0 measurements above
+  depth D132: this window r=1.3542 (+35.42 %) vs the four d0 measurements above

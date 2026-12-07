@@ -308,7 +308,7 @@ def _fmt_acc(p):
     if p.get("acceptance_pct") is not None:
         return "%.2f%% %s/%s" % (p["acceptance_pct"], acc["accepted"], acc["proposed"])
     if acc.get("accepted") is not None and acc.get("proposed") is None:
-        return "accepted=%s (proposed counter absent)" % acc["accepted"]
+        return "%s accepted, proposed counter absent" % acc["accepted"]
     return "n/a"
 
 
@@ -316,8 +316,10 @@ def _fmt_pool(p):
     pool = (p or {}).get("pool")
     if not pool:
         return "—"
+    # records carry the pair (registration_before/after); a plain `registration` is accepted too
+    reg = pool.get("registration") or pool.get("registration_after") or "?"
     return "%.3f->%.3f %s" % (pool.get("before_gib", float("nan")), pool.get("after_gib", float("nan")),
-                              (pool.get("registration") or "?")[:6])
+                              reg[:6])
 
 
 def render(s):

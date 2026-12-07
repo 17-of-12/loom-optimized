@@ -813,7 +813,8 @@ def selftest():
           == "53.01% 88/166", analyze._fmt_acc({"acceptance": d2,
                                                 "acceptance_pct": analyze.acceptance_pct(d2)}))
     check("analyze renders an absent-denominator row as the accepted count, not 'n/a'",
-          "proposed counter absent" in analyze._fmt_acc({"acceptance": d1, "acceptance_pct": None}),
+          analyze._fmt_acc({"acceptance": d1, "acceptance_pct": None})
+          == "70 accepted, proposed counter absent",
           analyze._fmt_acc({"acceptance": d1, "acceptance_pct": None}))
     print("selftest:", "OK" if ok else "FAILED")
     RESULTS = None
