@@ -1,0 +1,121 @@
+{
+ "window": "apu-rebase-l2-20261207",
+ "question": "Is arm B (the rebased honest program c8ab834b... served from the Swift package it was written for) content-equivalent to arm A (the deployed program 854354a3...)? The speed window (apu-rebase-batch-20261206, SHIP, composite 1.2797) changed the weight family as well as the program, so speed alone does not license a deployment.",
+ "host": "strix-play",
+ "repo_rel_path": "tools/c2/apu-rebase-l2-20261207",
+ "parent_windows": {
+  "speed": "tools/c2/apu-rebase-batch-20261206 (SHIP, composite 1.2797; arm B staged as armb-swift)",
+  "l2_instrument": "tools/c2/apu-l2-bisect-20261204 step 5 (the 270-request ladder this window re-runs) and tools/c2/apu-spanl1-lds-l2-20261203 (the 21-row L2 table and the content_sha instrument)",
+  "reference_impl": "tools/c2/apu-l2-bisect-20261204/{driver.py,gate.py,l2prompts.json}; commonbd.py and serve_deck.sh are copied from tools/c2/apu-bf-deploy-20261205 (byte-identical serve_deck.sh to the bisect's locked version)"
+ },
+ "service": {
+  "memory_bytes": "64gib",
+  "production_deck": "/home/austinsr/loom-decks/inkling-apu-pool64.json",
+  "production_model": "inkling-apu-pool64",
+  "serve_unit": "loom-serve-apu",
+  "guard_unit": "loom-pool-guard-apu",
+  "url": "http://127.0.0.1:8402"
+ },
+ "arms": {
+  "A": {
+   "role": "baseline (the program the box is supposed to be serving, and the program it serves at the end of this window)",
+   "deck": "/home/austinsr/loom-decks/inkling-apu-pool64.json",
+   "model": "inkling-apu-pool64",
+   "package": "/home/austinsr/models/Inkling-attnv2-pool64",
+   "program": "/home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom",
+   "program_sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360",
+   "program_size": 5909119,
+   "program_sha256_verified": "2026-12-07, ssh strix-play: 854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360 (the same bytes are also at /home/austinsr/models/Inkling-attnv2-pool64-bf/program/llm.loom; the live deck points at Inkling-attnv2-pool64)",
+   "prepare_sha256": "3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54",
+   "tokenizer_sha256": "a45fdc4e7e66a035de236d2694742fed5645327051caace5f8312013a879f9b1"
+  },
+  "B": {
+   "role": "candidate under test (arm B of the speed window, served exactly as that window served it)",
+   "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-rebasehonest.json",
+   "model": "inkling-apu-pool64",
+   "package": "/home/austinsr/apu-rebase-batch-20261206/armb-swift",
+   "program": "/home/austinsr/apu-rebase-batch-20261206/armb-swift/program/llm.loom",
+   "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "storage_sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+   "tokenizer_sha256": "440cd8cf3b7f6ba2dcd37e710aa2880e2a306306b2af2f075703177d84c2c8be",
+   "staging_provenance": "CONTROLS.md \u00a73 / stage.json of apu-rebase-batch-20261206 (every file of the package is sha-pinned there); re-verified on the box 2026-12-07: llm.loom c8ab834b..., storage.loom 5133094f...",
+   "known_arm_pairing_defect": "the two arms carry different tokenizers (A a45fdc4e..., B 440cd8cf...). The request set was fitted to arm A's tokenizer, so the identical prompt text realizes a different server-side prompt_tokens count on arm B. Recorded per request and reported per depth; the request set is NOT re-fitted for arm B (the task forbids changing the set between arms)."
+  }
+ },
+ "request_set": {
+  "file": "l2prompts.json",
+  "sha256": "4bd4d1317fbb5942090c6c004cbd2a600bf569ce9992fbb805aca7958fbd4686",
+  "source": "the L2 window's fitted prompt set (apu-spanl1-lds-l2-20261203 / apu-l2-bisect-20261204), copied byte-identical into this window",
+  "depths": {
+   "2k": {"keys": ["m1-s211", "m2-s212", "m3-s213", "m4-s214", "m5-s215", "m6-s216", "m7-s217", "m8-s218", "m9-s219", "m10-s220", "m11-s221", "m12-s222", "c", "n", "a"], "fitted_tokens": [1996, 1996, 1996, 1996, 1996, 1996, 1996, 1996, 1996, 1996, 1996, 1996, 1996, 1977, 1990]},
+   "32k": {"keys": ["m1-s231", "m2-s232", "m3-s233", "m4-s234", "m5-s235", "m6-s236", "m7-s237", "m8-s238", "m9-s239", "m10-s240", "m11-s241", "m12-s242", "c", "n", "a"], "fitted_tokens": [32746, 32746, 32746, 32746, 32746, 32746, 32746, 32746, 32746, 32746, 32746, 32746, 32746, 32752, 32765]},
+   "180k": {"keys": ["m1-s251", "m2-s252", "m3-s253", "m4-s254", "m5-s255", "m6-s256", "m7-s257", "m8-s258", "m9-s259", "m10-s260", "m11-s261", "m12-s262", "c", "n", "a"], "fitted_tokens": [179996, 179996, 179996, 179996, 179996, 179996, 179996, 179996, 179996, 179996, 179996, 179996, 179996, 179977, 179990]}
+  },
+  "answerable": {
+   "a": {"kind": "arith", "expected_content": "391", "note": "'Ignore the log. What is 17 x 23? Reply with only the number.'"},
+   "n": {"kind": "needle", "expected_content": {"2k": "INKLING-NEEDLE-271", "32k": "INKLING-NEEDLE-272", "180k": "INKLING-NEEDLE-273"}, "note": "needle embedded in the prompt; the answer must be exactly that string"},
+   "open_ended": ["m1..m12", "c"],
+   "open_ended_note": "the 12 main keys and the control are 'count from 1 to 400 in words' continuations with no terminal answer: at any finite max_tokens both arms are cut mid-stream, and the bisect measured that at 32k/180k even one arm's own reps differ from each other. Compared for content equality, but a difference there is only a content break if the arm's own reps are self-consistent (see classification)."
+  },
+  "reps_per_key": 3,
+  "total_requests": 270,
+  "order": "per arm: depth 2k -> 32k -> 180k; within a depth: rep 1..3, and within a rep the 15 keys in file order; one request at a time (sequential, never concurrent: greedy decode on this box is non-deterministic under concurrency, apu-l2-bisect-20261204 \u00a75)"
+ },
+ "params": {
+  "max_tokens": 1024,
+  "temperature": 0.0,
+  "top_p": 1.0,
+  "top_k": 20,
+  "min_p": 0.0,
+  "stream": true,
+  "stream_options": {"include_usage": true},
+  "gap_s": 5,
+  "timeout_s": 1800,
+  "identical_between_arms": true,
+  "why_1024": "the request set's own header registers max_tokens 256 and the 2026-12-05 bisect proved that cap is what produced the BD 'content break' (arm BD's greedy trajectory on the 2k arith probe is 386 tokens, so at 256 it always truncates with empty content); its recommendation was 'a budget covering the longest arm trajectory (>= 448 here; use >= 1024 given the \u00a75 concurrency outlier)'. apu-bf-deploy-20261205 used content.budget = 1024 for the same instrument. The bisect's own step 5 used 4096 (8 h/arm on this box); 1024 is the recommended floor and the value used by the most recent content gate on this box. Identical for both arms, set here once, never changed mid-run."
+ },
+ "measurement": {
+  "per_request_recorded": ["tag", "arm", "depth", "key", "kind", "rep", "prompt_sha256", "live_program_sha256 (read back from the serve unit before every send, fail-closed)", "finish_reason", "usage.prompt_tokens", "usage.prompt_tokens_details.cached_tokens", "usage.completion_tokens", "content", "content_sha256", "content_sha_ws (whitespace-stripped lowercase sha, the determinism-window instrument)", "reasoning", "reasoning_chars", "full_sha256 (content + separator + reasoning)", "ttft_ms", "wall_ms", "utc"],
+  "resume_safe": "a request is skipped only if an ok record with the same tag already exists in data/records.jsonl",
+  "live_identity_gate": "G-R1: every graded record's live_program_sha256 must equal the arm's registered program sha; any graded request sent while the wrong program is live voids the run"
+ },
+ "classification": {
+  "arm_cell": {
+   "NOT-RUN": "fewer than 3 ok records for the (arm, depth, key) cell",
+   "ANSWERED": "all 3 reps finish_reason == stop",
+   "TRUNCATED": "all 3 reps finish_reason == length",
+   "MIXED": "any other combination (finish reasons differ between reps)"
+  },
+  "cross_arm_key_status": {
+   "EQUAL": "both cells ANSWERED and every rep's content_sha_ws is the same string on both arms",
+   "BOTH-TRUNCATED": "both cells TRUNCATED (the streams were cut at the cap; no content claim is possible, recorded with both arms' completion lengths)",
+   "TRUNCATION-ASYMMETRIC": "one arm ANSWERED, the other TRUNCATED - the 256-cap failure mode of 2026-12-05 (one arm's trajectory is longer than the budget): a reasoning-length difference, checked before any content claim",
+   "MISMATCH": "both cells ANSWERED and the content sets differ (this is the only status that can make the window 'not content-equivalent'), reported with the first divergent character and both continuations",
+   "UNSTABLE-WITHIN-ARM": "an arm's own 3 reps are not mutually content-identical (the documented >= 8,192-context greedy non-determinism): the other arm's comparison at that cell is recorded but cannot be read as an arm effect"
+  },
+  "verdict_rule": "NOT-CONTENT-EQUIVALENT if any answerable key (a, n) at any depth has cells that are both ANSWERED with different content, or answers something other than the registered expected answer; INCONCLUSIVE if an answerable cell at any depth is TRUNCATED or NOT-RUN (the ladder cannot say anything at that depth); CONTENT-EQUIVALENT otherwise, i.e. every answerable key answered identically on both arms at every depth and no open-ended key shows MISMATCH (open-ended keys may be EQUAL, BOTH-TRUNCATED or UNSTABLE-WITHIN-ARM). Scope of the claim: greedy temperature-0 free-running content at 2k/32k/180k on this service, not docs/23's full-vocabulary KL rung."
+ },
+ "run_sequence": [
+  "preflight",
+  "serve A (serve_deck.sh on the production deck) + readback sha + non-empty /v1/models",
+  "run A: 2k, 32k, 180k (135 graded requests, sequential)",
+  "serve B (serve_deck.sh on inkling-apu-pool64-rebasehonest.json) + readback sha c8ab834b... + non-empty /v1/models",
+  "run B: 2k, 32k, 180k (135 graded requests, sequential)",
+  "restore A (serve_deck.sh back on the production deck) + restore-check",
+  "gate.py -> data/GATE.{txt,json}"
+ ],
+ "no_permanent_deployment": "this is a measurement: arm A must be serving when the window ends. serve_deck.sh backs up and reverts the units itself; the driver additionally has an atexit/trap restore.",
+ "restore": {
+  "deck": "/home/austinsr/loom-decks/inkling-apu-pool64.json",
+  "model": "inkling-apu-pool64",
+  "program_sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360",
+  "checks": [
+   "program sha 854354a3... read back from the live unit's deck -> package -> program/llm.loom",
+   "/v1/models non-empty and lists inkling-apu-pool64",
+   "registration ready, 0 compile errors",
+   "both loom-serve-apu and loom-pool-guard-apu active",
+   "a real completion containing 391",
+   "no other service started/stopped/enabled by this window"
+  ]
+ }
+}
