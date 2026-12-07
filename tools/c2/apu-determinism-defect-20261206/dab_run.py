@@ -191,7 +191,16 @@ class Driver:
                 self.lock_proc.wait(timeout=15)
             except Exception:
                 self.lock_proc.kill()
+        # Killing the local ssh client does NOT always kill the remote flock (the aborted run
+        # 20261207T122705Z left pid 563219 holding the lock, which made the next window refuse).
+        # Release is therefore also done server-side, by the exact command string we launched.
+        try:
+            self.ssh("pkill -f 'flock -n %s' 2>/dev/null; true" % LOCKFILE, timeout=30)
+        except Exception as exc:
+            log("lock_release: remote pkill failed: %s" % str(exc)[:120])
+        if self.lock_proc:
             log("lock released")
+            self.lock_proc = None
 
     # ---------------------------------------------------------------- ss snapshots (DAB-PREREG §6 L2)
     def snapshot(self, tag):
