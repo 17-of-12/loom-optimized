@@ -7,7 +7,7 @@
 | **soak** | two consecutive 4×60K workload runs, `10:53:55Z` and `10:54:04Z` |
 | **P12 probe** | 2,336.2 tok/s vs arm B's registered 2,350.0–2,360.0 (−0.59%, gate 5 %) at `10:54:09Z` |
 | **host** | strix-play (192.168.6.143, gfx1151) — `loom-serve-apu.service` + `loom-pool-guard-apu.service`, no other unit touched |
-| **ledger** | `lean-kernel:docs/34-DEPLOYMENT-LEDGER.md` **row 17**; APU anchor `program=c8ab834bde52a74f…` |
+| **ledger** | `lean-kernel:docs/34-DEPLOYMENT-LEDGER.md` **row 17** (commit `4404fb3`; `docs/INDEX.md` regeneration + the four strix-play `doc-staleness-allow.txt` entries in `4c42ba7`); APU anchor `program=c8ab834bde52a74f…` |
 | **rollback** | still available: `ssh -o BatchMode=yes austinsr@192.168.6.143 'cd /home/austinsr/models && rm -rf Inkling-attnv2-pool64 && cp -a /home/austinsr/deploy-backups/Inkling-attnv2-pool64.pre-armb.20261207T105049Z Inkling-attnv2-pool64 && sudo -n systemctl restart loom-serve-apu'` |
 
 Evidence directory: `tools/c2/apu-armb-deploy-20261207/results/20261207T105049Z/`
