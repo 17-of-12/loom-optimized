@@ -76,8 +76,9 @@ overlap(R32, A32) = ∅               →  the two programs never agree on an ou
 
 **Claim vocabulary: `tested`** (not `proved` — this is three HTTP responses, not a proof), **scope:**
 reference program `a0c2d09a…`, one service incarnation on strix-play (MainPID 564948), reference deck
-`6859f225…` at `--memory_bytes=64gib`, the committed 32k prompt, `max_tokens 256`, greedy, streamed,
-`draft_depth 0` (the reference deck has no `draft_depth` field at all — see *Friction*). The reported
+`6859f225…` at `--memory_bytes=64gib` — `prefix_cache_capacity 8`, **`draft_depth 3`** (the values that
+deck pins; `DAB-PREREG` §3's deviation table records that the cap0/d0 render was forbidden), the
+committed 32k prompt, `max_tokens 256`, greedy, streamed. The reported
 verdict string is `D-A`; `summary.json` records it with the same caveats the pre-registration mandates.
 
 ## 4. What this settles, and what it does not
@@ -91,10 +92,13 @@ differently from the two stable programs*, not in the model and not in the pool 
 
 **Does not settle.**
 
-1. **D-C (speculation).** `R2 < 1` requires a d3 vs d0 pair for the reference arm, and the reference
-   deck exposes no draft configuration. Pre-registration §3 marks D-C not-evaluable in a d0-only
-   window; the 2k cell here is a control on t=0-style decode, not a drafter test. The open question
-   "does `854354a3…` vary because of its drafter" stays open.
+1. **D-C (speculation).** D-C needs the reference at **both** `draft_depth` 0 and 3; this window served
+   it only at the depth its own deck pins (**3**), so `R32_d0` was never observed. The pre-registration
+   says so in advance, and its deviation table records *why* (rendering
+   `inkling-2-mini-swift-detcap0-d0.json` is a deck change, which the task forbids). The 2k cell is a
+   t=0-style decode control, not a drafter test. Note the asymmetry this leaves: arm A's committed
+   `A32 = 3` was measured at `draft_depth 0` (`apu-determinism-20261203`), while `R32 = 1` here is at
+   depth 3 — the two arms are **not depth-matched**, which is exactly the residual D-C exists to close.
 2. **Our kernels vs our fp8-KV reader.** PLAN §3.5's own caveat: `854354a3…` and `a0c2d09a…` differ in
    many places at once (the fp8 KV encoding, the fused `conv`/`combine` families, the 4-bit head,
    `normquant`, `moe_pad`…). This experiment says *which program* is unstable, not *which of its
@@ -116,7 +120,7 @@ differently from the two stable programs*, not in the model and not in the pool 
 | step | artifact | content |
 |---|---|---|
 | preflight | `preflight.json` | `ok: true`; hostname `strix-play`; live service arm B, MainPID **563744**, `/v1/models` `["inkling-apu-pool64"]`, registration `ready`; arm B `llm.loom` `c8ab834b…` and reference `llm.loom` `a0c2d09a…` both re-hashed from the box; `control.loom`, `prepare.loom`, `storage.loom`, `llm_config.json`, `tokenizer.json`, `weights.loom` **shared byte-identically by both packages** (the shared-weight claim in the brief, verified rather than asserted); `mem_available 109,767,184,384` (102.3 GiB) |
-| client lock | `lock.json` | `flock -n /home/austinsr/.loom-apu-window.lock` acquired 12:35:20Z by local ssh 85754 / remote pids 564786, 564794 (window log); `state: "released"` at 12:36:16Z with **`lock_verified_free_after_release: "HELD"`** — the driver's own check proved the lock was *not* free (a `sleep 7200` grandchild, pid 564787, still had the fd). Killed by hand at 12:46Z and re-verified (`flock -n … -c true` → `NOW_FREE`). The committed file carries only the release record — the driver version that ran overwrote the acquisition record — hence the window log is cited for the acquire. Implementation defect and fix: *Friction* and `dab_run.py@2184ce8` |
+| client lock | `lock.json` | `flock -n /home/austinsr/.loom-apu-window.lock` acquired 12:35:20Z by local ssh 85754 / remote pids 564786, 564794 (window log); `state: "released"` at 12:36:16Z with **`lock_verified_free_after_release: "HELD"`** — the driver's own check proved the lock was *not* free (a `sleep 7200` grandchild, pid 564787, still had the fd). Killed by hand at ≈12:46Z and re-verified (`flock -n … -c true` → `NOW_FREE`). The committed file carries only the release record — the driver version that ran overwrote the acquisition record — hence the window log is cited for the acquire. Implementation defect and fix: *Friction* and `dab_run.py@2184ce8` |
 | `ss` before | `ss-before.{json,txt}` | 3 established, **0 to :8402**; `who` = two `austinsr` sessions from 192.168.6.148 (the client host) |
 | serve the reference | `serve-reference.{json,txt}` | `serve_deck.sh /home/austinsr/loom-decks/inkling-2-mini-swift-loom.json inkling-2-mini-swift-loom 64gib dab-ref` → rc 0, `ready t=12s registration=ready`, probe `17 x 23 -> '391'`, **compiler: 289 commands / 4642 kernels, 0 errors** |
 | tokenize | `tokenize.json` | `/v1/tokenize` → 404, `/tokenize` → 400; the binding token count is the in-band `usage.prompt_tokens` (32,011 / 2,011), as in M3 |
@@ -196,16 +200,19 @@ plus 2 reps of the 2k/256 control, the same cell set M3 used, and the driver enc
 serving the reference wrote the reference's own units into the backup chain before arm B was restored
 (`loom-serve-apu.service.pre-dab-ref.20261207T123521Z`) — the correct behaviour, but it means the
 `dab-abort-restore` and `dab-restore` backups are the only on-box record that arm B was ever installed,
-and `docs/34` (the ledger) has no row for the reference arm at all. Also: `summary.json` stores
-`prompt_tokens` as `sorted({str(r["prompt_tokens"]) …})` — an int becomes `"32011"` — so a driver that
-mis-typed or mis-read the field would still pass G4's equality test, and G4's own `int(p32[0])` would
-silently compare a value of the wrong type instead of failing on it.
+and `docs/34` (the ledger) has no row for the reference arm at all. The reference deck also pins a
+different `draft_depth` (3) and `prefix_cache_capacity` (8) than the arm-B deck (0 and 16), and nothing
+in the DAB brief said which arm each set of numbers belonged to — my first scope line copied arm B's and
+was wrong (§9). Also: `summary.json` stores `prompt_tokens` as `sorted({str(r["prompt_tokens"]) …})` —
+an int becomes `"32011"` — so a driver that mis-typed or mis-read the field would still pass G4's
+equality test, and G4's own `int(p32[0])` would silently compare a value of the wrong type instead of
+failing on it.
 
 **Missing tooling (now partly fixed):** the window lock was declared but unimplemented — and my first
 implementation was itself wrong: `flock LOCK -c 'sleep N'` runs the sleep as a *child*, so killing the
 ssh client left pid 564787 holding the fd and every later `flock -n` returned 1 (two attempts aborted on
 it; the run's `lock.json` still records `lock_verified_free_after_release: HELD`, and the leftover was
-killed by hand at 12:46Z). `2184ce8` enumerates holders with `fuser` and retries until the lock verifies
+killed by hand at ≈12:46Z). `2184ce8` enumerates holders with `fuser` and retries until the lock verifies
 free.
 The `--resummarize` mode exists only because the first `summary.json` of this run was computed by a
 driver version whose L1 guard read the live handle after release — see §7.
@@ -221,6 +228,9 @@ still the open instrument for the actual defect.
 
 - `docs/34-DEPLOYMENT-LEDGER.md` has no row for the reference arm although its program is now a measured instrument (`a0c2d09a…` served, probed, and restored twice in one day) — the ledger is "the only place a deployment hash is written down" and it does not describe this box's second program; open.
 - `FINDINGS.md` §9 / `PLAN.md` §3.4 still list D-A/D-B as unrun — they now have a pre-registration and a result and are not cross-linked; open.
-- The reference deck (`inkling-2-mini-swift-loom.json`) exposes no `draft_depth` field, so D-C (the drafter) is structurally unanswerable for the reference arm without a deck change the pre-registration forbade; open.
+- **Corrected mid-session:** the first version of this report scoped the run as `draft_depth 0`; the
+  reference deck pins `draft_depth 3` (`apu-reference-diff-20261203/deck-inkling-2-mini-swift-loom.json:12`,
+  and `DAB-PREREG` §3 says so explicitly). A scope line copied from the arm-B deck instead of read from
+  the arm under test's deck; corrected in place, open until a reviewer confirms it.
 - DAB's `summary.json` stores `prompt_tokens` as `sorted({str(v)})` while `rows.jsonl` keeps the int (`32011`) — G4 therefore compares a *stringified* value and its `int(p32[0])` would not fail on a type change, only on a value change; the raw JSON type is recorded nowhere; open.
 - `serve_deck.sh`'s backup chain is the only on-box record of the reference arm's installation; there is no manifest of what is installed under `/home/austinsr/models` — open.
