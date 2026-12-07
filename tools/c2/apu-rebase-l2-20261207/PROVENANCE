@@ -1,0 +1,49 @@
+PROVENANCE — apu-rebase-l2-20261207 (L2 content-equivalence ladder, arms A and B)
+
+window            tools/c2/apu-rebase-l2-20261207 (repo `loom-optimized`);
+                  parent: tools/c2/apu-rebase-batch-20261206 (speed window, SHIP, composite 1.2797)
+host              strix-play (192.168.6.143) — python 3.14.10
+service           loom-serve-apu.service + loom-pool-guard-apu.service, http://127.0.0.1:8402
+                  (no other unit started, stopped, enabled or disabled by this window;
+                  preflight recorded 1 `[l]oom-serve --device` process, restore-check 1)
+
+protocol          PLAN.md + plan.json (sha256 ce147158695ae0c0c43622699740d7b19dd393b460e96d02c4a13310df1d8264),
+                  committed as 3e425c8 at 2026-12-07T02:36Z BEFORE the first graded request;
+                  the only interpretation is gate.py (sha256 45978985112ce9516048532c654f54fa9d9c823381e408019dc31ac1553bdd3f)
+
+request set       l2prompts.json sha256 4bd4d1317fbb5942090c6c004cbd2a600bf569ce9992fbb805aca7958fbd4686
+                  (byte-identical to tools/c2/apu-l2-bisect-20261204/l2prompts.json — verified by sha);
+                  15 keys x 3 depths (2k/32k/180k) x 3 reps = 270 graded requests, sent sequentially
+params            temperature 0.0, top_p 1.0, top_k 20, min_p 0.0, stream + include_usage,
+                  max_tokens 1024 (fixed in plan.json before the run, identical for both arms;
+                  rationale in PLAN.md §3), 5 s between requests, 1800 s per-request timeout
+
+arm A             deck /home/austinsr/loom-decks/inkling-apu-pool64.json (deck sha 890fbb841b699166…)
+                  package /home/austinsr/models/Inkling-attnv2-pool64
+                  program/llm.loom sha 854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360 (5,909,119 B)
+                  prepare.loom sha 3a111c8a5efd8251…, tokenizer.json sha a45fdc4e7e66a035…
+arm B             deck /home/austinsr/loom-decks/inkling-apu-pool64-rebasehonest.json
+                  package /home/austinsr/apu-rebase-batch-20261206/armb-swift (the speed window's arm-B staging)
+                  program/llm.loom sha c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3
+                  program/storage.loom sha 5133094f7abd220a…, tokenizer.json sha 440cd8cf3b7f6ba2…
+                  (every file pinned in apu-rebase-batch-20261206/stage.json + CONTROLS.md §3)
+
+execution         02:36:12Z preflight PASS (live arm A) → 02:36:42Z serve A (12 s, /v1/models=['inkling-apu-pool64'])
+                  → 03:03:30Z arm A 2k complete (45 records) → 06:23:04Z arm A 32k+180k complete (90)
+                  → 06:25:05Z serve B (17 s, live program sha read back c8ab834b…, /v1/models non-empty)
+                  → 09:34:02Z arm B complete (135 records) → 09:34:16Z restore A → 09:34:18Z restore-check PASS
+                  → gate.py run at 09:34:18Z (data/GATE.{txt,json})
+
+runtime copies    /home/austinsr/apu-rebase-l2-20261207/{driver.py,gate.py,plan.json,commonbd.py,
+                  serve_deck.sh,run.sh,l2prompts.json} on strix-play, every file sha-verified against the
+                  repo copy by stage.sh (serve_deck.sh b6e14985… = byte-identical to the
+                  apu-bf-deploy-20261205 / apu-l2-bisect-20261204 copies)
+
+records           data/records.jsonl sha256 2e7ded7f5a97daf6ed676412f0551b3f27ad060c73f038095a74bbb7dd45691f
+                  272 records = 270 graded (135 per arm) + 2 restore-check (the aborted 02:37 attempt and
+                  the final 09:34 restore); data/GATE.json sha256 c3019fa4de4880e32fd605c44a30f288c977a989481a8471c32a80b3acfdaae2
+
+verdict           tested — gate verdict INCONCLUSIVE (5 of 6 answerable cells EQUAL on both arms,
+                  0 content mismatches in 45x45 comparisons; 180k/n undecidable at the registered
+                  budget: arm A's own three reps disagree — one cut at the 1024 cap, the other two
+                  byte-identical to arm B's answer). Full text: REPORT.md.
