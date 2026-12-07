@@ -1,0 +1,41 @@
+== ss -tanp
+State     Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
+LISTEN    0      4096   127.0.0.53%lo:53         0.0.0.0:*    
+LISTEN    0      5          127.0.0.1:8734       0.0.0.0:*    
+LISTEN    0      64           0.0.0.0:8402       0.0.0.0:*     users:(("loom-serve",pid=563744,fd=11))
+LISTEN    0      4096      127.0.0.54:53         0.0.0.0:*    
+LISTEN    0      128          0.0.0.0:22         0.0.0.0:*    
+LISTEN    0      4096         0.0.0.0:5355       0.0.0.0:*    
+ESTAB     0      0      192.168.6.143:22   192.168.6.148:56462
+TIME-WAIT 0      0          127.0.0.1:8734     127.0.0.1:37664
+TIME-WAIT 0      0          127.0.0.1:8402     127.0.0.1:49332
+ESTAB     0      0      192.168.6.143:22   192.168.6.148:56474
+TIME-WAIT 0      0          127.0.0.1:8402     127.0.0.1:42704
+TIME-WAIT 0      0      192.168.6.143:8402 192.168.6.148:36624
+ESTAB     0      0      192.168.6.143:22   192.168.6.148:41018
+TIME-WAIT 0      0          127.0.0.1:8402     127.0.0.1:42718
+TIME-WAIT 0      0          127.0.0.1:8734     127.0.0.1:41946
+TIME-WAIT 0      0          127.0.0.1:8402     127.0.0.1:49962
+TIME-WAIT 0      0          127.0.0.1:8402     127.0.0.1:49330
+TIME-WAIT 0      0          127.0.0.1:8402     127.0.0.1:49968
+LISTEN    0      128             [::]:22            [::]:*    
+LISTEN    0      4096            [::]:5355          [::]:*    
+LISTEN    0      4096               *:8081             *:*
+
+== ss -tn state established
+Recv-Q Send-Q Local Address:Port  Peer Address:Port
+0      0      192.168.6.143:22   192.168.6.148:56462
+0      0      192.168.6.143:22   192.168.6.148:56476
+0      0      192.168.6.143:22   192.168.6.148:41018
+
+== ss -tn state established dst :8402
+Recv-Q Send-Q Local Address:Port Peer Address:Port
+
+== who
+austinsr pts/0        2026-12-06 19:48 (192.168.6.148)
+austinsr pts/1        2026-12-06 20:11 (192.168.6.148)
+
+== pgrep -fa loom-serve
+563744 /home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+563808 /usr/lib/python-exec/python3.14/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10
+564834 bash -c pgrep -fa loom-serve 2>/dev/null | head -10

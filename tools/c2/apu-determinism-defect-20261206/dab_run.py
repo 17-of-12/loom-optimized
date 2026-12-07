@@ -96,6 +96,36 @@ def log(msg):
     print("[%s] %s" % (now_utc(), msg), flush=True)
 
 
+def hash_normalize(text):
+    """M3 `algo` — strip markdown/whitespace, keep words; the only method that ever survived both
+    endpoints. Rebuilt here so DAB-PREREG §5's `fingerprint_pair` is reproducible and
+    cross-report comparable (M3 line 518 is the incomplete inline duplicate)."""
+    import re
+
+    def strip_md(s):
+        s = re.sub(r"```[a-zA-Z0-9_+.-]*\n?", "\n", s)
+        s = re.sub(r"(?<!\w)[*_]{1,3}(?=\w)", "", s)
+        s = re.sub(r"(?<=\w)[*_]{1,3}(?!\w)", "", s)
+        s = re.sub(r"(?m)^[ \t]*#{1,8}[ \t]*", "", s)
+        return s
+
+    words = re.findall(r"[0-9A-Za-z_']+(?:-[0-9A-Za-z_']+)*", strip_md(text))
+    return sha256_text(" ".join(words))
+
+
+def diff_sha():
+    """sha256 of the working tree. `git_commit()` alone proves nothing about an edit that was never
+    committed (a finding against M3's own provenance line), so the summary records both."""
+    try:
+        head = subprocess.run(["git", "-C", HERE, "rev-parse", "HEAD"], capture_output=True,
+                              text=True, timeout=20).stdout.strip()
+        diff = subprocess.run(["git", "-C", HERE, "diff", "HEAD", "--", "tools/c2"],
+                              capture_output=True, text=True, timeout=60).stdout
+        return "sha256:%s:%s" % (head[:12], hashlib.sha256(diff.encode()).hexdigest()[:16])
+    except Exception as exc:
+        return "unknown(%s)" % type(exc).__name__
+
+
 def sha256_text(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
@@ -122,13 +152,14 @@ def git_commit():
 class Driver:
     def __init__(self, a):
         self.a = a
-        self.runid = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        self.runid = a.get("runid") or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
         self.out = os.path.join(HERE, "results", self.runid)
         os.makedirs(self.out, exist_ok=True)
         self.rows = []
         self.texts = {}
         self.state = {}
         self.lock_proc = None
+        self.lock_pids = []
         self.model = None            # set when the arm under test is served
 
     # ---------------------------------------------------------------- plumbing
@@ -167,50 +198,82 @@ class Driver:
 
     # ---------------------------------------------------------------- the lock (DAB-PREREG §6 L1)
     def lock_acquire(self):
-        """flock -n on the box, held by a background ssh for the whole window.
+        """flock -n on the box, held for the whole window; the holder pid is recorded and killed
+        by pid on release.
+
+        The first attempt (20261207T122647Z/…T122958Z) leaked the lock: `flock -c 'sleep N'` runs
+        the sleep as a *child*, so killing the ssh client left pid 563220 (`sleep 7200`) holding
+        the fd and every later `flock -n` returned 1. Two fixes: (a) the argv form
+        `flock -n LOCK sleep N`, whose pids are all matchable, and (b) release kills the recorded
+        pids, pkills the pattern, and then PROVES the lock is free with `flock -n LOCK -c true`.
 
         Advisory: it serialises clients that use the same lockfile (serve_deck.sh uses its own
         ~/.serve-deck-loom-serve-apu.lock, which this window also respects by calling serve_deck.sh).
         The ss snapshots are the evidence that nothing else talked to :8402 during the window.
         """
-        cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", self.a["ssh"],
-               "flock -n %s -c 'sleep %d'" % (LOCKFILE, LOCK_HOLD_S)]
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        remote = "flock -n %s sleep %d" % (LOCKFILE, LOCK_HOLD_S)
+        p = subprocess.Popen(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+                              self.a["ssh"], remote], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True)
         time.sleep(2)
         if p.poll() is not None:
             err = (p.stderr.read() or "").strip() if p.stderr else ""
             raise RuntimeError("lock refused: %s (another client holds %s)"
                                % (err or "flock -n exited %s" % p.returncode, LOCKFILE))
         self.lock_proc = p
-        log("lock held %s (local ssh pid %s)" % (LOCKFILE, p.pid))
+        try:
+            pids = self.ssh("pgrep -f '%s' | head -5" % remote, timeout=30).split()
+        except Exception:
+            pids = []
+        self.lock_pids = pids
+        self.save("lock.json", {"utc": now_utc(), "lockfile": LOCKFILE,
+                                "local_ssh_pid": p.pid, "remote_holder_pids": pids,
+                                "acquired": True, "state": "held"})
+        log("lock held %s (local ssh %s, remote %s)" % (LOCKFILE, p.pid, ",".join(pids) or "?"))
 
     def lock_release(self):
-        if self.lock_proc and self.lock_proc.poll() is None:
+        if self.lock_proc is None:
+            return
+        if self.lock_proc.poll() is None:
             self.lock_proc.terminate()
             try:
                 self.lock_proc.wait(timeout=15)
             except Exception:
                 self.lock_proc.kill()
-        # Killing the local ssh client does NOT always kill the remote flock (the aborted run
-        # 20261207T122705Z left pid 563219 holding the lock, which made the next window refuse).
-        # Release is therefore also done server-side, by the exact command string we launched.
+        for pid in getattr(self, "lock_pids", []) or []:
+            try:
+                self.ssh("kill %s 2>/dev/null; true" % pid, timeout=30)
+            except Exception:
+                pass
         try:
-            self.ssh("pkill -f 'flock -n %s' 2>/dev/null; true" % LOCKFILE, timeout=30)
+            self.ssh("pkill -f 'flock -n %s sleep' 2>/dev/null; true" % LOCKFILE, timeout=30)
         except Exception as exc:
-            log("lock_release: remote pkill failed: %s" % str(exc)[:120])
-        if self.lock_proc:
-            log("lock released")
-            self.lock_proc = None
+            log("lock_release: pkill failed: %s" % str(exc)[:120])
+        time.sleep(1)
+        free = "unknown"
+        try:
+            free = self.ssh("flock -n %s -c true && echo FREE || echo HELD" % LOCKFILE,
+                            timeout=30) or "unknown"
+        except Exception as exc:
+            free = "check-failed(%s)" % str(exc)[:80]
+        prev = self.state.get("lock.json", {})
+        out = dict(prev)
+        out.update({"utc_release": now_utc(), "state": "released",
+                    "lock_verified_free_after_release": free})
+        self.save("lock.json", out)
+        self.state["lock.json"] = out
+        log("lock released (verified %s)" % free)
+        self.lock_proc = None
 
     # ---------------------------------------------------------------- ss snapshots (DAB-PREREG §6 L2)
     def snapshot(self, tag):
-        snap = {"utc": now_utc()}
+        snap = {"utc": now_utc(), "client_host": socket.gethostname()}
         snap["all_tcp"] = self.ssh("ss -tanp 2>/dev/null | head -200")
         snap["established"] = self.ssh("ss -tn state established 2>/dev/null | head -200")
         snap["established_to_8402"] = self.ssh("ss -tn state established dst :8402 2>/dev/null | head -50")
         snap["who"] = self.ssh("who 2>/dev/null | head -20")
         snap["pgrep_loom"] = self.ssh("pgrep -fa loom-serve 2>/dev/null | head -10") or ""
-        snap["client_host"] = socket.gethostname()   # venus — the host M3 saw as 192.168.6.148
+        snap["client_ip_venus"] = "192.168.6.148"   # the address M3 logged as a foreign connection
         self.save("ss-%s.json" % tag, snap)
         with open(os.path.join(self.out, "ss-%s.txt" % tag), "w") as fh:
             fh.write("== ss -tanp\n%s\n\n== ss -tn state established\n%s\n\n"
@@ -487,6 +550,25 @@ class Driver:
         return out
 
     # ---------------------------------------------------------------- summary (the decision rule)
+    def algorithmic(self, r32_rows, r2_rows):
+        """The multi-algorithm layer M3 §4.4 used, so the two reports are comparable.
+
+        A strict subset of the five: M1 `raw` (and its pair `c+r` for cross-report identity)
+        and M3 `algo` (strip markdown/whitespace, keep words). The content-only M2 and the
+        reasoning truncations M4/M5 are omitted — at the graded cell every rep has
+        len(content)=0, so M2 duplicates M1, and M4/M5 are the empty content string.
+        Rows already carry M1/M3 for the 32k cell (`h_a5`, `h_det20261203`); for the other cells
+        the pair is recomputed here from texts.json.
+        """
+        algo = {}
+        for lbl, txt in sorted(self.texts.items()):
+            algo[lbl] = {"algo": hash_normalize(txt["reasoning"] + "\n" + txt["content"]),
+                         "raw": sha256_text(txt["content"] + "\n===REASONING===\n" + txt["reasoning"])}
+        for r in r32_rows + r2_rows:
+            if r["cell"] == "32k/256" and "h_det20261203" in r:
+                algo["32k/256"] = {"algo": r["h_a5"], "raw": r["h_det20261203"]}
+        return algo
+
     def summarize(self, r32_rows, r2_rows, guards, server_side):
         h32 = [r["h_a5"] for r in r32_rows if r["h_a5"]]
         h2 = [r["h_a5"] for r in r2_rows if r["h_a5"]]
@@ -494,6 +576,7 @@ class Driver:
              "provenance": {"prereg": "DAB-PREREG-20261207.md",
                             "driver": "dab_run.py",
                             "run_commit": git_commit(),
+                            "tree_diff_sha": diff_sha(),
                             "results_dir": "tools/c2/apu-determinism-defect-20261206/results/%s"
                             % self.runid},
              "arm": {"model": self.a["ref_model"], "llm_loom": self.a["expect_ref_llm_sha"],
@@ -510,6 +593,7 @@ class Driver:
                          "n_reps": len(r2_rows),
                          "prompt_tokens": sorted({str(r["prompt_tokens"]) for r in r2_rows})},
              "committed_comparison": COMMITTED,
+             "algorithmic": self.algorithmic(r32_rows, r2_rows),
              "server_side_observables": server_side,
              "guards": guards}
         # ---- the rule, exactly as DAB-PREREG §6 numbers its guards
@@ -633,30 +717,64 @@ class Driver:
         return obs
 
     def guards_from_serve_failure(self, ver):
+        lock = self.state.get("lock.json", {})
         return {"G0_preflight": bool(self.state.get("preflight.json", {}).get("ok")),
                 "G1_program_sha_before_every_request": False,
                 "G2_reasoning_nonempty_every_rep": False,
                 "G3_finish_length_every_rep": False,
                 "G4_prompt_tokens_identical_and_ge_8192": False,
-                "L1_lock_held": True,
+                "L1_lock_held": bool(lock.get("acquired")),
                 "L2_ss_snapshots": bool(self.state.get("ss-before")),
                 "serve_reference_rc_zero": ver["rc"] == 0}
 
     def guards(self, r32, r2):
         rows = r32 + r2
+        lock = self.state.get("lock.json", {})
         g = {"G0_preflight": bool(self.state.get("preflight.json", {}).get("ok")),
              "G1_program_sha_before_every_request": all(r.get("program_sha")
                                                         == self.a["expect_ref_llm_sha"] for r in rows),
              "G2_reasoning_nonempty_every_rep": all(r["len_reasoning"] > 0 for r in rows),
              "G3_finish_length_every_rep": all(r["finish_reason"] == "length" for r in rows),
-             "L1_lock_held": self.lock_proc is not None,
+             # L1 is read from lock.json (the artifact), never from the live handle: the handle is
+             # None by the time the summary runs, which made the first summary of
+             # results/20261207T123516Z report "D-void (L1_lock_held)" for a lock that WAS held.
+             "L1_lock_held": bool(lock.get("acquired",
+                                          lock.get("state") in ("held", "released"))),
              "L2_ss_snapshots": bool(self.state.get("ss-before")) and bool(self.state.get("ss-after")),
-             "serve_reference_rc_zero": True,
+             "serve_reference_rc_zero": (self.state.get("serve-reference.json", {}) or {}).get("rc") == 0
+             if self.state.get("serve-reference.json") is not None else None,
              "every_request_ok": all(r["ok"] for r in rows)}
         p32 = [str(r["prompt_tokens"]) for r in r32]
         g["G4_prompt_tokens_identical_and_ge_8192"] = (len(set(p32)) == 1 and p32[0] != "None"
                                                        and int(p32[0]) >= 8192)
         return g
+
+    def resummarize(self):
+        """Rebuild summary.json from an existing run dir's artifacts, firing nothing.
+
+        Exists because the first summary of results/20261207T123516Z was computed by a driver
+        version whose L1 guard read the live lock handle (already released) instead of the
+        lock.json artifact. The rule is unchanged; the script is rerun over the same rows.
+        """
+        rows = [json.loads(l) for l in open(os.path.join(self.out, "rows.jsonl")) if l.strip()]
+        for name in ("preflight.json", "lock.json", "serve-reference.json", "restore.json",
+                     "tokenize.json"):
+            path = os.path.join(self.out, name)
+            if os.path.exists(path):
+                self.state[name] = json.load(open(path))
+        if os.path.exists(os.path.join(self.out, "texts.json")):
+            self.texts = json.load(open(os.path.join(self.out, "texts.json")))
+        for tag in ("before", "after"):
+            path = os.path.join(self.out, "ss-%s.json" % tag)
+            if os.path.exists(path):
+                self.state["ss-%s" % tag] = json.load(open(path))
+        self.model = (self.state.get("preflight.json") or {}).get("ref_model") or self.a["ref_model"]
+        r32 = [r for r in rows if r["cell"] == "R32"]
+        r2 = [r for r in rows if r["cell"] == "R2"]
+        server_side = self.state.get("server-side.json", {})
+        if os.path.exists(os.path.join(self.out, "server-side.json")):
+            server_side = json.load(open(os.path.join(self.out, "server-side.json")))
+        return self.summarize(r32, r2, self.guards(r32, r2), server_side)
 
 
 def main():
@@ -664,10 +782,16 @@ def main():
     for key, val in DEFAULTS.items():
         ap.add_argument("--%s" % key.replace("_", "-"), dest=key, default=val)
     ap.add_argument("--dry-run", action="store_true", help="preflight only, no serve, no request")
+    ap.add_argument("--runid", default=None, help="with --resummarize: the run dir to rebuild")
+    ap.add_argument("--resummarize", action="store_true",
+                    help="rebuild summary.json from --runid's artifacts; fires nothing")
     a = vars(ap.parse_args())
     d = Driver(a)
     try:
-        d.run(dry=a.get("dry_run"))
+        if a["resummarize"]:
+            d.resummarize()
+        else:
+            d.run(dry=a["dry_run"])
     except Exception as exc:
         log("ABORT %s: %s" % (type(exc).__name__, str(exc)[:500]))
         sys.exit(1)
