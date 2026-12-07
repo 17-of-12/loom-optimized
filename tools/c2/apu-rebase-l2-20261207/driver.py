@@ -257,10 +257,11 @@ def chat(arm, prompt, tag):
             "max_tokens": p["max_tokens"], "temperature": p["temperature"],
             "top_p": p["top_p"], "top_k": p["top_k"], "min_p": p["min_p"],
             "stream": p["stream"], "stream_options": {"include_usage": True}}
+    session = "%s-%s" % (tag, uuid.uuid4().hex[:8])
     req = urllib.request.Request(cb.URL + "/v1/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json",
                                           "Accept": "text/event-stream",
-                                          "X-Loom-Session": "%s-%s" % (tag, uuid.uuid4().hex[:8])})
+                                          "X-Loom-Session": session})
     t0 = time.time()
     first, n, usage, finish = None, 0, None, None
     content, reasoning = [], []
@@ -292,7 +293,7 @@ def chat(arm, prompt, tag):
                 usage = d["usage"]
         t1 = time.time()
         ct, rt = "".join(content), "".join(reasoning)
-        return {"ok": True, "error": None, "session": req.headers["X-Loom-Session"],
+        return {"ok": True, "error": None, "session": session,
                 "ttft_ms": round(1000 * ((first or t1) - t0), 1),
                 "wall_ms": round(1000 * (t1 - t0), 1), "chunks": n,
                 "finish_reason": finish, "usage_raw": usage,
@@ -310,7 +311,7 @@ def chat(arm, prompt, tag):
                 body_txt = ""
         return {"ok": False, "error": "%s: %s%s" % (type(exc).__name__, str(exc)[:300],
                                                     " body=" + body_txt if body_txt else ""),
-                "session": req.headers["X-Loom-Session"], "ttft_ms": None,
+                "session": session, "ttft_ms": None,
                 "wall_ms": round(1000 * (t1 - t0), 1), "chunks": n,
                 "finish_reason": finish, "usage_raw": None,
                 "content": "".join(content), "reasoning": "".join(reasoning),
