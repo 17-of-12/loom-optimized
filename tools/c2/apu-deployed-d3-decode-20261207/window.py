@@ -142,6 +142,13 @@ def jdump(name, obj):
     os.replace(tmp, RESULTS / name)
 
 
+def dump_text(name, text):
+    """Write a raw (non-JSON) artifact into results/<runid>/ — the metric scrapes, the ss snapshots."""
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    with open(RESULTS / name, "w") as f:
+        f.write(text if text.endswith("\n") else text + "\n")
+
+
 def append_run(rec):
     RESULTS.mkdir(parents=True, exist_ok=True)
     with open(RESULTS / "runs.jsonl", "a") as f:
@@ -263,25 +270,61 @@ def _gib(b):
     return round(b / GIB, 6) if isinstance(b, (int, float)) else None
 
 
-def draft_counters(model):
-    """The spec-decoding counters (draft_proposed_tokens / draft_accepted_inputs) for one model."""
-    m = parse_metrics(http_raw("/metrics"), model)
+def draft_counters(model, tag=None):
+    """The spec-decoding counters (draft_proposed_tokens / draft_accepted_inputs) for one model.
+
+    The raw lines for that model are also written out (`metrics-<tag>.txt`) because the counters are the
+    only evidence of acceptance the API offers: attempt 1 measured `draft_accepted_inputs` rising at the
+    d3 arm while `draft_proposed_tokens` was **absent** from the scrape, and a parsed `null` and a
+    missing field are indistinguishable unless the bytes are kept (the rate itself is then not
+    computable — see PROTOCOL §3 "acceptance" and analyze.acceptance_pct).
+    """
+    raw = http_raw("/metrics")
+    m = parse_metrics(raw, model)
+    if tag:
+        lines = [ln for ln in raw.splitlines() if 'model="%s"' % model in ln]
+        dump_text("metrics-%s.txt" % tag, "\n".join(lines[:200]) or raw[:4000])
     return {"model": model, "incarnation": m.get("incarnation"),
             "proposed": m["fields"].get("draft_proposed_tokens"),
             "accepted": m["fields"].get("draft_accepted_inputs")}
 
 
 def acceptance_delta(before, after):
-    """Delta of the two counters across one probe; None when the arm has no drafter to count (d0)."""
+    """Delta of the two draft counters across one probe.
+
+    A counter that is *absent* from the scrape is reported as None, never folded into 0 — attempt 1's d3
+    arm published `draft_accepted_inputs` without `draft_proposed_tokens`, and `proposed=0/accepted=41`
+    would have read as "41 tokens accepted from 0 proposed" instead of "the SDK did not export the
+    denominator". With both counters present the rate is analyze.acceptance_pct's job, not ours.
+    """
     if not before or not after:
         return None
-    prop = (after.get("proposed") or 0) - (before.get("proposed") or 0)
-    acc = (after.get("accepted") or 0) - (before.get("accepted") or 0)
-    if prop < 0 or acc < 0:                       # counters reset mid-probe (new incarnation)
-        return {"proposed": after.get("proposed"), "accepted": after.get("accepted"),
+    p0, p1 = before.get("proposed"), after.get("proposed")
+    a0, a1 = before.get("accepted"), after.get("accepted")
+    if p0 is None or p1 is None or a0 is None or a1 is None:
+        return {"proposed": p1, "accepted": a1,
+                "note": "counter absent (proposed %s -> %s, accepted %s -> %s); absolute values "
+                        "reported, no rate computable"
+                        % (p0, p1, a0, a1)}
+    if p1 < p0 or a1 < a0:                       # counters reset mid-probe (new incarnation)
+        return {"proposed": p1, "accepted": a1,
                 "note": "counters decreased; incarnation %s -> %s, absolute values reported"
                         % (before.get("incarnation"), after.get("incarnation"))}
-    return {"proposed": prop, "accepted": acc}
+    return {"proposed": p1 - p0, "accepted": a1 - a0}
+
+
+def after_snapshot(rec):
+    """The post-probe pool reading in the shape analyze.restore_pool_gate consumes.
+
+    A run record stores its pool pair as `pool.after_gib`; the gate (and §6.3) speak `cached_gib`, the
+    pool_snapshot vocabulary. Attempt 1 passed the record shape to the gate and got `missing pool
+    reading` — the mapping is now a function with a selftest case instead of an inline guess.
+    """
+    p = (rec or {}).get("pool") or {}
+    if p.get("after_gib") is None:
+        return None
+    return {"cached_gib": p["after_gib"], "committed_gib": p.get("committed_after_gib"),
+            "registration": p.get("registration_after")}
 
 
 def check_pool_stop(snap, where):
@@ -359,7 +402,7 @@ def preflight():
     if base is None:
         raise Abort("preflight could not read the pool for %s" % ARMS["A"]["model"])
     p["pool_baseline"] = base
-    p["draft_baseline"] = draft_counters(ARMS["A"]["model"])
+    p["draft_baseline"] = draft_counters(ARMS["A"]["model"], tag="preflight")
     check_pool_stop(base, "preflight")
     jdump("preflight.json", p)
     return p
@@ -402,7 +445,7 @@ def deploy_arm(arm, label):
     out["program_sha_matches_arm"] = out["program_sha_on_box"] == a["llm_sha"]
     out["models"] = live_models()
     out["pool"] = pool_snapshot(a["model"])
-    out["draft_counters"] = draft_counters(a["model"])
+    out["draft_counters"] = draft_counters(a["model"], tag="deploy-arm-%s" % arm.lower())
     if not out["program_sha_matches_arm"]:
         jdump("deploy-arm-%s.json" % arm.lower(), out)
         raise Abort("after serving arm %s its package llm.loom is %s, not %s"
@@ -457,14 +500,16 @@ def decode_probe(arm, block, depth):
     Pool and draft counters are read on both sides of the pair, so every run carries its own."""
     content = FILLER * depth["reps"] + "\n\nReply with a short sentence about foxes."
     pool_before = pool_snapshot(ARMS[arm]["model"])
-    draft_before = draft_counters(ARMS[arm]["model"])
+    draft_before = draft_counters(ARMS[arm]["model"], tag="probe-%s-%s-%s-before"
+                                  % (arm, block, depth["id"]))
     t0 = time.time()
     legs = [ask(arm, content, 1, depth["timeout_s"]) for _ in range(2)]
     a = ask(arm, content, 8, depth["timeout_s"])
     b = ask(arm, content, 256, depth["timeout_s"])
     total = round(time.time() - t0, 2)
     pool_after = pool_snapshot(ARMS[arm]["model"])
-    draft_after = draft_counters(ARMS[arm]["model"])
+    draft_after = draft_counters(ARMS[arm]["model"], tag="probe-%s-%s-%s-after"
+                                 % (arm, block, depth["id"]))
 
     rec = {"metric": "decode_tps", "prompt_tokens": b["pt"], "cached_tokens": b["cached"],
            "ct_8": a["ct"], "ct_256": b["ct"], "wall_8": a["wall"], "wall_256": b["wall"],
@@ -527,10 +572,9 @@ def run_block(arm, block):
                                             "acceptance": rec["acceptance"], "pool": rec["pool"]}
         # §6.3 stop rule, checked on the way (record first, then enforce)
         if rec["pool"]:
-            _state["block_pools"]["%s_%s_%s" % (arm, block, depth["id"])] = rec["pool"]
-            check_pool_stop({"registration": rec["pool"]["registration_after"],
-                             "cached_gib": rec["pool"]["after_gib"]},
-                            "block %s/%s depth %s (post-probe)" % (arm, block, depth["id"]))
+            snap = after_snapshot(rec)
+            _state["block_pools"]["%s_%s_%s" % (arm, block, depth["id"])] = snap
+            check_pool_stop(snap, "block %s/%s depth %s (post-probe)" % (arm, block, depth["id"]))
     if all(v["void_reason"] for v in block_rec["depths"].values()):
         jdump("block-%d-%s.json" % (block, arm), block_rec)
         raise Abort("block %s/%s produced no usable measurement at any depth (see results)"
@@ -600,13 +644,10 @@ def restore_and_verify():
     post = pool_snapshot(ARMS["A"]["model"])
     v["pool_before_window"] = pre
     v["pool_after_restore"] = post
-    if post is not None and block1 is None:
-        # the live pool has two readings for arm A block 1 (D32 and D132); the gate uses the D32 one
-        block1 = _state.get("block_pools", {}).get("A_1_D132")
     ok, detail = analyze.restore_pool_gate(pre, block1, post)
     v["pool_return_ok"] = ok
     v["pool_return_detail"] = detail
-    v["draft_counters_after_restore"] = draft_counters(ARMS["A"]["model"])
+    v["draft_counters_after_restore"] = draft_counters(ARMS["A"]["model"], tag="restore")
     for key in ("arm_A_deck_sha_matches", "arm_A_draft_depth_is_0", "program_sha_matches_arm_A",
                 "models_non_empty", "served_model_is_arm_A", "completion_contains_391",
                 "pool_return_ok"):
@@ -748,6 +789,32 @@ def selftest():
           s["verdict"] in ("SHIP", "HOLD", "REGRESS"), s["verdict"])
     check("a record written by append_run keeps the pool/acceptance fields analyze renders",
           all("pool" in g and "acceptance" in g for g in got), "")
+    # the mapping that attempt 1 got wrong (record shape vs snapshot shape) and the counters it mis-read
+    rec_pool = analyze._rec(1, "A", "D32", 35.5,
+                            pool={"before_gib": 0.075535, "after_gib": 0.024265,
+                                  "committed_before_gib": 22.779419,
+                                  "committed_after_gib": 22.779419,
+                                  "registration_before": "ready", "registration_after": "ready"})
+    snap = after_snapshot(rec_pool)
+    check("after_snapshot maps a run record's pool pair to the shape restore_pool_gate consumes",
+          snap == {"cached_gib": 0.024265, "committed_gib": 22.779419, "registration": "ready"},
+          json.dumps(snap))
+    check("after_snapshot refuses a record with no pool reading",
+          after_snapshot({"pool": None}) is None and after_snapshot({}) is None, "")
+    d1 = acceptance_delta({"proposed": None, "accepted": 29}, {"proposed": None, "accepted": 70})
+    check("acceptance_delta reports an absent denominator as absent, not as 0",
+          d1 == {"proposed": None, "accepted": 70,
+                 "note": d1.get("note")} and "absent" in d1["note"], json.dumps(d1)[:96])
+    d2 = acceptance_delta({"proposed": 134, "accepted": 62}, {"proposed": 300, "accepted": 150})
+    check("acceptance_delta differences two complete scrapes",
+          d2 == {"proposed": 166, "accepted": 88}, json.dumps(d2))
+    check("analyze.acceptance_pct rates a complete pair (88/166 -> 53.01 %)",
+          analyze._fmt_acc({"acceptance": d2, "acceptance_pct": analyze.acceptance_pct(d2)})
+          == "53.01% 88/166", analyze._fmt_acc({"acceptance": d2,
+                                                "acceptance_pct": analyze.acceptance_pct(d2)}))
+    check("analyze renders an absent-denominator row as the accepted count, not 'n/a'",
+          "proposed counter absent" in analyze._fmt_acc({"acceptance": d1, "acceptance_pct": None}),
+          analyze._fmt_acc({"acceptance": d1, "acceptance_pct": None}))
     print("selftest:", "OK" if ok else "FAILED")
     RESULTS = None
     return 0 if ok else 1

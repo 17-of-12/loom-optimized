@@ -178,3 +178,29 @@ No prefill probes (answered, and identical by construction here), no other deck 
 to the deployed program or to the `apu-draft-recheck-20261203` d3 deck, no 4×192K shape, no numerics
 sampling beyond the `391` completion the restore requires, no per-kernel timing, no concurrency, no
 casper. If the deployed program refuses `draft_depth 3`, the window reports the refusal and stops.
+
+## 9b. Amendments (post-registration; the registered text above is unchanged)
+
+**Amend 1 — 2026-12-07, after attempt 1 (`results/20261207T180212Z`).** Attempt 1 measured blocks 1 (A),
+2 (B) and 3 (B) cleanly and then aborted in `restore_and_verify` on a **driver defect, not a measurement
+or service failure**: `restore_pool_gate` was handed the run-record pool shape (`after_gib`) where it
+reads the snapshot vocabulary (`cached_gib`), so it answered `missing pool reading` and the §6.5 gate
+returned False even though every other restore check passed (deck sha `890fbb84…`, `draft_depth 0`,
+program `c8ab834b…`, `/v1/models` non-empty, `registration=ready`, 0 compile errors, `391` correct, both
+units active, dmesg GPU events 0, and the actual reading 0.048779 GiB against a 0.325535 GiB ceiling —
+verifiable in that directory's `verify-live.json`). The mapping is now `window.py:after_snapshot`, with a
+selftest case for it. Block 4 was never measured on attempt 1, so **attempt 2 re-runs the whole §4 plan**
+(rather than back-filling one block) because the statistic requires all four blocks from one run; nothing
+about the arms, depths, thresholds, block plan or stop rules changed. Attempt 1's directory stays in
+`results/` as the evidence for this amendment.
+
+**Amend 2 — 2026-12-07, same cause.** §3 records acceptance from `/metrics`
+(`draft_proposed_tokens` / `draft_accepted_inputs`). Attempt 1's d3 arm exported
+`draft_accepted_inputs` (= 29 at deploy, then +41/+62/+38/+70 across the four probes) **without** a
+`draft_proposed_tokens` line, while the d0 arm exports both as 0 — so the *rate* is not computable for
+the d3 arm, only the accepted-token counts. The old `−9 %` record quotes a rate (62/134 = 46.3 %) and
+the reused reference window quotes one too (144/55), so this asymmetry is the SDK's, not this window's
+omission. The driver now (a) reports an absent counter as absent instead of folding it into 0
+(`window.py:acceptance_delta`, so the row prints `accepted=70 (proposed counter absent)` rather than a
+fabricated `0 %`), and (b) writes the raw scrape it parsed to `results/<runid>/metrics-<tag>.txt` for
+every probe, deploy, preflight and restore, so the counter claim in the report is backed by bytes.

@@ -300,9 +300,16 @@ def _num(v):
 
 
 def _fmt_acc(p):
-    if not p or p.get("acceptance_pct") is None:
-        return "n/a(no drafter)" if p and p.get("acceptance") is None else "n/a"
-    return "%.2f%% %s/%s" % (p["acceptance_pct"], p["acceptance"]["accepted"], p["acceptance"]["proposed"])
+    if not p:
+        return "n/a"
+    acc = p.get("acceptance")
+    if acc is None:
+        return "n/a(no drafter)"
+    if p.get("acceptance_pct") is not None:
+        return "%.2f%% %s/%s" % (p["acceptance_pct"], acc["accepted"], acc["proposed"])
+    if acc.get("accepted") is not None and acc.get("proposed") is None:
+        return "accepted=%s (proposed counter absent)" % acc["accepted"]
+    return "n/a"
 
 
 def _fmt_pool(p):
