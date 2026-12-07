@@ -183,16 +183,8 @@ def per_depth(records, plan):
             answer = {}
             want_ans = expected_answer(plan, key, depth)
             if want_ans is not None:
-                for arm, reps in (("A", ra), ("B", rb)):
-                    answer[arm] = [{
-                        "content": r.get("content"),
-                        "content_sha_ws": r.get("content_sha_ws"),
-                        "has_expected": want_ans in " ".join((r.get("content") or "").split()),
-                        "expected_in_reasoning": want_ans in (r.get("reasoning") or ""),
-                        "finish": r.get("finish_reason"),
-                        "completion_tokens": r.get("completion_tokens"),
-                        "reasoning_chars": r.get("reasoning_chars"),
-                    } for r in reps]
+                for arm, reps_ in (("A", ra), ("B", rb)):
+                    answer[arm] = [brief(r, want_ans) for r in reps_]
             entry = {"key": key, "status": status,
                      "A": {"cell": ca, "reps": [brief(r) for r in ra]},
                      "B": {"cell": cbh, "reps": [brief(r) for r in rb]}}
@@ -219,12 +211,25 @@ def kind(depth, key):
     return "?"
 
 
-def brief(r):
+def brief(r, want=None):
+    """The fields of one graded record the gate reasons over (content omitted unless the key
+    has a registered answer, so GATE.json stays small for the 1024-token rows)."""
     if r is None:
-        return {"finish": None, "completion_tokens": None, "reasoning_chars": None}
-    return {"finish": r.get("finish_reason"), "completion_tokens": r.get("completion_tokens"),
-            "reasoning_chars": r.get("reasoning_chars"), "prompt_tokens": r.get("prompt_tokens"),
-            "cached_tokens": r.get("cached_tokens"), "content_sha_ws": r.get("content_sha_ws")}
+        out = {"finish": None, "completion_tokens": None, "reasoning_chars": None,
+               "prompt_tokens": None, "cached_tokens": None, "content": None,
+               "content_sha_ws": None}
+        if want:
+            out["has_expected"] = None
+            out["expected_in_reasoning"] = None
+        return out
+    out = {"finish": r.get("finish_reason"), "completion_tokens": r.get("completion_tokens"),
+           "reasoning_chars": r.get("reasoning_chars"), "prompt_tokens": r.get("prompt_tokens"),
+           "cached_tokens": r.get("cached_tokens"), "content_sha_ws": r.get("content_sha_ws")}
+    if want:
+        out["content"] = r.get("content")
+        out["has_expected"] = want in " ".join((r.get("content") or "").split())
+        out["expected_in_reasoning"] = want in (r.get("reasoning") or "")
+    return out
 
 
 def joined(reps, field):
@@ -254,7 +259,7 @@ def verdict(result, plan):
                     inconclusive.append("%s/%s(%s)" % (depth, key, e["status"]))
                 else:
                     bad = [arm for arm in ("A", "B")
-                           if not all(x["has_expected"] for x in e["answer_check"][arm])]
+                           if not all(x.get("has_expected") for x in e["answer_check"][arm])]
                     if e["status"] == "MISMATCH":
                         answerable_fail.append("%s/%s" % (depth, key))
                     elif bad:
