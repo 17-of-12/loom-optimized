@@ -135,6 +135,26 @@ for r in 1 2 3; do curl -s http://127.0.0.1:8402/v1/chat/completions -H 'Content
 #    Never hash content alone: it is the empty string at max_tokens 256 in 39/39 recorded rows (sec. 5).
 ```
 
+**Correction (2026-12-07, record repair).** Two facts inside the block above are corrected against
+the committed artifact; neither is a re-measurement, and the wrong figures are left in place above
+rather than rewritten.
+
+- **Step 2's char count.** The committed `depths["32k"].text` is **88,171 chars** — `wc -c` of the
+  text as stored in `tools/c2/apu-determinism-20261203/results/prompts-fit.json`, which has not
+  changed since its commit `ea9068d`. The "88,093" written here and in §A.5 #4 is wrong. The
+  pinned sha256 `87a94251…` is correct (it is what the artifact hashes to). The token count
+  (31,996 by `POST /tokenize` under arm A's tokenizer) is a separate measurement and is untouched.
+- **Step 5's observable vs the lane's instrument.** Step 5 pre-registers the *reasoning-first*
+  form. The earlier lane's driver `apu-determinism-20261203/det.py:227` computes the
+  *content-first* form `sha256(content + "\n===REASONING===\n" + reasoning)`, which is what that
+  lane's own pre-registration (`apu-determinism-20261203/PLAN.md` §3 "Metrics (exact)") and all
+  of its committed receipts specify. The reasoning-first form is this lane's pre-registered
+  observable (`PLAN.md` §3.3 here, §A.5 #1 below), implemented by `m3_dirty_arena.py` (`h_a5`).
+  The M3 control of 2026-12-07 recorded **both** orderings per rep and they agreed on all six
+  graded reps (`M3-REPORT-20261207.md`), so no verdict in this lane depends on the choice.
+  Reproducing with `det.py` yields the content-first hash; the receipts `f230b443…`,
+  `91f1e90b…`, `47c57fa0…` are content-first.
+
 14 lines. `temperature 0`, `max_tokens 256`, 3 repetitions, `cached_tokens` asserted 0 on every
 request. No llama.cpp reference, no tokenizer, no log-prob channel is needed to decide it — the
 observable is three hashes.
@@ -276,6 +296,24 @@ puts in that replay packet list, which is **not in `llm.loom`**. "Unreachable at
 consistent with the IR but is a runtime fact; §7 lists it as something a window can confirm in one
 shot.
 
+> **Record status, 2026-12-07 (record repair).** What the tree holds for each candidate below:
+> **M3** has been run — pre-registration `M3-PREREG-20261207.md` (commit `ec10241`, before the
+> first graded request), report `M3-REPORT-20261207.md`, evidence `results/20261207T113201Z/`;
+> verdict **`refuted`** (rule M3-B: the post-fill triple reproduced the pre-fill hash set exactly
+> after 128,048 pattern tokens were written between the triples). Scope: arm B `c8ab834b…`, live
+> deck cap 16, one service incarnation. Limitation: at cap 16 only the first graded rep was
+> cache-cold, so the refutation stands for the warm path plus that one cold rep; a cache-cold
+> pairing is a separate pre-registration (`lean-kernel:docs/50-OPEN-ITEMS.md` row 26). The
+> figures are bound to the records by `gate/derive.py` (rendered in
+> `docs/BENCH-RECORD-20261206.md`, "The dirty-arena control" section).
+> **M1** is half-covered: its *relabelling* form is refuted `proved_symbolic` (§7 row 7); its
+> collision/staleness forms have **no receipt** — the 4,090–4,100 scan proposed below was never
+> run. **M2** has **no receipt**: the `--print_device_statistics` fork-record window was never
+> run. A statement that "M1/M2 [are] refuted" (e.g. `lean-kernel:docs/50-OPEN-ITEMS.md` row 14's
+> state column) therefore overstates what this tree records — `M3-REPORT-20261207.md` says the
+> same of its own dispatch brief ("the brief calls refuted but this directory does not yet carry
+> a receipt for").
+
 ### M1 — the page allocator hands out different physical pages across runs
 
 **Where.** `@g_kv_offset8`, `base.llm:37-62`. The logical→physical map is a **runtime-supplied input**:
@@ -386,6 +424,12 @@ outputs), and the dirty triple may be *more* variable. Under a pure in-request p
 from the same distribution. Cost: ≈2 long prefills + 3 graded requests, **2–3 minutes**. This is the
 cheapest test in the file that separates "bytes someone else left" from "our own epoch-2 path", and
 it has not been run.
+
+**Run 2026-12-07 (record repair).** The sentence above was true when filed; the control has since
+been run, on arm B — pre-registration `M3-PREREG-20261207.md` (commit `ec10241`), report
+`M3-REPORT-20261207.md`, evidence `results/20261207T113201Z/`, verdict **`refuted`** (rule M3-B),
+with the cache-cold limitation stated in the report and the figures bound to the records by
+`gate/derive.py` (see the record-status note at the top of this section).
 
 ---
 
@@ -559,6 +603,10 @@ same incarnation) and gains four requirements from this analysis:
    `completion_tokens` and `finish_reason`.** Not content alone: at 256 tokens the content is empty
    (§5.1) and at 1024 the content hash is a length artefact (this addendum). The reasoning hash and
    the token count are where the signal is.
+   **Correction (2026-12-07, record repair):** this form is what `m3_dirty_arena.py` implements
+   (`h_a5`); it is **not** what `apu-determinism-20261203/det.py:227` computes — that is the
+   content-first form (see the correction under §2). The M3 run recorded both orderings per rep;
+   they agreed on all six graded reps.
 2. **Non-degeneracy guard on the reasoning channel**: refuse a cell whose `len(reasoning) == 0` on
    any rep (§5.1's rule, applied to the channel that actually carries the signal).
 3. **Report `cached_tokens` in-band per rep, so cold/warm is not confounded with clean/dirty.** The
@@ -568,6 +616,9 @@ same incarnation) and gains four requirements from this analysis:
 4. **The cheapest prompt remains the committed 88,093-char 32k prompt (sha `87a94251…`)**: the
    divergence band starts at ~126 chars (~30 tokens), so the existing repro discriminates without a
    180k window.
+   **Correction (2026-12-07, record repair):** the committed text is **88,171 chars** (`wc -c` of
+   `depths["32k"].text` in `prompts-fit.json`); "88,093" is wrong, the pinned sha `87a94251…` is
+   correct (see the correction under §2).
 
 ## A.6 What remains unproven
 

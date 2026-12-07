@@ -177,3 +177,20 @@ different prompts}.
 2. Serve-side launch/state tracing (FINDINGS gap #9) at 8k vs 2k: diff the kernel sequence and
    span/fork metadata between a clean (2k) and a divergent (8k) run — this is now the single
    discriminating experiment.
+
+---
+
+## Correction (2026-12-07, record repair — appended; nothing above changed)
+
+**The "Instrument (task item 3)" section above recommends a metric this lane's own code does not
+implement.** Its ≤2k recommendation is `sha256(reasoning + "\n===REASONING===\n" + content)`
+(reasoning-first), while this lane's pre-registered metric (`PLAN.md` §3 "Metrics (exact)") and the
+driver `det.py:227` both compute `sha256(content + "\n===REASONING===\n" + reasoning)`
+(content-first), and every committed receipt in `results/` is content-first. The two forms are
+different hash functions of the same pair; a reader following the Instrument section with `det.py`
+would hash the wrong one. No verdict in this lane is affected: the receipts were produced by the
+code's content-first form, and the defect lane's M3 control of 2026-12-07 recorded both orderings
+per rep and they agreed on all six graded reps
+(`apu-determinism-defect-20261206/M3-REPORT-20261207.md`). The reasoning-first form survives as
+the pre-registered decision observable of that lane (`M3-PREREG-20261207.md` P6, implemented as
+`h_a5` in `m3_dirty_arena.py`); see that lane's `FINDINGS.md` §2 correction block.

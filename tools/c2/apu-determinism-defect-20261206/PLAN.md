@@ -46,6 +46,13 @@ determinism test needs none of those to match.
 | reference deck | `tools/c2/apu-reference-diff-20261203/deck-inkling-2-mini-swift-loom.json` (its own preset: `rows 4`, `context_capacity 262144`, `prefill_capacity 4096`, `max_tokens 8192`, `draft_depth 3`, `continuation_epochs 1`, `prefix_cache_capacity 8`) | read 2026-12-06 |
 | prompt | `apu-determinism-20261203/results/prompts-fit.json` → `depths["32k"].text` (88,093 chars; 31,996 tokens **under arm A's tokenizer**; sha256 `87a94251db5946e4b67c0dbec7a3fe5ab8cf681eaad8918ca147a418bcf16569`) and `depths["2k"].text` (5,387 chars; 1,996 tokens; sha256 `e635c5f3808cce0e69b1386c12ed5b8c52c25fa9e460ce15bb664600997a281f`) | committed artifact, re-read 2026-12-06 |
 
+> **Correction (2026-12-07, record repair):** the prompt row's char counts do not match the
+> committed artifact. `depths["32k"].text` is **88,171 chars** (not 88,093) and `depths["2k"].text`
+> is **5,511 chars** (not 5,387) — both `wc -c` of the text as stored in
+> `apu-determinism-20261203/results/prompts-fit.json`, unchanged since its commit `ea9068d`. The
+> two pinned sha256 values in the row are correct. The token counts (31,996 / 1,996, arm A's
+> tokenizer) are separate measurements and are untouched. See `FINDINGS.md` §2's correction block.
+
 **The reference package is present on `strix-play` and absent on venus.** `~/models` exists on venus
 and is empty; the package was fetched to `strix-play` on 2026-12-03/04 and left in place inert
 (`apu-reference-diff-20261203/NOTES.md` §Restore: "Left in place (inert): reference package in
@@ -88,6 +95,14 @@ code never sent; this plan sends only what it means to send.
 
 Per rep: `h = sha256(reasoning_content + "\n===REASONING===\n" + content)`, and
 `cached = usage.prompt_tokens_details.cached_tokens`.
+
+> **Correction (2026-12-07, record repair):** the reasoning-first form above is this lane's
+> pre-registered observable, implemented by `m3_dirty_arena.py` (`h_a5`). The earlier lane's
+> instrument `apu-determinism-20261203/det.py:227` computes the content-first form
+> `sha256(content + marker + reasoning)`, matching that lane's own pre-registration and every
+> committed receipt there; it is **not** an implementation of this form. The M3 control recorded
+> both orderings per rep and they agreed (`M3-REPORT-20261207.md`). See `FINDINGS.md` §2's
+> correction block.
 
 **Decision, per arm:** `distinct(h)` over its 3 reps at 32k.
 
@@ -136,6 +151,12 @@ except D-void and D-null, and those are reported as failures rather than smoothe
 - **Not in scope:** the 4,096/4,097 epoch-vs-resource scan (`FINDINGS.md` §6 M1), the
   `--print_device_statistics` dispatch-count check (§6 M2), and the dirty-arena control (§6 M3).
   Each is cheaper than this window and each is a separate pre-registration.
+  **Update (2026-12-07, record repair):** the dirty-arena control is no longer unrun — it has its
+  own pre-registration and result: `M3-PREREG-20261207.md` (commit `ec10241`) and
+  `M3-REPORT-20261207.md`, verdict **`refuted`** (rule M3-B) for arm B at cap 16, with the
+  cache-cold limitation stated in the report (`lean-kernel:docs/50-OPEN-ITEMS.md` row 26). The M1
+  scan and the M2 dispatch-count check remain unrun and carry no receipt; this plan's D-A/D-B
+  separator (reference package `a0c2d09a…`) also remains unrun.
 
 ---
 
