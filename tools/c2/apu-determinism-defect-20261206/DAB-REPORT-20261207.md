@@ -169,20 +169,22 @@ B service was necessarily restarted to bring `c8ab834b…` back.
 | commit | what | relation to the first graded request (12:35:36Z) |
 |---|---|---|
 | `6f206ef` | `DAB-PREREG-20261207.md` + `dab_run.py` | **the pre-registration** |
-| `52c6975` | `save_text` returned `None` after the reference serve; commits the aborted run `20261207T122705Z` | before |
+| `52c6975` | `save_text` returned `None` after the reference serve; commits the aborted run `20261207T122705Z` plus the two dry-run preflights `20261207T122638Z`, `20261207T122651Z` | before |
 | `89f140a` | arm B restored (`serve_deck.sh dab-abort-restore`, ready 9 s, probe 391) | before |
-| `d46aea0` | release the lock server-side too (killing the ssh client left the remote `flock` held) — run `20261207T122958Z` aborted at the lock, no request sent | before |
+| `d46aea0` | release the lock server-side too (killing the ssh client left the remote `flock` held) — runs `20261207T122958Z` and `20261207T123150Z` aborted at the lock, no request sent | before |
 | `8db154f` | §6 L1 amended to the argv-form `flock` + verified release | before |
 | **window** | `results/20261207T123516Z` — the only run that fired graded requests | 12:35:36Z–12:36:14Z |
 | `aeb60fa` | the run's artifacts + `summary.json` | after |
 | `2184ce8` | `dab_run.py` lock-holder enumeration via `fuser` | after |
 
-No request was ever fired against an un-pre-registered configuration: the two aborted attempts
-(`20261207T122647Z`, `20261207T122958Z`) produced no `rows.jsonl`. The `summary.json` in `aeb60fa` was
-recomputed by `dab_run.py --resummarize` from that run's own `rows.jsonl`/`lock.json`/`restore.json`
-(the first `summary.json` had been written by a driver version whose L1 guard read the live lock handle
-after release and printed `D-void`); no new request was fired for the recomputation, and the rows and
-texts are byte-for-byte the ones the window produced.
+No request was ever fired against an un-pre-registered configuration: the attempts before
+`20261207T123516Z` were two dry-run preflights (`20261207T122638Z`, `20261207T122651Z`), one run that
+served the reference and crashed before any request (`20261207T122705Z`), and two lock refusals
+(`20261207T122958Z`, `20261207T123150Z`) — none of them produced a graded row. The `summary.json` in
+`aeb60fa` was recomputed by `dab_run.py --resummarize` from that run's own
+`rows.jsonl`/`lock.json`/`restore.json` (the first `summary.json` had been written by a driver version
+whose L1 guard read the live lock handle after release and printed `D-void`); no new request was fired
+for the recomputation, and the rows and texts are byte-for-byte the ones the window produced.
 
 ## 8. Friction
 
