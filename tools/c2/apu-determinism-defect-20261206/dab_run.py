@@ -155,8 +155,10 @@ class Driver:
         return path
 
     def save_text(self, name, text):
-        with open(os.path.join(self.out, name), "w") as fh:
+        path = os.path.join(self.out, name)
+        with open(path, "w") as fh:
             fh.write(text)
+        return path
 
     def add_row(self, row):
         self.rows.append(row)
