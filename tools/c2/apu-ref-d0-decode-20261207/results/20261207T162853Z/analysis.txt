@@ -1,0 +1,18 @@
+apu-ref-d0-decode-20261207 — analyzer output (protocol §5; 2 depth rows, decode only)
+arms: A=reference  Inkling-2-Mini-Swift-loom  llm.loom a0c2d09a893c3bb5 (f16 KV, draft_depth 0)  B=production Inkling-attnv2-pool64      llm.loom c8ab834bde52a74f (fp8 KV, draft_depth 0)
+blocks: 1=B 4=B 2=A 3=A  pairs=r(B1,A2),r(B4,A3)  ratio = metric_B / metric_A (r>1 => our program faster)
+
+depth metric          A(b2)    A(b3)    B(b1)    B(b4)  r(B1,A2)  r(B4,A3)   median verdict
+-------------------------------------------------------------------------------------------
+D32   decode_tps      34.65    35.33    35.96    35.08    1.0378    0.9929   1.0154 IND   
+D132  decode_tps      23.55    23.57    25.92    25.84    1.1006    1.0963   1.0985 WIN   
+
+per-pair spread (raw repeatability, %): D32=4.520, D132=0.395
+composite (geometric mean over depths): 1.0561   [MDE depth 0.070 / composite 0.035]
+VERDICT: SHIP  (rule 2: composite 1.0561 >= 1.035 and no depth LOSS)
+ts2_signal: not measurable in this window (decode-only; the flash2_* family incl. ts2 is prefill-only: scf.if %gemm, t>=64). Prefill evidence is imported from apu-ref-vs-fp8kv-20261207: P12 1.0263 IND, P78 0.9928 IND -> 'no prefill regression visible'
+
+same ratio measured with drafting UNEQUAL (reference d3 vs ours d0, apu-ref-vs-fp8kv-20261207 20261207T155547Z): D32=0.8365 D132=0.8517 composite 0.9230 REGRESS — its own §2 declared the decode half not attributable to the fp8 conversion
+depth D32: 1.0154 now vs 0.8365 then -> +21.38% from equalising draft_depth
+depth D132: 1.0985 now vs 0.8517 then -> +28.97% from equalising draft_depth
+our program's own drafter record (apu-test-tiers-20261206/records/d2_fixed.json): d0 29.45, d2 26.79, restored 30.05 — drafting costs this family ~9% (d0 29.45 -> d2 26.79), it does not buy 16%
