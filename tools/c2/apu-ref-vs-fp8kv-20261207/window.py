@@ -38,7 +38,7 @@ import analyze                                                    # the register
 
 HOST = "strix-play"
 SSH_TARGET = "austinsr@192.168.6.143"
-SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
+SSH_OPTS = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"]
 REPO_DIR = Path(os.path.dirname(os.path.abspath(__file__)))
 URL = "http://192.168.6.143:8402"            # the service listens on 0.0.0.0:8402
 
@@ -101,7 +101,7 @@ def ssh(cmd, timeout=120):
     """One remote command. Every box-side fact in this window comes from here or from http_get."""
     try:
         p = subprocess.run([*SSH_OPTS, SSH_TARGET, cmd], capture_output=True,
-                           text=True, timeout=timeout)
+                           text=True, timeout=timeout)   # argv form: no local shell quoting issues
         return p.returncode, p.stdout, p.stderr
     except subprocess.TimeoutExpired as e:
         out = e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")
