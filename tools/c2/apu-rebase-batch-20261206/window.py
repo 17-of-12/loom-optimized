@@ -6,6 +6,9 @@ from the sha-pinned candidate program, every failure path restoring arm A.
 
   preflight        host, units, the single-serve invariant, the arm-A program sha, port, dmesg
   block 1 (A)      measured against the service that is already running (no restart)
+  stage arm B      build the package from the source package the candidate program was written for
+                   (amendment 3), then gate on preflight.py - the package/candidate weight-policy
+                   compatibility check. A REFUSE aborts before any unit is touched.
   deploy arm B     serve_deck.sh <candidate deck> (the sanctioned swap route: unit backup + sha
                    sidecar -> render -> restart -> registration=ready -> compile errors -> real
                    completion -> revert on failure). Two failed attempts abort the window.
@@ -42,15 +45,27 @@ MODEL = "inkling-apu-pool64"
 SERVE_DECK_SH = "/home/austinsr/apu-scaling-20261203/serve_deck.sh"
 MEMORY_BYTES = "64gib"
 
-PROD_DECK = "/home/austinsr/loom-decks/inkling-apu-pool64.json"
-PROD_PKG = "/home/austinsr/models/Inkling-attnv2-pool64"
+# Every path the protocol registers is overridable by env, because attempts 1-4 each needed a
+# different arm-B package/deck pair and the only way to express that used to be editing the
+# constants (which then disagreed with what PROTOCOL.md said).
+PROD_DECK = os.environ.get("WINDOW_PROD_DECK", "/home/austinsr/loom-decks/inkling-apu-pool64.json")
+PROD_PKG = os.environ.get("WINDOW_PROD_PKG", "/home/austinsr/models/Inkling-attnv2-pool64")
 PROD_SHA = "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360"
 
-CAND_LLM = str(INCOMING / "llm.rebase-fp8.honest.loom")
+CAND_LLM = os.environ.get("WINDOW_CAND_LLM", str(INCOMING / "llm.rebase-fp8.honest.loom"))
 CAND_SHA = "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3"
-CAND_PKG = "/home/austinsr/models/Inkling-attnv2-pool64-rebasehonest"
-CAND_DECK = "/home/austinsr/loom-decks/inkling-apu-pool64-rebasehonest.json"
+CAND_STORAGE = os.environ.get("WINDOW_CAND_STORAGE", str(INCOMING / "storage.rebase-fp8.loom"))
 STORAGE_SHA = "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f"
+# PROTOCOL §2 + amendment 3: the arm-B package is built from the package whose declared weight
+# policy matches the candidate program (the Swift package - arm A's carries the p40 policy and the
+# service rejected the candidate against it with error.code 3), and PREFLIGHT_PY decides that
+# question before a unit is touched. See preflight.py / CONTROLS.md in this directory.
+CAND_PKG = os.environ.get("WINDOW_CAND_PKG",
+                          "/home/austinsr/models/Inkling-attnv2-pool64-rebasehonest")
+CAND_SOURCE = os.environ.get("WINDOW_CAND_SOURCE", PROD_PKG)
+CAND_DECK = os.environ.get("WINDOW_CAND_DECK",
+                           "/home/austinsr/loom-decks/inkling-apu-pool64-rebasehonest.json")
+PREFLIGHT_PY = os.environ.get("WINDOW_PREFLIGHT_PY", str(BASE / "preflight.py"))
 
 DEADLINE_MIN = 150
 DEPLOY_ATTEMPTS = 2
@@ -257,11 +272,59 @@ def selftest():
     return 0 if ok else 1
 
 
+def build_package(source, dest):
+    """Stage the arm-B package from `source` (the package whose weight policy the candidate
+    program was written for) by hardlink copy, then replace the program pair (llm.loom +
+    storage.loom) with the sha-pinned candidate files.
+
+    `cp -al` never duplicates the checkpoint (18 GB of .gguf come along as extra links to the same
+    inodes); a plain `cp -a`/`cp -r` is the fallback when source and dest are on different
+    filesystems. Every replacement is write-to-.new + `os.replace`: writing through a hardlink with
+    `cp` would edit the *source* package's file in place."""
+    if not os.path.isdir(source):
+        raise Abort("candidate source package %s does not exist" % source)
+    rc, _, err = sh("cp -al %s %s 2>/dev/null || cp -a %s %s || cp -r %s %s"
+                    % (source, dest, source, dest, source, dest), timeout=900)
+    if rc != 0:
+        raise Abort("staging %s -> %s failed: %s" % (source, dest, err[:400]))
+    for rel, src in (("program/llm.loom", CAND_LLM), ("program/storage.loom", CAND_STORAGE)):
+        if not os.path.isfile(src):
+            raise Abort("candidate file %s is not staged" % src)
+        tmp = os.path.join(dest, rel + ".new")
+        shutil.copyfile(src, tmp)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, os.path.join(dest, rel))          # replaces the link, never writes through
+    return "hardlink-copied from %s; program/llm.loom + program/storage.loom replaced" % source
+
+
+def package_preflight(pkg, program, label):
+    """Run the pre-deploy compatibility check (preflight.py) and return its report.
+
+    This is the check whose absence cost attempts 1-4: the candidate program and the package's
+    declared weight policy were never compared before the unit was swapped, so the service itself
+    was the first oracle and the revert cycle was ~20 min per attempt. A REFUSE here aborts the
+    window before anything is restarted."""
+    RESULTS.mkdir(parents=True, exist_ok=True)
+    out_json = RESULTS / ("%s-preflight.json" % label)
+    if not os.path.isfile(PREFLIGHT_PY):
+        raise Abort("preflight script %s is not staged" % PREFLIGHT_PY)
+    rc, out, err = sh("python3 %s --package %s --program %s --json %s" %
+                      (PREFLIGHT_PY, pkg, program, out_json), timeout=1800)
+    if rc not in (0, 1):
+        raise Abort("preflight for %s exited %d: %s" % (label, rc, (out + err)[:400]))
+    with open(out_json) as f:
+        report = json.load(f)
+    if rc == 1:
+        raise Abort("preflight refused %s: %s" % (label, report.get("reason", "no reason")))
+    return report
+
+
 def stage_candidate():
-    """PROTOCOL §2: copy the arm-A package, swap program/llm.loom for the sha-pinned candidate,
-    verify every other program file is byte-identical, then derive the arm-B deck (name unchanged,
+    """PROTOCOL §2 + amendment 3: stage the arm-B package from the package whose weight policy the
+    candidate was written for (default: the arm-A package), verify every other program file is
+    byte-identical to the source, gate on preflight.py, then derive the arm-B deck (name unchanged,
     only model.path and the notes differ)."""
-    st = {"ts": now()}
+    st = {"ts": now(), "source_package": CAND_SOURCE}
     if not os.path.isfile(CAND_LLM):
         raise Abort("candidate program %s is not staged" % CAND_LLM)
     if sha_file(CAND_LLM) != CAND_SHA:
@@ -270,34 +333,31 @@ def stage_candidate():
     if os.path.exists(CAND_PKG):
         st["package"] = "reused (already existed)"
     else:
-        rc, out, err = sh("cp -a %s %s || cp -r %s %s" % (PROD_PKG, CAND_PKG, PROD_PKG, CAND_PKG),
-                          timeout=600)
-        if rc != 0:
-            raise Abort("cp -a %s -> %s failed: %s" % (PROD_PKG, CAND_PKG, err[:400]))
-        st["package"] = "created by cp -a from %s" % PROD_PKG
-        tmp = CAND_PKG + "/program/llm.loom.new"
-        shutil.copyfile(CAND_LLM, tmp)
-        os.replace(tmp, CAND_PKG + "/program/llm.loom")
+        st["package"] = build_package(CAND_SOURCE, CAND_PKG)
     if sha_file(CAND_PKG + "/program/llm.loom") != CAND_SHA:
         raise Abort("arm B package llm.loom sha != %s" % CAND_SHA)
     if sha_file(CAND_PKG + "/program/storage.loom") != STORAGE_SHA:
         raise Abort("arm B storage.loom sha != the documented 5133094f...")
     drift = []
-    for root, dirs, files in os.walk(PROD_PKG + "/program"):
+    for root, dirs, files in os.walk(os.path.join(CAND_SOURCE, "program")):
         for f in files:
-            rel = os.path.relpath(os.path.join(root, f), PROD_PKG + "/program")
-            if rel == "llm.loom":
+            rel = os.path.relpath(os.path.join(root, f), os.path.join(CAND_SOURCE, "program"))
+            if rel in ("llm.loom", "storage.loom"):
                 continue
             if sh("test -e %s" % os.path.join(CAND_PKG, "program", rel), timeout=30)[0] != 0:
                 drift.append(rel + " (missing)")
                 continue
             if rel.endswith(".loom") or rel.endswith(".json"):
-                if sha_file(PROD_PKG + "/program/" + rel) != sha_file(CAND_PKG + "/program/" + rel):
+                if sha_file(os.path.join(CAND_SOURCE, "program", rel)) != \
+                        sha_file(os.path.join(CAND_PKG, "program", rel)):
                     drift.append(rel)
     st["other_program_files_identical"] = not drift
     st["drift"] = drift or None
     if drift:
         raise Abort("unexpected program drift in the arm-B package: %s" % drift)
+    # the gate that decides whether this package can host this program at all
+    st["preflight"] = package_preflight(CAND_PKG, CAND_LLM, "package")["verdict"]
+    st["preflight_report"] = "results/%s/package-preflight.json" % RESULTS.name
 
     # deck: identical to the production deck except model.path (+notes); `name` is left as-is so
     # the served model id is the same on both arms and no probe has to special-case an arm.
@@ -306,7 +366,8 @@ def stage_candidate():
     deck, problems = build_arm_deck(
         prod_deck, CAND_PKG,
         "(tools/c2/apu-rebase-batch-20261206) arm B of the batched window: llm.loom c8ab834b... "
-        "(rebased honest program), storage unchanged (5133094f...), no capacity field touched.")
+        "(rebased honest program) + storage 5133094f..., weights from %s (the package this program "
+        "was written for, preflight PASS), no capacity field touched." % CAND_SOURCE)
     if problems:
         raise Abort("arm-B deck rejected: %s" % "; ".join(problems))
     with open(CAND_DECK + ".new", "w") as f:

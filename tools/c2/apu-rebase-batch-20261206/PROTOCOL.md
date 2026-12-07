@@ -228,3 +228,48 @@ no change to any measured rule.
 
 See `REPORT.md` in this directory: the window is **void** — arm A measured (three blocks), arm B
 unsevable as staged (`error.code 3`, head weight-policy mismatch), arm A restored and verified.
+
+## 14. Amendment 3 (2026-12-07, unblocking): arm B's package is the Swift package, not arm A's
+
+Attempt 4 was void for one reason and it was not a service failure: the staged arm-B package carried
+**arm A's weights with arm B's program**. `out/llm.rebase-fp8.honest.loom` declares the q8 head
+(17 occurrences of the extent 492,106,752, zero of 259,275,168) while the arm-A package and every
+other package on the box carry the p40 policy (259,275,168), so registration refused it
+(`error.code 3`) and the pool guard restart-looped until the revert. §2's "arm B package = `cp -a`
+of the arm-A package with `llm.loom` swapped" was the wrong recipe for **this** candidate: that
+staging rule was inherited from `apu-f16-arena-20261206`, whose candidate *was* an arm-A-family
+program. The candidate's own family is the Swift package — `ref/ref.llm.loom`
+(`a0c2d09a893c3bb5…`, `ref/SOURCES.sha256`) is byte-identical to
+`/home/austinsr/models/Inkling-2-Mini-Swift-loom/program/llm.loom`, and the candidate declares the
+same 791 parameters at the same byte sizes as that package (`d1_mismatch: 0`).
+
+Three changes; **no measured rule, depth, tier, budget or arm-A artefact changes**:
+
+1. **`preflight.py`** (this directory) — the pre-deploy compatibility check that did not exist, and
+   whose absence cost four ~20-minute deploy-and-revert cycles. It parses the candidate program's
+   `command.parameter` extents and the package's declared weight policy (`weights.loom`,
+   `head_weights.loom`, the package's own program table, the checkpoint headers via `model.json`)
+   and refuses with a one-line reason **before** the service is touched. Its two registered
+   controls — arm A's package + this candidate → REFUSE with the service's exact sentence, and the
+   Swift package + this candidate → PASS — are pasted in `CONTROLS.md`, together with an 11-case
+   hermetic `--selftest`. `window.py` now runs it as a hard gate in `stage_candidate()`.
+2. **Arm B's package** (supersedes the §2 row) —
+   `/home/austinsr/apu-rebase-batch-20261206/armb-swift`: a hardlink copy of the Swift package
+   (`model.json`, `llm_config.json`, `tokenizer.json`, `weights.loom`, `head_weights.loom`,
+   `weights/*.gguf`, `program/{control,prepare,service,vision_*}.loom`) with the program pair
+   replaced by the candidate's `program/llm.loom` (`c8ab834b…`) and `program/storage.loom`
+   (`5133094f…`) — the pair the rebase lane produced and the arena gate passed with. The per-file
+   sha256 inventory recorded before deploying is `results/<attempt>/package-preflight.json`.
+   `window.py`'s paths are now env-overridable (`WINDOW_CAND_PKG`, `WINDOW_CAND_SOURCE`,
+   `WINDOW_CAND_DECK`, `WINDOW_CAND_LLM`, `WINDOW_CAND_STORAGE`, `WINDOW_PROD_*`,
+   `WINDOW_PREFLIGHT_PY`) so an amendment of this kind does not require editing the driver, and
+   `stage.sh` ships `preflight.py` and `storage.rebase-fp8.loom` alongside `window.py`.
+3. **Arm B's deck** — same file path as §2 registered
+   (`/home/austinsr/loom-decks/inkling-apu-pool64-rebasehonest.json`), still derived from the arm-A
+   deck with only `model.path` (→ the scratch package) and the notes stamp differing, `name` still
+   `inkling-apu-pool64`. No capacity field touched.
+
+The protocol's measurement side is untouched: the four depths of §3 (as corrected by amendment 1),
+the record-before-enforce rule of amendment 2, the A B B A block order, the single-serve invariant,
+the swap route and `analyze.py`'s acceptance rules are exactly as registered. What changes is only
+*which package arm B is deployed from* and *that the pairing is proven before the deploy*.
