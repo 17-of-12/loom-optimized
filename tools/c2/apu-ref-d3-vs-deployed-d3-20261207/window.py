@@ -750,7 +750,7 @@ def main():
     try:
         run["preflight"] = preflight()
         _state["preflight"] = run["preflight"]
-        ss_snapshot("before")
+        run["ss_before"] = ss_snapshot("before")["peers"]
         # A(block 1) -> B(blocks 2,3) -> A(block 4) -> restore. Each arm is exactly one service
         # incarnation; block 3 reuses arm B's, so the window costs two arm switches (§4).
         run["serve_arm_a_block1"] = serve_step(STEP["block_1"])
