@@ -26,6 +26,7 @@ from a record, and that the sentence carrying it still exists.
 | `draft` | `tools/c2/apu-test-tiers-20261206/records/d2_fixed.json` | decode tok/s at depth 0 and 2, acceptance, cost |
 | `tiers` | `tools/c2/apu-test-tiers-20261206/records/tier_result.json` | wall time for four request shapes |
 | `official` | `tools/c2/apu-official-bench-20261206/records/{summary,concurrency}.csv` | both arms of the official export: prefill, decode, four-stream |
+| `m3` / `m3rows` | `tools/c2/apu-determinism-defect-20261206/results/20261207T113201Z/{summary.json,rows.jsonl}` | determinism lane: the dirty-arena control's hash sets, pattern tokens and cold/warm ttft — the M3 refutation on arm B |
 
 The official export is registered **per arm** (`drafted`, `undrafted`) because comparing our
 undrafted figure against their drafted one is exactly how the 3x error happened.

@@ -52,6 +52,22 @@ the official undrafted arm measures 47.5 tokens per second of decode at 2,000 to
 Registering both arms is the point: our earlier comparison took our undrafted figure against the
 drafted arm and reported a ratio three times too large.
 
+## The dirty-arena control — determinism lane, arm B (2026-12-07)
+
+| quantity | value |
+|---|---|
+| distinct output hashes, pre-fill / post-fill triple | 1 / 1 |
+| pattern tokens written between the triples | 128,048 |
+| graded prompt tokens, server-measured | 32,011 |
+| reasoning chars, every graded rep | 772 |
+| time to first token, cold rep / warm-rep mean, s | 14.8 / 1.9 |
+
+writing 128,048 pattern tokens of fresh K/V into the pool between the two graded triples changed the output by nothing — the pre and post hash sets are identical, one distinct hash each — so on arm B the graded output does not depend on bytes other requests left in the arena, refuting the M3 stale-read candidate; the limitation is that at the live prefix-cache capacity only one of the six graded reps was cache-cold
+
+The control's pre-registration (commit `ec10241`, before the first graded request), the per-rep
+rows and the restore proof are `tools/c2/apu-determinism-defect-20261206/` (run `20261207T113201Z`);
+the verdict's scope and the cache-cold limitation are stated in `M3-REPORT-20261207.md`.
+
 ## The target this publication binds
 
 a decode target of 76.8 tokens per second, against a ceiling of 98.5.

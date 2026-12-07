@@ -43,6 +43,8 @@ RECEIPTS = [
     ("r.tiers", "tools/c2/apu-test-tiers-20261206/records/tier_result.json", "APU production-deck wall times by request shape"),
     ("r.official_summary", "tools/c2/apu-official-bench-20261206/records/summary.csv", "official loom-bench export: prefill/decode/acceptance by input length"),
     ("r.official_concurrency", "tools/c2/apu-official-bench-20261206/records/concurrency.csv", "official loom-bench export: four-stream aggregate, drafted and undrafted"),
+    ("r.m3_summary", "tools/c2/apu-determinism-defect-20261206/results/20261207T113201Z/summary.json", "determinism lane M3 dirty-arena control: per-condition output-hash sets, fill guards, decision rule (arm B, strix-play, 2026-12-07)"),
+    ("r.m3_rows", "tools/c2/apu-determinism-defect-20261206/results/20261207T113201Z/rows.jsonl", "determinism lane M3 dirty-arena control: per-request rows (cached tokens, ttft, reasoning length)"),
 ]
 
 
@@ -151,6 +153,82 @@ def official() -> dict:
     return out
 
 
+def m3() -> tuple[dict, dict]:
+    """The determinism lane's dirty-arena control (M3), run 2026-12-07 on arm B, strix-play.
+    The verdict the record carries is a refutation: after a known amount of intervening pool
+    writes the graded output hash set is unchanged (rule M3-B). Every registered figure is
+    recomputed here from the two committed records; a record that does not carry the shape the
+    claim states is a named error, never a silent substitution."""
+    base = "tools/c2/apu-determinism-defect-20261206/results/20261207T113201Z"
+    sp = ROOT / f"{base}/summary.json"
+    rp = ROOT / f"{base}/rows.jsonl"
+    for p_ in (sp, rp):
+        if not p_.exists():
+            fail(f"the M3 control record {p_.name} is missing")
+    d = json.loads(sp.read_text())
+    for key in ("P_pre_hashes", "Q_post_hashes", "distinct_pre", "distinct_post",
+                "overlap", "guards", "guards_ok", "rule", "runid"):
+        if key not in d:
+            fail(f"the M3 summary has no {key}")
+    if not d["guards_ok"]:
+        fail("the M3 summary reports guards_ok=false; it is not a verdict record")
+    if not str(d["rule"]).startswith("M3-B"):
+        fail(f"the M3 rule is {d['rule']!r}; the registered claim binds the M3-B refutation")
+    if len(set(d["P_pre_hashes"])) != d["distinct_pre"]:
+        fail("M3 summary: distinct_pre disagrees with its own hash list")
+    if len(set(d["Q_post_hashes"])) != d["distinct_post"]:
+        fail("M3 summary: distinct_post disagrees with its own hash list")
+    if set(d["P_pre_hashes"]) & set(d["Q_post_hashes"]) != set(d["overlap"]):
+        fail("M3 summary: the overlap list disagrees with the two hash sets")
+    fills = sorted(k for k in d["guards"] if k.startswith("FILL"))
+    if fills != ["FILL/A", "FILL/B"]:
+        fail(f"M3 fill guards are {fills}, expected ['FILL/A', 'FILL/B']")
+    fill_tokens = {}
+    for k in fills:
+        t = d["guards"][k].get("prompt_tokens")
+        if t is None:
+            fail(f"M3 fill guard {k} carries no prompt_tokens")
+        fill_tokens[k] = int(t)
+    rows = [json.loads(line) for line in rp.read_text().splitlines() if line.strip()]
+    graded = [r for r in rows if r.get("condition") in ("PRE", "POST")]
+    if len(graded) != 6:
+        fail(f"the M3 rows carry {len(graded)} graded rows, expected 6")
+    for field in ("prompt_tokens", "len_reasoning", "h_a5", "cached_tokens", "ttft_s"):
+        if any(field not in r for r in graded):
+            fail(f"an M3 graded row has no {field}")
+    if len({r["prompt_tokens"] for r in graded}) != 1:
+        fail("M3 graded rows disagree about the prompt token count")
+    if len({r["len_reasoning"] for r in graded}) != 1:
+        fail("M3 graded rows disagree about the reasoning length")
+    if len({r["h_a5"] for r in graded}) != 1:
+        fail("M3 graded rows do not all carry one hash; the registered claim binds one")
+    cold = [r for r in graded if r["cached_tokens"] == 0]
+    warm = [r for r in graded if r["cached_tokens"] > 0]
+    if len(cold) != 1:
+        fail(f"M3 rows carry {len(cold)} cache-cold reps; the registered claim binds exactly one")
+    if not warm:
+        fail("M3 rows carry no cache-warm rep; the cache-cold limitation is undefined")
+    summary_raw = {
+        "fill_a_tokens": fill_tokens["FILL/A"],
+        "fill_b_tokens": fill_tokens["FILL/B"],
+        "distinct_pre": int(d["distinct_pre"]),
+        "distinct_post": int(d["distinct_post"]),
+        "pre_hashes": list(d["P_pre_hashes"]),
+        "post_hashes": list(d["Q_post_hashes"]),
+        "rule": d["rule"],
+        "runid": d["runid"],
+    }
+    rows_raw = {
+        "graded_prompt_tokens": int(graded[0]["prompt_tokens"]),
+        "reasoning_chars": int(graded[0]["len_reasoning"]),
+        "graded_reps": len(graded),
+        "cold_reps": len(cold),
+        "cold_ttft_s": cold[0]["ttft_s"],
+        "warm_ttft_s": [r["ttft_s"] for r in warm],
+    }
+    return summary_raw, rows_raw
+
+
 def f1(x: float) -> str:
     return f"{x:.1f}"
 
@@ -158,6 +236,20 @@ def f1(x: float) -> str:
 def build() -> dict[str, str]:
     """Return {relative path: file content} for the four registries and the rendering."""
     rl, dr, tr, of = roofline(), draft(), tiers(), official()
+    m3s, m3r = m3()
+    m3_context = ("strix-play loom-serve-apu MainPID 549615 (never restarted by the control), "
+                  "arm B program c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3, "
+                  "live deck 890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d "
+                  "(prefix_cache_capacity 16, prefill_capacity 4096, draft_depth 0), committed 32k "
+                  "prompt sha256 87a94251db5946e4b67c0dbec7a3fe5ab8cf681eaad8918ca147a418bcf16569, "
+                  "max_tokens 256, temperature 0, run 20261207T113201Z on 2026-12-07, "
+                  "pre-registration M3-PREREG-20261207.md commit ec10241")
+    m3_claim = (f"writing {m3s['fill_a_tokens'] + m3s['fill_b_tokens']:,} pattern tokens of fresh "
+                f"K/V into the pool between the two graded triples changed the output by nothing "
+                f"\u2014 the pre and post hash sets are identical, one distinct hash each \u2014 so on "
+                f"arm B the graded output does not depend on bytes other requests left in the "
+                f"arena, refuting the M3 stale-read candidate; the limitation is that at the live "
+                f"prefix-cache capacity only one of the six graded reps was cache-cold")
 
     numbers = []
     blocks = []
@@ -183,6 +275,8 @@ def build() -> dict[str, str]:
         "draft": "strix-play, production program BF, 38,426-token prompt, temperature 1.0, 8-vs-256-token delta over two warm requests; deck inkling-apu-d2 (draft_depth 2, prefix cache 2) against inkling-apu-pool64 (draft_depth 0)",
         "tiers": "strix-play, production deck inkling-apu-pool64 (rows 4, context 196,608, prefix cache 16), posts to /v1/chat/completions at temperature 0 or 1 as recorded, wall clock in seconds",
         "official": "loom-fun/loom-bench inkling/2026-12-02-91ce55f0, model revision 91ce55f0, SDK hrx_loom 0.3.0 from PyPI, AMD Ryzen AI Max+ 395 / Radeon 8060S, sampling temperature 1.0",
+        "m3": m3_context,
+        "m3rows": m3_context,
     }
 
     roofline_entries = [(f"m.roofline.{name}.{field}", rl[name][field], f1(rl[name][field]))
@@ -223,6 +317,22 @@ def build() -> dict[str, str]:
                      "c4_drafted", "c4_undrafted")]
           + [("m.official.c4_trials_undrafted", of["c4_trials_undrafted"], str(of["c4_trials_undrafted"]))])
 
+    warm_ttft_mean = round(sum(m3r["warm_ttft_s"]) / len(m3r["warm_ttft_s"]), 3)
+    block("m3", "r.m3_summary",
+          dict(m3s),
+          [("m3.pattern_tokens", m3s["fill_a_tokens"] + m3s["fill_b_tokens"],
+            f"{m3s['fill_a_tokens'] + m3s['fill_b_tokens']:,}"),
+           ("m3.distinct_pre", m3s["distinct_pre"], str(m3s["distinct_pre"])),
+           ("m3.distinct_post", m3s["distinct_post"], str(m3s["distinct_post"]))],
+          {"m3.pattern_tokens": "raw.fill_a_tokens + raw.fill_b_tokens"})
+    block("m3rows", "r.m3_rows",
+          dict(m3r, warm_ttft_mean=warm_ttft_mean),
+          [("m3rows.graded_prompt_tokens", m3r["graded_prompt_tokens"], f"{m3r['graded_prompt_tokens']:,}"),
+           ("m3rows.reasoning_chars", m3r["reasoning_chars"], str(m3r["reasoning_chars"])),
+           ("m3rows.cold_ttft_s", m3r["cold_ttft_s"], f1(m3r["cold_ttft_s"])),
+           ("m3rows.warm_ttft_mean", warm_ttft_mean, f1(warm_ttft_mean))],
+          {"m3rows.warm_ttft_mean": "round(sum(raw.warm_ttft_s) / len(raw.warm_ttft_s), 3)"})
+
     claims = [
         {
             "id": "c.draft-head",
@@ -257,9 +367,16 @@ def build() -> dict[str, str]:
             "context": contexts["official"],
             "where": ["record"],
         },
+        {
+            "id": "c.m3-refuted",
+            "text": m3_claim,
+            "metrics": ["m3.pattern_tokens", "m3.distinct_pre", "m3.distinct_post"],
+            "context": m3_context,
+            "where": ["record"],
+        },
     ]
 
-    doc = render(rl, dr, tr, of)
+    doc = render(rl, dr, tr, of, m3s, m3r, warm_ttft_mean, m3_claim)
     receipts = [{"id": rid, "path": rel, "sha256": sha256_of(ROOT / rel), "how": how}
                 for rid, rel, how in RECEIPTS]
 
@@ -305,7 +422,8 @@ def build() -> dict[str, str]:
     }
 
 
-def render(rl: dict, dr: dict, tr: dict, of: dict) -> str:
+def render(rl: dict, dr: dict, tr: dict, of: dict,
+           m3s: dict, m3r: dict, warm_ttft_mean: float, m3_claim: str) -> str:
     rows = [
         ("decode (short context)", "decode_tps"),
         ("decode at 196K", "decode_tps_196k"),
@@ -369,6 +487,22 @@ the official undrafted arm measures {f1(of['decode_2000_undrafted'])} tokens per
 Registering both arms is the point: our earlier comparison took our undrafted figure against the
 drafted arm and reported a ratio three times too large.
 
+## The dirty-arena control — determinism lane, arm B (2026-12-07)
+
+| quantity | value |
+|---|---|
+| distinct output hashes, pre-fill / post-fill triple | {m3s['distinct_pre']} / {m3s['distinct_post']} |
+| pattern tokens written between the triples | {m3s['fill_a_tokens'] + m3s['fill_b_tokens']:,} |
+| graded prompt tokens, server-measured | {m3r['graded_prompt_tokens']:,} |
+| reasoning chars, every graded rep | {m3r['reasoning_chars']} |
+| time to first token, cold rep / warm-rep mean, s | {f1(m3r['cold_ttft_s'])} / {f1(warm_ttft_mean)} |
+
+{m3_claim}
+
+The control's pre-registration (commit `ec10241`, before the first graded request), the per-rep
+rows and the restore proof are `tools/c2/apu-determinism-defect-20261206/` (run `20261207T113201Z`);
+the verdict's scope and the cache-cold limitation are stated in `M3-REPORT-20261207.md`.
+
 ## The target this publication binds
 
 a decode target of {f1(rl['decode_tps']['target'])} tokens per second, against a ceiling of {f1(rl['decode_tps']['ceiling'])}.
@@ -392,7 +526,7 @@ REASONS = {
     "2": "a drafter depth, a configuration value; its measured effect is bound",
     "3": "the drafter's layer count from the model card, not a measurement",
     "8": "the drafter's trained block size from the model card, not a measurement",
-    "2026": "the publication year, not a measurement",
+    "2026": "the publication year and the dirty-arena control's run date, not a measurement",
     "06": "the publication month, not a measurement",
     "12": "the publication day, not a measurement",
     "1": "the registry schema version, not a measurement",
