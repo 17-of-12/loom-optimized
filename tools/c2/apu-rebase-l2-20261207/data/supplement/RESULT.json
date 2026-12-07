@@ -1,0 +1,243 @@
+{
+ "cell": {
+  "ceiling_reason": "the service context capacity is 196,608 tokens (recorded in l2prompts.json and in /v1/status) and this prompt occupies 179,977, so 16,631 tokens remain for a completion; 8192 is the largest power-of-two budget that keeps the escalation unambiguous, and above it the cell cannot be settled by raising max_tokens at all",
+  "depth": "180k",
+  "fitted_tokens": 179977,
+  "key": "n",
+  "kind": "needle",
+  "max_tokens_ceiling": 8192,
+  "note": "Same prompt file, same per-row sha as the parent window (verified by sha, not by eye): the supplement re-runs the identical prompt text at a different max_tokens, so nothing about the request changes except the budget.",
+  "prompt_chars": 495882,
+  "prompt_sha256": "f65204af3ee81b18214afd54a51e5d2b23c6c53c62ae5c3879beed775504384e",
+  "registered_answer": "INKLING-NEEDLE-273",
+  "registered_answer_sha256": "57b8d0683a2e8cdb4886bf483b1c281c1cd06688a6ff4a8430ea34c2aab556e8",
+  "registered_answer_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+  "request_set_sha256": "4bd4d1317fbb5942090c6c004cbd2a600bf569ce9992fbb805aca7958fbd4686"
+ },
+ "id": "sup-180k-n-2048",
+ "params": {
+  "differs_from_parent_only_in": "max_tokens (parent registered 1024). Every other parameter is byte-for-byte the parent's params block, and the prompt sha is the parent's registered per-row sha.",
+  "gap_s": 5,
+  "identical_between_arms": true,
+  "max_tokens": 2048,
+  "min_p": 0.0,
+  "stream": true,
+  "stream_options": {
+   "include_usage": true
+  },
+  "temperature": 0.0,
+  "timeout_s": 1800,
+  "top_k": 20,
+  "top_p": 1.0,
+  "why_2048": "The only unanswerable rep (arm A r3) consumed the entire 1024-token budget in the reasoning channel without emitting content, so 1024 is proven insufficient on arm A for this prompt; the same arm completed at 381 and 552 tokens in its other two reps. 2048 doubles the budget, is a power of two above the observed 1024-token truncation point, and fits the 196,608-token context capacity with 179,977 prompt tokens (16,631 tokens of headroom), so the max_tokens cap and the context ceiling cannot be confused. The alternative (re-running the whole ladder at 4096, as apu-l2-bisect-20261204 step 5 did) costs ~8 h per arm and is not what the task asks for."
+ },
+ "parent_cell_evidence": {
+  "A": [
+   {
+    "completion_tokens": 381,
+    "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+    "finish_reason": "stop",
+    "rep": 1,
+    "tag": "l2-a-180k-n-r1"
+   },
+   {
+    "completion_tokens": 552,
+    "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+    "finish_reason": "stop",
+    "rep": 2,
+    "tag": "l2-a-180k-n-r2"
+   },
+   {
+    "completion_tokens": 1024,
+    "content_sha_ws": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "finish_reason": "length",
+    "reasoning_chars": 4223,
+    "reasoning_contains_answer": true,
+    "rep": 3,
+    "tag": "l2-a-180k-n-r3"
+   }
+  ],
+  "B": [
+   {
+    "completion_tokens": 390,
+    "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+    "finish_reason": "stop",
+    "rep": 1,
+    "tag": "l2-b-180k-n-r1"
+   },
+   {
+    "completion_tokens": 390,
+    "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+    "finish_reason": "stop",
+    "rep": 2,
+    "tag": "l2-b-180k-n-r2"
+   },
+   {
+    "completion_tokens": 390,
+    "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+    "finish_reason": "stop",
+    "rep": 3,
+    "tag": "l2-b-180k-n-r3"
+   }
+  ],
+  "reading": "6 of the parent's 6 reps for this cell carry either the identical content hash (5) or an empty capped stream with the answer present in the reasoning channel (1). The supplement re-measures the cell instead of re-reading it."
+ },
+ "reason": "all 6 reps answered with content_sha_ws 99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+ "reps": [
+  {
+   "arm": "A",
+   "cached_tokens": 0,
+   "completion_tokens": 969,
+   "content": "INKLING-NEEDLE-273",
+   "content_sha256": "57b8d0683a2e8cdb4886bf483b1c281c1cd06688a6ff4a8430ea34c2aab556e8",
+   "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+   "expected_in_reasoning": true,
+   "finish": "stop",
+   "full_sha256": "44bd3cb3ddf3d5c6d421b1cc48f52aa2519abcafdc070d802f6da07a6b95b0fe",
+   "has_expected": true,
+   "live_sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360",
+   "ok": true,
+   "prompt_tokens": 179992,
+   "reasoning_chars": 3930,
+   "rep": 1,
+   "tag": "sup-a-180k-n-r1",
+   "ttft_ms": 167998.3,
+   "utc": "2026-12-07T10:09:27Z",
+   "wall_ms": 210398.6
+  },
+  {
+   "arm": "A",
+   "cached_tokens": 176128,
+   "completion_tokens": 552,
+   "content": "INKLING-NEEDLE-273",
+   "content_sha256": "57b8d0683a2e8cdb4886bf483b1c281c1cd06688a6ff4a8430ea34c2aab556e8",
+   "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+   "expected_in_reasoning": true,
+   "finish": "stop",
+   "full_sha256": "0bfd564881f6825dde39dc09187632d97f4dfa112deabffd8e6d063d2f633ae3",
+   "has_expected": true,
+   "live_sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360",
+   "ok": true,
+   "prompt_tokens": 179992,
+   "reasoning_chars": 2168,
+   "rep": 2,
+   "tag": "sup-a-180k-n-r2",
+   "ttft_ms": 5412.0,
+   "utc": "2026-12-07T10:10:01Z",
+   "wall_ms": 29557.2
+  },
+  {
+   "arm": "A",
+   "cached_tokens": 176128,
+   "completion_tokens": 360,
+   "content": "INKLING-NEEDLE-273",
+   "content_sha256": "57b8d0683a2e8cdb4886bf483b1c281c1cd06688a6ff4a8430ea34c2aab556e8",
+   "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+   "expected_in_reasoning": true,
+   "finish": "stop",
+   "full_sha256": "2ed6552ec95814c43d1c46fd63b4911359da3ed7825fd3bf649acd74d0c911fd",
+   "has_expected": true,
+   "live_sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360",
+   "ok": true,
+   "prompt_tokens": 179992,
+   "reasoning_chars": 1401,
+   "rep": 3,
+   "tag": "sup-a-180k-n-r3",
+   "ttft_ms": 5504.1,
+   "utc": "2026-12-07T10:10:28Z",
+   "wall_ms": 21416.4
+  },
+  {
+   "arm": "B",
+   "cached_tokens": 0,
+   "completion_tokens": 390,
+   "content": "INKLING-NEEDLE-273",
+   "content_sha256": "57b8d0683a2e8cdb4886bf483b1c281c1cd06688a6ff4a8430ea34c2aab556e8",
+   "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+   "expected_in_reasoning": true,
+   "finish": "stop",
+   "full_sha256": "487874566c11fffe08543a45ee1f178f8ad42c575e2412786dd9b0ad86e28fab",
+   "has_expected": true,
+   "live_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "ok": true,
+   "prompt_tokens": 179992,
+   "reasoning_chars": 1417,
+   "rep": 1,
+   "tag": "sup-b-180k-n-r1",
+   "ttft_ms": 134916.3,
+   "utc": "2026-12-07T10:13:17Z",
+   "wall_ms": 152304.1
+  },
+  {
+   "arm": "B",
+   "cached_tokens": 176128,
+   "completion_tokens": 390,
+   "content": "INKLING-NEEDLE-273",
+   "content_sha256": "57b8d0683a2e8cdb4886bf483b1c281c1cd06688a6ff4a8430ea34c2aab556e8",
+   "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+   "expected_in_reasoning": true,
+   "finish": "stop",
+   "full_sha256": "487874566c11fffe08543a45ee1f178f8ad42c575e2412786dd9b0ad86e28fab",
+   "has_expected": true,
+   "live_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "ok": true,
+   "prompt_tokens": 179992,
+   "reasoning_chars": 1417,
+   "rep": 2,
+   "tag": "sup-b-180k-n-r2",
+   "ttft_ms": 4639.6,
+   "utc": "2026-12-07T10:13:44Z",
+   "wall_ms": 22030.6
+  },
+  {
+   "arm": "B",
+   "cached_tokens": 176128,
+   "completion_tokens": 390,
+   "content": "INKLING-NEEDLE-273",
+   "content_sha256": "57b8d0683a2e8cdb4886bf483b1c281c1cd06688a6ff4a8430ea34c2aab556e8",
+   "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+   "expected_in_reasoning": true,
+   "finish": "stop",
+   "full_sha256": "487874566c11fffe08543a45ee1f178f8ad42c575e2412786dd9b0ad86e28fab",
+   "has_expected": true,
+   "live_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "ok": true,
+   "prompt_tokens": 179992,
+   "reasoning_chars": 1417,
+   "rep": 3,
+   "tag": "sup-b-180k-n-r3",
+   "ttft_ms": 4628.8,
+   "utc": "2026-12-07T10:14:11Z",
+   "wall_ms": 22042.9
+  }
+ ],
+ "restore_check": {
+  "compile_errors": 0,
+  "content_391": "391",
+  "deck_sha256": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+  "dmesg": {
+   "count": 0,
+   "last": null
+  },
+  "has_391": true,
+  "memory_bytes": "64gib",
+  "models": [
+   "inkling-apu-pool64"
+  ],
+  "models_non_empty": true,
+  "program_sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360",
+  "program_sha_ok": true,
+  "rec": "restore-check",
+  "registration": "ready",
+  "serve_processes": [
+   "543704"
+  ],
+  "units_active": [
+   "active",
+   "active"
+  ],
+  "utc": "2026-12-07T10:14:29Z"
+ },
+ "utc": "2026-12-07T10:14:29Z",
+ "verdict": "EQUAL"
+}

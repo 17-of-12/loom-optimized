@@ -306,6 +306,7 @@ def phase_all(sup):
     res = assess(sup)
     with open(os.path.join(SUP_DATA, "RESULT.json")) as fh:
         assert json.load(fh)["verdict"] == res["verdict"]
+    parent_shas(sup, "after")
     return 0 if res["verdict"] != "INCOMPLETE" else 1
 
 
