@@ -454,3 +454,125 @@ That is a structural blind spot, not a tuning problem, and nothing in the kit sa
 window recommended a content-only hash that hashes the empty string in 39/39 rows and would have
 passed unconditionally (§5.1). A `--require-nonempty` guard on `determinism.py`/`consistency.py`, or
 an assertion that `distinct(text) >= 2` implies a non-degenerate observable, would have caught it.
+
+---
+
+# Addendum — 2026-12-07: the same signature in sequential form on the BF successor program (`854354a3…`); the 180K cap-flip is the tail of the known variation, not a new defect
+
+**Written:** 2026-12-07, on venus, **read-only** — no ssh, no service command, no card, no compile.
+Every number below is read from committed artifacts and re-derived by `l2-addendum-analysis.py`
+(this directory, sha256 `ca222fae…`) against `tools/c2/apu-rebase-l2-20261207/data/records.jsonl`
+(sha256 `2e7ded7f5a97daf6ed676412f0551b3f27ad060c73f038095a74bbb7dd45691f`, the pin in that window's
+`PROVENANCE`; re-hashed this window). The addendum is append-only; nothing above it is changed.
+
+## A.1 What was observed
+
+The L2 content-equivalence ladder (`apu-rebase-l2-20261207`, strix-play, 270 **sequential** requests,
+`temperature 0.0` in-band on every record, `max_tokens 1024`, prefix cache live in-band — `cached_tokens`
+goes 0 → 4096 between rep 1 and reps 2/3 in every deep cell) produced, at 180k key `n` (needle), on
+arm A (BF successor, program `854354a3…` = "B + far port", deployed 2026-12-05,
+`apu-bf-deploy-20261205/REPORT.md:25`):
+
+| rep | finish | completion_tokens | cached | reasoning chars | content |
+|---|---|---|---|---|---|
+| 1 | stop | 381 | 0 | 1511 | `INKLING-NEEDLE-273` |
+| 2 | stop | 552 | 4096 | 2168 | `INKLING-NEEDLE-273` |
+| 3 | **length** | **1024 (cap)** | 4096 | 4223 | *(empty — needle present inside the reasoning, verified `'INKLING-NEEDLE-273' in reasoning == True`)* |
+
+First reasoning-char difference: rep1×rep2 at **641**, rep1×rep3 at **937**, rep2×rep3 at **641** —
+so reps 1 and 3 share `[0,937)` and rep 2 forks at 641; **rep2 vs rep3 have equal `cached` (4096,
+same path) and still diverge**. Arm B at the same cell: 390 tok ×3, reasoning 1417 chars ×3,
+bit-identical. Content where both arms complete: `content_sha_ws = 99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3`
+on A rep1, A rep2 and B rep1/2/3 (`data/GATE.json`).
+
+## A.2 The discriminating census (CPU, committed records)
+
+First reasoning-char difference across the three reps, all 45 cells per arm:
+
+- **Arm A: 29 of the 30 multi-epoch cells are not reasoning-identical** — 32k: 15/15, 180k: 14/15
+  (the stable one is `m5-s255`); 2k: 0/15 (bit-identical: `a` 231×3 @ 768 reasoning chars,
+  `n` 579×3 @ 2321 chars). Dominant band on the open-ended keys is **126–352 chars**, with the values
+  **177 and 185 recurring exactly** — the same numbers `results/matrix.txt` recorded for the original
+  defect (`reasoning@177`, `reasoning@185`, band 126–367 per §4). The answer keys diverge too at
+  32k/180k (32k `a`: first diff at char **13**, "The user has provided…" vs "The user has a long…";
+  180k `a`: 582/832).
+- **Arm B: 3 of 30** (180k `m5-s255`, 180k `m6-s256`, 32k `m11-s241`), all open-ended, all the same
+  shape: rep1 ≡ rep3 bit-identical, rep 2 forks at char 220/225/277. B's answer keys are
+  bit-stable at every depth.
+- Every divergence in both arms is **tie-break-shaped**: a long bit-identical reasoning prefix
+  (13–937 chars ≈ 3–235 tokens), then a fork at a semantic decision point ("It's a marker…" vs
+  "It's a secret needle maybe a token…"), with one branch sometimes wandering past the token budget.
+  None is an early whole-output divergence of the kind sampling would produce.
+
+## A.3 Verdict — same defect class, not client-side (`tested`, scope: records `2e7ded7f…`, 270 requests)
+
+1. **Client-side (temperature ignored / sampling default): `refuted`.** `temperature 0.0` is in-band
+   on all 270 records (plus `top_p 1.0, top_k 20, min_p 0.0` — greedy-compatible; `PROVENANCE`).
+   A sampled path cannot produce 641–937 chars of bit-identical reasoning and then fork at a
+   paraphrase tie-break; and if temperature were being ignored the 2k cells would vary too — they are
+   bit-identical on both arms. The §3 cap0 receipts (cache fully off, same program lineage) showed the
+   same divergence, so no client parameter explains those either.
+2. **Prefix-cache interaction as cause: `refuted`.** The rep2×rep3 pair at 180k `n` has equal
+   `cached` (4096) — a same-path divergence, exactly the class `consistency.py:70-74` cannot excuse
+   (§1a) — and still diverges at char 641. The cold rep (cached 0) diverges from both warm reps. The
+   original defect reproduced at cap0 with `cached = 0` on every rep. Cache state changes neither the
+   presence nor the position of the flip. (Cache *records* were excluded in §7 row 1; raw arena bytes
+   — M3 — remain open.)
+3. **Same defect class as §1–§6, M3 the surviving candidate: consistent, fingerprint matches on six
+   axes.** (i) Same host/service/arm lineage: `4632583b…` → `854354a3…` (BF = B + far port).
+   (ii) Divergence band 126–352 chars with 177/185 recurring verbatim from `matrix.txt`.
+   (iii) Reasoning-only channel; content stable wherever completed (`99b95ef0ac0c…` across arms).
+   (iv) The epoch boundary reproduces: 2k (single prefill epoch) bit-stable, ≥32k (multi-epoch)
+   unstable. (v) Sequential this time — the 2026-12-05 concurrent-decode observation
+   (`apu-l2-bisect-20261204/REPORT.md` §5, 587/534 vs 217/231) is a second, independent observation
+   of the same instability under load, not its explanation. (vi) **`g_head_select` is byte-identical
+   between `4632583b…` and `854354a3…`** (208 lines each at `llm.loom:17655`, compared this window),
+   so §7 row 4's deterministic-sampler premise carries over to the successor program — the sampler is
+   not where the two programs differ on this axis.
+4. **The 180K cap-flip is not a depth-specific new defect.** The same variation is active at 32k,
+   where the longest answer-key trajectory (618 tok) stayed under the 1024 budget; at 180k one
+   trajectory crossed it. The cap-flip is a **length artefact of the known tie-break instability** —
+   the same "content empty at a tight cap" shape as §5.1, one budget higher.
+
+## A.4 Corrections to the record
+
+- The dispatch premise "at 2K and 32K both arms are stable" is true at the **content** level (0
+  content mismatches in 45×45, `GATE`) and **false at the reasoning level for arm A** (29/30
+  multi-epoch cells non-identical). The L2 gate compares content only, so this was invisible there.
+  Any future L2 instrument that claims depth-stability must hash the reasoning channel.
+- This lane's identity table row "prefix_cache_capacity 8" is **stale**: the repo deck is now cap 16
+  (`deploy/inkling-apu-pool64.json:17`, sha `b7cb0209…`), and the L2 window ran against live deck
+  `890fbb84…` whose capacity no committed artifact pins. The verdicts do not depend on it (the defect
+  reproduces at cap0 and under warm cache; the same-path pair excludes cache-record causation).
+- The §9 / `PLAN.md` discriminator (reference package `a0c2d09a…` on the same box) **has still not
+  been run**. L2's arm B is the *rebased* Swift variant (`c8ab834b…`), not the reference package, so
+  D-A/D-B remains open. The L2 data adds a soft data point against a pure reading of either: B flips
+  on 3/30 open-ended cells (so "only our kernels race", D-A, does not fit cleanly), but A's rate
+  (29/30) is ~10× B's (so a pure engine story, D-B, does not fit either).
+
+## A.5 What the dirty-arena control must now distinguish (§6 M3, sharpened)
+
+The control keeps its shape (3 cold reps → 2×~60K high-entropy prefill → 3 more reps, same deck,
+same incarnation) and gains four requirements from this analysis:
+
+1. **Observable = `sha256(reasoning + "\n===REASONING===\n" + content)` per rep, plus
+   `completion_tokens` and `finish_reason`.** Not content alone: at 256 tokens the content is empty
+   (§5.1) and at 1024 the content hash is a length artefact (this addendum). The reasoning hash and
+   the token count are where the signal is.
+2. **Non-degeneracy guard on the reasoning channel**: refuse a cell whose `len(reasoning) == 0` on
+   any rep (§5.1's rule, applied to the channel that actually carries the signal).
+3. **Report `cached_tokens` in-band per rep, so cold/warm is not confounded with clean/dirty.** The
+   L2 window's own data shows cold (cached 0) and warm (cached 4096) reps inside one cell diverging
+   from each other and from same-path pairs; the control's two triples must be separated by a known,
+   recorded amount of intervening traffic.
+4. **The cheapest prompt remains the committed 88,093-char 32k prompt (sha `87a94251…`)**: the
+   divergence band starts at ~126 chars (~30 tokens), so the existing repro discriminates without a
+   180k window.
+
+## A.6 What remains unproven
+
+- **M3 itself**: still pending its dirty-arena control. The verdict here classifies the *observation*
+  (`tested`); it does not prove the mechanism.
+- The sampler check covers `g_head_select` only; a full `4632583b…` vs `854354a3…` diff was not run
+  (the far port deliberately changes kernels).
+- The 29/30 vs 3/30 rate ratio is one window at n=3 reps — descriptive, not a hypothesis test.
