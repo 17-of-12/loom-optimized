@@ -202,6 +202,10 @@ Surprising defaults:
 - `serve_deck.sh` reuses one backup dir naming scheme per label and its `apply_and_verify` restarts
   the unit before polling, so a candidate that fails registration leaves the service in a guard
   restart loop for the rest of `PROBE_TIMEOUT` (900 s) instead of failing fast.
+- Every prefill record in every attempt carries `"trim_error": "HTTP Error 400: Bad Request"` — the
+  optional post-prefill trim call the driver makes is refused by this SDK build on all four depths,
+  while the decode probes record `leg_errors: [null, null, null, null]`. The field is non-fatal and
+  has never been investigated; if the trim is meant to free the prefill session, it is not doing so.
 
 Missing tooling:
 - No pre-deploy **package-compatibility** check existed for a candidate program: a
