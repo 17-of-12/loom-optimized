@@ -340,11 +340,13 @@ def completion_probe(d):
 
 def step_drafter_preflight(d):
     """docs/34 'Updating the ledger' step 2: the drafter preflight is mandatory for a program
-    swap. Run off-box against the arm B storage.loom + llm.loom (fetched from the staged package,
-    the exact bytes being installed) and the live serving deck (fetched from the box)."""
+    swap. Run off-box against the arm B storage.loom + control.loom + llm.loom (fetched from the
+    staged package, the exact bytes being installed) and the live serving deck (fetched from the
+    box). Note: docs/34 documents the invocation as --storage/--program/--config, but the tool
+    requires --control as well (rc 2 without it) — recorded as a doc defect, not worked around."""
     tmp = os.path.join(HERE, "results", d.ts, "drafter")
     os.makedirs(tmp, exist_ok=True) if not d.dry else None
-    for rel in ("program/storage.loom", "program/llm.loom"):
+    for rel in ("program/storage.loom", "program/llm.loom", "program/control.loom"):
         rc, out, err = d.ssh("cat %s/%s" % (STAGE, rel), timeout=300)
         if rc != 0:
             raise SystemExit("could not fetch %s from the stage: %s" % (rel, err[:200]))
@@ -357,9 +359,11 @@ def step_drafter_preflight(d):
     deck_path = os.path.join(tmp, os.path.basename(DECK))
     with open(deck_path, "w") as f:
         f.write(json.dumps(d.state["deck-live.json"]["content"], indent=1))
-    p = subprocess.run(["python3", DRAFTER_PREFLIGHT, "--storage",
-                        os.path.join(tmp, "storage.loom"), "--program",
-                        os.path.join(tmp, "llm.loom"), "--config", deck_path],
+    p = subprocess.run(["python3", DRAFTER_PREFLIGHT,
+                        "--storage", os.path.join(tmp, "storage.loom"),
+                        "--control", os.path.join(tmp, "control.loom"),
+                        "--program", os.path.join(tmp, "llm.loom"),
+                        "--config", deck_path],
                        capture_output=True, text=True, timeout=900)
     res = {"cmd": " ".join(p.args), "rc": p.returncode, "stdout": p.stdout, "stderr": p.stderr,
            "draft_depth": deck_path and json.loads(
