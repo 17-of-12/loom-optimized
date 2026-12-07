@@ -422,6 +422,14 @@ def ask(content, max_tokens, timeout):
 
 
 def trim_pools():
+    # KNOWN DEFECT (docs/50 row 12; see trim-error-investigation.md): this sends an empty body,
+    # but the SDK 0.3.0 server requires {"pool": <nonempty known pool key>, "target_bytes": <nonzero>}
+    # ("trim requires pool and target_bytes"), so the call 400s on every probe and the record shows
+    # the generic "HTTP Error 400: Bad Request". It is benign here: the cold-prefill guarantee
+    # (cached_tokens == 0) comes from the unique nonce below, not from the trim, and all 16 records
+    # in this window were cold and unvoided. A correct body needs the pool key + target_bytes from
+    # the serving deck (not in this repo) and cannot be verified without the live server, so it is
+    # not guessed here. Do not copy this empty-body call into a window that actually depends on trim.
     req = urllib.request.Request(URL + "/v1/pools/trim", data=b"{}",
                                  headers={"Content-Type": "application/json"})
     try:
