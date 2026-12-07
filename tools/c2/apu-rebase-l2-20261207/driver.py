@@ -171,20 +171,21 @@ def phase_preflight(_args):
 
 # ----------------------------------------------------------------- serve
 
-def phase_serve(what, persist=True):
+def phase_serve(what, persist=True, label=None):
     """serve_deck.sh <deck> <model> <mem> <label> + readback verification. `restore` serves the
-    production deck (arm A) and writes data/restore-check.json."""
+    production deck (arm A) and writes data/restore-check.json. `label` overrides the backup
+    label (supplement.py uses its own so the two windows' backups stay distinguishable)."""
     if not os.path.isfile(SERVE_DECK_SH):
         raise SystemExit("serve_deck.sh missing at %s" % SERVE_DECK_SH)
     if what == "restore":
         deck, model = cb.expand(PLAN["restore"]["deck"]), PLAN["restore"]["model"]
         want = PLAN["restore"]["program_sha256"]
-        label = "rebasel2-restore"
+        label = label or "rebasel2-restore"
     else:
         arm = PLAN["arms"][what]
         deck, model = cb.expand(arm["deck"]), arm["model"]
         want = arm["program_sha256"]
-        label = "rebasel2-%s" % what.lower()
+        label = label or "rebasel2-%s" % what.lower()
     cb.log("serve %s: %s %s %s %s" % (what, deck, model, PLAN["service"]["memory_bytes"], label))
     t0 = time.time()
     r = subprocess.run(["bash", SERVE_DECK_SH, deck, model,

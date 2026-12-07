@@ -1,0 +1,129 @@
+{
+ "artifact": "supplement",
+ "id": "sup-180k-n-2048",
+ "window": "apu-rebase-l2-20261207",
+ "repo_rel_path": "tools/c2/apu-rebase-l2-20261207",
+ "host": "strix-play",
+ "declared_utc": "2026-12-07T10:01:00Z",
+ "supersedes_nothing": "Additive. The parent window's records (data/records.jsonl, sha 2e7ded7f5a97daf6ed676412f0551b3f27ad060c73f038095a74bbb7dd45691f), its gate (data/GATE.{txt,json}, gate sha c3019fa4de4880e32fd605c44a30f288c977a989481a8471c32a80b3acfdaae2) and its verdict (tested / INCONCLUSIVE) are not rewritten: the parent's 180k/n cell keeps its MIXED-on-arm-A result and the parent's gate verdict stays INCONCLUSIVE. This document settles that cell in a separate, separately-recorded measurement.",
+
+ "parent": {
+  "plan_json_sha256": "ce147158695ae0c0c43622699740d7b19dd393b460e96d02c4a13310df1d8264",
+  "records_jsonl_sha256": "2e7ded7f5a97daf6ed676412f0551b3f27ad060c73f038095a74bbb7dd45691f",
+  "gate_json_sha256": "c3019fa4de4880e32fd605c44a30f288c977a989481a8471c32a80b3acfdaae2",
+  "protocol_commits": ["3e425c8 (plan, before the first graded request)", "e4c1c99 (driver header fix)", "33178fc (gate tolerates missing reps)", "60fe9c2 (records + gate)"],
+  "verdict": "tested - gate verdict INCONCLUSIVE, 0 content mismatches in 45x45 comparisons, 5 of 6 answerable cells EQUAL",
+  "why_this_supplement": "The only non-decidable answerable cell is 180k/n. Arm A's reps 1-2 and all three arm-B reps carry the identical content hash 99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3 (\"INKLING-NEEDLE-273\"); arm A's rep 3 spent the whole registered 1024-token budget in the reasoning channel (reasoning_chars 4223, finish_reason length, empty content, the empty-string hash e3b0c44298fc1c14...) and therefore never produced an answer to compare. The parent rule makes an answerable cell that is not fully ANSWERED undecidable, so the ladder stops at INCONCLUSIVE on a budget artifact rather than on evidence. Raising the budget for that one cell is the only way to settle it without renegotiating the closed protocol."
+ },
+
+ "cell": {
+  "depth": "180k",
+  "key": "n",
+  "kind": "needle",
+  "prompt_sha256": "f65204af3ee81b18214afd54a51e5d2b23c6c53c62ae5c3879beed775504384e",
+  "prompt_chars": 495882,
+  "fitted_tokens": 179977,
+  "request_set_sha256": "4bd4d1317fbb5942090c6c004cbd2a600bf569ce9992fbb805aca7958fbd4686",
+  "registered_answer": "INKLING-NEEDLE-273",
+  "registered_answer_sha256": "57b8d0683a2e8cdb4886bf483b1c281c1cd06688a6ff4a8430ea34c2aab556e8",
+  "registered_answer_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3",
+  "max_tokens_ceiling": 8192,
+  "ceiling_reason": "the service context capacity is 196,608 tokens (recorded in l2prompts.json and in /v1/status) and this prompt occupies 179,977, so 16,631 tokens remain for a completion; 8192 is the largest power-of-two budget that keeps the escalation unambiguous, and above it the cell cannot be settled by raising max_tokens at all",
+  "note": "Same prompt file, same per-row sha as the parent window (verified by sha, not by eye): the supplement re-runs the identical prompt text at a different max_tokens, so nothing about the request changes except the budget."
+ },
+
+ "parent_cell_evidence": {
+  "A": [
+   {"rep": 1, "tag": "l2-a-180k-n-r1", "finish_reason": "stop", "completion_tokens": 381, "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3"},
+   {"rep": 2, "tag": "l2-a-180k-n-r2", "finish_reason": "stop", "completion_tokens": 552, "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3"},
+   {"rep": 3, "tag": "l2-a-180k-n-r3", "finish_reason": "length", "completion_tokens": 1024, "content_sha_ws": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "reasoning_chars": 4223, "reasoning_contains_answer": true}
+  ],
+  "B": [
+   {"rep": 1, "tag": "l2-b-180k-n-r1", "finish_reason": "stop", "completion_tokens": 390, "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3"},
+   {"rep": 2, "tag": "l2-b-180k-n-r2", "finish_reason": "stop", "completion_tokens": 390, "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3"},
+   {"rep": 3, "tag": "l2-b-180k-n-r3", "finish_reason": "stop", "completion_tokens": 390, "content_sha_ws": "99b95ef0ac0ca748e6ac445901dee379a91e5e931700dd557e3398c298a464c3"}
+  ],
+  "reading": "6 of the parent's 6 reps for this cell carry either the identical content hash (5) or an empty capped stream with the answer present in the reasoning channel (1). The supplement re-measures the cell instead of re-reading it."
+ },
+
+ "protocol": {
+  "serve_labels": {
+   "A": "rebasesup-a",
+   "B": "rebasesup-b",
+   "restore": "rebasesup-restore"
+  },
+  "arms": {
+   "A": {
+    "role": "baseline (deployed BF package; also what must be serving when the supplement ends)",
+    "deck": "/home/austinsr/loom-decks/inkling-apu-pool64.json",
+    "deck_sha256": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+    "package": "/home/austinsr/models/Inkling-attnv2-pool64",
+    "program": "/home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom",
+    "program_sha256": "854354a3579fe00021a2f8e55f36a81beb0ecf627ff2b3471cab1588fd077360",
+    "program_size": 5909119,
+    "model": "inkling-apu-pool64",
+    "verified_on_box": "2026-12-07, ssh strix-play: live unit ExecStart --model=/home/austinsr/loom-decks/inkling-apu-pool64.json --memory_bytes=64gib, package /home/austinsr/models/Inkling-attnv2-pool64, program sha 854354a3... 5909119 B"
+   },
+   "B": {
+    "role": "candidate under test (staged armb-swift, exactly as the speed window served it)",
+    "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-rebasehonest.json",
+    "deck_sha256": "54c24de671893b63d89a772121cf985cabb76bea04977439c94fe563634c10c6",
+    "package": "/home/austinsr/apu-rebase-batch-20261206/armb-swift",
+    "program": "/home/austinsr/apu-rebase-batch-20261206/armb-swift/program/llm.loom",
+    "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "program_size": 8017381,
+    "storage_sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+    "tokenizer_sha256": "440cd8cf3b7f6ba2dcd37e710aa2880e2a306306b2af2f075703177d84c2c8be",
+    "model": "inkling-apu-pool64",
+    "verified_on_box": "2026-12-07, ssh strix-play: deck sha 54c24de6..., llm.loom c8ab834b... 8017381 B, storage.loom 5133094f..., tokenizer.json 440cd8cf..."
+   }
+  },
+  "sequence": [
+   "preflight (host, both units active, exactly one [l]oom-serve --device process, live readback == arm A, request-set sha, both arm packages + both decks sha-verified, dmesg baseline)",
+   "serve A  (serve_deck.sh, label rebasesup-a) + readback sha 854354a3... + non-empty /v1/models",
+   "run A    : reps 1,2,3 of cell 180k/n, sequential, one live-program-sha check immediately before each send",
+   "serve B  (serve_deck.sh, label rebasesup-b) + readback sha c8ab834b... + non-empty /v1/models",
+   "run B    : reps 1,2,3 of cell 180k/n, sequential, one live-program-sha check immediately before each send",
+   "restore A (serve_deck.sh back on the production deck) + restore-check (sha, registration ready, 0 compile errors, non-empty /v1/models, both units active, one serve process, a real 17x23 -> 391 completion, dmesg)",
+   "assess   : apply decision_rule to the 6 records and write data/supplement/RESULT.{json,txt}"
+  ],
+  "reps_per_arm": 3,
+  "total_requests": 6,
+  "params": {
+   "max_tokens": 2048,
+   "temperature": 0.0,
+   "top_p": 1.0,
+   "top_k": 20,
+   "min_p": 0.0,
+   "stream": true,
+   "stream_options": {"include_usage": true},
+   "gap_s": 5,
+   "timeout_s": 1800,
+   "identical_between_arms": true,
+   "differs_from_parent_only_in": "max_tokens (parent registered 1024). Every other parameter is byte-for-byte the parent's params block, and the prompt sha is the parent's registered per-row sha.",
+   "why_2048": "The only unanswerable rep (arm A r3) consumed the entire 1024-token budget in the reasoning channel without emitting content, so 1024 is proven insufficient on arm A for this prompt; the same arm completed at 381 and 552 tokens in its other two reps. 2048 doubles the budget, is a power of two above the observed 1024-token truncation point, and fits the 196,608-token context capacity with 179,977 prompt tokens (16,631 tokens of headroom), so the max_tokens cap and the context ceiling cannot be confused. The alternative (re-running the whole ladder at 4096, as apu-l2-bisect-20261204 step 5 did) costs ~8 h per arm and is not what the task asks for."
+  },
+  "estimated_cost": "Derived from the parent's own 180k records: arm A 180k wall times fit 166 s fixed + 0.0463 s per completion token (points 381 tok/187.1 s and 1024 tok/216.8 s), arm B 132 s + 0.0493 s/token (234 tok/144.1 s and 1024 tok/183.1 s). A full 2048-token rep therefore costs ~265 s (A) / ~233 s (B); 6 reps ~25 min, plus three serve_deck.sh cycles (the parent measured 11.6 s / 17 s / 14 s) and the 5 s inter-request gaps.",
+  "serve_route": "serve_deck.sh (sha b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10) - the flock-serialized, backup-with-sha-sidecar, revert-on-failure route the parent and apu-bf-deploy-20261205 used. No systemctl call outside it, no other unit touched, no permanent deployment: the supplement ends with the production deck served and verified, and the executor registers an atexit restore so an aborting run still leaves arm A live.",
+  "live_identity_gate": "One live program sha read-back (unit ExecStart -> deck -> package -> program/llm.loom) immediately before each of the 6 sends; a mismatch against the arm's registered sha aborts the run instead of producing a record, so no request can be attributed to the wrong program (the parent's G-R1, applied per send)."
+ },
+
+ "instrument": {
+  "executor": "supplement.py (this directory) - imports the parent's driver.py for the serve route (phase_serve) and the capture instrument (chat / usage_of) so the wire format and the recorded fields are the parent's; the merged plan it runs on is the parent plan.json with params replaced by the params block above.",
+  "content_instrument": "content_sha_ws (whitespace-stripped, lowercased sha256) - the parent's instrument, unchanged",
+  "outputs": ["data/supplement/preflight.json", "data/supplement/swap-A.json", "data/supplement/swap-B.json", "data/supplement/swap-restore.json", "data/supplement/restore-check.json", "data/supplement/records.jsonl", "data/supplement/RESULT.json", "data/supplement/RESULT.txt", "data/supplement/supplement.log"],
+  "isolation": "data/supplement/ only. gate.py's G-R1 checks every record in data/records.jsonl against plan.json params (max_tokens 1024), so appending a 2048 record there would fail the closed window's own identity gate and silently rewrite its verdict; the parent's data/ files are therefore left byte-identical and verified by sha before and after."
+ },
+
+ "decision_rule": {
+  "precedence": "cap check first, then equality; a cell is only judged on complete generations.",
+  "rules": [
+   "INCOMPLETE: fewer than 3 ok graded records for either arm's 3 declared reps (an aborted or partially recorded supplement is not a result).",
+   "STILL-INCONCLUSIVE: all 6 reps present and at least one ends with finish_reason == \"length\" (a capped stream carries the arm's partial answer, not its answer - the exact failure mode that made the parent cell undecidable). Report which arm/rep and its completion_tokens, and the budget the cell would need.",
+   "MISMATCH: all 6 reps end with finish_reason != \"length\" (i.e. every rep answered) and the 6 content_sha_ws values are not one identical string. If each arm is internally consistent but the arms differ, report MISMATCH with the first divergent character and both continuations; if the difference lives inside one arm's own reps, report UNSTABLE-WITHIN-ARM (the parent classification: recorded, not charged to the other arm).",
+   "EQUAL: all 6 reps answered and every content_sha_ws is the same string. Additionally reported: whether that string is the registered answer hash 99b95ef0ac0c... (the parent's answer_check); EQUAL with a different content hash would be reported as such and would not close the cell."
+  ],
+  "escalation_if_still_inconclusive": "The next budget is the smallest power of two >= 2x the largest completion_tokens observed among the capped reps in this supplement (so 2048 -> 4096 for a rep capped at 2048), and the cell's practical ceiling is 8192: the 180k prompt occupies 179,977 of the service's 196,608-token capacity, leaving 16,631 tokens, so the ladder is 2048 -> 4096 -> 8192 and past that the cell cannot be settled by raising max_tokens at all (it needs a shorter prompt or the KL rung). Cost of the 4096 escalation, from the same fit: ~356 s per rep, ~36 min for 6 reps. Any escalation is itself a new declaration committed before it runs, not a continuation of this one.",
+  "what_equal_would_and_would_not_mean": "An EQUAL here settles the one cell the parent could not decide; it does not re-run or re-judge the other 44 cells, does not cover 2k/32k at 2048, does not cover the 12 m-keys or the c-key (open-ended, both-truncated at the parent budget), and does not create a full-vocabulary KL claim (docs/23 L2 proper needs a capture-patched sequence package for both arms, which does not exist for this pair)."
+ }
+}

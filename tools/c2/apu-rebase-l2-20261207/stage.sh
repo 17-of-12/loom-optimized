@@ -6,7 +6,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 HOST="${STAGE_HOST:-austinsr@192.168.6.143}"
 BASE="${STAGE_BASE:-/home/austinsr/apu-rebase-l2-20261207}"
-FILES="driver.py gate.py plan.json commonbd.py serve_deck.sh run.sh l2prompts.json"
+FILES="driver.py gate.py plan.json commonbd.py serve_deck.sh run.sh l2prompts.json SUPPLEMENT.md supplement.json supplement.py"
 
 ssh -o BatchMode=yes "$HOST" "mkdir -p $BASE/data"
 for f in $FILES; do
