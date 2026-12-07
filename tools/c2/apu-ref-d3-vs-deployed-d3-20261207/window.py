@@ -745,7 +745,8 @@ def main():
            "arms": {k: dict(v) for k, v in ARMS.items()},
            "restore_target": dict(PRODUCTION),
            "block_plan": {("block_%d" % b): a for a, bs in BLOCK_PLAN.items() for b in bs},
-           "serve_sequence": SERVE_SEQUENCE}
+           "serve_sequence": SERVE_SEQUENCE,
+           "blocks": {}}
     try:
         run["preflight"] = preflight()
         _state["preflight"] = run["preflight"]
