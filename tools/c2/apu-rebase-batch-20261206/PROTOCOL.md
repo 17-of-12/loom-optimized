@@ -184,3 +184,29 @@ issues `base×6,000` and its record reports 78,020/84,020-token trials, while
 `apu-test-tiers-20261206/NOTES.md` prints "12,023 tok prompt" for the same 6,000-repeat shape.
 The two documents cannot both describe that script; the measured 72,024 says the tiers table is the
 one that is wrong for that script.
+
+## 11. Amendment 2 (2026-12-07, after attempt 2): the budget rule is a data gate, not a kill switch
+
+Attempt 2 (`results/20261206T2348Z` style dir `attempt-2-inline`, now in the repo) measured arm A
+block 1 and then died on `A/D132 probe wall 365.2s exceeds the 3x tier budget 345s`. The three
+usable arm-A numbers it produced — P12 1,600.7 tps (12,053 tok, 7.53 s), P78 1,327.9 tps (78,053
+tok, 58.78 s), D32 29.68 tps (38,450 tok, cached 36,864, pair 5.98 s) — were **lost**, because the
+budget check raised before the record was written. Attempt 1 (amendment 1) had died the same way.
+
+Two changes to `window.py`, no change to any measured rule:
+
+1. **Record first, enforce second.** Every probe writes its record to `runs.jsonl` before the
+   protocol checks are applied, and a failed check sets `void_reason` on the record instead of
+   raising. A block aborts only if *all four* depths come back void (nothing measured at all), and
+   a request failure (HTTP error, unparseable body, socket timeout) is recorded as a void leg with
+   the error text. The registered budgets, the `cached_tokens == 0` rule for prefill, the
+   `cached >= 0.95 x prompt_tokens` rule for decode and the token-count tolerance are unchanged —
+   only their enforcement changed from "kill the window" to "void the datapoint".
+   `analyze.py` refuses records with a `void_reason`, so nothing void can enter a mean.
+2. **Per-attempt result directories** (`results/<UTC stamp>/` plus a `LATEST` symlink), so a later
+   attempt can never overwrite an earlier attempt's preflight/restore/verify records.
+
+Recorded as a pre-existing finding, not fixed here: on this box the 132K single-row probe wall has
+now been observed at 106 s (tiers note), 289 s (tiers note, 261K two-row) and 365 s (attempt 2),
+while the 12K/78K/38K probes land within ~25% of their tiers. The registered D132 budget is the
+one the protocol keeps; a void there is a reportable property of the box, not of either arm.

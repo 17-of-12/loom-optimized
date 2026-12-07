@@ -32,7 +32,8 @@ from pathlib import Path
 
 HOSTNAME = "strix-play"
 BASE = Path("/home/austinsr/apu-rebase-batch-20261206")
-RESULTS = BASE / "results"
+ATTEMPT = os.environ.get("WINDOW_ATTEMPT") or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+RESULTS = Path(os.environ.get("WINDOW_RESULTS") or (BASE / "results" / ATTEMPT))
 LOGS = BASE / "logs"
 INCOMING = BASE / "incoming"
 
@@ -88,6 +89,13 @@ def sh(cmd, timeout=300):
 
 def jdump(name, obj):
     RESULTS.mkdir(parents=True, exist_ok=True)
+    link = RESULTS.parent / "LATEST"
+    try:
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        os.symlink(RESULTS.name, link)
+    except OSError:
+        pass                                    # a missing convenience link is not a failure
     tmp = RESULTS / (name + ".tmp")
     with open(tmp, "w") as f:
         json.dump(obj, f, indent=1, sort_keys=True)
@@ -260,6 +268,9 @@ def deploy(label, deck, extra_flags=""):
 # --------------------------------------------------------------------------- measurement
 
 def ask(content, max_tokens, timeout):
+    """One /v1/chat/completions call. Never raises: a failed leg is data, not a crash, so the
+    record is kept and voided by the caller (amendment 2 — the first two attempts aborted and lost
+    their evidence because a failing request propagated out of the block)."""
     body = json.dumps({"model": MODEL,
                        "messages": [{"role": "user", "content": content}],
                        "max_tokens": max_tokens, "temperature": 1.0, "stream": False}).encode()
@@ -268,15 +279,21 @@ def ask(content, max_tokens, timeout):
     t0 = time.time()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as f:
-            d = json.load(f)
-    except urllib.error.HTTPError as e:
-        raise Abort("HTTP %s from /v1/chat/completions: %s" % (e.code, e.read().decode()[:300]))
+            raw = f.read().decode()
+    except Exception as e:
+        return {"ok": False, "error": "%s: %s" % (type(e).__name__, str(e)[:200]),
+                "wall": round(time.time() - t0, 2), "pt": None, "ct": None, "cached": None}
     wall = round(time.time() - t0, 2)
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return {"ok": False, "error": "unparseable response: %r" % raw[:200], "wall": wall,
+                "pt": None, "ct": None, "cached": None}
     u = d.get("usage") or {}
     if "prompt_tokens" not in u:
-        raise Abort("no usage.prompt_tokens in the response: %s" % json.dumps(d)[:300])
-    return {"wall": wall,
-            "pt": u["prompt_tokens"],
+        return {"ok": False, "error": "no usage.prompt_tokens: %s" % json.dumps(d)[:200],
+                "wall": wall, "pt": None, "ct": None, "cached": None}
+    return {"ok": True, "error": None, "wall": wall, "pt": u["prompt_tokens"],
             "ct": u.get("completion_tokens"),
             "cached": (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)}
 
@@ -292,20 +309,29 @@ def trim_pools():
 
 
 def prefill_probe(depth, arm, block):
-    """PROTOCOL §3: one cold prefill request, max_tokens 1, unique prefix -> cached_tokens 0."""
+    """PROTOCOL §3: one cold prefill request, max_tokens 1, unique prefix -> cached_tokens 0.
+    Returns (record, void_reason); the record is always written, the reason marks it unusable."""
     nonce = "%s%d-%d" % (arm, block, int(time.time()))
     content = "[%s] " % nonce + FILLER * depth["reps"] + "\n\nReply with OK."
     trim_err = trim_pools()
     r = ask(content, 1, depth["timeout_s"])
-    if r["wall"] > depth["timeout_s"]:
-        raise Abort("%s/%s wall %.1fs exceeds the 3x tier budget %ss"
-                    % (arm, depth["id"], r["wall"], depth["timeout_s"]))
-    if r["cached"] != 0:
-        raise Abort("%s/%s cached_tokens=%s, the protocol requires 0 (distinct prefix per trial)"
-                    % (arm, depth["id"], r["cached"]))
-    return {"metric": "prefill_tps", "value": round(r["pt"] / r["wall"], 1),
-            "prompt_tokens": r["pt"], "cached_tokens": r["cached"], "wall_s": r["wall"],
-            "nonce": nonce, "trim_error": trim_err}
+    rec = {"metric": "prefill_tps", "prompt_tokens": r["pt"], "cached_tokens": r["cached"],
+           "wall_s": r["wall"], "nonce": nonce, "trim_error": trim_err}
+    reasons = []
+    if not r["ok"]:
+        reasons.append("request failed: %s" % r["error"])
+    else:
+        rec["value"] = round(r["pt"] / r["wall"], 1) if r["wall"] else None
+        if r["wall"] > depth["timeout_s"]:
+            reasons.append("wall %.1fs exceeds the registered budget %ss (3x the %.1fs tier)"
+                           % (r["wall"], depth["timeout_s"], depth["tier_s"]))
+        if r["cached"] != 0:
+            reasons.append("cached_tokens=%s, the protocol requires 0 (distinct prefix per trial)"
+                           % r["cached"])
+        if r["pt"] != depth["expect_tokens"] and abs(r["pt"] - depth["expect_tokens"]) > 0.01 * depth["expect_tokens"]:
+            reasons.append("prompt_tokens=%s, protocol §3 registers %s (deviation > 1%%, trap 44)"
+                           % (r["pt"], depth["expect_tokens"]))
+    return rec, "; ".join(reasons) or None
 
 
 def decode_probe(depth, arm, block):
@@ -313,26 +339,40 @@ def decode_probe(depth, arm, block):
     hidden thinking preamble and the prefill of the shared prefix cancel between the two legs."""
     content = FILLER * depth["reps"] + "\n\nReply with a short sentence about foxes."
     t0 = time.time()
-    for _ in range(2):                                        # establish the cached prefix
-        ask(content, 1, depth["timeout_s"])
+    legs = []
+    for _ in range(2):                                      # establish the cached prefix
+        legs.append(ask(content, 1, depth["timeout_s"]))
     a = ask(content, 8, depth["timeout_s"])
     b = ask(content, 256, depth["timeout_s"])
     total = round(time.time() - t0, 2)
+    rec = {"metric": "decode_tps", "prompt_tokens": b["pt"], "cached_tokens": b["cached"],
+           "wall_s": b["wall"], "wall_8": a["wall"], "wall_256": b["wall"],
+           "probe_wall_s": total,
+           "leg_walls": [l["wall"] for l in legs] + [a["wall"], b["wall"]],
+           "leg_errors": [l["error"] for l in legs] + [a["error"], b["error"]]}
+    reasons = []
+    if any(not l["ok"] for l in legs):
+        reasons.append("warm-up leg failed: %s" % [l["error"] for l in legs if not l["ok"]])
+    if not a["ok"] or not b["ok"]:
+        reasons.append("measured leg failed: %s" % [l["error"] for l in (a, b) if not l["ok"]])
+    else:
+        dt = round(b["wall"] - a["wall"], 2)
+        n = (b["ct"] or 0) - (a["ct"] or 0)
+        rec["new_tokens"] = n
+        rec["cached_8"] = a["cached"]
+        if dt <= 0 or n <= 0:
+            reasons.append("decode pair unusable (dt=%s, new_tokens=%s)" % (dt, n))
+        else:
+            rec["value"] = round(n / dt, 2)
+        if b["cached"] is not None and b["cached"] < 0.95 * b["pt"]:
+            reasons.append("cached_tokens=%s < 0.95*prompt_tokens=%s (the protocol measures "
+                           "decode on a warm prefix)" % (b["cached"], b["pt"]))
+        if a["cached"] is not None and a["cached"] < 0.95 * a["pt"]:
+            reasons.append("leg8 cached_tokens=%s < 0.95*prompt_tokens=%s" % (a["cached"], a["pt"]))
     if total > depth["timeout_s"]:
-        raise Abort("%s/%s probe wall %.1fs exceeds the 3x tier budget %ss"
-                    % (arm, depth["id"], total, depth["timeout_s"]))
-    for leg, r in (("8", a), ("256", b)):
-        if r["cached"] < 0.95 * r["pt"]:
-            raise Abort("%s/%s leg %s cached_tokens=%s < 0.95*prompt_tokens=%s (the protocol "
-                        "measures decode on a warm prefix)" % (arm, depth["id"], leg, r["cached"], r["pt"]))
-    dt = round(b["wall"] - a["wall"], 2)
-    n = (b["ct"] or 0) - (a["ct"] or 0)
-    if dt <= 0 or n <= 0:
-        raise Abort("%s/%s decode pair unusable (dt=%s, new_tokens=%s)" % (arm, depth["id"], dt, n))
-    return {"metric": "decode_tps", "value": round(n / dt, 2),
-            "prompt_tokens": b["pt"], "cached_tokens": b["cached"], "wall_s": b["wall"],
-            "wall_8": a["wall"], "wall_256": b["wall"], "new_tokens": n,
-            "probe_wall_s": total}
+        reasons.append("probe wall %.1fs exceeds the registered budget %ss (3x the %.1fs tier)"
+                       % (total, depth["timeout_s"], depth["tier_s"]))
+    return rec, "; ".join(reasons) or None
 
 
 def run_block(arm, block):
@@ -345,13 +385,17 @@ def run_block(arm, block):
     for depth in DEPTHS:
         deadline()
         t1 = time.time()
-        rec = decode_probe(depth, arm, block) if depth["kind"] == "decode" \
-            else prefill_probe(depth, arm, block)
+        rec, void = (decode_probe(depth, arm, block) if depth["kind"] == "decode"
+                     else prefill_probe(depth, arm, block))
         rec.update({"block": block, "arm": arm, "depth": depth["id"], "ts": now(),
-                    "requested_s": depth["timeout_s"], "measured_s": round(time.time() - t1, 2)})
+                    "requested_s": depth["timeout_s"], "measured_s": round(time.time() - t1, 2),
+                    "void_reason": void})
         append_run(rec)
-        block_rec["depths"][depth["id"]] = {"value": rec["value"], "metric": rec["metric"],
-                                            "seconds": rec["measured_s"]}
+        block_rec["depths"][depth["id"]] = {"metric": rec["metric"], "value": rec.get("value"),
+                                            "seconds": rec["measured_s"], "void_reason": void}
+    if all(v["void_reason"] for v in block_rec["depths"].values()):
+        raise Abort("block %s/%s produced no usable measurement at any depth (see results)"
+                    % (arm, block))
     block_rec["end"] = now()
     block_rec["wall_s"] = round(time.time() - t0, 1)
     jdump("block-%d-%s.json" % (block, arm), block_rec)
