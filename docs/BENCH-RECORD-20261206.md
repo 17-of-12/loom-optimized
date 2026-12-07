@@ -68,6 +68,28 @@ The control's pre-registration (commit `ec10241`, before the first graded reques
 rows and the restore proof are `tools/c2/apu-determinism-defect-20261206/` (run `20261207T113201Z`);
 the verdict's scope and the cache-cold limitation are stated in `M3-REPORT-20261207.md`.
 
+## The reference-arm separator — determinism lane, D-A (2026-12-07)
+
+| quantity | value |
+|---|---|
+| 32k cell, reps | 3 |
+| distinct reasoning hashes, reference arm (`a0c2d09a…`) | 1 |
+| same cell, arm A's committed record (`854354a3…`) | 3 |
+| 2k control, reps | 2 |
+| distinct reasoning hashes, reference arm | 1 |
+| same cell, arm A's committed record | 1 |
+| server-reported prompt tokens, 32k / 2k | 32,011 / 2,011 |
+| reasoning chars, every rep of both cells | 757 / 761 |
+| time to first token, cold / warm-rep mean, s | 14.7 / 1.8 |
+| max_tokens | 256 |
+
+asked the lane's graded 32k prompt at temperature 0 three times, the published reference program returns 1 distinct reasoning hash and 2 reps of the 2,011-token control agree on 1, while arm A's committed record for the same cell shows 3 distinct — the reference and arm B are stable where arm A is not, so the tie-break instability is a property of arm A's program and not of the Inkling model (tested); it does not yet identify which edit of arm A's generators caused it
+
+The window (header, llm.loom + prepare.loom sha pin, served deck, lock handle, the `DECK_REVERTED`
+line and the controller's own before/after header) and the amend-before-first-graded-request note are
+`tools/c2/apu-determinism-defect-20261206/DAB-REPORT-20261207.md`; the server-side entry it quotes
+is `tools/c2/apu-reference-diff-20261203/results/20261207T123516Z`.
+
 ## The target this publication binds
 
 a decode target of 76.8 tokens per second, against a ceiling of 98.5.

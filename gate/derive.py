@@ -45,6 +45,8 @@ RECEIPTS = [
     ("r.official_concurrency", "tools/c2/apu-official-bench-20261206/records/concurrency.csv", "official loom-bench export: four-stream aggregate, drafted and undrafted"),
     ("r.m3_summary", "tools/c2/apu-determinism-defect-20261206/results/20261207T113201Z/summary.json", "determinism lane M3 dirty-arena control: per-condition output-hash sets, fill guards, decision rule (arm B, strix-play, 2026-12-07)"),
     ("r.m3_rows", "tools/c2/apu-determinism-defect-20261206/results/20261207T113201Z/rows.jsonl", "determinism lane M3 dirty-arena control: per-request rows (cached tokens, ttft, reasoning length)"),
+    ("r.dab_summary", "tools/c2/apu-determinism-defect-20261206/results/20261207T123516Z/summary.json", "determinism lane D-A/D-B reference-arm separator: the reference program's graded output set, guards and verdict string (strix-play, 2026-12-07)"),
+    ("r.dab_rows", "tools/c2/apu-determinism-defect-20261206/results/20261207T123516Z/rows.jsonl", "determinism lane D-A/D-B reference-arm separator: per-request rows (prompt tokens, cached tokens, reasoning length, ttft)"),
 ]
 
 
@@ -233,10 +235,120 @@ def f1(x: float) -> str:
     return f"{x:.1f}"
 
 
+def dab() -> tuple[dict, dict]:
+    """The determinism lane's D-A/D-B separator (2026-12-07): the published reference program
+    (a0c2d09a…) served on strix-play and asked the same graded question arm A failed. The record's
+    verdict is D-A — the reference is bit-stable at the graded cell (R32 = 1) while arm A is not
+    (A32 = 3) — so the instability is program-level, not model-level.
+
+    Unlike m3(), this binding covers two arms in one claim: the reference measured here (R32, R2)
+    and arm A's committed values, which the DAB summary carries verbatim under
+    committed_comparison. The pairing is checked here rather than trusted — a wrong pairing is the
+    defect no automatic gate sees (AGENTS.md §9b), and two of this lane's published numbers were
+    retracted for exactly that.
+    """
+    base = "tools/c2/apu-determinism-defect-20261206/results/20261207T123516Z"
+    sp = ROOT / f"{base}/summary.json"
+    rp = ROOT / f"{base}/rows.jsonl"
+    for p_ in (sp, rp):
+        if not p_.exists():
+            fail(f"the DAB record {p_.name} is missing")
+    d = json.loads(sp.read_text())
+    for key in ("runid", "provenance", "arm", "request", "R32", "R2", "R32_hashes", "R2_hashes",
+                "R32_cell", "R2_cell", "committed_comparison", "algorithmic", "guards", "verdict"):
+        if key not in d:
+            fail(f"the DAB summary has no {key}")
+    if not all(d["guards"].values()):
+        fail(f"the DAB summary reports failing guards {d['guards']}; it is not a verdict record")
+    if not str(d["verdict"]).startswith("D-A"):
+        fail(f"the DAB verdict is {str(d['verdict'])[:40]!r}; the registered claim binds D-A")
+    if d["R32"] != len(set(d["R32_hashes"])) or d["R2"] != len(set(d["R2_hashes"])):
+        fail("DAB summary: a distinct count disagrees with its own hash list")
+    if d["R32"] != 1 or d["R2"] != 1:
+        fail(f"DAB summary reports R32={d['R32']}, R2={d['R2']}; D-A requires both to be 1")
+    arm = d["arm"]
+    for key in ("model", "llm_loom", "deck", "deck_sha", "memory_bytes"):
+        if key not in arm:
+            fail(f"the DAB summary names no arm {key}")
+    if arm["llm_loom"] != "a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5":
+        fail(f"the DAB arm under test is {arm['llm_loom']}, not the reference program the claim names")
+    if d["request"]["prompt_32k_sha"] != "87a94251db5946e4b67c0dbec7a3fe5ab8cf681eaad8918ca147a418bcf16569":
+        fail("the DAB summary's 32k prompt sha is not the lane's graded prompt the claim names")
+    cc = d["committed_comparison"]
+    for key in ("A32", "A2"):
+        if key not in cc:
+            fail(f"the DAB summary carries no committed comparison for {key}")
+    if cc["A32"]["distinct"] != 3 or len(set(cc["A32"]["hashes"])) != 3:
+        fail(f"arm A's committed 32k cell is {cc['A32']['distinct']}/"
+             f"{len(set(cc['A32']['hashes']))}; the D-A claim binds 3 distinct")
+    if cc["A2"]["distinct"] != 1:
+        fail(f"arm A's committed 2k control is {cc['A2']['distinct']}; the D-A claim binds 1")
+    rows = [json.loads(line) for line in rp.read_text().splitlines() if line.strip()]
+    got32 = [r for r in rows if r.get("cell") == "R32"]
+    got2 = [r for r in rows if r.get("cell") == "R2"]
+    if len(got32) != 3 or len(got2) != 2:
+        fail(f"the DAB rows carry {len(got32)} R32 and {len(got2)} R2 rows, expected 3 and 2")
+    for field in ("prompt_tokens", "len_reasoning", "h_a5", "h_det20261203", "cached_tokens",
+                  "ttft_s", "completion_tokens", "finish_reason", "ok", "program_sha"):
+        if any(field not in r for r in got32 + got2):
+            fail(f"a DAB row has no {field}")
+    if any(not r["ok"] for r in got32 + got2):
+        fail("a DAB row is not ok; the every_request_ok guard and this binding disagree")
+    if any(r["program_sha"] != arm["llm_loom"] for r in got32 + got2):
+        fail("a DAB row was served by a program other than the arm under test")
+    if {r["h_a5"] for r in got32} != set(d["R32_hashes"]) or {r["h_a5"] for r in got2} != set(d["R2_hashes"]):
+        fail("the DAB rows' hashes disagree with the summary's hash lists")
+    for cell_rows, cell in ((got32, "R32_cell"), (got2, "R2_cell")):
+        if str(cell_rows[0]["prompt_tokens"]) != str(d[cell]["prompt_tokens"][0]):
+            fail(f"the DAB {cell} prompt_tokens disagree between rows and summary")
+        if len({r["prompt_tokens"] for r in cell_rows}) != 1:
+            fail(f"the DAB {cell} rows disagree about the prompt token count")
+        if len({r["len_reasoning"] for r in cell_rows}) != 1:
+            fail(f"the DAB {cell} rows disagree about the reasoning length")
+        if len({r["completion_tokens"] for r in cell_rows}) != 1 or cell_rows[0]["completion_tokens"] != 256:
+            fail(f"the DAB {cell} rows do not all return max_tokens 256")
+        if {r["finish_reason"] for r in cell_rows} != {"length"}:
+            fail(f"a DAB {cell} row did not finish with finish_reason=length")
+    algo = d["algorithmic"]
+    for r in got32 + got2:
+        lbl = f"{r['cell']}/{r['slot']}"
+        if lbl not in algo:
+            fail(f"the DAB summary carries no algorithmic fingerprint for {lbl}")
+        if algo[lbl]["raw"] != r["h_det20261203"]:
+            fail(f"the DAB {lbl} raw fingerprint disagrees with the row's h_det20261203")
+    cold32 = [r for r in got32 if r["cached_tokens"] == 0]
+    warm32 = [r for r in got32 if r["cached_tokens"] > 0]
+    if len(cold32) != 1 or len(warm32) != 2:
+        fail(f"the DAB R32 cell carries {len(cold32)} cold and {len(warm32)} warm reps; "
+             "the claim binds one cold and two warm")
+    summary_raw = {
+        "r32_distinct": int(d["R32"]),
+        "r2_distinct": int(d["R2"]),
+        "a32_distinct": int(cc["A32"]["distinct"]),
+        "a2_distinct": int(cc["A2"]["distinct"]),
+        "r32_reps": len(got32),
+        "r2_reps": len(got2),
+        "max_tokens": int(d["request"]["max_tokens"]),
+        "runid": d["runid"],
+        "arm_llm_loom": arm["llm_loom"],
+        "verdict": d["verdict"],
+    }
+    rows_raw = {
+        "r32_prompt_tokens": int(got32[0]["prompt_tokens"]),
+        "r32_reasoning_chars": int(got32[0]["len_reasoning"]),
+        "r32_cold_ttft_s": cold32[0]["ttft_s"],
+        "r32_warm_ttft_s": [r["ttft_s"] for r in warm32],
+        "r2_prompt_tokens": int(got2[0]["prompt_tokens"]),
+        "r2_reasoning_chars": int(got2[0]["len_reasoning"]),
+    }
+    return summary_raw, rows_raw
+
+
 def build() -> dict[str, str]:
     """Return {relative path: file content} for the four registries and the rendering."""
     rl, dr, tr, of = roofline(), draft(), tiers(), official()
     m3s, m3r = m3()
+    dabs, dabrows = dab()
     m3_context = ("strix-play loom-serve-apu MainPID 549615 (never restarted by the control), "
                   "arm B program c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3, "
                   "live deck 890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d "
@@ -250,6 +362,26 @@ def build() -> dict[str, str]:
                 f"arm B the graded output does not depend on bytes other requests left in the "
                 f"arena, refuting the M3 stale-read candidate; the limitation is that at the live "
                 f"prefix-cache capacity only one of the six graded reps was cache-cold")
+
+    dab_warm_mean = round(sum(dabrows["r32_warm_ttft_s"]) / len(dabrows["r32_warm_ttft_s"]), 3)
+    dab_context = ("strix-play loom-serve-apu, served program switched from the deployment to the "
+                   "published reference package inkling-2-mini-swift-loom, llm.loom sha256 "
+                   "a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5, with the "
+                   "lane's committed single-pool deck (8771e0b6…, memory_bytes 64gib, "
+                   "prefix_cache_capacity 8, draft_depth 3, pool_backing static), served under a "
+                   "time-bounded flock and restored to arm B afterwards; committed 32k prompt sha256 "
+                   "87a94251db5946e4b67c0dbec7a3fe5ab8cf681eaad8918ca147a418bcf16569 and committed "
+                   "2k prompt sha256 d7c97225568016e2d4a9f1672c0752b919eef7b583db511f7370867c13970d00, "
+                   "max_tokens 256, temperature 0, run 20261207T123516Z on 2026-12-07, "
+                   "pre-registration DAB-PREREG-20261207.md commit 6f206ef, amended 8db154f")
+    dab_claim = (f"asked the lane's graded 32k prompt at temperature 0 three times, the published "
+                 f"reference program returns {dabs['r32_distinct']} distinct reasoning hash and "
+                 f"{dabs['r2_reps']} reps of the {dabrows['r2_prompt_tokens']:,}-token control agree on "
+                 f"{dabs['r2_distinct']}, while arm A's committed record for the same cell shows "
+                 f"{dabs['a32_distinct']} distinct — the reference and arm B are stable where arm A "
+                 f"is not, so the tie-break instability is a property of arm A's program and not of "
+                 f"the Inkling model (tested); it does not yet identify which edit of arm A's "
+                 f"generators caused it")
 
     numbers = []
     blocks = []
@@ -277,6 +409,8 @@ def build() -> dict[str, str]:
         "official": "loom-fun/loom-bench inkling/2026-12-02-91ce55f0, model revision 91ce55f0, SDK hrx_loom 0.3.0 from PyPI, AMD Ryzen AI Max+ 395 / Radeon 8060S, sampling temperature 1.0",
         "m3": m3_context,
         "m3rows": m3_context,
+        "dab": dab_context,
+        "dabrows": dab_context,
     }
 
     roofline_entries = [(f"m.roofline.{name}.{field}", rl[name][field], f1(rl[name][field]))
@@ -333,6 +467,25 @@ def build() -> dict[str, str]:
            ("m3rows.warm_ttft_mean", warm_ttft_mean, f1(warm_ttft_mean))],
           {"m3rows.warm_ttft_mean": "round(sum(raw.warm_ttft_s) / len(raw.warm_ttft_s), 3)"})
 
+    block("dab", "r.dab_summary",
+          dict(dabs),
+          [("m.dab.r32_distinct", dabs["r32_distinct"], str(dabs["r32_distinct"])),
+           ("m.dab.r2_distinct", dabs["r2_distinct"], str(dabs["r2_distinct"])),
+           ("m.dab.a32_distinct", dabs["a32_distinct"], str(dabs["a32_distinct"])),
+           ("m.dab.a2_distinct", dabs["a2_distinct"], str(dabs["a2_distinct"])),
+           ("m.dab.r32_reps", dabs["r32_reps"], str(dabs["r32_reps"])),
+           ("m.dab.r2_reps", dabs["r2_reps"], str(dabs["r2_reps"])),
+           ("m.dab.max_tokens", dabs["max_tokens"], str(dabs["max_tokens"]))])
+    block("dabrows", "r.dab_rows",
+          dict(dabrows, r32_warm_ttft_mean=dab_warm_mean),
+          [("m.dabrows.r32_prompt_tokens", dabrows["r32_prompt_tokens"], f"{dabrows['r32_prompt_tokens']:,}"),
+           ("m.dabrows.r32_reasoning_chars", dabrows["r32_reasoning_chars"], str(dabrows["r32_reasoning_chars"])),
+           ("m.dabrows.r32_cold_ttft_s", dabrows["r32_cold_ttft_s"], f1(dabrows["r32_cold_ttft_s"])),
+           ("m.dabrows.r32_warm_ttft_mean", dab_warm_mean, f1(dab_warm_mean)),
+           ("m.dabrows.r2_prompt_tokens", dabrows["r2_prompt_tokens"], f"{dabrows['r2_prompt_tokens']:,}"),
+           ("m.dabrows.r2_reasoning_chars", dabrows["r2_reasoning_chars"], str(dabrows["r2_reasoning_chars"]))],
+          {"m.dabrows.r32_warm_ttft_mean": "round(sum(raw.r32_warm_ttft_s) / len(raw.r32_warm_ttft_s), 3)"})
+
     claims = [
         {
             "id": "c.draft-head",
@@ -374,9 +527,17 @@ def build() -> dict[str, str]:
             "context": m3_context,
             "where": ["record"],
         },
+        {
+            "id": "c.dab-reference",
+            "text": dab_claim,
+            "metrics": ["m.dab.r32_distinct", "m.dab.r2_distinct", "m.dab.a32_distinct",
+                        "m.dabrows.r32_prompt_tokens", "m.dabrows.r2_prompt_tokens"],
+            "context": dab_context,
+            "where": ["record"],
+        },
     ]
 
-    doc = render(rl, dr, tr, of, m3s, m3r, warm_ttft_mean, m3_claim)
+    doc = render(rl, dr, tr, of, m3s, m3r, warm_ttft_mean, m3_claim, dabs, dabrows, dab_warm_mean, dab_claim)
     receipts = [{"id": rid, "path": rel, "sha256": sha256_of(ROOT / rel), "how": how}
                 for rid, rel, how in RECEIPTS]
 
@@ -423,7 +584,8 @@ def build() -> dict[str, str]:
 
 
 def render(rl: dict, dr: dict, tr: dict, of: dict,
-           m3s: dict, m3r: dict, warm_ttft_mean: float, m3_claim: str) -> str:
+           m3s: dict, m3r: dict, warm_ttft_mean: float, m3_claim: str,
+           dabs: dict, dabrows: dict, dab_warm_mean: float, dab_claim: str) -> str:
     rows = [
         ("decode (short context)", "decode_tps"),
         ("decode at 196K", "decode_tps_196k"),
@@ -502,6 +664,28 @@ drafted arm and reported a ratio three times too large.
 The control's pre-registration (commit `ec10241`, before the first graded request), the per-rep
 rows and the restore proof are `tools/c2/apu-determinism-defect-20261206/` (run `20261207T113201Z`);
 the verdict's scope and the cache-cold limitation are stated in `M3-REPORT-20261207.md`.
+
+## The reference-arm separator — determinism lane, D-A (2026-12-07)
+
+| quantity | value |
+|---|---|
+| 32k cell, reps | {dabs['r32_reps']} |
+| distinct reasoning hashes, reference arm (`a0c2d09a…`) | {dabs['r32_distinct']} |
+| same cell, arm A's committed record (`854354a3…`) | {dabs['a32_distinct']} |
+| 2k control, reps | {dabs['r2_reps']} |
+| distinct reasoning hashes, reference arm | {dabs['r2_distinct']} |
+| same cell, arm A's committed record | {dabs['a2_distinct']} |
+| server-reported prompt tokens, 32k / 2k | {dabrows['r32_prompt_tokens']:,} / {dabrows['r2_prompt_tokens']:,} |
+| reasoning chars, every rep of both cells | {dabrows['r32_reasoning_chars']} / {dabrows['r2_reasoning_chars']} |
+| time to first token, cold / warm-rep mean, s | {f1(dabrows['r32_cold_ttft_s'])} / {f1(dab_warm_mean)} |
+| max_tokens | {dabs['max_tokens']} |
+
+{dab_claim}
+
+The window (header, llm.loom + prepare.loom sha pin, served deck, lock handle, the `DECK_REVERTED`
+line and the controller's own before/after header) and the amend-before-first-graded-request note are
+`tools/c2/apu-determinism-defect-20261206/DAB-REPORT-20261207.md`; the server-side entry it quotes
+is `tools/c2/apu-reference-diff-20261203/results/20261207T123516Z`.
 
 ## The target this publication binds
 

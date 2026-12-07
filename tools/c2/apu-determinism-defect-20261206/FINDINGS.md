@@ -477,8 +477,16 @@ near-tie density over 8,192 keys is low — which is why the search continues at
 our program's kernels or to the engine/model: the **published reference package**
 (`datayoda/Inkling-2-Mini-Swift-loom`, already on `strix-play` at
 `$HOME/models/Inkling-2-Mini-Swift-loom`) on the same box, same prompt, `prefix_cache_capacity 0`,
-3 reps. **It has not been run** — the box is in another window tonight. Two outcomes, both
-informative, both written down before the first request.
+3 reps.
+
+> **Run 2026-12-07.** Pre-registration `DAB-PREREG-20261207.md` (commit `6f206ef`, before the first
+> graded request), report `DAB-REPORT-20261207.md`, evidence `results/20261207T123516Z/`; verdict
+> **`D-A`** (`tested`): `R32 = 1` (three reps, one reasoning hash `feaed9782e3f…`, 757 chars, all
+> `finish=length`, `completion_tokens=256`) against `A32 = 3` from `apu-determinism-20261203`, and
+> `R2 = 1`. Scope and the three things it does not settle (D-C, the kernel-vs-fp8-KV split, the
+cold-vs-warm pairing) are stated in that report's §4; the arm under test was served on a new
+> incarnation and arm B (`c8ab834b…`) was restored and re-verified afterwards (`restore.json`).
+> The §A.4 row that said "D-A/D-B remains open" is now stale in the same way the cap-8 row is.
 
 ---
 
