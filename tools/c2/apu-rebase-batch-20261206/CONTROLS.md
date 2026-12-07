@@ -95,6 +95,33 @@ and `d1_mismatch: 0` says the candidate declares the same 791 parameters at the 
 
 Built by `window.py::build_package(CAND_SOURCE, CAND_PKG)` — a hardlink copy of the Swift package
 with the program pair replaced by the candidate's `llm.loom` (c8ab834b…) and `storage.loom`
-(5133094f…). Paths, file shas and the verdict live in
-`results/<attempt>/package-preflight.json`; the file shas recorded there are the "sha256 of every
-package file before deploying" that amendment 3 requires.
+(5133094f…). The deploy-time report, **including the sha256 of every file in the package**, is
+`onbox/results/20261207T012038Z/package-preflight.json` (also on the box at
+`/home/austinsr/apu-rebase-batch-20261206/results/20261207T012038Z/package-preflight.json`):
+
+```
+$ python3 preflight.py --package /home/austinsr/apu-rebase-batch-20261206/armb-swift \
+      --program incoming/llm.rebase-fp8.honest.loom --json .../package-preflight.json
+PASS: 791 program parameters match the package's declared weight policy (2 policy documents, 791 package program parameters)
+```
+
+| file | sha256 |
+|---|---|
+| `program/llm.loom` (the candidate) | `c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3` |
+| `program/storage.loom` (the candidate pair) | `5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f` |
+| `model.json` / `llm_config.json` / `tokenizer.json` | `9d53380e47f2d26c…` / `26279f6d51a7053c…` / `440cd8cf3b7f6ba2…` |
+| `weights.loom` / `head_weights.loom` | `9f1aa250572ffb5d…` (168 staged tensors) / `746132fc59c158cd…` (Swift head policy, `output.weight` = 84,934,656) |
+| `program/{control,prepare,service,vision_control,vision_encoder,vision_prepare,vision_stages}.loom` | `ce2133116d7b9d18…`, `3450779e6f3517ed…`, `5dcd083b26d98f39…`, `49eba21b9413167d…`, `a58e5f7f0481ea70…`, `07eced7f2aad4710…`, `0aa463123aa20128…` |
+| `weights/{Inkling-2-Mini-Swift-nvfp4-q8,dspark-Inkling-2-Mini-Swift-q8,mmproj-Inkling-2-Mini-Swift-f16}.gguf` | `27085820413caa77…`, `24a82d722846cea1…`, `17bb58b57f758451…` |
+| `model.json.lock` | `a958e8ce13bf3024…` |
+
+The service's own verdict for that package (the arm-B deploy, `deploy-arm-b.json` attempt 1, rc 0,
+11.5 s) was `ready t=9s registration=ready` with `errors: 0` and the `17 x 23 → '391'` probe — the
+same deck that produced `error.code 3` in attempt 4 (CONTROLS.md §1).
+
+**Known parser limitation, stated rather than hidden:** the checkpoint header of
+`weights/Inkling-2-Mini-Swift-nvfp4-q8.gguf` is not parseable by `gguf_tensors()` (`metadata value
+type 1708… is not supported` — a GGUF v3 typed-union metadata value), so `checkpoints` reports
+`null` for it and D1 answered that package's sizes from the program table + the two policy documents
+(the same sources the service resolves). The other two checkpoints hash fine; an unknown header is
+recorded as an error and never becomes a silent PASS.
