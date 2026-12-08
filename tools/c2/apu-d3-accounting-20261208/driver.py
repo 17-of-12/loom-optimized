@@ -13,6 +13,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -87,19 +88,28 @@ def collect_command(reg):
                      for section, cmd in sorted(probe_commands(reg).items()))
 
 
-def parse_sections(blob):
-    """The section-marked output of `collect_command` -> {SECTION: text}."""
-    out, current, buf = {}, None, []
-    for line in blob.splitlines():
-        if line.startswith("@@"):
-            if current is not None:
-                out[current] = "\n".join(buf).strip()
-            current, buf = line[2:].strip(), []
-        elif current is not None:
-            buf.append(line)
-    if current is not None:
-        out[current] = "\n".join(buf).strip()
+def split_marked(blob, names):
+    """Split a section-marked blob into {name: text}, tolerant of a marker glued to the previous body.
+
+    A command whose output does not end in a newline — every JSON body the serve emits, and any `cat` of
+    one — puts the next `@@NAME` in the MIDDLE of the previous body's last line. A parser that only
+    recognises line-initial markers then silently loses that section, which is how two attempts recorded
+    empty moments. The names are the known set, so a `@@` inside a body cannot be mistaken for a marker.
+    """
+    if not names:
+        return {}
+    pat = re.compile("@@(%s)" % "|".join(sorted((re.escape(n) for n in names), key=len, reverse=True)))
+    found = list(pat.finditer(blob or ""))
+    out = {}
+    for i, m in enumerate(found):
+        end = found[i + 1].start() if i + 1 < len(found) else len(blob or "")
+        out[m.group(1)] = blob[m.end():end].strip()
     return out
+
+
+def parse_sections(blob):
+    """The output of `collect_command` -> {registered section name: text}."""
+    return split_marked(blob, COLLECT_SECTIONS)
 
 
 def unit_field(raw, key):
@@ -268,8 +278,9 @@ def trim(reg):
     body = json.dumps({"pool": "pool", "target_bytes": 0})
     path = os.path.join(scratch_dir(reg), "trim.json")
     write_remote(reg, path, body)
-    rc, out = ssh(reg, "curl -sS -m 60 -w '\\n%%{http_code}' -X POST -H 'Content-Type: application/json' "
-                       "--data @%s %s/v1/pools/trim" % (shlex.quote(path), reg["host"]["url"]), 90)
+    rc, out = ssh(reg, "curl -sS -m 60 -X POST -H 'Content-Type: application/json' --data @%s "
+                       "-w '\\n%%{http_code}\\n' %s/v1/pools/trim"
+                       % (shlex.quote(path), reg["host"]["url"]), 90)
     lines = (out or "").splitlines()
     http = lines[-1] if lines and lines[-1].isdigit() else None
     payload = "\n".join(lines[:-1]) if http else out
@@ -306,7 +317,7 @@ def fire_round(reg, runid, spec):
     write_remote(reg, path, body)
     n = int(analyze.session_spec(reg)["sessions_per_round"])
     cmd = ("cd %s && " % scratch_dir(reg) +
-           "for i in $(seq 1 %d); do ( curl -sS -m %d -w '\\n%%{{http_code}}' -X POST "
+           "for i in $(seq 1 %d); do ( curl -sS -m %d -w '\\n%%{{http_code}}\\n' -X POST "
            "-H 'Content-Type: application/json' --data @%s %s%s > resp-%s-s$i.json 2>&1 ) & done; wait"
            % (n, int(analyze.session_spec(reg)["per_session_timeout_s"]), shlex.quote(path),
               reg["host"]["url"], analyze.session_spec(reg)["endpoint"], sha[:12]))
@@ -318,28 +329,19 @@ def fire_round(reg, runid, spec):
     rc = p.wait(timeout=int(analyze.session_spec(reg)["per_session_timeout_s"]) + 60)
     wall = round(time.time() - t0, 3)
     _, fetched = ssh(reg, "cd %s && for i in $(seq 1 %d); do echo \"@@S$i\"; "
-                          "cat resp-%s-s$i.json 2>/dev/null; done"
+                          "cat resp-%s-s$i.json 2>/dev/null; echo; done"
                        % (scratch_dir(reg), n, sha[:12]), 120)
-    sessions = [parse_session(reg, spec, "s%d" % (i + 1), blob)
-                for i, blob in sorted(_sections(fetched).items())]
+    sessions = [parse_session(reg, spec, label.lower(), blob)
+                for label, blob in sorted(_sections(fetched, n).items())]
     rnd = {"id": spec["id"], "prompt_round": spec["prompt_round"], "salt": salt, "prompt_sha256": sha,
            "prompt_bytes": len(prompt.encode()), "wall_s": wall, "sessions": sessions,
            "ssh_rc": rc, "during": during_from(during, "in-flight read for round %s" % spec["id"])}
     return rnd
 
 
-def _sections(blob):
-    out, current, buf = {}, None, []
-    for line in blob.splitlines():
-        if line.startswith("@@S"):
-            if current is not None:
-                out[current] = "\n".join(buf).strip()
-            current, buf = line[2:], []
-        elif current is not None:
-            buf.append(line)
-    if current is not None:
-        out[current] = "\n".join(buf).strip()
-    return out
+def _sections(blob, n):
+    """The per-session capture output -> {'S1'..'Sn': text} through the same splitter the probes use."""
+    return split_marked(blob, ["S%d" % i for i in range(1, n + 1)])
 
 
 def parse_session(reg, spec, label, blob):
@@ -591,6 +593,9 @@ def driver_selftest():
         check("collect runs the registered %s verbatim" % key, reg["host"][key] in cmd, reg["host"][key])
     check("collect reads metrics from the registered 127.0.0.1 endpoint",
           "curl -sS -m 10 http://127.0.0.1:8402/metrics" in cmd, cmd[:200])
+    check("a marker glued to a body that has no trailing newline still splits",
+          sorted(split_marked("@@S1\nbody\n200@@S2\nbody2\n200", ["S1", "S2"]).items())
+          == [("S1", "body\n200"), ("S2", "body2\n200")], repr(split_marked("@@S1\nx", ["S1"])))
     check("collect probes every section it claims",
           all(("@@%s;" % s2) in cmd for s2 in COLLECT_SECTIONS), cmd[:200])
     check("every section's output is newline-terminated (bodies without a trailing newline would eat "
