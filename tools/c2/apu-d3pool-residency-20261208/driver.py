@@ -629,7 +629,11 @@ def serve_parts(arm, reg):
         raise SystemExit("driver: unknown serve arm %r (registered arms: d3, d0)" % arm)
     cmd = ("cd %s && PROBE_TIMEOUT=%d ./serve_deck.sh %s %s %s d3pool-residency"
            % (os.path.dirname(s["serve_tool"]), probe_timeout, deck, model, s["memory_bytes"]))
-    return "ssh %s '%s'" % (reg["host"]["ssh"], cmd), deck, model, probe_timeout, ssh_timeout
+    # The record and the plan print the *display* form; the shell runs the *remote* form. `serve()` used to
+    # hand the display string to `ssh()`, which put a second `ssh austinsr@192.168.6.143 'cd …'` inside the
+    # first one — the box sshing to itself, which cannot verify its own host key non-interactively:
+    # rc 255 `Host key verification failed.` in 0.2 s, recorded as a refused d3 serve (Amend 1).
+    return "ssh %s '%s'" % (reg["host"]["ssh"], cmd), cmd, deck, model, probe_timeout, ssh_timeout
 
 
 def serve_command(arm, reg):
@@ -637,13 +641,18 @@ def serve_command(arm, reg):
     return serve_parts(arm, reg)[0]
 
 
+def serve_remote(arm, reg):
+    """The remote half of the command — what `ssh()` actually runs."""
+    return serve_parts(arm, reg)[1]
+
+
 def serve(arm, reg):
     """One `serve_deck.sh` invocation plus the registered verification battery (the tool's own text is
     kept verbatim in logs/serve-<arm>.log, so a refusal is evidence rather than a claim)."""
-    cmd, deck, model, probe_timeout, ssh_timeout = serve_parts(arm, reg)
+    cmd, remote, deck, model, probe_timeout, ssh_timeout = serve_parts(arm, reg)
     s = reg["subject"]                    # the `deck_sha256` fallback at the end of this function reads it
     t0 = time.time()
-    rc, out, err = ssh(cmd, ssh_timeout, reg)
+    rc, out, err = ssh(remote, ssh_timeout, reg)
     write_log("serve-%s.log" % arm, out + ("\n[stderr]\n%s" % err if err.strip() else ""))
     ready = re.search(r"ready t=(\d+)s registration=(\w+)", out)
     status = re.search(r"status ctx/commands/kernels/errors/pool_limit_bytes: (\S+) (\S+) (\S+) "

@@ -330,6 +330,14 @@ Implementation fixes (code only; the registered checks are untouched)
    the generated states use (`["192.168.6.148:51001"]`). `host.allowed_peers` is **not** widened:
    `192.168.6.148` stays outside the co-tenant allow-list, it is tolerated as this run's controller, which
    is the distinction the note draws.
+9. `serve()` executed the **display** command string (`ssh <target> '<remote>'`) as the *remote* command,
+   so the box sshed to itself and the nested ssh could not verify its own host key non-interactively:
+   `rc 255`, `Host key verification failed.`, 0.2 s, recorded as a refused d3 serve. Attempt
+   `20261208T105900Z` (10:59:02Z, 1.5 s wall) is the evidence — it served nothing, mutated nothing
+   (`restore.program_sha_ok=true`, `models=['inkling-apu-pool64']`, both units active), and is **VOID (V0)**
+   because a refused serve leaves `snapshots.after_burst_1/2` and `bursts` unpopulated. `serve_parts` now
+   returns the display form and the remote form separately; `serve()` runs the remote form and records the
+   display form, so `--dry-run`'s printed command and the executed command are still one string (F4).
 
 Any later amendment appends here and bumps `registered_utc` only by addition — the `prereg_sha256` a
 summary carries is how a stale pairing becomes visible (void condition 7). The block above is the file as
