@@ -1,0 +1,46 @@
+=== selftest: reduced program 47 lines, 4 defs, 1 addresser + 3 caller shapes
+  %pos_bytes = index.constant 1104 : offset                      x3 OK
+  %position_bytes = index.constant 1104 : offset                 x1 OK
+  %kv_gap = index.constant 528 : offset                          x4 OK
+  %pair_stride = index.scale %pool, %pair_half : index, offset -> offset x1 OK
+  %pair_half = index.constant 552 : offset                       x1 OK
+  %page_bytes = index.constant 17664 : offset                    x1 OK
+  %pair = index.div %bounded_plane, %c2 : index                  x1 OK
+  %isv = index.rem %bounded_plane, %c2 : index                   x1 OK
+  %bounded_plane = index.assume %plane [range(%plane, 0, %max_plane)] : index x1 OK
+  %max_plane = index.constant 15 : index                         x1 OK
+  %bytes = index.add %bytes_k, %bytes_v : offset                 x1 OK
+  retired %plane_stride                                          x0 OK
+  retired index.constant 1024 : offset                           x0 OK
+  retired index.constant 16384 : offset                          x0 OK
+  retired %plane_slot                                            x0 OK
+  classes  stride_const=4 pair_def=3 pair_scale=1 gap_add=4 page_const=1 page_use=1 pos_use=2 select_use=1 addr_tail=1
+  sites    18, each printed with its line number:
+    line 6     g_kv_offset8 stride_const  %position_bytes = 1104 : offset (was 1024)
+    line 9     g_kv_offset8 addr_tail     pair = plane/2; bytes = (pair*pool + slot)*1104 + (plane%2)*528
+    line 17    g_red_read   stride_const  %pos_bytes = 1104 : offset (was 1024)
+    line 18    g_red_read   pair_def      %plane_stride -> %kv_gap
+    line 20    g_red_read   gap_add       %vo = index.add %ko, %kv_gap : offset
+    line 26    g_red_split  stride_const  %pos_bytes = 1104 : offset (was 1024)
+    line 27    g_red_split  pair_def      %plane_stride -> %kv_gap
+    line 29    g_red_split  pos_use       %j_off = index.scale %j, %pos_bytes : index, offset -> offset
+    line 31    g_red_split  gap_add       %vo = index.add %ko, %kv_gap : offset
+    line 37    g_red_far    stride_const  %pos_bytes = 1104 : offset (was 1024)
+    line 38    g_red_far    page_const    %page_bytes = 17664 : offset (was 16384)
+    line 39    g_red_far    pair_def      %plane_stride -> %pair_half + %pair_stride + %kv_gap
+    line 40    g_red_far    pair_scale    %k_plane_off = index.scale %k_plane, %pair_stride : index, offset 
+    line 41    g_red_far    gap_add       %v_plane_off = index.add %k_plane_off, %kv_gap : offset
+    line 42    g_red_far    page_use      %pg_off = index.scale %phys, %page_bytes : index, offset -> offset
+    line 43    g_red_far    pos_use       %kk_off0 = index.scale %k_in_pg, %pos_bytes : index, offset -> off
+    line 44    g_red_far    select_use    %ld_d1 = scf.select %is_k, %c128_o, %pos_bytes : offset
+    line 46    g_red_far    gap_add       %vo_far = index.add %ko_far, %kv_gap : offset
+  negative controls (each must be refused, by name):
+    unclassified   UNCLASSIFIED_SITE   OK
+    odd_plane      PLANE_NOT_EVEN      OK
+    page_shape     UNEXPECTED_STRIDE   OK
+    missing_class  COUNT_MISMATCH      OK
+    count          COUNT_MISMATCH      OK
+    foreign_stride UNEXPECTED_STRIDE   OK
+    late_def       POST_CONDITION      OK
+    full           COUNT_MISMATCH      OK (reduced program cannot pass the deployed count table)
+selftest PASS

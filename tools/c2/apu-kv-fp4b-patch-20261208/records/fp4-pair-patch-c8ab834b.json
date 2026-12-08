@@ -1,0 +1,555 @@
+{
+ "accounting": {
+  "arena_bytes_at_pool_4194304": 37044092928,
+  "bytes_per_token": 8832,
+  "delta_vs_design": 64,
+  "design_bytes_per_token": 8768,
+  "k_position_bytes": 528,
+  "page_bytes": 17664,
+  "pairs": 8,
+  "record_bytes": 1104,
+  "v_position_bytes": 576
+ },
+ "base": "/home/austinsr/wt/fp4p/tools/c2/apu-kv-fp4b-patch-20261208/work/llm.base.loom",
+ "base_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+ "counts": {
+  "addr_tail": 1,
+  "gap_add": 24,
+  "page_const": 4,
+  "page_use": 10,
+  "pair_def": 13,
+  "pair_scale": 4,
+  "pos_use": 6,
+  "select_use": 1,
+  "stride_const": 14
+ },
+ "k_bytes": 528,
+ "out": "/home/austinsr/wt/fp4p/tools/c2/apu-kv-fp4b-patch-20261208/work/llm.f4e2m1-pair-kv.loom",
+ "out_sha256": "26b5ff49f44029bfe9210170ddc5140ffbc247f5ae92dab936684a87988e799c",
+ "schema": "kv-fp4-patch/1",
+ "sites": [
+  {
+   "after": "%position_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_kv_offset8",
+   "line": 41,
+   "text": "%position_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "pair = plane/2; bytes = (pair*pool + slot)*1104 + (plane%2)*528",
+   "cls": "addr_tail",
+   "def": "g_kv_offset8",
+   "line": 59,
+   "text": "%plane_slot = index.madd %plane, %pool, %slot : index"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1144,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%page_bytes = 17664 : offset (was 16384)",
+   "cls": "page_const",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1145,
+   "text": "%page_bytes = index.constant 16384 : offset"
+  },
+  {
+   "after": "%plane_stride -> %pair_half + %pair_stride + %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1146,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%k_plane_off = index.scale %k_plane, %pair_stride : index, offset -> offset",
+   "cls": "pair_scale",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1147,
+   "text": "%k_plane_off = index.scale %k_plane, %plane_stride : index, offset -> offset"
+  },
+  {
+   "after": "%v_plane_off = index.add %k_plane_off, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1148,
+   "text": "%v_plane_off = index.add %k_plane_off, %plane_stride : offset"
+  },
+  {
+   "cls": "pos_use",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1186,
+   "text": "%kk_off0 = index.scale %k_in_pg, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "cls": "pos_use",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1204,
+   "text": "%vv_off0 = index.scale %v_kp0, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "cls": "select_use",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1214,
+   "text": "%ld_d1 = scf.select %is_k, %c128_o, %pos_bytes : offset"
+  },
+  {
+   "cls": "page_use",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1296,
+   "text": "%po0_pro = index.scale %p0_pro, %page_bytes : index, offset -> offset"
+  },
+  {
+   "cls": "page_use",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1297,
+   "text": "%po1_pro = index.scale %p1_pro, %page_bytes : index, offset -> offset"
+  },
+  {
+   "cls": "page_use",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1424,
+   "text": "%po0_nxt = index.scale %p0_nxt, %page_bytes : index, offset -> offset"
+  },
+  {
+   "cls": "page_use",
+   "def": "g_ink_attention_flash2_far",
+   "line": 1425,
+   "text": "%po1_nxt = index.scale %p1_nxt, %page_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_attention_flash2_ts2",
+   "line": 1745,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%plane_stride -> %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_attention_flash2_ts2",
+   "line": 1746,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%v_off_p0 = index.add %k_off_p0, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attention_flash2_ts2",
+   "line": 1947,
+   "text": "%v_off_p0 = index.add %k_off_p0, %plane_stride : offset"
+  },
+  {
+   "after": "%v_off_p1 = index.add %k_off_p1, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attention_flash2_ts2",
+   "line": 1971,
+   "text": "%v_off_p1 = index.add %k_off_p1, %plane_stride : offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_sconv1_dyn_kv_prep_store",
+   "line": 42328,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%plane_stride -> %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_sconv1_dyn_kv_prep_store",
+   "line": 42329,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo = index.add %ko, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_sconv1_dyn_kv_prep_store",
+   "line": 42331,
+   "text": "%vo = index.add %ko, %plane_stride : offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_kv_prep_store",
+   "line": 44330,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%plane_stride -> %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_kv_prep_store",
+   "line": 44331,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo = index.add %ko, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_kv_prep_store",
+   "line": 44333,
+   "text": "%vo = index.add %ko, %plane_stride : offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_attn_split",
+   "line": 44448,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%plane_stride -> %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_attn_split",
+   "line": 44449,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "cls": "pos_use",
+   "def": "g_ink_attn_split",
+   "line": 44481,
+   "text": "%j_off = index.scale %j, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo = index.add %ko, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attn_split",
+   "line": 44486,
+   "text": "%vo = index.add %ko, %plane_stride : offset"
+  },
+  {
+   "cls": "pos_use",
+   "def": "g_ink_attn_split",
+   "line": 44519,
+   "text": "%j_off = index.scale %j, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo = index.add %ko, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attn_split",
+   "line": 44524,
+   "text": "%vo = index.add %ko, %plane_stride : offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_attn_direct",
+   "line": 44759,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%plane_stride -> %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_attn_direct",
+   "line": 44760,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo = index.add %ko, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attn_direct",
+   "line": 44774,
+   "text": "%vo = index.add %ko, %plane_stride : offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_attn_split_span",
+   "line": 44869,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%plane_stride -> %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_attn_split_span",
+   "line": 44870,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "cls": "pos_use",
+   "def": "g_ink_attn_split_span",
+   "line": 44979,
+   "text": "%j_off = index.scale %j, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo = index.add %ko, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attn_split_span",
+   "line": 44984,
+   "text": "%vo = index.add %ko, %plane_stride : offset"
+  },
+  {
+   "cls": "pos_use",
+   "def": "g_ink_attn_split_span",
+   "line": 45128,
+   "text": "%j_off = index.scale %j, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo = index.add %ko, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attn_split_span",
+   "line": 45133,
+   "text": "%vo = index.add %ko, %plane_stride : offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_attn_split_span_q1",
+   "line": 45348,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%page_bytes = 17664 : offset (was 16384)",
+   "cls": "page_const",
+   "def": "g_ink_attn_split_span_q1",
+   "line": 45349,
+   "text": "%page_bytes = index.constant 16384 : offset"
+  },
+  {
+   "after": "%plane_stride -> %pair_half + %pair_stride + %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_attn_split_span_q1",
+   "line": 45350,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%k_plane_off = index.scale %k_plane, %pair_stride : index, offset -> offset",
+   "cls": "pair_scale",
+   "def": "g_ink_attn_split_span_q1",
+   "line": 45351,
+   "text": "%k_plane_off = index.scale %k_plane, %plane_stride : index, offset -> offset"
+  },
+  {
+   "cls": "page_use",
+   "def": "g_ink_attn_split_span_q1",
+   "line": 45425,
+   "text": "%pg_off = index.scale %phys, %page_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo_far = index.add %ko_far, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attn_split_span_q1",
+   "line": 45427,
+   "text": "%vo_far = index.add %ko_far, %plane_stride : offset"
+  },
+  {
+   "cls": "page_use",
+   "def": "g_ink_attn_split_span_q1",
+   "line": 45481,
+   "text": "%pg_off = index.scale %phys, %page_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo_nr = index.add %ko_nr, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attn_split_span_q1",
+   "line": 45483,
+   "text": "%vo_nr = index.add %ko_nr, %plane_stride : offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_attn_split_span_q2",
+   "line": 46012,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%page_bytes = 17664 : offset (was 16384)",
+   "cls": "page_const",
+   "def": "g_ink_attn_split_span_q2",
+   "line": 46013,
+   "text": "%page_bytes = index.constant 16384 : offset"
+  },
+  {
+   "after": "%plane_stride -> %pair_half + %pair_stride + %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_attn_split_span_q2",
+   "line": 46014,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%k_plane_off = index.scale %k_plane, %pair_stride : index, offset -> offset",
+   "cls": "pair_scale",
+   "def": "g_ink_attn_split_span_q2",
+   "line": 46015,
+   "text": "%k_plane_off = index.scale %k_plane, %plane_stride : index, offset -> offset"
+  },
+  {
+   "cls": "page_use",
+   "def": "g_ink_attn_split_span_q2",
+   "line": 46097,
+   "text": "%pg_off = index.scale %phys, %page_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo_far = index.add %ko_far, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attn_split_span_q2",
+   "line": 46099,
+   "text": "%vo_far = index.add %ko_far, %plane_stride : offset"
+  },
+  {
+   "cls": "page_use",
+   "def": "g_ink_attn_split_span_q2",
+   "line": 46183,
+   "text": "%pg_off = index.scale %phys, %page_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo_nr = index.add %ko_nr, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attn_split_span_q2",
+   "line": 46185,
+   "text": "%vo_nr = index.add %ko_nr, %plane_stride : offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_attn_split_span_q4",
+   "line": 47091,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%page_bytes = 17664 : offset (was 16384)",
+   "cls": "page_const",
+   "def": "g_ink_attn_split_span_q4",
+   "line": 47092,
+   "text": "%page_bytes = index.constant 16384 : offset"
+  },
+  {
+   "after": "%plane_stride -> %pair_half + %pair_stride + %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_attn_split_span_q4",
+   "line": 47093,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%k_plane_off = index.scale %k_plane, %pair_stride : index, offset -> offset",
+   "cls": "pair_scale",
+   "def": "g_ink_attn_split_span_q4",
+   "line": 47094,
+   "text": "%k_plane_off = index.scale %k_plane, %plane_stride : index, offset -> offset"
+  },
+  {
+   "cls": "page_use",
+   "def": "g_ink_attn_split_span_q4",
+   "line": 47221,
+   "text": "%pg_off = index.scale %phys, %page_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo_far = index.add %ko_far, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attn_split_span_q4",
+   "line": 47223,
+   "text": "%vo_far = index.add %ko_far, %plane_stride : offset"
+  },
+  {
+   "cls": "page_use",
+   "def": "g_ink_attn_split_span_q4",
+   "line": 47367,
+   "text": "%pg_off = index.scale %phys, %page_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo_nr = index.add %ko_nr, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attn_split_span_q4",
+   "line": 47369,
+   "text": "%vo_nr = index.add %ko_nr, %plane_stride : offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_attention_flash2_partial",
+   "line": 52925,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%plane_stride -> %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_attention_flash2_partial",
+   "line": 52926,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%v_off_p0 = index.add %k_off_p0, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attention_flash2_partial",
+   "line": 53104,
+   "text": "%v_off_p0 = index.add %k_off_p0, %plane_stride : offset"
+  },
+  {
+   "after": "%v_off_p1 = index.add %k_off_p1, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attention_flash2_partial",
+   "line": 53127,
+   "text": "%v_off_p1 = index.add %k_off_p1, %plane_stride : offset"
+  },
+  {
+   "after": "%v_off_p2 = index.add %k_off_p2, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attention_flash2_partial",
+   "line": 53151,
+   "text": "%v_off_p2 = index.add %k_off_p2, %plane_stride : offset"
+  },
+  {
+   "after": "%v_off_p0_pt = index.add %k_off_p0_pt, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attention_flash2_partial",
+   "line": 53897,
+   "text": "%v_off_p0_pt = index.add %k_off_p0_pt, %plane_stride : offset"
+  },
+  {
+   "after": "%v_off_p1_pt = index.add %k_off_p1_pt, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attention_flash2_partial",
+   "line": 53920,
+   "text": "%v_off_p1_pt = index.add %k_off_p1_pt, %plane_stride : offset"
+  },
+  {
+   "after": "%v_off_p2_pt = index.add %k_off_p2_pt, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_attention_flash2_partial",
+   "line": 53944,
+   "text": "%v_off_p2_pt = index.add %k_off_p2_pt, %plane_stride : offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g16_ink_attn_split_listed",
+   "line": 55196,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%plane_stride -> %kv_gap",
+   "cls": "pair_def",
+   "def": "g16_ink_attn_split_listed",
+   "line": 55197,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo = index.add %ko, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g16_ink_attn_split_listed",
+   "line": 55211,
+   "text": "%vo = index.add %ko, %plane_stride : offset"
+  },
+  {
+   "after": "%pos_bytes = 1104 : offset (was 1024)",
+   "cls": "stride_const",
+   "def": "g_ink_kv_prep_store_lv",
+   "line": 107178,
+   "text": "%pos_bytes = index.constant 1024 : offset"
+  },
+  {
+   "after": "%plane_stride -> %kv_gap",
+   "cls": "pair_def",
+   "def": "g_ink_kv_prep_store_lv",
+   "line": 107179,
+   "text": "%plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset"
+  },
+  {
+   "after": "%vo = index.add %ko, %kv_gap : offset",
+   "cls": "gap_add",
+   "def": "g_ink_kv_prep_store_lv",
+   "line": 107181,
+   "text": "%vo = index.add %ko, %plane_stride : offset"
+  }
+ ],
+ "v_bytes": 576
+}

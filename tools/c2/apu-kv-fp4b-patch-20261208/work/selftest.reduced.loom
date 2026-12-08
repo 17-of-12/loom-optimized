@@ -1,0 +1,47 @@
+target.decl @device
+func.def inline @g_kv_offset8(%origins: buffer, %row: index, %position: index, %blocks: index, %plane: index, %pool: index) -> (offset) {
+  %c1 = index.constant 1 : index
+  %c16 = index.constant 16 : index
+  %record_stride = index.constant 40 : offset
+  %position_bytes = index.constant 1024 : offset
+  %bounded_row = index.assume %row [range(%row, 0, 2147483646)] : index
+  %slot = index.add %page_base, %within : index
+  %plane_slot = index.madd %plane, %pool, %slot : index
+  %bytes = index.scale %plane_slot, %position_bytes : index, offset -> offset
+  func.return %bytes : offset
+}
+kernel.def target(@rdna3) export("g_red_read") @g_red_read(%o: buffer, %arena: buffer, %layer: index, %pool: index) {
+  %layer_b = index.assume %layer [range(%layer, 0, 7)] : index
+  %c2 = index.constant 2 : index
+  %k_plane = index.mul %layer_b, %c2 : index
+  %pos_bytes = index.constant 1024 : offset
+  %plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset
+  %ko = func.call @g_kv_offset8(%o, %row, %pos, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
+  %vo = index.add %ko, %plane_stride : offset
+}
+kernel.def target(@rdna3) export("g_red_split") @g_red_split(%o: buffer, %arena: buffer, %layer: index, %pool: index) {
+  %layer_b = index.assume %layer [range(%layer, 0, 7)] : index
+  %c2 = index.constant 2 : index
+  %k_plane = index.mul %layer_b, %c2 : index
+  %pos_bytes = index.constant 1024 : offset
+  %plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset
+  %ko_base = func.call @g_kv_offset8(%o, %row, %lo_pos, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
+  %j_off = index.scale %j, %pos_bytes : index, offset -> offset
+  %ko = index.add %ko_base, %j_off : offset
+  %vo = index.add %ko, %plane_stride : offset
+}
+kernel.def target(@rdna3) export("g_red_far") @g_red_far(%o: buffer, %arena: buffer, %layer: index, %pool: index) {
+  %layer_b = index.assume %layer [range(%layer, 0, 7)] : index
+  %c2 = index.constant 2 : index
+  %k_plane = index.mul %layer_b, %c2 : index
+  %pos_bytes = index.constant 1024 : offset
+  %page_bytes = index.constant 16384 : offset
+  %plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset
+  %k_plane_off = index.scale %k_plane, %plane_stride : index, offset -> offset
+  %v_plane_off = index.add %k_plane_off, %plane_stride : offset
+  %pg_off = index.scale %phys, %page_bytes : index, offset -> offset
+  %kk_off0 = index.scale %k_in_pg, %pos_bytes : index, offset -> offset
+  %ld_d1 = scf.select %is_k, %c128_o, %pos_bytes : offset
+  %ko_far = index.add %k_plane_off, %pg_off : offset
+  %vo_far = index.add %ko_far, %plane_stride : offset
+}
