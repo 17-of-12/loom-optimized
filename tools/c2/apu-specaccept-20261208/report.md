@@ -15,7 +15,7 @@ from the two ancestor windows, 0 falsifications.
 | tool identity check | `window.json.acceptance_tool_sha` = `8dfac17b15a761220392e8020670f9f64d0404e41b06ff00ef352f221c88066b`, byte-equal to `sha256sum tools/c2/acceptance.py` — the driver used the file this lane committed, not a stale copy |
 | protocol | D32 two-leg pair per round (`max_tokens` 1, 1, 8, 256, temp 1.0, non-stream), distinct salt per round (6 rounds, 6 distinct salts), the same filler body and rotation rule as the ancestor window (3,202 × the 12-token sentence); the D132 pair is intentionally absent (see "What this window did not do") |
 | tool | `tools/c2/acceptance.py` @ `a4881a2` — imported by the driver, not copied (the defect this lane exists to close was three analyzers holding three copies of one arithmetic) |
-| abort state | none. `committed` never left 19.53–28.35 GiB (the margin is 44.0), `cached` never left 0.0139–0.0774 GiB (the stop line is 10.0), `registration=ready` and `error_code=null` at every read, 0 guard actions, 0 dmesg GPU events |
+| abort state | none. `committed` never left 19.53–28.35 GiB (the margin is 44.0), `cached` never left 0.0139–0.0695 GiB (the stop line is 10.0), `registration=ready` and `error_code=null` at every read, 0 guard actions, 0 dmesg GPU events |
 
 ## A new fact the window produced for free
 
