@@ -1,0 +1,926 @@
+{
+ "baseline": {
+  "cached_gib": 0.013943,
+  "committed_gib": 16.9,
+  "compile_errors": 0,
+  "dmesg_gpu_events": 0,
+  "error_code": null,
+  "limit_gib": 64.0,
+  "models_non_empty": true,
+  "peak_gib": 0.0,
+  "pending_gib": 0.0,
+  "pool_backing": "elastic",
+  "registration": "ready",
+  "reserved_gib": 0.0,
+  "ts": "2026-12-08T00:00:00Z",
+  "vram_total_gib": 1.0,
+  "vram_used_gib": 0.5094
+ },
+ "deadline_s": 5400,
+ "ended_utc": "2026-12-08T01:30:00Z",
+ "gate": {
+  "checks": [
+   {
+    "detail": "hostname=strix-play",
+    "id": "HOSTNAME",
+    "registered": "strix-play",
+    "rule": "hostname == host.name",
+    "status": "PASS"
+   },
+   {
+    "detail": "registered loom-serve-apu,loom-pool-guard-apu; observed loom-pool-guard-apu,loom-serve-apu",
+    "id": "UNITS",
+    "registered": "loom-serve-apu, loom-pool-guard-apu",
+    "rule": "every entry of host.units is active",
+    "status": "PASS"
+   },
+   {
+    "detail": "serve_processes=1 (want exactly 1: one server per device, a second exits 1 silently)",
+    "id": "SERVE_PROCESSES",
+    "registered": "1",
+    "rule": "exactly one loom-serve process (one server per device; a second one exits 1 silently)",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom-serve-apu={\"exec_main_start\": \"2026-12-08T00:00:00Z\", \"main_pid\": \"4001\", \"n_restarts\": \"0\"}",
+    "id": "SERVE_UNIT",
+    "registered": "readable",
+    "rule": "loom-serve-apu's MainPID / ExecMainStartTimestamp / NRestarts are readable \u2014 this is the baseline V7 compares every round against, so it is captured before the serve, not after",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom-pool-guard-apu={\"exec_main_start\": \"2026-12-01T00:00:00Z\", \"main_pid\": \"900\", \"model\": \"inkling-apu-pool64\", \"n_restarts\": \"0\"}",
+    "id": "GUARD_BASELINE",
+    "registered": "readable",
+    "rule": "loom-pool-guard-apu's MainPID / ExecMainStartTimestamp / NRestarts are readable (the guard is LEFT ENABLED \u2014 it is production's guard \u2014 and this is the baseline E4 and V7 compare against)",
+    "status": "PASS"
+   },
+   {
+    "detail": "guard --model=inkling-apu-pool64; the live deck publishes inkling-apu-pool64",
+    "id": "GUARD_MODEL",
+    "registered": "the model id of the live deck",
+    "rule": "the live guard's --model= names the model the live deck publishes (a guard left watching the other deck after an interrupted swap supervises the wrong server)",
+    "status": "PASS"
+   },
+   {
+    "detail": "1 established peer(s) on the served port; 0 outside the allow-list",
+    "id": "QUIET",
+    "registered": "no foreign peer",
+    "rule": "no established peer on :8402 outside host.allowed_peers plus the state's controller_peer",
+    "status": "PASS"
+   },
+   {
+    "detail": "1 model(s) listed (http 200) \u2014 HTTP 200 alone is not readiness (trap 25b)",
+    "id": "MODELS_NON_EMPTY",
+    "registered": "non-empty",
+    "rule": "/v1/models data is non-empty \u2014 HTTP 200 alone is NOT readiness (trap 25b)",
+    "status": "PASS"
+   },
+   {
+    "detail": "live deck d0 publishes inkling-apu-pool64; /v1/models lists inkling-apu-pool64",
+    "id": "MODELS_LIST_ARM",
+    "registered": "d0_model_id or d3_model_id, by live_deck",
+    "rule": "the model id of the deck the live unit points at is the one listed",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom.registration=ready",
+    "id": "REGISTRATION",
+    "registered": "ready",
+    "rule": "/v1 status loom.registration == ready",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom.compilation.errors=0",
+    "id": "COMPILE_ERRORS",
+    "registered": "0",
+    "rule": "/v1 status loom.compilation.errors == 0",
+    "status": "PASS"
+   },
+   {
+    "detail": "serve tool sha b6e14985e128e616",
+    "id": "SERVE_TOOL_SHA",
+    "registered": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+    "rule": "serve tool sha256 == subject.serve_tool_sha256",
+    "status": "PASS"
+   },
+   {
+    "detail": "d0 deck sha 890fbb841b699166",
+    "id": "D0_DECK_SHA",
+    "registered": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+    "rule": "d0 deck sha256 == subject.d0_deck_sha256",
+    "status": "PASS"
+   },
+   {
+    "detail": "d3 deck sha 6db07d0a50da0eb1",
+    "id": "D3_DECK_SHA",
+    "registered": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+    "rule": "d3 deck sha256 == subject.d3_deck_sha256",
+    "status": "PASS"
+   },
+   {
+    "detail": "llm.loom sha c8ab834bde52a74f",
+    "id": "PROGRAM_SHA",
+    "registered": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "rule": "package llm.loom sha256 == subject.program_sha256 \u2014 read, never inferred from the deck",
+    "status": "PASS"
+   },
+   {
+    "detail": "live deck resolves to d0",
+    "id": "LIVE_DECK",
+    "registered": "d0_deck or d3_deck",
+    "rule": "the live unit's --model= points at a registered deck; a box left on the d3 deck by an interrupted run needs its own disposition, not a second swap",
+    "status": "PASS"
+   },
+   {
+    "detail": "vram 0.5094/1.0 GiB via the registered probe (cat /sys/bus/pci/devices/0000:c5:00.0/drm/card0/device/mem_info_vram_used /sys/bus/pci/devices/0000:c5:00.0/drm/card0/device/mem_info_vram_total); the pool is swap-backed and read separately (docs/50 row 18)",
+    "id": "VRAM_BASELINE",
+    "registered": "readable",
+    "rule": "vram used/total readable through host.vram_probe (the 64 GiB pool is swap-backed and exceeds the card, so pool and vram are read separately \u2014 trap 43, docs/50 row 18)",
+    "status": "PASS"
+   },
+   {
+    "detail": "{\"dmesg_gpu_events\": 0}",
+    "id": "DMESG_BASELINE",
+    "registered": "readable",
+    "rule": "the dmesg GPU-event count is readable \u2014 it is the baseline V4 compares the post-run count against",
+    "status": "PASS"
+   },
+   {
+    "detail": "pool {\"cached_gib\": 0.013943, \"committed_gib\": 16.9, \"limit_gib\": 64.0, \"ts\": \"2026-12-08T00:00:00Z\"} (limit 64.0, registered 64.0)",
+    "id": "POOL_BASELINE",
+    "registered": "subject.pool_limit_gib (64.0) and subject.pool_backing (elastic)",
+    "rule": "the pre-flight pool record carries every field in measurement.snapshot_fields and the registered limit \u2014 a reading from a differently sized pool is not this window's measurement, and `pool` is the field every later rule measures against",
+    "status": "PASS"
+   }
+  ],
+  "decision": "PASS",
+  "state": {
+   "controller_peer": "127.0.0.1",
+   "d0_deck_sha": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+   "d3_deck_sha": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+   "dmesg_gpu_events": 0,
+   "guard_unit": {
+    "exec_main_start": "2026-12-01T00:00:00Z",
+    "main_pid": "900",
+    "model": "inkling-apu-pool64",
+    "n_restarts": "0"
+   },
+   "guard_unit_raw": "MainPID=900\nExecMainStartTimestamp=2026-12-01T00:00:00Z\n\n",
+   "hostname": "strix-play",
+   "live_deck": "d0",
+   "models": [
+    "inkling-apu-pool64"
+   ],
+   "models_http": 200,
+   "pool": {
+    "cached_gib": 0.013943,
+    "committed_gib": 16.9,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "peak_gib": 0.0,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 0.0,
+    "ts": "2026-12-08T00:00:00Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5094
+   },
+   "program_sha": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "serve_processes": [
+    "4001 loom-serve-apu"
+   ],
+   "serve_tool_sha": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+   "serve_unit": {
+    "exec_main_start": "2026-12-08T00:00:00Z",
+    "main_pid": "4001",
+    "n_restarts": "0"
+   },
+   "serve_unit_raw": "MainPID=4001\nExecMainStartTimestamp=2026-12-08T00:00:00Z\n\n",
+   "ss_established": [
+    "127.0.0.1:5200"
+   ],
+   "ss_established_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port\nESTAB 0 0 127.0.0.1:8402 127.0.0.1:5200\n",
+   "status": {
+    "loom": {
+     "compilation": {
+      "errors": 0
+     },
+     "registration": "ready"
+    }
+   },
+   "units": {
+    "loom-pool-guard-apu": "active",
+    "loom-serve-apu": "active"
+   },
+   "vram_raw": "545288192\n1073741824\n",
+   "vram_total_gib": 1.0,
+   "vram_used_gib": 0.5094
+  }
+ },
+ "mode": "simulated",
+ "peers": {
+  "after": [
+   "127.0.0.1:5200"
+  ],
+  "after_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port\nESTAB 0 0 127.0.0.1:8402 127.0.0.1:5200\n",
+  "before": [
+   "127.0.0.1:5200"
+  ],
+  "before_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port\nESTAB 0 0 127.0.0.1:8402 127.0.0.1:5200\n"
+ },
+ "post_restore": {
+  "compile_errors": 0,
+  "completion": "the answer is 391",
+  "completion_contains_391": true,
+  "deck": "/home/austinsr/loom-decks/inkling-apu-pool64.json",
+  "deck_sha256": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+  "dmesg_gpu_events": 0,
+  "error_code": null,
+  "log": "logs/restore.log",
+  "models": [
+   "inkling-apu-pool64"
+  ],
+  "models_non_empty": true,
+  "ok": true,
+  "peers_after": [
+   "127.0.0.1:5200"
+  ],
+  "peers_after_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port\nESTAB 0 0 127.0.0.1:8402 127.0.0.1:5200\n",
+  "pool": {
+   "cached_gib": 0.013943,
+   "committed_gib": 16.9,
+   "compile_errors": 0,
+   "dmesg_gpu_events": 0,
+   "error_code": null,
+   "limit_gib": 64.0,
+   "models_non_empty": true,
+   "peak_gib": 0.0,
+   "pending_gib": 0.0,
+   "pool_backing": "elastic",
+   "registration": "ready",
+   "reserved_gib": 0.0,
+   "ts": "2026-12-08T01:29:00Z",
+   "vram_total_gib": 1.0,
+   "vram_used_gib": 0.5094
+  },
+  "pool_raw": "{\"server\":{\"resources\":{\"pools\":[{\"retained_bytes\":...}]}}}",
+  "probe_ok": true,
+  "probe_ran": true,
+  "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "program_sha_ok": true,
+  "rc": 0,
+  "registration": "ready",
+  "rollback_file": "/home/austinsr/deploy/loom-serve-apu.drop-in.d3x",
+  "rollback_note": "synthetic case",
+  "rollback_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "unit": {
+   "exec_main_start": "2026-12-08T01:29:00Z",
+   "main_pid": "4100",
+   "n_restarts": "0",
+   "raw": "MainPID=4100\n"
+  },
+  "units": {
+   "loom-pool-guard-apu": "active",
+   "loom-serve-apu": "active"
+  },
+  "units_active": true,
+  "vram_total_gib": 1.0,
+  "vram_used_gib": 0.5094
+ },
+ "prereg_sha256": "de96af247ee8f081c5d2ca4c3be1fd38b759bd277674f6caf44ec9ed1e74569e",
+ "rounds": [
+  {
+   "finished_utc": "2026-12-08T00:03:30Z",
+   "guard": {
+    "action_pin": 1,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "ActiveState=active",
+     "ok": true,
+     "raw": "ActiveState=active\nMainPID=900\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "ready_samples": 3,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T00:03:30Z",
+    "window_start": "2026-12-08T00:03:00Z"
+   },
+   "peers_during": [
+    "127.0.0.1:5200"
+   ],
+   "peers_during_raw": "State Recv-Q Send-Q 127.0.0.1:8402 127.0.0.1:5200\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "22319ad1c666af58de5415ec56a86e622a245a375aa5f64f2710bff5a8621cd7",
+   "round": 1,
+   "salt": "33491ffc3925",
+   "serve_unit": {
+    "exec_main_start": "2026-12-08T00:00:00Z",
+    "main_pid": "4001",
+    "n_restarts": "0",
+    "raw": "MainPID=4001\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r1s1",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r1s2",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r1s3",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r1s4",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 1.969,
+    "committed_gib": 28.785,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "peak_gib": 0.0,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 0.0,
+    "ts": "2026-12-08T00:03:30Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5094
+   },
+   "started_utc": "2026-12-08T00:03:00Z",
+   "wall_limit_s": 900,
+   "wall_s": 150.9
+  },
+  {
+   "finished_utc": "2026-12-08T00:06:30Z",
+   "guard": {
+    "action_pin": 1,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "ActiveState=active",
+     "ok": true,
+     "raw": "ActiveState=active\nMainPID=900\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "ready_samples": 3,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T00:06:30Z",
+    "window_start": "2026-12-08T00:06:00Z"
+   },
+   "peers_during": [
+    "127.0.0.1:5200"
+   ],
+   "peers_during_raw": "State Recv-Q Send-Q 127.0.0.1:8402 127.0.0.1:5200\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "aa76ab67ac7e1f1f965be15cee8b2e486c93044ba193bdbd88babcfe583f5a46",
+   "round": 2,
+   "salt": "3379f81fa9fa",
+   "serve_unit": {
+    "exec_main_start": "2026-12-08T00:00:00Z",
+    "main_pid": "4001",
+    "n_restarts": "0",
+    "raw": "MainPID=4001\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r2s1",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r2s2",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r2s3",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r2s4",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 3.938,
+    "committed_gib": 28.785,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "peak_gib": 0.0,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 0.0,
+    "ts": "2026-12-08T00:06:30Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5094
+   },
+   "started_utc": "2026-12-08T00:06:00Z",
+   "wall_limit_s": 900,
+   "wall_s": 150.9
+  },
+  {
+   "finished_utc": "2026-12-08T00:09:30Z",
+   "guard": {
+    "action_pin": 1,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "ActiveState=active",
+     "ok": true,
+     "raw": "ActiveState=active\nMainPID=900\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "ready_samples": 3,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T00:09:30Z",
+    "window_start": "2026-12-08T00:09:00Z"
+   },
+   "peers_during": [
+    "127.0.0.1:5200"
+   ],
+   "peers_during_raw": "State Recv-Q Send-Q 127.0.0.1:8402 127.0.0.1:5200\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "f85d2873529f46c655e6cfeba85cfab3c2ba77a9eae9d7570c221c354295141c",
+   "round": 3,
+   "salt": "62b6ab5131ac",
+   "serve_unit": {
+    "exec_main_start": "2026-12-08T00:00:00Z",
+    "main_pid": "4001",
+    "n_restarts": "0",
+    "raw": "MainPID=4001\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r3s1",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r3s2",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r3s3",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r3s4",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 5.906,
+    "committed_gib": 28.785,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "peak_gib": 0.0,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 0.0,
+    "ts": "2026-12-08T00:09:30Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5094
+   },
+   "started_utc": "2026-12-08T00:09:00Z",
+   "wall_limit_s": 900,
+   "wall_s": 150.9
+  },
+  {
+   "finished_utc": "2026-12-08T00:12:30Z",
+   "guard": {
+    "action_pin": 1,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "ActiveState=active",
+     "ok": true,
+     "raw": "ActiveState=active\nMainPID=900\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "ready_samples": 3,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T00:12:30Z",
+    "window_start": "2026-12-08T00:12:00Z"
+   },
+   "peers_during": [
+    "127.0.0.1:5200"
+   ],
+   "peers_during_raw": "State Recv-Q Send-Q 127.0.0.1:8402 127.0.0.1:5200\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "97df0c66fab5f2389e8619bb55bc4e67e1e90d2590f850cdc1c26f9939956d7c",
+   "round": 4,
+   "salt": "48ddde46f9ce",
+   "serve_unit": {
+    "exec_main_start": "2026-12-08T00:00:00Z",
+    "main_pid": "4001",
+    "n_restarts": "0",
+    "raw": "MainPID=4001\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r4s1",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r4s2",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r4s3",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r4s4",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 7.875,
+    "committed_gib": 28.785,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "peak_gib": 0.0,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 0.0,
+    "ts": "2026-12-08T00:12:30Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5094
+   },
+   "started_utc": "2026-12-08T00:12:00Z",
+   "wall_limit_s": 900,
+   "wall_s": 150.9
+  },
+  {
+   "finished_utc": "2026-12-08T00:15:30Z",
+   "guard": {
+    "action_pin": 1,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "ActiveState=active",
+     "ok": true,
+     "raw": "ActiveState=active\nMainPID=900\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "ready_samples": 3,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T00:15:30Z",
+    "window_start": "2026-12-08T00:15:00Z"
+   },
+   "peers_during": [
+    "127.0.0.1:5200"
+   ],
+   "peers_during_raw": "State Recv-Q Send-Q 127.0.0.1:8402 127.0.0.1:5200\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "061b04035254941060de4640f01f4ce76f508c6517f5d4b793d9acf6bbe46b85",
+   "round": 5,
+   "salt": "8276ca638bc1",
+   "serve_unit": {
+    "exec_main_start": "2026-12-08T00:00:00Z",
+    "main_pid": "4001",
+    "n_restarts": "0",
+    "raw": "MainPID=4001\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r5s1",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r5s2",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r5s3",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r5s4",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 9.844,
+    "committed_gib": 28.785,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "peak_gib": 0.0,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 0.0,
+    "ts": "2026-12-08T00:15:30Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5094
+   },
+   "started_utc": "2026-12-08T00:15:00Z",
+   "wall_limit_s": 900,
+   "wall_s": 150.9
+  },
+  {
+   "finished_utc": "2026-12-08T00:18:30Z",
+   "guard": {
+    "action_pin": 1,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "ActiveState=active",
+     "ok": true,
+     "raw": "ActiveState=active\nMainPID=900\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "ready_samples": 3,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T00:18:30Z",
+    "window_start": "2026-12-08T00:18:00Z"
+   },
+   "peers_during": [
+    "127.0.0.1:5200"
+   ],
+   "peers_during_raw": "State Recv-Q Send-Q 127.0.0.1:8402 127.0.0.1:5200\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "b970311b3f93514f68f51c80973d86eef8c2706d2d075cea0ed71404b334b12e",
+   "round": 6,
+   "salt": "f7ba90ac0f79",
+   "serve_unit": {
+    "exec_main_start": "2026-12-08T00:00:00Z",
+    "main_pid": "4001",
+    "n_restarts": "0",
+    "raw": "MainPID=4001\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r6s1",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r6s2",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r6s3",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    },
+    {
+     "completion_tokens": 64,
+     "content": "choices[0].message.content",
+     "error": null,
+     "http_status": 200,
+     "label": "r6s4",
+     "ok": true,
+     "prompt_tokens": 60000,
+     "seconds": 150.9
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 11.813,
+    "committed_gib": 28.785,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "peak_gib": 0.0,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 0.0,
+    "ts": "2026-12-08T00:18:30Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5094
+   },
+   "started_utc": "2026-12-08T00:18:00Z",
+   "wall_limit_s": 900,
+   "wall_s": 150.9
+  }
+ ],
+ "runid": "20261208T000004Z",
+ "schema": 1,
+ "serve": {
+  "attempted_utc": "2026-12-08T00:00:20Z",
+  "command": "sudo -n /home/austinsr/apu-rebase-l2-20261207/serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib apu-d3-exhaustion-20261208",
+  "compile_errors": 0,
+  "completion": "the answer is 391",
+  "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+  "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+  "draft_depth": 3,
+  "error_code": null,
+  "log": "logs/serve-d3.log",
+  "models": [
+   "inkling-apu-pool64-d3-rebased"
+  ],
+  "models_non_empty": true,
+  "pool": {
+   "cached_gib": 1.969,
+   "committed_gib": 28.785,
+   "compile_errors": 0,
+   "dmesg_gpu_events": 0,
+   "error_code": null,
+   "limit_gib": 64.0,
+   "models_non_empty": true,
+   "peak_gib": 0.0,
+   "pending_gib": 0.0,
+   "pool_backing": "elastic",
+   "registration": "ready",
+   "reserved_gib": 0.0,
+   "ts": "2026-12-08T00:00:20Z",
+   "vram_total_gib": 1.0,
+   "vram_used_gib": 0.5094
+  },
+  "pool_raw": "{\"server\":{\"resources\":{\"pools\":[{\"retained_bytes\":...}]}}}",
+  "probe_ok": true,
+  "probe_ran": true,
+  "rc": 0,
+  "registration": "ready",
+  "serve_tool_sha_at_record": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+  "unit": {
+   "exec_main_start": "2026-12-08T00:00:00Z",
+   "main_pid": "4001",
+   "n_restarts": "0",
+   "raw": "MainPID=4001\nExecMainStartTimestamp=2026-12-08T00:00:00Z\n\n"
+  },
+  "unreachable": null,
+  "unreachable_reason": null
+ },
+ "started_utc": "2026-12-08T00:00:00Z",
+ "url": "http://192.168.6.143:8402",
+ "wall_s": 5400.0,
+ "window": "apu-d3-exhaustion-20261208"
+}
