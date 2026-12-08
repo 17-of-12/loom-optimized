@@ -1,0 +1,38 @@
+# analysis — apu-d3-exhaustion-20261208
+registration sha   de96af247ee8f081c5d2ca4c3be1fd38b759bd277674f6caf44ec9ed1e74569e
+summary runid      20261208T125631Z   mode live   schema 1
+window             2026-12-08T12:56:33Z -> 2026-12-08T13:00:28Z (236s against a 5400 s ceiling)
+registered shape   6 rounds x 4 sessions x 60000 tokens x 64 completions
+registered bound   9.841 GiB cached = 1,440,000 tokens x 7338 B/token
+precedence         V0 schema -> V6 registration pairing -> G pre-flight gate -> S d3 serve -> V1 rounds and sessions -> V2 readiness -> V3 contamination -> V4 gpu health -> V5 deadline -> V7 unexplained serve restart -> E1 terminal deck state -> E2 committed margin -> E3 cached over the content bound (or the post-restore cached over MAX_POST_RESTORE_GIB) -> E4 guard intervention -> otherwise
+
+## rules
+V0 schema                    PASS  schema 1; every registered section and nested field present (6 rounds)
+G gate                       PASS  recorded pre-flight decision PASS from 19 checks (19 PASS / 0 not)
+S d3 serve                   PASS  d3 deck 6db07d0a... served via the pinned tool (rc 0): registration ready, compile_errors 0, /v1/models non-empty, completion probe ok
+V1 sessions                  PASS  6 rounds x 4 sessions; every prompt hash matches the registered rule, all 6 salts distinct, every prompt_tokens within 1% of 60000
+V2 vram                      PASS  baseline vram 0.516 / 1.0 GiB — the 1.0 GiB BAR aperture; the 64 GiB pool is swap-backed and is read separately (trap 43 / docs/50 row 18)
+V2 readiness                 PASS  all 8 registered snapshot moments carry a readable pool and a legible registration against the registered 64.0 GiB pool
+V3 contamination             PASS  no peer beyond the pre-flight baseline at any of the 8 capture moments; baseline none
+V4 gpu health                PASS  0 -> 0 dmesg GPU events (allowance +0)
+V5 deadline                  PASS  236s against the registered 5400s ceiling
+V7 serve restart             PASS  loom-serve-apu unchanged through every round (MainPID 726627, started Tue 2026-12-08 07:56:33 EST, NRestarts 0)
+E1 terminal state            PASS  no terminal signature anywhere: registration ready and /v1/models non-empty at every d3 round and after the restore, no non-null error.code, no 503/waiting-for-capacity
+E2 committed                 PASS  max committed 28.847 GiB <= 48.0 (the registered 16.0 GiB margin under the pool; the first registration's d3 reading was 28.785)
+E3 series                    NOTE  cached 0.047 -> 3.327 -> 3.327 -> 3.327 -> 3.327 -> 3.327 -> 0.025 after restore; classified `jump` at tol 0.25 GiB, deltas +0.022,+3.280,+0.000,+0.000,+0.000,+0.000
+E3 cached                    PASS  max cached 3.327 GiB <= the content bound 9.841 GiB (1,440,000 tokens at 7338 B/token); the d3 series is `jump`, so the pool stopped adding before it ran out
+V6 guard attribution         PASS  every counted action is backed by the guard journal window recorded for that round: restarts 0 (logged 0), trims 0, pins 1, bad-state samples 0, error lines 0, heartbeat samples 11
+E4 guard                     PASS  no guard restart in the window; restarts 0 (logged 0), trims 0, pins 1, bad-state samples 0, error lines 0, heartbeat samples 11
+
+## rounds
+rd  salt          prompt_bytes  wall_s  peers  registration  committed  cached   serve_pid  guard r/t/p
+1   717a47446b32  225076        151.7   0      ready         28.847061  0.047157 726627     0/0/1
+2   0c56d8a03f4c  225076        13.84   0      ready         28.847061  3.327492 726627     0/0/0
+3   dddc98ee6035  225076        13.94   0      ready         28.847061  3.327492 726627     0/0/0
+4   b1d790cdc987  225076        13.79   0      ready         28.847061  3.327492 726627     0/0/0
+5   a89d498dea85  225076        13.77   0      ready         28.847061  3.327492 726627     0/0/0
+6   e4d5f1f0b98f  225076        12.81   0      ready         28.847061  3.327492 726627     0/0/0
+
+post_restore: ok=True rc=0 deck_sha=890fbb84... registration=ready models_non_empty=True completion_391=True units_active=True dmesg=0 pool={"cached_gib": 0.024776, "committed_gib": 16.716919, "compile_errors": 0, "dmesg_gpu_events": 0, "error_code": null, "li vram=0.516/1.0 rollback=//.serve_deck_backups/loom-serve-apu.service
+
+VERDICT: ADMIT
