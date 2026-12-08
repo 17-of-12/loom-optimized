@@ -1195,10 +1195,12 @@ def render(rows, verdict, summ, reg, sha):
         pr = summ["post_restore"]
         out.extend(["", "post_restore: ok=%s rc=%s deck_sha=%s... registration=%s models_non_empty=%s "
                     "completion_391=%s units_active=%s dmesg=%s pool=%s vram=%s/%s rollback=%s"
-                    % (pr["ok"], pr["rc"], str(pr["deck_sha256"])[:8], pr["registration"],
-                       pr["models_non_empty"], pr["completion_contains_391"], pr["units_active"],
-                       pr["dmesg_gpu_events"], json.dumps(pr["pool"], sort_keys=True)[:120],
-                       pr["vram_used_gib"], pr["vram_total_gib"], str(pr["rollback_file"])[-44:])])
+                    % (pr.get("ok"), pr.get("rc"), str(pr.get("deck_sha256"))[:8],
+                       pr.get("registration"), pr.get("models_non_empty"),
+                       pr.get("completion_contains_391"), pr.get("units_active"),
+                       pr.get("dmesg_gpu_events"), json.dumps(pr.get("pool"), sort_keys=True)[:120],
+                       pr.get("vram_used_gib"), pr.get("vram_total_gib"),
+                       str(pr.get("rollback_file"))[-44:])])
     out.extend(["", "VERDICT: %s" % verdict])
     return "\n".join(out) + "\n"
 

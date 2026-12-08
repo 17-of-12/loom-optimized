@@ -1,0 +1,1113 @@
+{
+ "deadline_s": 5400,
+ "ended_utc": "2026-12-08T12:33:51Z",
+ "gate": {
+  "checks": [
+   {
+    "detail": "hostname=strix-play",
+    "id": "HOSTNAME",
+    "registered": "strix-play",
+    "rule": "hostname == host.name",
+    "status": "PASS"
+   },
+   {
+    "detail": "registered loom-serve-apu,loom-pool-guard-apu; observed loom-pool-guard-apu,loom-serve-apu",
+    "id": "UNITS",
+    "registered": "loom-serve-apu, loom-pool-guard-apu",
+    "rule": "every entry of host.units is active",
+    "status": "PASS"
+   },
+   {
+    "detail": "serve_processes=1 (want exactly 1: one server per device, a second exits 1 silently)",
+    "id": "SERVE_PROCESSES",
+    "registered": "1",
+    "rule": "exactly one loom-serve process (one server per device; a second one exits 1 silently)",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom-serve-apu={\"exec_main_start\": \"Tue 2026-12-08 07:26:16 EST\", \"main_pid\": \"721613\", \"n_restarts\": \"0\"}",
+    "id": "SERVE_UNIT",
+    "registered": "readable",
+    "rule": "loom-serve-apu's MainPID / ExecMainStartTimestamp / NRestarts are readable \u2014 this is the baseline V7 compares every round against, so it is captured before the serve, not after",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom-pool-guard-apu={\"exec_main_start\": \"Tue 2026-12-08 07:26:30 EST\", \"exec_start\": \"{ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base ",
+    "id": "GUARD_BASELINE",
+    "registered": "readable",
+    "rule": "loom-pool-guard-apu's MainPID / ExecMainStartTimestamp / NRestarts are readable (the guard is LEFT ENABLED \u2014 it is production's guard \u2014 and this is the baseline E4 and V7 compare against)",
+    "status": "PASS"
+   },
+   {
+    "detail": "guard --model=inkling-apu-pool64; the live deck publishes inkling-apu-pool64",
+    "id": "GUARD_MODEL",
+    "registered": "the model id of the live deck",
+    "rule": "the live guard's --model= names the model the live deck publishes (a guard left watching the other deck after an interrupted swap supervises the wrong server)",
+    "status": "PASS"
+   },
+   {
+    "detail": "0 established peer(s) on the served port; 0 outside the allow-list",
+    "id": "QUIET",
+    "registered": "no foreign peer",
+    "rule": "no established peer on :8402 outside host.allowed_peers plus the state's controller_peer",
+    "status": "PASS"
+   },
+   {
+    "detail": "1 model(s) listed (http 200) \u2014 HTTP 200 alone is not readiness (trap 25b)",
+    "id": "MODELS_NON_EMPTY",
+    "registered": "non-empty",
+    "rule": "/v1/models data is non-empty \u2014 HTTP 200 alone is NOT readiness (trap 25b)",
+    "status": "PASS"
+   },
+   {
+    "detail": "live deck d0 publishes inkling-apu-pool64; /v1/models lists inkling-apu-pool64",
+    "id": "MODELS_LIST_ARM",
+    "registered": "d0_model_id or d3_model_id, by live_deck",
+    "rule": "the model id of the deck the live unit points at is the one listed",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom.registration=ready",
+    "id": "REGISTRATION",
+    "registered": "ready",
+    "rule": "/v1 status loom.registration == ready",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom.compilation.errors=0",
+    "id": "COMPILE_ERRORS",
+    "registered": "0",
+    "rule": "/v1 status loom.compilation.errors == 0",
+    "status": "PASS"
+   },
+   {
+    "detail": "serve tool sha b6e14985e128e616",
+    "id": "SERVE_TOOL_SHA",
+    "registered": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+    "rule": "serve tool sha256 == subject.serve_tool_sha256",
+    "status": "PASS"
+   },
+   {
+    "detail": "d0 deck sha 890fbb841b699166",
+    "id": "D0_DECK_SHA",
+    "registered": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+    "rule": "d0 deck sha256 == subject.d0_deck_sha256",
+    "status": "PASS"
+   },
+   {
+    "detail": "d3 deck sha 6db07d0a50da0eb1",
+    "id": "D3_DECK_SHA",
+    "registered": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+    "rule": "d3 deck sha256 == subject.d3_deck_sha256",
+    "status": "PASS"
+   },
+   {
+    "detail": "llm.loom sha c8ab834bde52a74f",
+    "id": "PROGRAM_SHA",
+    "registered": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "rule": "package llm.loom sha256 == subject.program_sha256 \u2014 read, never inferred from the deck",
+    "status": "PASS"
+   },
+   {
+    "detail": "live deck resolves to d0",
+    "id": "LIVE_DECK",
+    "registered": "d0_deck or d3_deck",
+    "rule": "the live unit's --model= points at a registered deck; a box left on the d3 deck by an interrupted run needs its own disposition, not a second swap",
+    "status": "PASS"
+   },
+   {
+    "detail": "vram 0.5160/1.0 GiB via the registered probe (cat /sys/bus/pci/devices/0000:c5:00.0/drm/card0/device/mem_info_vram_used /sys/bus/pci/devices/0000:c5:00.0/drm/card0/device/mem_info_vram_total); the pool is swap-backed and read separately (docs/50 row 18)",
+    "id": "VRAM_BASELINE",
+    "registered": "readable",
+    "rule": "vram used/total readable through host.vram_probe (the 64 GiB pool is swap-backed and exceeds the card, so pool and vram are read separately \u2014 trap 43, docs/50 row 18)",
+    "status": "PASS"
+   },
+   {
+    "detail": "{\"dmesg_gpu_events\": 0}",
+    "id": "DMESG_BASELINE",
+    "registered": "readable",
+    "rule": "the dmesg GPU-event count is readable \u2014 it is the baseline V4 compares the post-run count against",
+    "status": "PASS"
+   },
+   {
+    "detail": "pool {\"cached_gib\": 0.024776, \"committed_gib\": 16.716919, \"limit_gib\": 64.0, \"ts\": \"2026-12-08T12:29:56Z\"} (limit 64.0, registered 64.0)",
+    "id": "POOL_BASELINE",
+    "registered": "subject.pool_limit_gib (64.0) and subject.pool_backing (elastic)",
+    "rule": "the pre-flight pool record carries every field in measurement.snapshot_fields and the registered limit \u2014 a reading from a differently sized pool is not this window's measurement, and `pool` is the field every later rule measures against",
+    "status": "PASS"
+   }
+  ],
+  "decision": "PASS",
+  "source": "live",
+  "state": {
+   "controller_peer": "192.168.6.148",
+   "d0_deck_sha": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+   "d3_deck_sha": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+   "dmesg_gpu_events": 0,
+   "guard_unit": {
+    "exec_main_start": "Tue 2026-12-08 07:26:30 EST",
+    "exec_start": "{ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 07:26:30 EST] ; stop_time=[n/a] ; pid=721687 ; code=(null) ; status=0/0 }",
+    "main_pid": "721687",
+    "model": "inkling-apu-pool64",
+    "n_restarts": "0"
+   },
+   "guard_unit_raw": "MainPID=721687\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:26:30 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64 --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 07:26:30 EST] ; stop_time=[n/a] ; pid=721687 ; code=(null) ; status=0/0 }\n",
+   "hostname": "strix-play",
+   "live_deck": "d0",
+   "models": [
+    "inkling-apu-pool64"
+   ],
+   "models_http": 200,
+   "pool": {
+    "cached_gib": 0.024776,
+    "committed_gib": 16.716919,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_http": 200,
+    "models_non_empty": true,
+    "peak_gib": 16.716919,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 86.370644,
+    "ts": "2026-12-08T12:29:56Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.516
+   },
+   "program_sha": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "serve_processes": [
+    "721613 loom-serve"
+   ],
+   "serve_tool_sha": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 07:26:16 EST",
+    "main_pid": "721613",
+    "n_restarts": "0"
+   },
+   "serve_unit_raw": "MainPID=721613\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:26:16 EST\n",
+   "ss_established": [],
+   "ss_established_raw": "Recv-Q Send-Q Local Address:Port Peer Address:Port\n",
+   "status": {
+    "data": [
+     {
+      "architecture": {
+       "input_modalities": [
+        "text",
+        "image"
+       ],
+       "output_modalities": [
+        "text"
+       ]
+      },
+      "context_length": 196608,
+      "created": 1796732776,
+      "default_reasoning_level": "high",
+      "id": "inkling-apu-pool64",
+      "input_modalities": [
+       "text",
+       "image"
+      ],
+      "limits": {
+       "max_output_tokens": 196608
+      },
+      "loom": {
+       "compilation": {
+        "commands": 93,
+        "diagnostics": [],
+        "entries": 25188,
+        "errors": 0,
+        "event": "compilation",
+        "kernels": 2823,
+        "notes": 0,
+        "omitted_diagnostics": 0,
+        "reused_kernels": 22365,
+        "stage_duration_sum_ns": 871778994114,
+        "warnings": 0,
+        "workers": 8
+       },
+       "device": "device",
+       "endpoint": "/v1/chat/completions",
+       "incarnation": 1,
+       "input_tokens": true,
+       "kind": "text",
+       "parameter_component": "primary",
+       "parameter_operation": "idle",
+       "parameters": {
+        "image": {
+         "phase": "declared",
+         "pinned": false,
+         "preparation_duration_ns": 0
+        },
+        "primary": {
+         "activations": 1,
+         "active": true,
+         "admission": {
+          "age_seconds": 0.0,
+          "count": 0,
+          "duration_seconds": 0.0,
+          "waiting": false
+         },
+         "backing": "elastic",
+         "committed_bytes": 17547001856,
+         "deactivations": 0,
+         "pending_bytes": 0,
+         "phase": "ready",
+         "pinned": true,
+         "pins": 0,
+         "releasing_bytes": 0,
+         "reserved_bytes": 17547001856
+        }
+       },
+       "pool": "pool",
+       "preparation_duration_ns": 10088247205,
+       "registration": "ready",
+       "status": {
+        "active_requests": 0,
+        "admission": "open",
+        "held_requests": 0,
+        "oldest_active_age_seconds": 0.0,
+        "oldest_queued_age_seconds": 0.0,
+        "phase": "idle",
+        "queued_requests": 0,
+        "tokenizer_requests": 0
+       },
+       "tokenize": true,
+       "variants": {
+        "count": 1,
+        "selected": 1
+       }
+      },
+      "object": "model",
+      "output_modalities": [
+       "text"
+      ],
+      "owned_by": "local",
+      "reasoning": true,
+      "supported_reasoning_levels": [
+       "none",
+       "minimal",
+       "low",
+       "medium",
+       "high",
+       "xhigh",
+       "max"
+      ]
+     }
+    ],
+    "object": "list",
+    "server": {
+     "connection_capacity": 64,
+     "held_request_capacity": 32,
+     "held_requests": 0,
+     "model_capacity": 32,
+     "observer_capacity": 63,
+     "observers": 0,
+     "request_limits": {
+      "body_byte_capacity": 8388608,
+      "header_byte_capacity": 16384,
+      "header_capacity": 64,
+      "multipart_header_byte_capacity": 65536,
+      "multipart_part_capacity": 1024
+     },
+     "resources": {
+      "devices": [
+       {
+        "backend": "libamdf",
+        "driver": "amd",
+        "id": "rdna",
+        "key": "device",
+        "name": "AMD Radeon 8060S Graphics",
+        "physical_devices": [
+         {
+          "name": "AMD Radeon 8060S Graphics",
+          "ordinal": 0,
+          "path": ""
+         }
+        ]
+       }
+      ],
+      "listeners": [
+       {
+        "address": "0.0.0.0:8402",
+        "waiting_for_capacity": false
+       }
+      ],
+      "pools": [
+       {
+        "devices": [
+         0
+        ],
+        "idle": {
+         "parameter_ms": 0,
+         "workspace_ms": 0
+        },
+        "key": "pool",
+        "memory": {
+         "backing": "elastic",
+         "retained": {
+          "abandoned_bytes": 0,
+          "cached_bytes": 26603520,
+          "committed_bytes": 17949655040,
+          "limit_bytes": 68719476736,
+          "peak_bytes": 17949655040,
+          "pending_bytes": 0,
+          "released_bytes": 262144,
+          "releasing_bytes": 0,
+          "reserved_bytes": 92739772416
+         },
+         "storage": {
+          "abandoned_bytes": 0,
+          "committed_bytes": 151379968,
+          "reserved_bytes": 151379968
+         },
+         "workspace": {
+          "budget_limit": 0,
+          "committed_bytes": 49111040,
+          "exhausted_count": 0,
+          "free_bytes": 49111040,
+          "fresh_count": 3,
+          "over_budget_count": 0,
+          "quarantine_eviction_count": 0,
+          "quarantined_bytes": 0,
+          "release_count": 46,
+          "reservation_count": 0,
+          "reserve_count": 46,
+          "reserved_bytes": 0,
+          "reuse_count": 43,
+          "reuse_miss_count": 0,
+          "slab_count": 4,
+          "wait_count": 0
+         }
+        }
+       }
+      ]
+     },
+     "worker_count": 8
+    }
+   },
+   "units": {
+    "loom-pool-guard-apu": "active",
+    "loom-serve-apu": "active"
+   },
+   "vram_raw": "554082304\n1073741824",
+   "vram_total_gib": 1.0,
+   "vram_used_gib": 0.516
+  }
+ },
+ "mode": "live",
+ "peers": {
+  "after": [],
+  "after_raw": null,
+  "before": [],
+  "before_raw": "Recv-Q Send-Q Local Address:Port Peer Address:Port\n"
+ },
+ "post_restore": {
+  "attempted_utc": "2026-12-08T12:33:51Z",
+  "command": "cd /home/austinsr/apu-rebase-l2-20261207 && PROBE_TIMEOUT=900 ./serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib d3exhaustion",
+  "compile_errors": 0,
+  "completion": "17 x 23 -> '391'",
+  "context_length": "196608",
+  "deck": "/home/austinsr/loom-decks/inkling-apu-pool64.json",
+  "deck_sha256": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+  "dmesg_gpu_events": 0,
+  "draft_depth": 0,
+  "error_code": null,
+  "log": "logs/serve-d0.log",
+  "models": [
+   "inkling-apu-pool64"
+  ],
+  "models_http": 200,
+  "models_non_empty": true,
+  "ok": true,
+  "peers_after": [],
+  "peers_after_raw": "Recv-Q Send-Q Local Address:Port Peer Address:Port\n",
+  "pool": {
+   "cached_gib": 0.024776,
+   "committed_gib": 16.716919,
+   "compile_errors": 0,
+   "dmesg_gpu_events": 0,
+   "error_code": null,
+   "limit_gib": 64.0,
+   "models_http": 200,
+   "models_non_empty": null,
+   "peak_gib": 16.716919,
+   "pending_gib": 0.0,
+   "pool_backing": "elastic",
+   "registration": "ready",
+   "reserved_gib": 86.370644,
+   "ts": "2026-12-08T12:34:07Z",
+   "vram_total_gib": 1.0,
+   "vram_used_gib": 0.516
+  },
+  "pool_raw": "{\"cached_gib\": 0.024776, \"committed_gib\": 16.716919, \"compile_errors\": 0, \"dmesg_gpu_events\": 0, \"error_code\": null, \"limit_gib\": 64.0, \"models_http\": 200, \"models_non_empty\": null, \"peak_gib\": 16.716919, \"pending_gib\": 0.0, \"pool_backing\": \"elastic\", \"registration\": \"ready\", \"reserved_gib\": 86.370644, \"ts\": \"2026-12-08T12:34:07Z\", \"vram_total_gib\": 1.0, \"vram_used_gib\": 0.516}",
+  "probe_ok": true,
+  "probe_ran": true,
+  "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "program_sha_ok": true,
+  "rc": 0,
+  "ready_in_s": 12,
+  "registration": "ready",
+  "reverted": false,
+  "rollback_file": "/home/austinsr//.serve_deck_backups/loom-serve-apu.service",
+  "rollback_note": "serve_deck.sh keeps sha-sidecar backups of both units and reverts them itself when a serve fails; the d0 deck file is the rollback for the deck",
+  "rollback_sha256": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+  "seconds": 14.9,
+  "serve_tool_sha_at_record": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+  "tool_failures": null,
+  "unit": {
+   "exec_main_start": "Tue 2026-12-08 07:33:52 EST",
+   "main_pid": "722955",
+   "n_restarts": "0"
+  },
+  "units": {
+   "loom-pool-guard-apu": "active",
+   "loom-serve-apu": "active"
+  },
+  "units_active": true,
+  "unreachable": null,
+  "unreachable_reason": null,
+  "vram_total_gib": 1.0,
+  "vram_used_gib": 0.516
+ },
+ "prereg_sha256": "de96af247ee8f081c5d2ca4c3be1fd38b759bd277674f6caf44ec9ed1e74569e",
+ "rounds": [
+  {
+   "finished_utc": "2026-12-08T12:32:42Z",
+   "guard": {
+    "action_pin": 1,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "MainPID=722280",
+     "ok": true,
+     "raw": "MainPID=722280\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:30:10 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 07:30:10 EST] ; stop_time=[n/a] ; pid=722280 ; code=(null) ; status=0/0 }\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "journal_error": null,
+    "journal_rc": 0,
+    "ready_samples": 8,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T12:32:42+00:00",
+    "window_start": "2026-12-08T12:30:10+00:00"
+   },
+   "peers_during": [],
+   "peers_during_raw": "Recv-Q Send-Q Local Address:Port  Peer Address:Port\n0      0      192.168.6.143:8402 192.168.6.148:48780\n0      0      192.168.6.143:8402 192.168.6.148:48786\n0      0      192.168.6.143:8402 192.168.6.148:48766\n0      0      192.168.6.143:8402 192.168.6.148:48770\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "df7938a99ad80fa57ad689824cca3069563263d8ac0e53c75996180d1e599e66",
+   "round": 1,
+   "salt": "fd7e8b945547",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 07:29:56 EST",
+    "main_pid": "722211",
+    "n_restarts": "0",
+    "raw": "MainPID=722211\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:29:56 EST\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r1s1",
+     "ok": true,
+     "prompt_tokens": 60044,
+     "seconds": 151.07
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r1s2",
+     "ok": true,
+     "prompt_tokens": 60044,
+     "seconds": 151.16
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r1s3",
+     "ok": true,
+     "prompt_tokens": 60044,
+     "seconds": 151.07
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r1s4",
+     "ok": true,
+     "prompt_tokens": 60044,
+     "seconds": 151.23
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 0.047157,
+    "committed_gib": 28.847061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_http": 200,
+    "models_non_empty": null,
+    "peak_gib": 28.847061,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 92.919132,
+    "ts": "2026-12-08T12:32:42Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5218
+   },
+   "started_utc": "2026-12-08T12:30:10Z",
+   "wall_limit_s": 900,
+   "wall_s": 151.81
+  },
+  {
+   "finished_utc": "2026-12-08T12:32:56Z",
+   "guard": {
+    "action_pin": 0,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "MainPID=722280",
+     "ok": true,
+     "raw": "MainPID=722280\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:30:10 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 07:30:10 EST] ; stop_time=[n/a] ; pid=722280 ; code=(null) ; status=0/0 }\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "journal_error": null,
+    "journal_rc": 0,
+    "ready_samples": 1,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T12:32:56+00:00",
+    "window_start": "2026-12-08T12:32:42+00:00"
+   },
+   "peers_during": [],
+   "peers_during_raw": "Recv-Q Send-Q Local Address:Port  Peer Address:Port\n0      0      192.168.6.143:8402 192.168.6.148:58094\n0      0      192.168.6.143:8402 192.168.6.148:58110\n0      0      192.168.6.143:8402 192.168.6.148:58088\n0      0      192.168.6.143:8402 192.168.6.148:58084\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "fc8a5c271a44e34ab51ec99d0e0691d91148e7d9d2eea1b53cfb50e7e28d788c",
+   "round": 2,
+   "salt": "1b06e12fbf0c",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 07:29:56 EST",
+    "main_pid": "722211",
+    "n_restarts": "0",
+    "raw": "MainPID=722211\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:29:56 EST\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r2s1",
+     "ok": true,
+     "prompt_tokens": 60045,
+     "seconds": 13.01
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r2s2",
+     "ok": true,
+     "prompt_tokens": 60045,
+     "seconds": 13.01
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r2s3",
+     "ok": true,
+     "prompt_tokens": 60045,
+     "seconds": 13.01
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r2s4",
+     "ok": true,
+     "prompt_tokens": 60045,
+     "seconds": 13.15
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 3.327492,
+    "committed_gib": 28.847061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_http": 200,
+    "models_non_empty": null,
+    "peak_gib": 28.847061,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 92.919132,
+    "ts": "2026-12-08T12:32:56Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5191
+   },
+   "started_utc": "2026-12-08T12:32:42Z",
+   "wall_limit_s": 900,
+   "wall_s": 13.7
+  },
+  {
+   "finished_utc": "2026-12-08T12:33:10Z",
+   "guard": {
+    "action_pin": 0,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "MainPID=722280",
+     "ok": true,
+     "raw": "MainPID=722280\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:30:10 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 07:30:10 EST] ; stop_time=[n/a] ; pid=722280 ; code=(null) ; status=0/0 }\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "journal_error": null,
+    "journal_rc": 0,
+    "ready_samples": 0,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T12:33:10+00:00",
+    "window_start": "2026-12-08T12:32:56+00:00"
+   },
+   "peers_during": [],
+   "peers_during_raw": "Recv-Q Send-Q Local Address:Port  Peer Address:Port\n0      0      192.168.6.143:8402 192.168.6.148:48292\n0      0      192.168.6.143:8402 192.168.6.148:48296\n0      0      192.168.6.143:8402 192.168.6.148:48276\n0      0      192.168.6.143:8402 192.168.6.148:48274\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "d2345edf62b7386c6458c080cb24508e53b46a1fe90208bf9516c1cad8906341",
+   "round": 3,
+   "salt": "df1b712b6a91",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 07:29:56 EST",
+    "main_pid": "722211",
+    "n_restarts": "0",
+    "raw": "MainPID=722211\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:29:56 EST\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r3s1",
+     "ok": true,
+     "prompt_tokens": 60045,
+     "seconds": 13.21
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r3s2",
+     "ok": true,
+     "prompt_tokens": 60045,
+     "seconds": 13.13
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r3s3",
+     "ok": true,
+     "prompt_tokens": 60045,
+     "seconds": 13.13
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r3s4",
+     "ok": true,
+     "prompt_tokens": 60045,
+     "seconds": 13.29
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 3.327492,
+    "committed_gib": 28.847061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_http": 200,
+    "models_non_empty": null,
+    "peak_gib": 28.847061,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 92.919132,
+    "ts": "2026-12-08T12:33:09Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5191
+   },
+   "started_utc": "2026-12-08T12:32:56Z",
+   "wall_limit_s": 900,
+   "wall_s": 13.81
+  },
+  {
+   "finished_utc": "2026-12-08T12:33:24Z",
+   "guard": {
+    "action_pin": 0,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "MainPID=722280",
+     "ok": true,
+     "raw": "MainPID=722280\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:30:10 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 07:30:10 EST] ; stop_time=[n/a] ; pid=722280 ; code=(null) ; status=0/0 }\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "journal_error": null,
+    "journal_rc": 0,
+    "ready_samples": 1,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T12:33:24+00:00",
+    "window_start": "2026-12-08T12:33:10+00:00"
+   },
+   "peers_during": [],
+   "peers_during_raw": "Recv-Q Send-Q Local Address:Port  Peer Address:Port\n0      0      192.168.6.143:8402 192.168.6.148:39494\n0      0      192.168.6.143:8402 192.168.6.148:39510\n0      0      192.168.6.143:8402 192.168.6.148:39504\n0      0      192.168.6.143:8402 192.168.6.148:39526\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "e75428627120fb858cedf4971ab5fc1bcda493a1520fd25955295e36d9999c9c",
+   "round": 4,
+   "salt": "ee2c848e3a6c",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 07:29:56 EST",
+    "main_pid": "722211",
+    "n_restarts": "0",
+    "raw": "MainPID=722211\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:29:56 EST\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r4s1",
+     "ok": true,
+     "prompt_tokens": 60046,
+     "seconds": 13.26
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r4s2",
+     "ok": true,
+     "prompt_tokens": 60046,
+     "seconds": 13.26
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r4s3",
+     "ok": true,
+     "prompt_tokens": 60046,
+     "seconds": 13.16
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r4s4",
+     "ok": true,
+     "prompt_tokens": 60046,
+     "seconds": 13.34
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 3.327492,
+    "committed_gib": 28.847061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_http": 200,
+    "models_non_empty": null,
+    "peak_gib": 28.847061,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 92.919132,
+    "ts": "2026-12-08T12:33:23Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5191
+   },
+   "started_utc": "2026-12-08T12:33:10Z",
+   "wall_limit_s": 900,
+   "wall_s": 13.91
+  },
+  {
+   "finished_utc": "2026-12-08T12:33:37Z",
+   "guard": {
+    "action_pin": 0,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "MainPID=722280",
+     "ok": true,
+     "raw": "MainPID=722280\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:30:10 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 07:30:10 EST] ; stop_time=[n/a] ; pid=722280 ; code=(null) ; status=0/0 }\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "journal_error": null,
+    "journal_rc": 0,
+    "ready_samples": 1,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T12:33:37+00:00",
+    "window_start": "2026-12-08T12:33:24+00:00"
+   },
+   "peers_during": [],
+   "peers_during_raw": "Recv-Q Send-Q Local Address:Port  Peer Address:Port\n0      0      192.168.6.143:8402 192.168.6.148:39702\n0      0      192.168.6.143:8402 192.168.6.148:39680\n0      0      192.168.6.143:8402 192.168.6.148:39686\n0      0      192.168.6.143:8402 192.168.6.148:39666\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "93ba8c8272352ba2ed75ca9e71bd241e737b16df92fd618af37831eb469f4b42",
+   "round": 5,
+   "salt": "f790c154104a",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 07:29:56 EST",
+    "main_pid": "722211",
+    "n_restarts": "0",
+    "raw": "MainPID=722211\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:29:56 EST\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r5s1",
+     "ok": true,
+     "prompt_tokens": 60043,
+     "seconds": 13.16
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r5s2",
+     "ok": true,
+     "prompt_tokens": 60043,
+     "seconds": 13.03
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r5s3",
+     "ok": true,
+     "prompt_tokens": 60043,
+     "seconds": 13.27
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r5s4",
+     "ok": true,
+     "prompt_tokens": 60043,
+     "seconds": 13.03
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 3.327492,
+    "committed_gib": 28.847061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_http": 200,
+    "models_non_empty": null,
+    "peak_gib": 28.847061,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 92.919132,
+    "ts": "2026-12-08T12:33:37Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5191
+   },
+   "started_utc": "2026-12-08T12:33:24Z",
+   "wall_limit_s": 900,
+   "wall_s": 13.83
+  },
+  {
+   "finished_utc": "2026-12-08T12:33:51Z",
+   "guard": {
+    "action_pin": 0,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": "MainPID=722280",
+     "ok": true,
+     "raw": "MainPID=722280\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:30:10 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 07:30:10 EST] ; stop_time=[n/a] ; pid=722280 ; code=(null) ; status=0/0 }\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "journal_error": null,
+    "journal_rc": 0,
+    "ready_samples": 1,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T12:33:51+00:00",
+    "window_start": "2026-12-08T12:33:38+00:00"
+   },
+   "peers_during": [],
+   "peers_during_raw": "Recv-Q Send-Q Local Address:Port  Peer Address:Port\n0      0      192.168.6.143:8402 192.168.6.148:33282\n0      0      192.168.6.143:8402 192.168.6.148:33298\n0      0      192.168.6.143:8402 192.168.6.148:33296\n0      0      192.168.6.143:8402 192.168.6.148:33314\n",
+   "prompt_bytes": 225076,
+   "prompt_sha256": "6d3f0db244f409f3dc333f961245bc97adbb028a8d12ba37fb092bc87a745e77",
+   "round": 6,
+   "salt": "c83d1589d9e3",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 07:29:56 EST",
+    "main_pid": "722211",
+    "n_restarts": "0",
+    "raw": "MainPID=722211\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 07:29:56 EST\n"
+   },
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r6s1",
+     "ok": true,
+     "prompt_tokens": 60046,
+     "seconds": 13.13
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r6s2",
+     "ok": true,
+     "prompt_tokens": 60046,
+     "seconds": 13.13
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r6s3",
+     "ok": true,
+     "prompt_tokens": 60046,
+     "seconds": 13.13
+    },
+    {
+     "completion_tokens": 64,
+     "content": "",
+     "error": null,
+     "http_status": 200,
+     "label": "r6s4",
+     "ok": true,
+     "prompt_tokens": 60046,
+     "seconds": 13.19
+    }
+   ],
+   "snapshot": {
+    "cached_gib": 3.327492,
+    "committed_gib": 28.847061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_http": 200,
+    "models_non_empty": null,
+    "peak_gib": 28.847061,
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 92.919132,
+    "ts": "2026-12-08T12:33:51Z",
+    "vram_total_gib": 1.0,
+    "vram_used_gib": 0.5191
+   },
+   "started_utc": "2026-12-08T12:33:38Z",
+   "wall_limit_s": 900,
+   "wall_s": 13.75
+  }
+ ],
+ "runid": "20261208T122954Z",
+ "schema": 1,
+ "serve": {
+  "attempted_utc": "2026-12-08T12:29:56Z",
+  "command": "cd /home/austinsr/apu-rebase-l2-20261207 && PROBE_TIMEOUT=2400 ./serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib d3exhaustion",
+  "compile_errors": 0,
+  "completion": "17 x 23 -> '391'",
+  "context_length": "196608",
+  "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+  "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+  "draft_depth": 3,
+  "error_code": null,
+  "log": "logs/serve-d3.log",
+  "models": [
+   "inkling-apu-pool64-d3-rebased"
+  ],
+  "models_http": 200,
+  "models_non_empty": true,
+  "ok": true,
+  "pool": {
+   "cached_gib": 0.013943,
+   "committed_gib": 19.534561,
+   "compile_errors": 0,
+   "error_code": null,
+   "limit_gib": 64.0,
+   "peak_gib": 19.534561,
+   "pending_gib": 0.0,
+   "pool_backing": "elastic",
+   "registration": "ready",
+   "reserved_gib": 89.036476,
+   "ts": "2026-12-08T12:30:10Z"
+  },
+  "pool_raw": "{\"data\": [{\"architecture\": {\"input_modalities\": [\"text\", \"image\"], \"output_modalities\": [\"text\"]}, \"context_length\": 196608, \"created\": 1796732996, \"default_reasoning_level\": \"high\", \"id\": \"inkling-apu-pool64-d3-rebased\", \"input_modalities\": [\"text\", \"image\"], \"limits\": {\"max_output_tokens\": 196608}, \"loom\": {\"compilation\": {\"commands\": 289, \"diagnostics\": [], \"entries\": 51713, \"errors\": 0, \"event\": \"compilation\", \"kernels\": 4642, \"notes\": 0, \"omitted_diagnostics\": 0, \"reused_kernels\": 47071, \"stage_duration_sum_ns\": 3102844952642, \"warnings\": 0, \"workers\": 8}, \"device\": \"device\", \"endpoint\": \"/v1/chat/completions\", \"incarnation\": 1, \"input_tokens\": true, \"kind\": \"text\", \"parameter_component\": \"primary\", \"parameter_operation\": \"idle\", \"parameters\": {\"image\": {\"phase\": \"declared\", \"pinned\": false, \"preparation_duration_ns\": 0}, \"primary\": {\"activations\": 3, \"active\": true, \"admission\": {\"age_seconds\": 0.0, \"count\": 0, \"duration_seconds\": 0.0, \"waiting\": false}, \"backing\": \"elastic\", \"committed_bytes\": 18022285312, \"deactivations\": 0, \"pending_bytes\": 0, \"phase\": \"ready\", \"pinned\": false, \"pins\": 0, \"releasing_bytes\": 0, \"reserved_bytes\": 18022285312}}, \"pool\": \"pool\", \"preparation_duration_ns\": 11162381005, \"registration\": \"ready\", \"status\": {\"active_requests\": 0, \"admission\": \"open\", \"held_requests\": 0, \"oldest_active_age_seconds\": 0.0, \"oldest_queued_age_seconds\": 0.0, \"phase\": \"idle\", \"queued_requests\": 0, \"tokenizer_requests\": 0}, \"tokenize\": true, \"variants\": {\"count\": 1, \"selected\": 1}}, \"object\": \"model\", \"output_modalities\": [\"text\"], \"owned_by\": \"local\", \"reasoning\": true, \"supported_reasoning_levels\": [\"none\", \"minimal\", \"low\", \"medium\", \"high\", \"xhigh\", \"max\"]}], \"object\": \"list\", \"server\": {\"connection_capacity\": 64, \"held_request_capacity\": 32, \"held_requests\": 0, \"model_capacity\": 32, \"observer_capacity\": 63, \"observers\": 0, \"request_limits\": {\"body_byte_capacity\": 8388608, \"header_byte_capacity\": 16384, \"header_capacity\": 64, \"multipart_header_byte_capacity\": 65536, \"multipart_part_capacity\": 1024}, \"resources\": {\"devices\": [{\"backend\": \"libamdf\", \"driver\": \"amd\", \"id\": \"rdna\", \"key\": \"device\", \"name\": \"AMD Radeon 8060S Graphics\", \"physical_devices\": [{\"name\": \"AMD Radeon 8060S Graphics\", \"ordinal\": 0, \"path\": \"\"}]}], \"listeners\": [{\"address\": \"0.0.0.0:8402\", \"waiting_for_capacity\": false}], \"pools\": [{\"devices\": [0], \"idle\": {\"parameter_ms\": 0, \"workspace_ms\": 0}, \"key\": \"pool\", \"memory\": {\"backing\": \"elastic\", \"retained\": {\"abandoned_bytes\": 0, \"cached_bytes\": 14970880, \"committed_bytes\": 20975075328, \"limit_bytes\": 68719476736, \"peak_bytes\": 20975075328, \"pending_bytes\": 0, \"released_bytes\": 327680, \"releasing_bytes\": 0, \"reserved_bytes\": 95602188288}, \"storage\": {\"abandoned_bytes\": 0, \"committed_bytes\": 412647424, \"reserved_bytes\": 412647424}, \"workspace\": {\"budget_limit\": 0, \"committed_bytes\": 2349285376, \"exhausted_count\": 0, \"free_bytes\": 2349285376, \"fresh_count\": 9, \"over_budget_count\": 0, \"quarantine_eviction_count\": 0, \"quarantined_bytes\": 0, \"release_count\": 49, \"reservation_count\": 0, \"reserve_count\": 49, \"reserved_bytes\": 0, \"reuse_count\": 40, \"reuse_miss_count\": 0, \"slab_count\": 10, \"wait_count\": 0}}}]}, \"worker_count\": 8}}",
+  "probe_ok": true,
+  "probe_ran": true,
+  "rc": 0,
+  "ready_in_s": 12,
+  "registration": "ready",
+  "reverted": false,
+  "seconds": 14.4,
+  "serve_tool_sha_at_record": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+  "tool_failures": null,
+  "unit": {
+   "exec_main_start": "Tue 2026-12-08 07:29:56 EST",
+   "main_pid": "722211",
+   "n_restarts": "0"
+  },
+  "unreachable": null,
+  "unreachable_reason": null
+ },
+ "started_utc": "2026-12-08T12:29:56Z",
+ "url": "http://192.168.6.143:8402",
+ "wall_s": 237.1,
+ "window": "apu-d3-exhaustion-20261208"
+}

@@ -420,6 +420,10 @@ def serve_arm(arm, reg):
     registration = ready.group(2) if ready else (loom.get("registration") or None)
     compile_errors = (int(status.group(4)) if status and status.group(4).lstrip("-").isdigit()
                       else (loom.get("compilation") or {}).get("errors"))
+    # The registered restore field is `completion_contains_391`; the serve record carries the same fact
+    # under `probe_ok` too (the ancestor named it `completion_contains_391` and read it as a distinct
+    # measurement, so both names are filled from the one probe rather than one being defaulted).
+    probe_ok = bool(probe) and "391" in (probe.group(1) if probe else "")
     doc = {
         "deck": deck, "command": cmd, "rc": rc, "log": "logs/serve-%s.log" % arm,
         "deck_sha256": (sha_local(deck) if os.path.isfile(deck) else None)
@@ -436,7 +440,8 @@ def serve_arm(arm, reg):
         "error_code": (spayload.get("error_code") if isinstance(spayload, dict) else None),
         "completion": probe.group(1)[:400] if probe else None,
         "probe_ran": bool(probe),
-        "probe_ok": bool(probe) and "391" in (probe.group(1) if probe else ""),
+        "probe_ok": probe_ok,
+        "completion_contains_391": probe_ok,
         "pool": pool_snapshot(spayload) if st2 == 200 else None,
         "pool_raw": json.dumps(spayload, sort_keys=True)[:4000] if st2 == 200 else None,
         "unit": unit_record(reg, "serve")[0],
