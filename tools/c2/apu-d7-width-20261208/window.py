@@ -115,28 +115,36 @@ class Sink:
 
 # ------------------------------------------------------------------ the SSH / HTTP layer
 
-def ssh(command, timeout=60):
-    """One ssh call, hard timeout, never a retry that hides a failure (the rc is returned, not raised)."""
+def ssh(command, timeout=60, stdin=None):
+    """One ssh call, hard timeout, never a retry that hides a failure (the rc is returned, not raised).
+
+    `stdin` is fed to the remote command instead of being inlined in it. A single argument longer than
+    MAX_ARG_STRLEN (128 KB) cannot be exec'd at all, and the whole command line is capped at ARG_MAX:
+    the base64-in-command form died with `OSError: [Errno 7] Argument list too long` on the first D32
+    leg of attempt 20261208T201539Z (a 144 KB prompt body is 192 KB once base64'd, and the registered
+    D132 body is 660 KB). The payload now travels over the ssh pipe; only the command stays in argv."""
     argv = "timeout %d %s %s %s" % (int(timeout) + 15, " ".join(SSH_OPTS), SSH_TARGET, shlex.quote(command))
     try:
-        p = subprocess.run(argv, shell=True, capture_output=True, text=True, timeout=int(timeout) + 15)
+        p = subprocess.run(argv, shell=True, capture_output=True, text=True, timeout=int(timeout) + 15,
+                           input="" if stdin is None else stdin)
         return p.returncode, p.stdout
     except subprocess.TimeoutExpired:
         return 124, ""
 
 
 def http(method, path, body=None, timeout=20):
-    """HTTP through the registered route. A request body is moved as base64 and decoded into a host-side
-    temp file, so a 225 KB prompt never becomes a shell argument and no quoting can corrupt it."""
+    """HTTP through the registered route. A request body is moved over ssh's stdin as base64 and decoded
+    into a host-side temp file (see ssh()): never interpolated into the command string, so no quoting can
+    corrupt it and no prompt size can overflow the argument limit. The temp file carries the pid, is
+    removed after the call, and the response is whatever curl printed."""
     if body is None:
-        cmd = "curl -sS -m %d -X %s %s 2>&1" % (int(timeout), method, shlex.quote(URL + path))
-    else:
-        b64 = base64.b64encode(body.encode()).decode()
-        tmp = "/tmp/apu-d7-body.%s.json" % os.getpid()
-        cmd = ("printf %%s %s | base64 -d > %s && curl -sS -m %d -X %s "
-               "-H 'Content-Type: application/json' --data-binary @%s %s 2>&1"
-               % (shlex.quote(b64), tmp, int(timeout), method, tmp, shlex.quote(URL + path)))
-    return ssh(cmd, timeout=timeout + 10)
+        return ssh("curl -sS -m %d -X %s %s 2>&1" % (int(timeout), method, shlex.quote(URL + path)),
+                   timeout=timeout)
+    tmp = shlex.quote("/tmp/apu-d7-body.%d.json" % os.getpid())
+    cmd = ("base64 -d > %s && curl -sS -m %d -X %s -H 'Content-Type: application/json' "
+           "--data-binary @%s %s 2>&1; rc=$?; rm -f %s; exit $rc"
+           % (tmp, int(timeout), method, tmp, shlex.quote(URL + path), tmp))
+    return ssh(cmd, timeout=timeout + 10, stdin=base64.b64encode(body.encode()).decode())
 
 
 def http_json(path, timeout=20):
