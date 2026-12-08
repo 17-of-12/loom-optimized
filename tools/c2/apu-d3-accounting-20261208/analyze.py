@@ -537,7 +537,7 @@ def self_release_term(summ, reg, d_c, d_trim):
     m3, m4 = moments.get("M3") or {}, moments.get("M4") or {}
     rc3, rc4 = gib(m3.get("retained_released_bytes")), gib(m4.get("retained_released_bytes"))
     ws3, ws4 = gib(m3.get("workspace_committed_bytes")), gib(m4.get("workspace_committed_bytes"))
-    falls = None if d_c is None else round(-d_c, 6)      # a fall in committed is a positive release
+    falls = None if d_c is None else (0.0 if -d_c == 0 else round(-d_c, 6))   # a fall is a positive release
     exceeds = falls is not None and falls > thr
     trims = [a for a in guard_actions_for(summ, "M4") if "action=trim" in a]
     trim_txt = "n/a" if d_trim is None else "%.6f" % d_trim
@@ -553,9 +553,9 @@ def self_release_term(summ, reg, d_c, d_trim):
                      "above the registered %.2f GiB term — the pool released it unsolicited, while our "
                      "registered trim afterwards moved M4 - M5 = %s GiB" % (falls, thr, trim_txt))
     else:
-        statement = ("%.6f GiB came back between M3 and M4, at or below the registered %.2f GiB term — no "
-                     "unsolicited release to report (our trim moved M4 - M5 = %s GiB)"
-                     % (falls, thr, trim_txt))
+        statement = ("%.6f GiB came back between M3 and M4 (a negative figure is a rise, not a release), "
+                     "at or below the registered %.2f GiB term — no unsolicited release to report "
+                     "(our trim moved M4 - M5 = %s GiB)" % (falls, thr, trim_txt))
     evidence = ("retained.committed M3 %s -> M4 %s GiB, retained.released counter %s -> %s GiB, "
                 "workspace.committed %s -> %s GiB"
                 % (f(gib(m3.get("retained_committed_bytes"))), f(gib(m4.get("retained_committed_bytes"))),
