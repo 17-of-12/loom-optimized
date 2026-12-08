@@ -1,0 +1,24 @@
+analyze.py — apu-d3pool-residency-20261208
+window       apu-d3pool-residency-20261208  (run 20261208T110236Z)
+rule         PREREGISTRATION.md sha 980f414e8d61d6eb  (registered 2026-12-08T01:48:07Z)
+aggregation  max — never a mean of means (trap 20)
+
+id    rule                                 registered            observed              verdict
+----------------------------------------------------------------------------------------------------
+V0    schema                               0 problems            0 problems            PASS
+G     pre-flight gate                      PASS                  PASS                  PASS
+S     d3 serve                             true                  true (rc=0, 14.7s)    PASS
+V1    session completeness                 0 problems            0 problems; prompt_to PASS
+V2    readiness                            ready / 0             ready / 0 at all thre PASS
+V3    contamination (no lease)             empty                 empty (allow-list 0.0 PASS
+V4    gpu health                           <= 0                  delta 0 (baseline 0,  PASS
+V5    deadline                             <= 120 min            3.0 min               PASS
+
+# pool cached_gib   baseline 0.014 | after burst 1 0.039 | after burst 2 3.282 | max-after-bursts 3.282 | post-restore 0.025 | retention 3.268
+# pool committed    baseline 19.535 | after burst 1 28.660 | after burst 2 28.785 | max 28.785 | ceiling 48.000
+# R1 residency ceiling                  max(0.039, 3.282) - 0.014 = 3.268 GiB  <= 1.00 GiB -> REFUSE
+# R2 burst-to-burst growth              3.282 - 0.039 = 3.243 GiB (an accumula <= 0.25 GiB -> REFUSE
+# R3 committed ceiling                  baseline 19.535, after burst 1 28.660, <= 48.00 GiB (75% of a 64.00 GiB pool) -> PASS
+# R4 state does not survive the restore the d0 process that replaced the d3 on <= 1.00 GiB -> PASS
+
+VERDICT: REFUSE — R1/R2 — the measurement is admissible and the hypothesis is refuted: max(0.039, 3.282) - 0.014 = 3.268 GiB (max(after_burst_1, after_burst_2) - baseline, registered <= 1.00 GiB); 3.282 - 0.039 = 3.243 GiB (an accumulation that stays under R1 still fails here) (after_bu

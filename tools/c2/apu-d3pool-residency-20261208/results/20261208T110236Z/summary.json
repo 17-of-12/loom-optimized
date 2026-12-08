@@ -1,0 +1,400 @@
+{
+ "abort": null,
+ "bursts": [
+  {
+   "id": 1,
+   "prompt_bytes": 225042,
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "error": null,
+     "finish_reason": "length",
+     "ok": true,
+     "prompt_tokens": 60026,
+     "row": 1,
+     "wall_s": 150.64
+    },
+    {
+     "completion_tokens": 64,
+     "error": null,
+     "finish_reason": "length",
+     "ok": true,
+     "prompt_tokens": 60026,
+     "row": 2,
+     "wall_s": 150.76
+    },
+    {
+     "completion_tokens": 64,
+     "error": null,
+     "finish_reason": "length",
+     "ok": true,
+     "prompt_tokens": 60026,
+     "row": 3,
+     "wall_s": 150.76
+    },
+    {
+     "completion_tokens": 64,
+     "error": null,
+     "finish_reason": "length",
+     "ok": true,
+     "prompt_tokens": 60026,
+     "row": 4,
+     "wall_s": 150.89
+    }
+   ],
+   "ss_during": [
+    "192.168.6.148:45788",
+    "192.168.6.148:45792",
+    "192.168.6.148:45810",
+    "192.168.6.148:45796"
+   ],
+   "wall_limit_s": 1800,
+   "wall_s": 150.9
+  },
+  {
+   "id": 2,
+   "prompt_bytes": 225042,
+   "sessions": [
+    {
+     "completion_tokens": 64,
+     "error": null,
+     "finish_reason": "length",
+     "ok": true,
+     "prompt_tokens": 60026,
+     "row": 1,
+     "wall_s": 12.45
+    },
+    {
+     "completion_tokens": 64,
+     "error": null,
+     "finish_reason": "length",
+     "ok": true,
+     "prompt_tokens": 60026,
+     "row": 2,
+     "wall_s": 12.45
+    },
+    {
+     "completion_tokens": 64,
+     "error": null,
+     "finish_reason": "length",
+     "ok": true,
+     "prompt_tokens": 60026,
+     "row": 3,
+     "wall_s": 12.34
+    },
+    {
+     "completion_tokens": 64,
+     "error": null,
+     "finish_reason": "length",
+     "ok": true,
+     "prompt_tokens": 60026,
+     "row": 4,
+     "wall_s": 12.49
+    }
+   ],
+   "ss_during": [
+    "192.168.6.148:33668",
+    "192.168.6.148:33654",
+    "192.168.6.148:33640",
+    "192.168.6.148:33646"
+   ],
+   "wall_limit_s": 1800,
+   "wall_s": 12.5
+  }
+ ],
+ "ended_utc": "2026-12-08T11:05:36Z",
+ "gate": {
+  "action": null,
+  "checks": [
+   {
+    "detail": "",
+    "expression": "hostname == host.name",
+    "id": "HOSTNAME",
+    "observed": "strix-play",
+    "registered": "strix-play",
+    "rule": "hostname == host.name",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "",
+    "expression": "every entry of host.units is active",
+    "id": "UNITS",
+    "observed": "active=['loom-pool-guard-apu', 'loom-serve-apu']",
+    "registered": "loom-serve-apu, loom-pool-guard-apu",
+    "rule": "every entry of host.units is active",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "",
+    "expression": "exactly one loom-serve process (one server per device; a second one exits 1 silently)",
+    "id": "SERVE_PROCESSES",
+    "observed": "1",
+    "registered": "1",
+    "rule": "exactly one loom-serve process (one server per device; a second one exits 1 silently)",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "the driver's own control connection is declared as `controller_peer`, so it is tolerated; any other peer makes the run contaminated (V3)",
+    "expression": "no established peer on :8402 outside host.allowed_peers plus the state's controller_peer (the driver's own control connection is tolerated, a co-tenant's is not)",
+    "id": "QUIET",
+    "observed": "peers=[] allowed=['0.0.0.0', '127.0.0.1', '192.168.6.143', '192.168.6.148', '::1']",
+    "registered": "no foreign peer",
+    "rule": "no established peer on :8402 outside host.allowed_peers plus the state's controller_peer (the driver's own control connection is tolerated, a co-tenant's is not)",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "HTTP 200 with an empty data list is NOT readiness: /v1/models stays empty ~6 s after the journal logs ready (trap 25b)",
+    "expression": "/v1/models data is non-empty \u2014 HTTP 200 alone is NOT readiness: the list stays empty ~6 s after the journal logs ready (trap 25b)",
+    "id": "MODELS_NON_EMPTY",
+    "observed": "['inkling-apu-pool64'] (HTTP 200)",
+    "registered": "non-empty",
+    "rule": "/v1/models data is non-empty \u2014 HTTP 200 alone is NOT readiness: the list stays empty ~6 s after the journal logs ready (trap 25b)",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "",
+    "expression": "the model id of the deck the live unit points at is the one listed",
+    "id": "MODELS_LIST_ARM",
+    "observed": "inkling-apu-pool64 in ['inkling-apu-pool64']",
+    "registered": "d0_model_id or d3_model_id, by live_deck",
+    "rule": "the model id of the deck the live unit points at is the one listed",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "",
+    "expression": "/v1 status loom.registration == ready",
+    "id": "REGISTRATION",
+    "observed": "ready",
+    "registered": "ready",
+    "rule": "/v1 status loom.registration == ready",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "",
+    "expression": "/v1 status loom.compilation.errors == 0",
+    "id": "COMPILE_ERRORS",
+    "observed": "0",
+    "registered": "0",
+    "rule": "/v1 status loom.compilation.errors == 0",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "",
+    "expression": "serve tool sha256 == subject.serve_tool_sha256",
+    "id": "SERVE_TOOL_SHA",
+    "observed": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+    "registered": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+    "rule": "serve tool sha256 == subject.serve_tool_sha256",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "",
+    "expression": "d0 deck sha256 == subject.d0_deck_sha256",
+    "id": "D0_DECK_SHA",
+    "observed": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+    "registered": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+    "rule": "d0 deck sha256 == subject.d0_deck_sha256",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "",
+    "expression": "d3 deck sha256 == subject.d3_deck_sha256",
+    "id": "D3_DECK_SHA",
+    "observed": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+    "registered": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+    "rule": "d3 deck sha256 == subject.d3_deck_sha256",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "",
+    "expression": "package llm.loom sha256 == subject.program_sha256 \u2014 read, never inferred from the deck (the gate serves nothing, so an absent value is a failure, not a pass)",
+    "id": "PROGRAM_SHA",
+    "observed": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "registered": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "rule": "package llm.loom sha256 == subject.program_sha256 \u2014 read, never inferred from the deck (the gate serves nothing, so an absent value is a failure, not a pass)",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "",
+    "expression": "the live unit's --model= points at a registered deck; a box left on the d3 deck by an interrupted run needs its own disposition, not a second swap",
+    "id": "LIVE_DECK",
+    "observed": "/home/austinsr/loom-decks/inkling-apu-pool64.json",
+    "registered": "d0_deck or d3_deck",
+    "rule": "the live unit's --model= points at a registered deck; a box left on the d3 deck by an interrupted run needs its own disposition, not a second swap",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "the pool's 64 GiB is swap-backed and exceeds the 32 GiB card, so vram and pool are read separately (trap 43: identify the device by unique id, not index)",
+    "expression": "vram used/total readable through host.vram_probe (the 64 GiB pool is swap-backed and exceeds the 32 GiB card, so pool and vram are read separately)",
+    "id": "VRAM_BASELINE",
+    "observed": "used=0.5094 GiB total=1.0 GiB",
+    "registered": "readable",
+    "rule": "vram used/total readable through host.vram_probe (the 64 GiB pool is swap-backed and exceeds the 32 GiB card, so pool and vram are read separately)",
+    "verdict": "PASS"
+   },
+   {
+    "detail": "this count is the baseline V4 compares the post-run count against",
+    "expression": "the dmesg GPU-event count is readable \u2014 it is the baseline V4 compares the post-run count against",
+    "id": "DMESG_BASELINE",
+    "observed": "0",
+    "registered": "readable",
+    "rule": "the dmesg GPU-event count is readable \u2014 it is the baseline V4 compares the post-run count against",
+    "verdict": "PASS"
+   }
+  ],
+  "decision": "PASS",
+  "prereg_sha256": "980f414e8d61d6eb5152a456c0f2247e14f469c427c2c7e48547ba89b54ef342",
+  "probe_source": "live",
+  "refused": [],
+  "registered_utc": "2026-12-08T01:48:07Z",
+  "window": "apu-d3pool-residency-20261208"
+ },
+ "host_probe": "live",
+ "peers": {
+  "after": null,
+  "before": [
+   "192.168.6.148"
+  ],
+  "during_burst_1": [
+   "192.168.6.148:45788",
+   "192.168.6.148:45792",
+   "192.168.6.148:45810",
+   "192.168.6.148:45796"
+  ],
+  "during_burst_2": [
+   "192.168.6.148:33668",
+   "192.168.6.148:33654",
+   "192.168.6.148:33640",
+   "192.168.6.148:33646"
+  ]
+ },
+ "prereg_sha256": "980f414e8d61d6eb5152a456c0f2247e14f469c427c2c7e48547ba89b54ef342",
+ "restore": {
+  "arm": "d0",
+  "command": "ssh austinsr@192.168.6.143 'cd /home/austinsr/apu-rebase-l2-20261207 && PROBE_TIMEOUT=900 ./serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib d3pool-residency'",
+  "compile_errors": 0,
+  "completion_contains_391": true,
+  "completion_probe": "17 x 23 -> '391'",
+  "context_length": "196608",
+  "deck": "/home/austinsr/loom-decks/inkling-apu-pool64.json",
+  "deck_sha256": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+  "log": "logs/serve-d0.log",
+  "model": "inkling-apu-pool64",
+  "models": [
+   "inkling-apu-pool64"
+  ],
+  "models_http": 200,
+  "models_non_empty": true,
+  "ok": true,
+  "pool_limit_bytes_from_tool": 68719476736,
+  "probe_timeout_s": 900,
+  "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "program_sha_ok": true,
+  "rc": 0,
+  "ready_in_s": 13,
+  "registration": "ready",
+  "reverted": false,
+  "seconds": 14.9,
+  "ssh_timeout_s": 1200,
+  "units": [
+   "active",
+   "active"
+  ]
+ },
+ "runid": "20261208T110236Z",
+ "schema": 1,
+ "serve": {
+  "arm": "d3",
+  "command": "ssh austinsr@192.168.6.143 'cd /home/austinsr/apu-rebase-l2-20261207 && PROBE_TIMEOUT=2400 ./serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib d3pool-residency'",
+  "compile_errors": 0,
+  "completion_contains_391": true,
+  "completion_probe": "17 x 23 -> '391'",
+  "context_length": "196608",
+  "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+  "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+  "log": "logs/serve-d3.log",
+  "model": "inkling-apu-pool64-d3-rebased",
+  "models": [
+   "inkling-apu-pool64-d3-rebased"
+  ],
+  "models_http": 200,
+  "ok": true,
+  "pool_limit_bytes_from_tool": 68719476736,
+  "probe_timeout_s": 2400,
+  "rc": 0,
+  "ready_in_s": 12,
+  "registration": "ready",
+  "reverted": false,
+  "seconds": 14.7,
+  "ssh_timeout_s": 3000
+ },
+ "snapshots": {
+  "after_burst_1": {
+   "cached_gib": 0.038979,
+   "committed_gib": 28.659561,
+   "compile_errors": 0,
+   "dmesg_gpu_events": 0,
+   "limit_gib": 64.0,
+   "note": null,
+   "peak_gib": 28.659561,
+   "pending_gib": 0.0,
+   "pool_backing": "elastic",
+   "registration": "ready",
+   "reserved_gib": 92.741032,
+   "ts": "2026-12-08T11:05:23Z",
+   "vram_total_gib": 1.0,
+   "vram_used_gib": 0.5134
+  },
+  "after_burst_2": {
+   "cached_gib": 3.282143,
+   "committed_gib": 28.784561,
+   "compile_errors": 0,
+   "dmesg_gpu_events": 0,
+   "limit_gib": 64.0,
+   "note": null,
+   "peak_gib": 28.784561,
+   "pending_gib": 0.0,
+   "pool_backing": "elastic",
+   "registration": "ready",
+   "reserved_gib": 92.903202,
+   "ts": "2026-12-08T11:05:36Z",
+   "vram_total_gib": 1.0,
+   "vram_used_gib": 0.5108
+  },
+  "baseline": {
+   "cached_gib": 0.013943,
+   "committed_gib": 19.534561,
+   "compile_errors": 0,
+   "dmesg_gpu_events": 0,
+   "limit_gib": 64.0,
+   "note": null,
+   "peak_gib": 19.534561,
+   "pending_gib": 0.0,
+   "pool_backing": "elastic",
+   "registration": "ready",
+   "reserved_gib": 89.036476,
+   "ts": "2026-12-08T11:02:52Z",
+   "vram_total_gib": 1.0,
+   "vram_used_gib": 0.5081
+  },
+  "post_restore": {
+   "cached_gib": 0.024776,
+   "committed_gib": 16.716919,
+   "compile_errors": 0,
+   "dmesg_gpu_events": 0,
+   "limit_gib": 64.0,
+   "note": null,
+   "peak_gib": 16.716919,
+   "pending_gib": 0.0,
+   "pool_backing": "elastic",
+   "registration": "ready",
+   "reserved_gib": 86.370644,
+   "ts": "2026-12-08T11:05:51Z",
+   "vram_total_gib": 1.0,
+   "vram_used_gib": 0.5077
+  }
+ },
+ "started_utc": "2026-12-08T11:02:37Z",
+ "wall_s": 180.2,
+ "window": "apu-d3pool-residency-20261208"
+}
