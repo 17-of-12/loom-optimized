@@ -1533,9 +1533,23 @@ def main(argv):
               file=sys.stderr)
         return 2
     path = os.path.abspath(argv[0])
-    result_dir, window_dir = os.path.dirname(path), os.path.dirname(os.path.dirname(path))
-    reg_path = os.path.join(window_dir, "PREREGISTRATION.md")
-    if not os.path.exists(reg_path):
+    result_dir = os.path.dirname(path)
+    # Which registration this summary belongs to: PG_DOC wins (the same precedence load_registration uses
+    # everywhere else), otherwise walk up from the summary until a PREREGISTRATION.md is found. Guessing a
+    # fixed depth broke on the results/<runid>/summary.json layout, which is three levels below the window.
+    reg_path = os.environ.get("PG_DOC")
+    if reg_path and not os.path.exists(reg_path):
+        print("ERROR: PG_DOC=%s does not exist" % reg_path, file=sys.stderr)
+        return 2
+    if not reg_path:
+        walk = result_dir
+        for _ in range(8):
+            cand = os.path.join(walk, "PREREGISTRATION.md")
+            if os.path.exists(cand):
+                reg_path = cand
+                break
+            walk = os.path.dirname(walk)
+    if not reg_path:
         print("ERROR: no PREREGISTRATION.md above %s (and PG_DOC unset)" % result_dir, file=sys.stderr)
         return 2
     reg, sha = load_registration(reg_path)

@@ -207,11 +207,21 @@ def snapshot_for(reg, t=None, vram_raw=None, dmesg=None, pool=None):
 
 
 def probe_snapshot(reg, t=None):
-    """Take one snapshot moment live: the three registered probes, no assumptions."""
+    """Take one snapshot moment live: every field of `measurement.snapshot_fields`, all measured.
+
+    /v1/models is queried here as well as /v1/status because `models_non_empty` is a registered snapshot
+    field: the first executions of this driver recorded it as None at every round, and E1 read the missing
+    measurement as "/v1/models empty" and refused a run whose service was answering fine. A field that a
+    rule judges must be measured by the probe that produces the record, not defaulted."""
     t = t or reg["serve_tool_timeouts"]["ssh_generic_s"]
-    st, payload = http_get("/v1/status", reg["serve_tool_timeouts"]["http_request_s"], reg)
-    pool = pool_snapshot(payload, ts=None) if st == 200 else pool_snapshot({}, ts=None)
-    pool["models_http"] = st
+    http_timeout = reg["serve_tool_timeouts"]["http_request_s"]
+    code, payload = http_get("/v1/status", http_timeout, reg)
+    pool = pool_snapshot(payload, ts=None) if code == 200 else pool_snapshot({}, ts=None)
+    pool["status_http"] = code
+    mcode, mpay = http_get("/v1/models", http_timeout, reg)
+    pool["models_http"] = mcode
+    pool["models"] = [m.get("id") for m in (mpay.get("data") or [])] if mcode == 200 else None
+    pool["models_non_empty"] = bool(pool["models"]) if mcode == 200 else None
     return snapshot_for(reg, t=now(),
                         vram_raw=ssh(reg["host"]["vram_probe"], t, reg)[1],
                         dmesg=ssh(reg["host"]["dmesg_probe"], t, reg)[1],
@@ -309,8 +319,10 @@ def live_probe(reg):
     code, payload = http_get("/v1/status", t["http_request_s"], reg)
     st["status"] = payload if code == 200 else None
     pool = pool_snapshot(payload) if code == 200 else pool_snapshot({})
-    pool["models_http"] = code
-    pool["models_non_empty"] = bool(st["models"])
+    pool["status_http"] = code
+    pool["models_http"] = st["models_http"]
+    pool["models"] = st["models"]
+    pool["models_non_empty"] = bool(st["models"]) if st["models"] is not None else None
     pool["vram_used_gib"], pool["vram_total_gib"] = st["vram_used_gib"], st["vram_total_gib"]
     pool["dmesg_gpu_events"] = st["dmesg_gpu_events"]
     st["pool"] = pool
