@@ -156,7 +156,8 @@ def pool_snapshot(status_payload):
 
 
 def vram_from(doc):
-    """(used_gib, total_gib) from a state's `vram_raw` (rocm-smi output) or its explicit fields."""
+    """(used_gib, total_gib) from a state's `vram_raw` (the registered `host.vram_probe` output — the
+    sysfs `mem_info_vram_*` read since Amend 1; a rocm-smi table or explicit fields parse the same way)."""
     raw = doc.get("vram_raw") or ""
     nums = re.findall(r"(\d+)\s+bytes", raw) or re.findall(r"\b(\d{7,})\b", raw)
     if len(nums) >= 2:
@@ -165,18 +166,48 @@ def vram_from(doc):
     return doc.get("vram_used_gib"), doc.get("vram_total_gib")
 
 
+def as_int(value):
+    """Int when a probe printed a number, the value unchanged otherwise.
+
+    The dmesg GPU-event count is read over ssh, so a live probe yields the string `"0"` while a captured
+    or synthetic state carries the int 0; `analyze` V4 *subtracts* the baseline from the post-run count,
+    which raises on two strings. Everything numeric in the host state goes through here."""
+    if isinstance(value, str):
+        value = value.strip()
+        return int(value) if value.isdigit() else value
+    return value
+
+
+def process_list(raw):
+    """The `serve_processes` state field from the registered `host.serve_processes_probe` output: one
+    entry per non-empty line (empty output is `[]`, which the SERVE_PROCESSES check counts as zero)."""
+    return [ln.strip() for ln in (raw or "").splitlines() if ln.strip()]
+
+
 def live_probe(reg):
     """The host probe executed for real: read-only ssh + HTTP. Used by `gate` and by a live `run`."""
     t, s = reg["serve_tool_timeouts"], reg["subject"]
     doc = {}
     doc["hostname"] = ssh("hostname", t["ssh_generic_s"], reg)[1].strip()
-    doc["units"] = ssh("systemctl is-active %s 2>&1" % " ".join(reg["host"]["units"]),
-                       t["ssh_generic_s"], reg)[1].split()
+    states = ssh("systemctl is-active %s 2>&1" % " ".join(reg["host"]["units"]),
+                 t["ssh_generic_s"], reg)[1].split()
+    # the canonical shape of the `units` state field (what `check_units` and the generated states use) is
+    # {unit: state}; `systemctl is-active a b` answers one word per unit, so map the words onto the names
+    # instead of handing the check a list of states it reads as a list of unit names (Amend 1).
+    doc["units"] = dict(zip(reg["host"]["units"], states)) \
+        if len(states) == len(reg["host"]["units"]) else states
     rc, out, err = ssh(reg["host"]["ss_probe"], t["ssh_generic_s"], reg)
     doc["ss_established_raw"] = out if rc == 0 else "ERROR %s: %s" % (rc, err.strip()[:200])
     doc["ss_established"] = analyze.ss_peers(out if rc == 0 else "")
-    doc["controller_peer"] = reg["host"]["ssh"].split("@")[-1]     # this driver's own control connection
-    doc["dmesg_gpu_events"] = (ssh(reg["host"]["dmesg_probe"], t["ssh_generic_s"], reg)[1] or "").strip() or None
+    # `controller_peer` is the address this driver's own connection to the box comes from — the peer the
+    # QUIET check tolerates. ssh publishes it as $SSH_CLIENT, so read it instead of guessing: the old
+    # value was the ssh *destination* (the box's own address, already allow-listed), which left the
+    # driver's own four burst connections looking like a foreign co-tenant and V3 voided the run (Amend 1).
+    peer = ssh("echo $SSH_CLIENT", t["ssh_generic_s"], reg)[1].split()
+    doc["controller_peer"] = peer[0] if peer else reg["host"]["ssh"].split("@")[-1]
+    doc["serve_processes"] = process_list(
+        ssh(reg["host"]["serve_processes_probe"], t["ssh_generic_s"], reg)[1])
+    doc["dmesg_gpu_events"] = as_int(ssh(reg["host"]["dmesg_probe"], t["ssh_generic_s"], reg)[1])
     doc["vram_raw"] = (ssh(reg["host"]["vram_probe"], t["ssh_generic_s"], reg)[1] or "").strip() or None
     used, total = vram_from(doc)
     doc["vram_used_gib"], doc["vram_total_gib"] = used, total
@@ -390,9 +421,11 @@ def gate_rows(doc, reg):
                                 "implemented in driver.py but not registered in PREREGISTRATION.md"))
     missing = [f for f in reg["gate"]["state_fields"] if f not in doc and f != "controller_peer"]
     if missing:
-        rows.append(analyze.row("STATE_FIELDS", "every registered host-state field is present",
-                                "%d fields" % len(reg["gate"]["state_fields"]),
-                                "%d missing: %s" % (len(missing), ",".join(missing[:6])), "FAIL"))
+        rows.append(analyze.row(
+            "STATE_FIELDS", "every registered host-state field is present",
+            "every registered host-state field is present",
+            "%d fields" % len(reg["gate"]["state_fields"]),
+            "%d missing: %s" % (len(missing), ",".join(missing[:6])), "FAIL"))
     return rows
 
 
@@ -608,6 +641,7 @@ def serve(arm, reg):
     """One `serve_deck.sh` invocation plus the registered verification battery (the tool's own text is
     kept verbatim in logs/serve-<arm>.log, so a refusal is evidence rather than a claim)."""
     cmd, deck, model, probe_timeout, ssh_timeout = serve_parts(arm, reg)
+    s = reg["subject"]                    # the `deck_sha256` fallback at the end of this function reads it
     t0 = time.time()
     rc, out, err = ssh(cmd, ssh_timeout, reg)
     write_log("serve-%s.log" % arm, out + ("\n[stderr]\n%s" % err if err.strip() else ""))
@@ -617,7 +651,10 @@ def serve(arm, reg):
     doc = {"arm": arm, "command": cmd, "deck": deck, "model": model, "rc": rc,
            "seconds": round(time.time() - t0, 1), "probe_timeout_s": probe_timeout,
            "ssh_timeout_s": ssh_timeout, "log": "logs/serve-%s.log" % arm,
-           "ok": rc == 0 and out.startswith("OK:"),
+           # serve_deck.sh prints `backups:` first and ends with `OK: <model> served ...`; the tool's
+           # success contract is rc 0 plus that line. `out.startswith("OK:")` — the shape a never-executed
+           # dry-run allowed — judged every real serve a refusal (see PREREGISTRATION Amend 1).
+           "ok": rc == 0 and any(ln.startswith("OK:") for ln in out.splitlines()),
            "registration": ready.group(2) if ready else None,
            "ready_in_s": int(ready.group(1)) if ready else None,
            "context_length": status.group(1) if status else None,
@@ -633,6 +670,11 @@ def serve(arm, reg):
         doc["deck_sha256_local"] = sha_local(deck)
     doc["deck_sha256"] = doc.get("deck_sha256_local") or (
         s["d3_deck_sha256"] if arm == "d3" else s["d0_deck_sha256"])
+    # `serve.models` is a registered field (analyze.REQUIRED_SERVE_FIELDS): the list the port actually
+    # publishes after the serve, read rather than assumed from the deck.
+    ms, mpayload = http_get("/v1/models", reg["serve_tool_timeouts"]["http_request_s"], reg)
+    doc["models_http"] = ms
+    doc["models"] = [m.get("id") for m in (mpayload.get("data") or [])] if ms == 200 else None
     return doc
 
 
@@ -702,10 +744,23 @@ def snapshot(model_ids, reg, pool=None, vram_raw=None, dmesg=None, status=None):
         else (None, None)
     snap.setdefault("vram_used_gib", used)
     snap.setdefault("vram_total_gib", total)
-    snap.setdefault("dmesg_gpu_events", dmesg)
+    snap.setdefault("dmesg_gpu_events", as_int(dmesg))
     for fld in reg["measurement"]["snapshot_fields"]:
         snap.setdefault(fld, None)
     return snap
+
+
+def probe_snapshot(model_ids, reg):
+    """One registered snapshot moment, taken live: a fresh /v1/status plus the registered vram and dmesg
+    probes. Every moment (baseline, after each burst, post-restore) is taken through here so the four
+    readings are the same shape from the same three sources."""
+    st, payload = http_get("/v1/status", reg["serve_tool_timeouts"]["http_request_s"], reg)
+    return snapshot(model_ids, reg, pool=pool_snapshot(payload),
+                    vram_raw=ssh(reg["host"]["vram_probe"], reg["serve_tool_timeouts"]["ssh_generic_s"],
+                                 reg)[1],
+                    dmesg=ssh(reg["host"]["dmesg_probe"], reg["serve_tool_timeouts"]["ssh_generic_s"],
+                              reg)[1],
+                    status=(payload.get("data") or []) if st == 200 else [])
 
 
 def restore_and_verify(reg, summary):
@@ -715,6 +770,8 @@ def restore_and_verify(reg, summary):
         return None
     STATE["restored"] = True
     doc = serve("d0", reg)
+    doc["units"] = ssh("systemctl is-active %s 2>&1" % " ".join(reg["host"]["units"]),
+                       reg["serve_tool_timeouts"]["ssh_generic_s"], reg)[1].split()
     doc["program_sha256"] = sha_on_box(reg["subject"]["package"] + "/program/llm.loom", reg)
     doc["program_sha_ok"] = doc["program_sha256"] == reg["subject"]["program_sha256"]
     doc["models_non_empty"] = bool(doc["models"])
@@ -722,14 +779,7 @@ def restore_and_verify(reg, summary):
         doc["error"] = "restore verification failed (rc=%s ok=%s program_sha_ok=%s)" % (
             doc["rc"], doc["ok"], doc["program_sha_ok"])
     summary["restore"] = doc
-    st, status = http_get("/v1/status", reg["serve_tool_timeouts"]["http_request_s"], reg)
-    summary["snapshots"]["post_restore"] = snapshot(
-        [reg["subject"]["d0_model_id"]], reg,
-        pool=pool_snapshot(status),
-        vram_raw=ssh(reg["host"]["vram_probe"], reg["serve_tool_timeouts"]["ssh_generic_s"], reg)[1],
-        dmesg=(ssh(reg["host"]["dmesg_probe"], reg["serve_tool_timeouts"]["ssh_generic_s"], reg)[1]
-               or "").strip() or None,
-        status=(status.get("data") or []) if st == 200 else [])
+    summary["snapshots"]["post_restore"] = probe_snapshot([reg["subject"]["d0_model_id"]], reg)
     jdump("summary.json", summary)
     return doc
 
@@ -787,23 +837,16 @@ def cmd_run(args):
         if not summary["serve"]["ok"]:
             summary["abort"] = "the d3 serve was refused; see logs/serve-d3.json"
         else:
-            st, status = http_get("/v1/status", reg["serve_tool_timeouts"]["http_request_s"], reg)
-            summary["snapshots"]["baseline"] = snapshot(
-                [reg["subject"]["d3_model_id"]], reg, pool=doc["pool"],
-                vram_raw=doc.get("vram_raw"), dmesg=doc.get("dmesg_gpu_events"),
-                status=(status.get("data") or []) if st == 200 else [])
+            # the baseline is the d3 process's own post-serve reading (hypothesis.text: "its own
+            # post-serve baseline"), so it is re-read here — the gate's pool/vram/dmesg were taken from
+            # the d0 process that the d3 serve has just replaced.
+            summary["snapshots"]["baseline"] = probe_snapshot([reg["subject"]["d3_model_id"]], reg)
             for index in (1, 2):
                 burst = run_burst(index, reg)
                 summary["bursts"].append(burst)
                 summary["peers"]["during_burst_%d" % index] = burst["ss_during"]
-                st, status = http_get("/v1/status", reg["serve_tool_timeouts"]["http_request_s"], reg)
-                summary["snapshots"]["after_burst_%d" % index] = snapshot(
-                    [reg["subject"]["d3_model_id"]], reg, pool=pool_snapshot(status),
-                    vram_raw=ssh(reg["host"]["vram_probe"], reg["serve_tool_timeouts"]["ssh_generic_s"],
-                                 reg)[1],
-                    dmesg=(ssh(reg["host"]["dmesg_probe"], reg["serve_tool_timeouts"]["ssh_generic_s"],
-                               reg)[1] or "").strip() or None,
-                    status=(status.get("data") or []) if st == 200 else [])
+                summary["snapshots"]["after_burst_%d" % index] = probe_snapshot(
+                    [reg["subject"]["d3_model_id"]], reg)
     except Exception as exc:
         summary["abort"] = repr(exc)
     finally:

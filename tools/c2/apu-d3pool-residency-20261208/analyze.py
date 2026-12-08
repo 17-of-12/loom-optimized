@@ -148,11 +148,16 @@ def ss_peers(raw):
 
     `ss -tn` prints `State Recv-Q Send-Q Local-Address:Port Peer-Address:Port`; the peer column is the
     5th field (the 4th in variants that omit the state column), and the header line is skipped. The gate
-    and V3 both parse peers through this one function so they cannot disagree about what a peer is."""
+    and V3 both parse peers through this one function so they cannot disagree about what a peer is.
+
+    Two header spellings exist: with an explicit `state established` filter ss drops the State column and
+    the header is `Recv-Q Send-Q Local Address:Port Peer Address:Port`. The registered probe uses that
+    form, so the header's own `Recv-Q` is skipped too — otherwise a *quiet* port parses as one peer named
+    `Peer` and QUIET refuses every live run (PREREGISTRATION Amend 1)."""
     peers = []
     for line in (raw or "").splitlines():
         cols = line.split()
-        if not cols or cols[0].lower() in ("state", "netid"):
+        if not cols or cols[0].lower() in ("state", "netid", "recv-q"):
             continue
         if len(cols) >= 5:
             peers.append(cols[4])

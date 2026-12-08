@@ -32,8 +32,11 @@ the pre-registration and the analyzer, and dry-runs the analyzer on synthetic su
     "units": ["loom-serve-apu", "loom-pool-guard-apu"],
     "allowed_peers": ["127.0.0.1", "::1", "0.0.0.0", "192.168.6.143"],
     "allowed_peers_note": "loopback + the host's own address; any other established peer on :8402 (192.168.6.148 / the Legion is the known one) is foreign unless the pre-flight captured it in its baseline -- the driver's own control connection is thereby tolerated, a co-tenant's is not",
-    "vram_probe": "rocm-smi --showmeminfo vram",
+    "vram_probe": "cat /sys/bus/pci/devices/0000:c5:00.0/drm/card0/device/mem_info_vram_used /sys/bus/pci/devices/0000:c5:00.0/drm/card0/device/mem_info_vram_total",
+    "vram_probe_note": "Amend 1 - was `rocm-smi --showmeminfo vram`, which this box does not have (`command -v rocm-smi` -> not found, also under sudo -n); the sysfs read through the device's own PCI path keeps trap 43's rule (name the device by BDF, never by the index a tool prints) and needs no sudo. Verified read: 545644544 / 1073741824 bytes",
     "ss_probe": "sudo -n ss -tn state established '( sport = :8402 )'",
+    "serve_processes_probe": "ps -eo pid=,comm= | awk '$2 ~ /^loom[-_]serve/ {print $1, $2}'",
+    "serve_processes_probe_note": "Amend 1 - serve_processes is a registered gate.state_fields entry the live probe never filled (only the synthetic states carried it); ps on the comm column, not pgrep -f, which matches the ssh shell's own command line (AGENTS trap 40). Verified read: one process, 620853 loom-serve",
     "dmesg_probe": "sudo -n dmesg | grep -cE 'page fault|GCVM|gpu reset'",
     "scratch": "/home/austinsr/",
     "scratch_note": "userspace /tmp on this box is a 31 GB tmpfs shared with everything else (trap 22); every artefact this window writes lands in the repo under results/<runid>/, never in /tmp"
@@ -115,7 +118,7 @@ the pre-registration and the analyzer, and dry-runs the analyzer on synthetic su
                         "pending_gib", "registration", "vram_used_gib", "vram_total_gib",
                         "dmesg_gpu_events", "ts"],
     "pool_number_source": "/v1/status -> server.resources.pools[0].memory.retained (the apu192k-20261203/snap192k.py parse). NOT /metrics (no pool numbers) and NOT /v1/models, which carries no capacity_tokens on this SDK (trap 25b)",
-    "vram_source": "rocm-smi --showmeminfo vram, read at every snapshot moment (device identified by unique id / PCI BDF per trap 43, never by the index two tools print)",
+    "vram_source": "host.vram_probe - the sysfs mem_info_vram_used / mem_info_vram_total read through /sys/bus/pci/devices/0000:c5:00.0/drm/card0 (Amend 1; rocm-smi is not installed on this box), read at every snapshot moment - device identified by PCI BDF per trap 43, never by the index two tools print",
     "page_fault_source": "sudo -n dmesg | grep -cE 'page fault|GCVM|gpu reset' — counted at baseline and after the run, never a rate",
     "peer_source": "sudo -n ss -tn state established '( sport = :8402 )' captured before, during each burst and after; raw text kept per moment",
     "aggregation": "max",
@@ -279,8 +282,52 @@ aspiration.
 
 ## 8. Amendments
 
-None yet. Any later amendment appends here and bumps `registered_utc` only by addition — the
-`prereg_sha256` a summary carries is how a stale pairing becomes visible (void condition 7).
+**Amend 1 — 2026-12-08, entered before the first execution against the host.** No threshold, rule, check
+id, snapshot field or precedence entry changed. Everything below is a probe command or an implementation
+of an already registered check, written before any run existed, so no measurement is judged under a rule
+that moved afterwards (the AGENTS §9b / trap 20 defect class: an amendment authored after the number).
+
+Registered probes
+
+| field | was | now | why |
+|---|---|---|---|
+| `host.vram_probe` | `rocm-smi --showmeminfo vram` | `cat /sys/bus/pci/devices/0000:c5:00.0/drm/card0/device/mem_info_vram_used …_total` | rocm-smi is not installed on strix-play, so `VRAM_BASELINE` could never pass and V4 could never read vram. The sysfs path is the box's own read set and names the device by PCI BDF (trap 43). Verified read `545644544` / `1073741824`; `measurement.vram_source` re-worded to match. |
+| `host.serve_processes_probe` | *(absent)* | `ps -eo pid=,comm= \| awk '$2 ~ /^loom[-_]serve/ {print $1, $2}'` | `serve_processes` was registered in `gate.state_fields` with no registered way to obtain it, so `live_probe` never filled it and `SERVE_PROCESSES` had nothing to read. `ps` on the comm column, not `pgrep -f` (matches the ssh shell's own command line — trap 40). Verified read: one process, `620853 loom-serve`. |
+
+Implementation fixes (code only; the registered checks are untouched)
+
+1. `driver.gate_rows` called `analyze.row()` with 5 of its 6 required arguments, so the first live `gate`
+   run died with `TypeError: row() missing 1 required positional argument: 'verdict'` instead of printing
+   the table — the divergent row-builder signature the lane's own REPORT lists as friction. Both files are
+   now pyflakes-clean.
+2. `analyze.ss_peers` skipped only the `State …` header spelling. The registered probe prints the header
+   without a State column, so that header line parsed as one peer named `Peer` and QUIET refused every
+   live run on a *quiet* port.
+3. `driver.serve()` required the tool's stdout to *start* with `OK:`; `serve_deck.sh` prints `backups:`
+   first, so a successful serve would have been recorded as a refused serve (rule S → REFUSE). S's own
+   wording is now the implementation: rc 0 plus the `OK:` line. `serve()` also read an undefined name `s`
+   whenever the deck is not a local file (pyflakes undefined-name), and omitted the registered
+   `serve.models` and `restore.units` fields that V0 counts as a malformed summary.
+4. `driver.snapshot()` stored the ssh dmesg count as the string `"0"` while V4 subtracts the baseline from
+   the post-run count; counts now go through `as_int`.
+5. `run` built `snapshots.baseline` from the gate's (pre-serve, d0-process) pool/vram/dmesg, while
+   `hypothesis.text` registers the baseline as the d3 serve's *own post-serve* reading. All four moments
+   now come from one `probe_snapshot()` (fresh `/v1/status` plus the two registered probes).
+6. `live_probe` recorded `units` as the raw list of states (`["active", "active"]`). `check_units` reads
+   either a `{unit: state}` map — the shape the generated states use — or a list of **active unit names**,
+   so a box with both registered units active was refused with `UNITS NO active=['active', 'active']`. The
+   states are now mapped onto the unit names (verified: `systemctl is-active loom-serve-apu
+   loom-pool-guard-apu` → `active`, `active`).
+7. `live_probe`'s `controller_peer` was the ssh **destination** (`192.168.6.143`, already allow-listed)
+   instead of the address the driver's own connection comes from, so the driver's own four burst
+   connections on `:8402` were foreign peers and V3 voided every live run — contradicting the
+   registration's own note ("the driver's own control connection is thereby tolerated, a co-tenant's is
+   not"). It is now read from `$SSH_CLIENT` (verified `192.168.6.148 59846 22`), not guessed.
+
+Any later amendment appends here and bumps `registered_utc` only by addition — the `prereg_sha256` a
+summary carries is how a stale pairing becomes visible (void condition 7). The block above is the file as
+registered 2026-12-08T01:48:07Z (`235468d7cfc94e02e469bea39621c5e215ae987e7bae4cb64ceeb3a6c339f9bc`)
+plus Amend 1.
 
 ## 9. Cost (what the run costs when it happens)
 
