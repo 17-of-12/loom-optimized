@@ -26,6 +26,36 @@ Verdicts
   BOUNDS-REFUSED  bounds.py refused a stage before running (reach >= arena): the
                   metric is not computable and is NOT faked -- this is a verdict,
                   not an error (the variant readers vs the fp8 arena).
+
+Negative zero -- three policies, and the writer's byte-exact check reads two.
+  The writer check compares stored bytes against the host model
+  gen_inputs.fp8_e4m3_encode_rne, and that oracle NORMALISES negative zero: its
+  sign OR is gated on `a > 0` (gen_inputs.py:201), so -0.0 encodes to 0x00 (+0).
+  Two deployed writers PRESERVE the sign byte instead:
+    * sign transfer (keeps 0x80): the NVFP4 descriptor-table dequant
+      @g_nvfp4_deq16_low (deployed APU program c8ab834b..., llm.loom:63944-63990,
+      magnitude LUT + independent 0x80808080 sign OR -- proven numerically equal
+      to the arithmetic map, differing only in the zero sign, by
+      apu-kv-fp4-20261207 NOTES.md §6), and the e2m1->e4m3fn widening
+      certificate (lean-kernel:tmp/lark/lean/Lark/NumericFormats.lean,
+      `widen_neg_zero : widen 8 = 0x80`, verifier commit 865bb76) which pins
+      sign transfer;
+    * normalisation (lands +0): the deployed arithmetic codebook path
+      (llm.loom:401 -- the codebook's ninth entry reuses %k0, the +0 constant,
+      instead of carrying a -0 entry), and the oracle itself (gen_inputs.py:201).
+  Every policy decodes to numerical zero (0x00 -> +0.0, 0x80 -> -0.0;
+  fp8_e4m3_decode, gen_inputs.py:205), so the divergence is invisible to every
+  max_abs check and visible ONLY to the byte-exact one.  Consequence for this
+  gate: an arm whose fixture carries an exact -0.0 (or a widened -0 byte) can
+  mismatch the oracle at the zero's sign bit -- 0x80 vs 0x00, numerically zero
+  -- and the byte-exact writer verdict flips on it.  The oracle is NOT changed
+  to absorb this (a change would silently move every existing L1 baseline);
+  the fp4 fixture instead carries codes 0x0/0x8 so the policy is checked, not
+  assumed (apu-kv-fp4-20261207 NOTES.md §5), and a 0x00/0x80 mismatch at an
+  otherwise byte-exact position is a POLICY divergence, not a rounding failure.
+  The device's own fptrunc behaviour on an exact -0.0 is untested on this chain:
+  the oracle's normalising gate is the harness's model of it, matched
+  byte-for-byte only on nonzero fixture rows (REPORT3's writer runs).
 Exit codes: 0 ACCEPT, 1 REFUSE, 2 BOUNDS-REFUSED, 3 invocation/record error (every
 one a named refusal: map unreadable, program sha moved, record disagrees with the
 target, hsaco drifted, fixtures missing, ...).

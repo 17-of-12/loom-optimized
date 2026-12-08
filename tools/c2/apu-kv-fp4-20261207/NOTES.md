@@ -198,6 +198,41 @@ is the addresser `g_kv_offset8`). `g_ink_attention_flash2_swa` reads the **GDN r
 (`g_gdn_slots`, 2048 B/pos, f16 — trap 42's region), not the fp8 KV arena. An fp4
 regeneration touches the 13, not 3.
 
+**The 13, named (addendum, close-out lane 2026-12-08).** Enclosing-definition scan of
+every `kernel.def` body in `c8ab834b…` for `view<…xf8E4M3>` types — 13 kernels, four
+spellings (the three plane shapes plus far's pro/nxt rows):
+
+| kernel.def | view shape | sites |
+|---|---|---:|
+| `g_ink_attention_flash2_partial` | `view<8x128xf8E4M3>` | 24 |
+| `g_ink_attention_flash2_ts2` | `view<8x128xf8E4M3>` | 8 |
+| `g_ink_attn_split` | `view<8x32x4xf8E4M3>` | 8 |
+| `g_ink_attn_split_span` | `view<8x32x4xf8E4M3>` | 8 |
+| `g16_ink_attn_split_listed` | `view<8x32x4xf8E4M3>` | 4 |
+| `g_ink_attn_direct` | `view<8x32x4xf8E4M3>` | 4 |
+| `g_ink_kv_prep_store` | `view<8x32x4xf8E4M3>` | 4 |
+| `g_ink_kv_prep_store_lv` | `view<8x32x4xf8E4M3>` | 4 |
+| `g_ink_sconv1_dyn_kv_prep_store` | `view<8x32x4xf8E4M3>` | 4 |
+| `g_ink_attn_split_span_q1` | `view<8x2x8x16x8xf8E4M3>` | 22 |
+| `g_ink_attn_split_span_q2` | `view<8x2x8x16x8xf8E4M3>` | 22 |
+| `g_ink_attn_split_span_q4` | `view<8x2x8x16x8xf8E4M3>` | 22 |
+| `g_ink_attention_flash2_far` | `view<8xf8E4M3>` | 8 |
+
+Shape histogram (kernels / sites): `8x128` 2/32, `8x32x4` 7/36, `8x2x8x16x8` 3/66,
+far's pro/nxt rows `view<8xf8E4M3>` 1/8. The writers among them (`g_ink_kv_prep_store`,
+`g_ink_kv_prep_store_lv`, `g_ink_sconv1_dyn_kv_prep_store`) carry the same
+`8x32x4` shape on the store side. Cross-checks: the addresser-resolved subset in
+`records/kv-sites-apu-c8ab834b.json` (sha256
+`45503a567c8eb09cbfeddac6eedc652afe2eeb9836b2acf53696dcc501438423`) is exactly the
+7 defs with `views_on_kv_offsets` (`8x128` ×2, `8x32x4` ×5) — the remaining 6 carry
+the stride inline or via the split family's own offset arithmetic; and the scan's 13
+plus the addresser `g_kv_offset8` are lane 1's 14 stride-carrying definitions.
+`flash2_swa` is absent from the scan by construction: `llm.loom:2446-3249` has one
+`@g_gdn_slots` call, zero `@g_kv_offset8`/`@g_kv_offset` calls, zero `f8E4M3` views,
+56 f16 views. Reproduction: the scan is the `kv-sites.py` enclosing-definition walk
+over `kernel.def` bodies with the type regex `view<[^>]*xf8E4M3[^>]*>`; the program
+sha is re-verified from the record's own `sha256` field before any count is quoted.
+
 ## Artifacts
 
 | file | sha256 / identity |
