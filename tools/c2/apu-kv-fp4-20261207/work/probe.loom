@@ -1,0 +1,26 @@
+// Scale-geometry probe (apu-kv-fp4 lane 2): can two views in one program carry
+// two f4e2m1 storage encodings with different scale_group_elements?
+// K plane: one scale per 128-element dim row (per-token, per-head geometry).
+// V plane: block_1d, group 32 (the encoding default geometry).
+target.decl @device
+
+kernel.def export("g_scale_geom_probe") @g_scale_geom_probe(%dummy: index) {
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c1, %c1, %c1) : index
+} launch(%dummy_arg: index, %arena: buffer, %out: buffer) {
+  %origin = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %dense = encoding.layout.dense : encoding<layout>
+  %k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %v_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 32, scale_operands = 1, scale_topology = block_1d> : encoding<schema>
+  %k_storage = encoding.define #encoding.storage {layout = %dense : encoding<layout>, schema = %k_schema : encoding<schema>} : encoding<storage>
+  %v_storage = encoding.define #encoding.storage {layout = %dense : encoding<layout>, schema = %v_schema : encoding<schema>} : encoding<storage>
+  %k_view = buffer.view %arena[%origin] : buffer -> view<8x128xi8, %k_storage>
+  %v_view = buffer.view %arena[%origin] : buffer -> view<8x128xi8, %v_storage>
+  %k0 = view.load %k_view[%c0, %c0] : view<8x128xi8, %k_storage> -> i8
+  %v0 = view.load %v_view[%c0, %c0] : view<8x128xi8, %v_storage> -> i8
+  %sum = scalar.addi %k0, %v0 : i8
+  %out_view = buffer.view %out[%origin] : buffer -> view<1xi8>
+  view.store %sum, %out_view[%c0] : i8, view<1xi8>
+  kernel.return
+}
