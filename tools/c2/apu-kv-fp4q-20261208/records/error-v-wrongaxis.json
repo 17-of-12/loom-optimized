@@ -1,0 +1,73 @@
+{
+ "geometry": "v_wrongaxis",
+ "byte_costs": {
+  "per_plane_position": {
+   "fp8_e4m3": 1024,
+   "k_favourable": 520,
+   "k_favourable_padded": 528,
+   "v_favourable": 576,
+   "v_wrongaxis_tile1": 1536
+  },
+  "per_token_16plane_arena": {
+   "fp8": 16384,
+   "favourable_pair_8K_8V": 8768,
+   "favourable_pair_k_padded": 8832,
+   "wrongaxis_pair_8K_8V": 16448,
+   "arithmetic": "8*520 + 8*576 = 8768; 8*528 + 8*576 = 8832; 8*520 + 8*1536 = 16448; 16*1024 = 16384",
+   "wrongaxis_vs_fp8_plane": 1.5,
+   "wrongaxis_pair_minus_fp8_bytes_per_token": 64
+  }
+ },
+ "elements_own_scale": {
+  "n": 32768,
+  "n_exact": 321,
+  "max_rel": 0.199972533236691,
+  "mean_rel": 0.08754613179001244,
+  "p95_rel": 0.18399327576682573,
+  "n_over_0.5": 0
+ },
+ "scale_bytes": {
+  "min": 112,
+  "max": 128,
+  "distinct": 17,
+  "nonzero_outside_f16_range": 0
+ },
+ "shared_scale_collapse_primary_tile1": [
+  {
+   "n_channels": 1024,
+   "median": 2.232701804819471,
+   "p95": 4.617266743358169,
+   "max": 7.472147479371071,
+   "n_over_0.5": 1014,
+   "n_over_0.1": 1014
+  },
+  {
+   "n_channels": 1024,
+   "median": 2.2039092831352574,
+   "p95": 4.455676823622093,
+   "max": 7.310015896592661,
+   "n_over_0.5": 1022,
+   "n_over_0.1": 1022
+  }
+ ],
+ "shared_scale_collapse_model": "S_c = max_t s[t,c] over the tile (the only choice that never saturates the stored payload); the stored payload was quantised per (position, channel), so reading it with one per-channel scale distorts each token by S_c/s[t,c]",
+ "k_geometry_applied_to_v_secondary": [
+  {
+   "n_channels": 1024,
+   "median": 1.6483165811735325,
+   "p95": 2.2618008370284555,
+   "max": 3.280831748446114,
+   "n_over_0.5": 1014,
+   "n_over_0.1": 1014
+  },
+  {
+   "n_channels": 1024,
+   "median": 1.4142455893863746,
+   "p95": 1.8743674802398866,
+   "max": 2.4892480130319297,
+   "n_over_0.5": 1022,
+   "n_over_0.1": 1022
+  }
+ ],
+ "dovetail_reference": "NOTES.md section 5 quotes Dovetail's ~11% (K) / 34% median-channel (V) for wrong-axis scales; these numbers are this fixture's synthetic-data measurement of the same mechanism (AGENTS trap 35: they characterise the quantiser, not the model)"
+}
