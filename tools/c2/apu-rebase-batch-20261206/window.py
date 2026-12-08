@@ -21,6 +21,7 @@ Every artefact is written under results/ and copied back to the repo. The measur
 in run_depth(); the decision is NOT taken here — analyze.py computes it from results/runs.jsonl.
 """
 import atexit
+import importlib.util
 import json
 import os
 import shutil
@@ -44,6 +45,20 @@ URL = "http://127.0.0.1:8402"
 MODEL = "inkling-apu-pool64"
 SERVE_DECK_SH = "/home/austinsr/apu-scaling-20261203/serve_deck.sh"
 MEMORY_BYTES = "64gib"
+
+# The pool the window trims, and the target it asks for. `REGISTERED_*` is the value the server
+# itself reports (the accepted trim response for this service carries {"pool": {"key": "pool", ...}}),
+# so it is a pin, not a guess; TRIM_POOL/TRIM_TARGET_BYTES are the env-overridable form the call uses,
+# following the same rule as every other registered value in this file (see the block below).
+# Docs/50 row 9: attempts 1-4 POSTed an empty body and every prefill record carried
+# `trim_error: "HTTP Error 400: Bad Request"`. The accepted request shape was pinned by
+# loom-optimized:tools/c2/apu-d3-accounting-20261208 run 20261208T171500Z (HTTP 200).
+REGISTERED_TRIM_POOL = "pool"
+REGISTERED_TRIM_TARGET_BYTES = 0
+TRIM_POOL = os.environ.get("WINDOW_TRIM_POOL", REGISTERED_TRIM_POOL)
+TRIM_TARGET_BYTES = int(os.environ.get("WINDOW_TRIM_TARGET_BYTES",
+                                       str(REGISTERED_TRIM_TARGET_BYTES)))
+TRIM_EXPECTED = {"pool": REGISTERED_TRIM_POOL, "target_bytes": REGISTERED_TRIM_TARGET_BYTES}
 
 # Every path the protocol registers is overridable by env, because attempts 1-4 each needed a
 # different arm-B package/deck pair and the only way to express that used to be editing the
@@ -88,6 +103,47 @@ _state = {"finalized": False, "restored": False}
 
 class Abort(Exception):
     pass
+
+
+class TrimError(Exception):
+    """The pool endpoint refused the trim request, or answered it inconsistently.
+
+    A 400 means the payload this file sends is not the shape the server accepts - a driver defect,
+    not a measurement condition - so it aborts the window instead of being filed into the record
+    as `trim_error` the way the old empty-body call did (docs/50 row 9)."""
+
+
+# --------------------------------------------------------------------------- pure request builders
+
+def trim_payload(pool=None, target_bytes=None):
+    """The /v1/pools/trim body: {"pool": <key>, "target_bytes": <int>}, the two fields the server
+    requires. Pure and parameterised so the selftest can assert the exact bytes without a host."""
+    return {"pool": TRIM_POOL if pool is None else pool,
+            "target_bytes": TRIM_TARGET_BYTES if target_bytes is None else int(target_bytes)}
+
+
+def trim_report(body, status, raw):
+    """Pure half of trim_pools: turn a response into the pool record, or a named failure.
+
+    Anything but 200 raises TrimError with the server's own wording (a 400 body is
+    "trim requires pool and target_bytes" - the evidence that the request was malformed, which the
+    old code reduced to "HTTP Error 400: Bad Request" and kept as data). A 200 whose `pool.key`
+    names a pool other than the one addressed also raises: a trim that trimmed the wrong pool would
+    otherwise be silently believed."""
+    sent = json.dumps(body, sort_keys=True)
+    if status != 200:
+        raise TrimError("POST %s/v1/pools/trim body=%s -> HTTP %s: %s"
+                        % (URL, sent, status, raw[:200]))
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        raise TrimError("POST %s/v1/pools/trim body=%s -> 200 but not JSON: %r"
+                        % (URL, sent, raw[:200]))
+    key = d.get("pool").get("key") if isinstance(d.get("pool"), dict) else None
+    if key is not None and key != body.get("pool"):
+        raise TrimError("POST %s/v1/pools/trim body=%s -> 200 for pool %r, not the pool addressed"
+                        % (URL, sent, key))
+    return d
 
 
 # --------------------------------------------------------------------------- helpers
@@ -229,8 +285,41 @@ def build_arm_deck(prod_deck, cand_pkg, note):
                    % (json.dumps(a)[:200], json.dumps(b)[:200])])
 
 
+def raises(exc, fn, *args, **kwargs):
+    """True when fn(*args) raises exactly `exc` — lets the selftest assert failures, not only
+    values (an unchecked `try/except` in a probe is what hid the trim 400 for four attempts)."""
+    try:
+        fn(*args, **kwargs)
+    except exc:
+        return True
+    return False
+
+
+def load_with_env(**env):
+    """Load an independent copy of this file with `env` applied, and return it.
+
+    The env-wired constants are read at import time, so the only way to assert an override without
+    mutating this module's state (or reaching a host) is to execute a second copy in a module
+    object of its own. Side-effect-free: the module body only computes constants and defs."""
+    saved = {k: os.environ.get(k) for k in env}
+    os.environ.update({k: v for k, v in env.items() if v is not None})
+    try:
+        spec = importlib.util.spec_from_file_location("window_loaded_with_env",
+                                                      os.path.abspath(__file__))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 def selftest():
-    """Pure-logic checks that do not need the box: deck derivation, depth arithmetic, records."""
+    """Pure-logic checks that do not need the box: deck derivation, depth arithmetic, records,
+    and the trim request/response pair."""
     global RESULTS
     import tempfile
     ok = True
@@ -256,6 +345,33 @@ def selftest():
         dev = abs(d["reps"] * 12 - d["expect_tokens"]) / float(d["expect_tokens"])
         check("depth %s: reps*12 == prompt_tokens" % d["id"], dev <= 0.01,
               "reps=%d*12=%d vs %d (%.2f%%)" % (d["reps"], d["reps"] * 12, d["expect_tokens"], dev * 100))
+    check("trim: trim_payload() is the registered request", trim_payload() == TRIM_EXPECTED,
+          "body=%s" % json.dumps(trim_payload(), sort_keys=True))
+    check("trim: the registered request is exactly {pool: pool, target_bytes: 0}",
+          TRIM_EXPECTED == {"pool": "pool", "target_bytes": 0},
+          "REGISTERED_TRIM_POOL=%r REGISTERED_TRIM_TARGET_BYTES=%r"
+          % (REGISTERED_TRIM_POOL, REGISTERED_TRIM_TARGET_BYTES))
+    check("trim: pool and target are parameters, not inlined in the call",
+          trim_payload("pool-b", 4096) == {"pool": "pool-b", "target_bytes": 4096},
+          "body=%s" % json.dumps(trim_payload("pool-b", 4096), sort_keys=True))
+    env_mod = load_with_env(WINDOW_TRIM_POOL="pool-from-env",
+                            WINDOW_TRIM_TARGET_BYTES="4096")
+    check("trim: WINDOW_TRIM_POOL/WINDOW_TRIM_TARGET_BYTES feed the payload",
+          env_mod.trim_payload() == {"pool": "pool-from-env", "target_bytes": 4096}
+          and (env_mod.REGISTERED_TRIM_POOL, env_mod.REGISTERED_TRIM_TARGET_BYTES)
+          == ("pool", 0),
+          "body=%s" % json.dumps(env_mod.trim_payload(), sort_keys=True))
+    ok_body = json.dumps({"pool": {"key": "pool"}, "target_bytes": 0})
+    check("trim: a 200 naming the addressed pool returns its record",
+          trim_report(trim_payload(), 200, ok_body) == json.loads(ok_body), "")
+    check("trim: a 400 is a named failure, not a recorded one",
+          raises(TrimError, trim_report, trim_payload(), 400,
+                 "trim requires pool and target_bytes"), "TrimError on HTTP 400")
+    check("trim: a 200 that names a different pool is refused",
+          raises(TrimError, trim_report, trim_payload(), 200,
+                 json.dumps({"pool": {"key": "other"}, "target_bytes": 0})), "")
+    check("trim: a 200 with an unparseable body is refused",
+          raises(TrimError, trim_report, trim_payload(), 200, "not-json"), "")
     tmp = Path(tempfile.mkdtemp())
     RESULTS = tmp / "results"
     jdump("t.json", {"a": 1})
@@ -421,22 +537,27 @@ def ask(content, max_tokens, timeout):
             "cached": (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)}
 
 
-def trim_pools():
-    # KNOWN DEFECT (docs/50 row 12; see trim-error-investigation.md): this sends an empty body,
-    # but the SDK 0.3.0 server requires {"pool": <nonempty known pool key>, "target_bytes": <nonzero>}
-    # ("trim requires pool and target_bytes"), so the call 400s on every probe and the record shows
-    # the generic "HTTP Error 400: Bad Request". It is benign here: the cold-prefill guarantee
-    # (cached_tokens == 0) comes from the unique nonce below, not from the trim, and all 16 records
-    # in this window were cold and unvoided. A correct body needs the pool key + target_bytes from
-    # the serving deck (not in this repo) and cannot be verified without the live server, so it is
-    # not guessed here. Do not copy this empty-body call into a window that actually depends on trim.
-    req = urllib.request.Request(URL + "/v1/pools/trim", data=b"{}",
-                                 headers={"Content-Type": "application/json"})
+def trim_pools(pool=None, target_bytes=None, timeout=60):
+    """POST /v1/pools/trim with the body the SDK 0.3.0 server accepts, and return its record.
+
+    The body is `trim_payload()` - {"pool": TRIM_POOL, "target_bytes": TRIM_TARGET_BYTES} - i.e.
+    the request verified against the live service by loom-optimized:tools/c2/apu-d3-accounting-20261208
+    run 20261208T171500Z (HTTP 200 + the pool record). Before that this call sent `data=b"{}` and
+    400ed on every probe; the 400 was correct behaviour for an empty body (docs/50 row 9), and the
+    window's error now aborts instead of being recorded, so a window can no longer report itself
+    measured while its trim step was broken.
+
+    The pool key is parameterised (env WINDOW_TRIM_POOL) rather than inlined, and the empty body's
+    old "target_bytes must be nonzero" reading is retired: the accepted request uses 0.
+    """
+    body = trim_payload(pool, target_bytes)
+    req = urllib.request.Request(URL + "/v1/pools/trim", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"}, method="POST")
     try:
-        urllib.request.urlopen(req, timeout=60).read()
-    except Exception as e:                       # a failed trim is recorded, not fatal
-        return str(e)
-    return None
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return trim_report(body, r.status, r.read().decode())
+    except urllib.error.HTTPError as e:            # 4xx/5xx: the body carries the server's reason
+        return trim_report(body, e.code, e.read().decode("utf-8", "replace"))
 
 
 def prefill_probe(depth, arm, block):
@@ -444,10 +565,12 @@ def prefill_probe(depth, arm, block):
     Returns (record, void_reason); the record is always written, the reason marks it unusable."""
     nonce = "%s%d-%d" % (arm, block, int(time.time()))
     content = "[%s] " % nonce + FILLER * depth["reps"] + "\n\nReply with OK."
-    trim_err = trim_pools()
+    trim_pools()          # raises TrimError before the request if the pool refuses the call
     r = ask(content, 1, depth["timeout_s"])
+    # `trim_error` is kept for record-schema continuity with attempts 1-4; it is now always None,
+    # because a refused trim aborts the window (TrimError) instead of being recorded (row 9).
     rec = {"metric": "prefill_tps", "prompt_tokens": r["pt"], "cached_tokens": r["cached"],
-           "wall_s": r["wall"], "nonce": nonce, "trim_error": trim_err}
+           "wall_s": r["wall"], "nonce": nonce, "trim_error": None}
     reasons = []
     if not r["ok"]:
         reasons.append("request failed: %s" % r["error"])
