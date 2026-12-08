@@ -396,3 +396,29 @@ buggy source to fail, and `--selftest` reports 38 pass / 22 skip (`LEAN_BINARY_M
 builds deterministic prompts at 8K/32K/124K with placement variants; `run.py` drives an OpenAI-compatible
 endpoint with the residency trap handled and rows written before scoring.
 Detail: `docs/INSTRUMENT.md`, `instrument/README.md`.
+
+### Two paths `docs/dspark-draft8-verdict.md` cites do not exist in this repository
+`doc-defect` + `static`, 2026-12-08, found while registering `tools/c2/apu-d7-width-20261208`.
+The verdict doc (and the earlier draft of that window's PREREGISTRATION) cite
+`docs/09-BENCHMARK-RESULTS.md` (`:51`, `:105`, `:183`) and `tools/check-prereg-before-stage.py`
+("gate 1 … (PASS)"). Neither path exists: `docs/` has no `09-*` file (the cited lines are in
+`docs/dspark-draft8-verdict.md` itself) and `tools/` ships `commit.sh`, `fixture_program.py`,
+`make-manifest.sh`, `reproduce_program.sh`, `serve-variant.sh`, `probe/`, `c2/` — no prereg checker.
+So the gate that is supposed to stop staging before a PREREGISTRATION commit is not runnable, and its
+"PASS" cannot be reproduced. `tools/c2/apu-d7-width-20261208/analyze.py --prereg-check` /
+`--embed-registration` is the reproduction for that window (the registered block is generated from the
+code, then re-read and diffed in the same process); the shared `tools/` tree was not patched because it
+is dirty with other agents' in-progress work. Fix: land the real `tools/check-prereg-before-stage.py`
+(generalised from `analyze.py:check_prereg`) and repoint the verdict doc's `docs/09` cites at the file
+that holds the content.
+
+### The arm-B deck artifact and its `deploy/` staging copy had been lost from the tree
+`artifact-loss` + `static`, 2026-12-08. `deploy/deck-inkling-apu-pool64-d7-rebased.json`
+(`f1491be605889fbb9020b3df8f6ba2f9c35297c5a18067d0b72cb38587272b15`) and the copy on strix-play
+(`sha256sum /home/austinsr/loom-decks/inkling-apu-pool64-d7-rebased.json`) both existed earlier on
+2026-12-08 and are now absent, while `tools/c2/apu-d7-width-20261208/stage.sh` — the script that
+registers them — was also missing from the window directory. The window directory was untracked, so
+nothing was recoverable from git; the deck text was regenerated from the committed generator
+(`mkdeck.py render`, hash verified against the registered value) and re-staged. Root cause not
+established (untracked artifacts on a shared NFS tree). Rule this supports: stage *and commit* the
+deck text in the same commit as the registration, which is what commit `1526722` now does.
