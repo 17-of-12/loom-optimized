@@ -1,0 +1,23 @@
+# analysis — apu-d3-exhaustion-20261208
+registration sha   de96af247ee8f081c5d2ca4c3be1fd38b759bd277674f6caf44ec9ed1e74569e
+summary runid      20261208T124302Z   mode live   schema 1
+window             2026-12-08T12:43:04Z -> 2026-12-08T12:46:58Z (236s against a 5400 s ceiling)
+registered shape   6 rounds x 4 sessions x 60000 tokens x 64 completions
+registered bound   9.841 GiB cached = 1,440,000 tokens x 7338 B/token
+precedence         V0 schema -> V6 registration pairing -> G pre-flight gate -> S d3 serve -> V1 rounds and sessions -> V2 readiness -> V3 contamination -> V4 gpu health -> V5 deadline -> V7 unexplained serve restart -> E1 terminal deck state -> E2 committed margin -> E3 cached over the content bound (or the post-restore cached over MAX_POST_RESTORE_GIB) -> E4 guard intervention -> otherwise
+
+## rules
+V0 sections                  FAIL  missing baseline
+
+## rounds
+rd  salt          prompt_bytes  wall_s  peers  registration  committed  cached   serve_pid  guard r/t/p
+1   d954cc25ff98  225076        151.84  0      ready         28.659561  0.035774 724008     0/0/1
+2   b9119765430e  225076        13.91   0      ready         28.659561  3.139992 724008     0/0/0
+3   81ac448c4c02  225076        13.64   0      ready         28.659561  3.136063 724008     0/0/0
+4   08839ffd0aab  225076        13.28   0      ready         28.659561  3.136063 724008     0/0/0
+5   0fe199dbaf5a  225076        13.74   0      ready         28.659561  3.136063 724008     0/0/0
+6   97ead259277d  225076        13.27   0      ready         28.659561  3.136063 724008     0/0/0
+
+post_restore: ok=True rc=0 deck_sha=890fbb84... registration=ready models_non_empty=True completion_391=True units_active=True dmesg=0 pool={"cached_gib": 0.024776, "committed_gib": 16.716919, "compile_errors": 0, "dmesg_gpu_events": 0, "error_code": null, "li vram=0.516/1.0 rollback=//.serve_deck_backups/loom-serve-apu.service
+
+VERDICT: VOID

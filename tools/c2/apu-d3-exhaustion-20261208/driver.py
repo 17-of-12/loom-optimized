@@ -620,6 +620,10 @@ def build_summary(reg, reg_sha, state, source, mode="live"):
                "deadline_s": int(reg["thresholds"]["DEADLINE_MIN"]) * 60, "mode": mode,
                "url": reg["host"]["url"], "prereg_sha256": reg_sha,
                "gate": {"decision": "REFUSE", "checks": [], "state": state},
+               # `baseline` is the first registered snapshot moment (measurement.snapshot_moments): the
+               # pool/vram/dmesg reading of the process that was running before this window served d3.
+               # Leaving it out was a V0 failure on a run that had probed everything.
+               "baseline": state.get("pool") if isinstance(state.get("pool"), dict) else None,
                "rounds": [],
                "peers": {"before": state.get("ss_established") or [], "after": [],
                          "before_raw": state.get("ss_established_raw"), "after_raw": None}}
