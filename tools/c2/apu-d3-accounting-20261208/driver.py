@@ -46,26 +46,36 @@ COLLECT_SECTIONS = ["STATUS", "MODELS", "SS", "VRAM", "DMESG", "SERVE_UNIT", "GU
                     "METRICS"]
 
 
-def collect_command(reg):
-    """ONE command that answers every registered probe for a moment (section-marked, one SSH round trip).
+def probe_commands(reg):
+    """{section: command} — the registered probe string for every section the host block registers.
 
-    The section names are the registered probe names; each command string comes from `host.*_probe` in the
-    registration, so a probe the document does not register cannot be run (the ancestor read a vram field it
-    had mistaken for pool state; the fix is that the registered string is the only string).
+    The command for a section comes from `host.<x>_probe` verbatim, so a probe the registration does not
+    register cannot be run (the fix for the ancestor window that read a vram field its document had
+    mistaken for pool state). `url`/`port` are the registered endpoint; the two HTTP reads are built from
+    them, and their stderr is folded in so a failed curl is recorded as text instead of vanishing (the
+    aborted 17:30:41Z attempt lost M0's status read exactly that way). The metrics read uses the
+    registered 127.0.0.1 endpoint and an anchored match: unanchored, the `# HELP` line is the first
+    mention and is not a sample.
     """
     h = reg["host"]
-    parts = [
-        "echo @@STATUS; curl -sS -m 20 %s/v1/status" % h["url"],
-        "echo @@MODELS; curl -sS -m 20 -w '\\n%%{http_code}' %s/v1/models" % h["url"],
-        "echo @@SS; " + h["ss_probe"],
-        "echo @@VRAM; " + h["vram_probe"],
-        "echo @@DMESG; " + h["dmesg_probe"],
-        "echo @@SERVE_UNIT; " + h["serve_unit_probe"],
-        "echo @@GUARD_UNIT; " + h["guard_unit_probe"],
-        'echo @@SSH_CLIENT; echo "$SSH_CLIENT"',
-        "echo @@METRICS; curl -sS -m 10 %s/metrics | grep -m1 loom_serve_model_active_requests" % h["url"],
-    ]
-    return "; ".join(parts)
+    metrics_curl = h["metrics_probe"].split(" (")[0].strip()
+    return {
+        "STATUS": "curl -sS -m 20 %s/v1/status 2>&1" % h["url"],
+        "MODELS": "curl -sS -m 20 -w '\n%%{http_code}' %s/v1/models 2>&1" % h["url"],
+        "SS": h["ss_probe"],
+        "VRAM": h["vram_probe"],
+        "DMESG": h["dmesg_probe"],
+        "SERVE_UNIT": h["serve_unit_probe"],
+        "GUARD_UNIT": h["guard_unit_probe"],
+        "SSH_CLIENT": 'echo "$SSH_CLIENT"',
+        "METRICS": "%s | awk '/^loom_serve_model_active_requests /{print; exit}'" % metrics_curl,
+    }
+
+
+def collect_command(reg):
+    """ONE command that answers every registered probe for a moment (section-marked, one SSH round trip)."""
+    return "; ".join("echo @@%s; %s" % (section, cmd)
+                     for section, cmd in sorted(probe_commands(reg).items()))
 
 
 def parse_sections(blob):
@@ -101,16 +111,13 @@ def metrics_active(raw):
     return None
 
 
-def collect(reg, moment_id, context=""):
-    """Every registered probe at one instant -> the registered moment record (built by analyze)."""
+def collect_once(reg, moment_id, context):
+    """One SSH call, every registered probe, folded into the registered moment record."""
     rc, out = ssh(reg, collect_command(reg), 45)
     secs = parse_sections(out)
-    vram_raw = secs.get("VRAM", "")
-    used, total = analyze.vram_from(vram_raw)
+    used, total = analyze.vram_from(secs.get("VRAM", ""))
+    models_lines = secs.get("MODELS", "").splitlines()
     status = secs.get("STATUS", "")
-    models_raw = secs.get("MODELS", "")
-    models_lines = models_raw.splitlines()
-    models_http = models_lines[-1] if models_lines and models_lines[-1].isdigit() else None
     return rc, {
         "moment": moment_id,
         "ts": utcnow(),
@@ -124,9 +131,9 @@ def collect(reg, moment_id, context=""):
         "param_primary_pending_bytes": None, "param_primary_releasing_bytes": None,
         "param_primary_active": None, "param_primary_phase": None,
         "registration": None, "compile_errors": None, "error_code": None, "models": [],
-        "models_http": models_http,
-        "vram_used_bytes": used, "vram_total_bytes": total, "vram_raw": vram_raw,
-        "dmesg_gpu_events": int(secs["DMESG"]) if secs.get("DMESG", "").strip().isdigit() else None,
+        "models_http": (models_lines[-1] if models_lines and models_lines[-1].isdigit() else None),
+        "vram_used_bytes": used, "vram_total_bytes": total, "vram_raw": secs.get("VRAM", ""),
+        "dmesg_gpu_events": (int(secs["DMESG"]) if secs.get("DMESG", "").strip().isdigit() else None),
         "peers": analyze.parse_ss(secs.get("SS", "")), "peers_raw": secs.get("SS", ""),
         "serve_main_pid": unit_field(secs.get("SERVE_UNIT", ""), "MainPID"),
         "serve_nrestarts": unit_field(secs.get("SERVE_UNIT", ""), "NRestarts"),
@@ -134,6 +141,23 @@ def collect(reg, moment_id, context=""):
         "context": context,
         "_status_raw": status, "_metrics_active": metrics_active(secs.get("METRICS", "")),
     }
+
+
+def collect(reg, moment_id, context="", attempts=2):
+    """Capture a moment, retrying once if the status read came back unparsable.
+
+    A moment whose status payload cannot be parsed is not a measurement, and the ancestor's schema records
+    `moment_problems` for exactly that; retrying once (3 s apart) keeps a single dropped HTTP read from
+    voiding a run, and the retry is written into the moment's own `context` so nothing is hidden.
+    """
+    rc, moment = collect_once(reg, moment_id, context)
+    for attempt in range(1, attempts):
+        if analyze.parse_status(moment["_status_raw"]) is not None:
+            break
+        time.sleep(3)
+        context = "%s (retried after an unparsable status read on attempt %d)" % (context, attempt + 1)
+        rc, moment = collect_once(reg, moment_id, context)
+    return rc, moment
 
 
 def moment_from_collect(reg, moment):
@@ -482,7 +506,7 @@ def run_live(reg, sha):
     guard_restarts = 0
     for spec in analyze.registered_rounds(reg):
         started = utcnow()
-        rnd = fire_round(reg, run["runid"], spec)
+        rnd = fire_round(reg, run.runid, spec)
         rnd_settle = settle(reg, started)
         mid = {"A": "M2", "B": "M3", "C": "M4"}[spec["id"]]
         moment = capture(reg, run, mid, "after round %s and its settle window" % spec["id"])
@@ -533,6 +557,13 @@ def driver_selftest():
           restart_command(reg))
     check("rollback command is the registered d0 route",
           rollback_command(reg).endswith("inkling-apu-pool64 64gib rollback-d3"), rollback_command(reg))
+    cmd = collect_command(reg)
+    for key in ("ss_probe", "vram_probe", "dmesg_probe", "serve_unit_probe", "guard_unit_probe"):
+        check("collect runs the registered %s verbatim" % key, reg["host"][key] in cmd, reg["host"][key])
+    check("collect reads metrics from the registered 127.0.0.1 endpoint",
+          "curl -sS -m 10 http://127.0.0.1:8402/metrics" in cmd, cmd[:200])
+    check("collect probes every section it claims",
+          all(("@@%s;" % s2) in cmd for s2 in COLLECT_SECTIONS), cmd[:200])
     blob = ("@@STATUS\n{\"object\":\"list\",\"data\":[{\"id\":\"inkling-apu-pool64-d3-rebased\","
             "\"loom\":{\"registration\":\"ready\",\"compilation\":{\"errors\":0},"
             "\"parameters\":{\"primary\":{\"reserved_bytes\":18022285312,\"committed_bytes\":18022285312,"
