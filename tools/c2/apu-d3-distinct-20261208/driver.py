@@ -672,7 +672,7 @@ def register_restore(reg, sha, runid, arm, out_dir):
             "{'pending': true} at %s" % (utcnow(), os.path.join(out_dir, "post_restore.json")))
 
 
-def preflight(reg):
+def preflight(reg, arm="d3"):
     """(decision, checks, state): the registered gate on a live capture, taken before anything is served.
 
     The gate reads `gate.state_fields` (units, ss, vram, dmesg, deck shas, program sha, guard threshold) and
@@ -681,7 +681,7 @@ def preflight(reg):
     checklist whose thresholds differed from the registered ones, so this prints what the analyzer will
     recompute instead of a summary of it.
     """
-    st = Host(reg, live=True).capture_state(utcnow(), reg["subject"]["subject_arm"])
+    st = Host(reg, live=True).capture_state(utcnow(), arm)
     decision, checks = analyze.build_gate(st, reg)
     return decision, checks, st
 
@@ -706,7 +706,7 @@ def run(arm="d3", live=True, resume=None, resume_dir=None, mode=None):
     started = utcnow()
     out_dir = ensure_run_dir(reg, runid, resume_dir)
     print("restore         %s" % register_restore(reg, sha, runid, arm, out_dir))
-    decision, checks, st0 = preflight(reg)
+    decision, checks, st0 = preflight(reg, arm)
     print("pre-flight      %s (%d registered checks)%s"
           % (decision, len(checks), "" if decision == "PASS" else " — "
              + "; ".join("%s:%s" % (c["id"], c["status"]) for c in checks if c["status"] != "PASS")[:200]))
