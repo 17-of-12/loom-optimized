@@ -37,12 +37,17 @@ def scratch_dir(reg):
     return reg["host"]["scratch"].rstrip("/")
 
 
+def ssh_argv(reg, command, timeout=60):
+    """The ONE SSH invocation string — every remote command the driver runs goes through this."""
+    return "timeout %d ssh -o BatchMode=yes -o ConnectTimeout=10 %s %s" % (
+        int(timeout), reg["host"]["ssh"], shlex.quote(command))
+
+
 def ssh(reg, command, timeout=60):
     """The registered SSH route, one invocation, hard timeout (+15 s so the inner `timeout` wins first)."""
-    full = "timeout %d ssh -o BatchMode=yes -o ConnectTimeout=10 %s %s" % (
-        int(timeout), reg["host"]["ssh"], shlex.quote(command))
     try:
-        p = subprocess.run(full, shell=True, capture_output=True, text=True, timeout=int(timeout) + 15)
+        p = subprocess.run(ssh_argv(reg, command, timeout), shell=True, capture_output=True, text=True,
+                           timeout=int(timeout) + 15)
         return p.returncode, p.stdout
     except subprocess.TimeoutExpired:
         return 124, ""
@@ -298,13 +303,43 @@ def trim(reg):
 
 # --------------------------------------------------------------------- a round, then its settle
 
+def ssh_popen(reg, command, timeout=60):
+    """A background handle on the SSH route — the `ssh()` twin for work that is polled while it runs.
+
+    A round has to be dispatched on the host (the sessions are served by the process on that box) while the
+    driver keeps working, so it cannot go through the blocking `ssh()`. Building it any other way — a bare
+    local `Popen` of the remote command string — runs the command on the controller, where the host's
+    directory does not exist and the whole round fails inside the shell in 0.1 s. Every three-byte detail of
+    this is recorded: the command, its rc, and its stderr.
+    """
+    return subprocess.Popen(ssh_argv(reg, command, timeout), shell=True,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def fire_command(reg, sha):
+    """The shell command that fires one registered round's sessions on the host, in parallel.
+
+    The `2> fire-<sha>.err` capture is what makes a failed dispatch visible: without it, a shell error
+    (missing file, bad quoting, refused connection) leaves no trace in the summary, and a round that never
+    ran looks exactly like a round that ran.
+    """
+    n = int(analyze.session_spec(reg)["sessions_per_round"])
+    body = os.path.join(scratch_dir(reg), "req-%s.json" % sha[:12])
+    inner = ("for i in $(seq 1 %d); do ( curl -sS -m %d -w '\\n%%{http_code}\\n' -X POST "
+             "-H 'Content-Type: application/json' --data @%s %s%s > resp-%s-s$i.json 2>&1 ) & done; wait"
+             % (n, int(analyze.session_spec(reg)["per_session_timeout_s"]), shlex.quote(body),
+                reg["host"]["url"], analyze.session_spec(reg)["endpoint"], sha[:12]))
+    return "cd %s && { %s; } 2> %s" % (scratch_dir(reg), inner,
+                                       os.path.join(scratch_dir(reg), "fire-%s.err" % sha[:12]))
+
+
 def fire_round(reg, runid, spec):
     """One registered round: the derived prompt fired at the registered number of concurrent sessions.
 
-    The sessions are dispatched together (4 threads) because the registration's shape puts them in flight
-    simultaneously — a sequential loop would understate the pool pressure this window measures. The status
-    read taken while they are in flight is what separates live-session state from retired state, so it is
-    captured between dispatch and completion rather than only after.
+    The registration's shape puts all four sessions in flight simultaneously (a sequential loop would
+    understate the pool pressure this window measures), so the request body is written once and four
+    parallel `curl`s read it. The status read taken while they are in flight is what separates
+    live-session state from retired state, so it is captured between dispatch and completion.
     """
     prompt, salt = analyze.prompt_for(reg, spec["prompt_round"])
     sha = analyze.prompt_sha256(reg, spec["prompt_round"])
@@ -314,20 +349,18 @@ def fire_round(reg, runid, spec):
                        "temperature": float(analyze.session_spec(reg)["temperature"]),
                        "stream": bool(analyze.session_spec(reg)["stream"])})
     path = os.path.join(scratch_dir(reg), "req-%s.json" % sha[:12])
-    write_remote(reg, path, body)
+    write_rc = write_remote(reg, path, body)
     n = int(analyze.session_spec(reg)["sessions_per_round"])
-    cmd = ("cd %s && " % scratch_dir(reg) +
-           "for i in $(seq 1 %d); do ( curl -sS -m %d -w '\\n%%{{http_code}}\\n' -X POST "
-           "-H 'Content-Type: application/json' --data @%s %s%s > resp-%s-s$i.json 2>&1 ) & done; wait"
-           % (n, int(analyze.session_spec(reg)["per_session_timeout_s"]), shlex.quote(path),
-              reg["host"]["url"], analyze.session_spec(reg)["endpoint"], sha[:12]))
+    cmd = fire_command(reg, sha)
     t0 = time.time()
-    p = subprocess.Popen(cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    p = ssh_popen(reg, cmd, int(analyze.session_spec(reg)["per_session_timeout_s"]) + 60)
     time.sleep(8.0)
     during_rc, during = collect(reg, "%s-during" % spec["id"], context="in-flight read for round %s"
                                 % spec["id"])
-    rc = p.wait(timeout=int(analyze.session_spec(reg)["per_session_timeout_s"]) + 60)
+    rc = p.wait(timeout=int(analyze.session_spec(reg)["per_session_timeout_s"]) + 90)
     wall = round(time.time() - t0, 3)
+    _, fire_err = ssh(reg, "cat %s 2>/dev/null"
+                      % os.path.join(scratch_dir(reg), "fire-%s.err" % sha[:12]), 30)
     _, fetched = ssh(reg, "cd %s && for i in $(seq 1 %d); do echo \"@@S$i\"; "
                           "cat resp-%s-s$i.json 2>/dev/null; echo; done"
                        % (scratch_dir(reg), n, sha[:12]), 120)
@@ -335,7 +368,9 @@ def fire_round(reg, runid, spec):
                 for label, blob in sorted(_sections(fetched, n).items())]
     rnd = {"id": spec["id"], "prompt_round": spec["prompt_round"], "salt": salt, "prompt_sha256": sha,
            "prompt_bytes": len(prompt.encode()), "wall_s": wall, "sessions": sessions,
-           "ssh_rc": rc, "during": during_from(during, "in-flight read for round %s" % spec["id"])}
+           "fire": {"command": cmd, "rc": rc, "request_write_rc": write_rc,
+                    "during_probe_rc": during_rc, "stderr": (fire_err or "")[:600]},
+           "during": during_from(during, "in-flight read for round %s" % spec["id"])}
     return rnd
 
 
@@ -582,6 +617,22 @@ def driver_selftest():
     check("restart command is the registered one",
           "serve_deck.sh" in restart_command(reg) and "d3accounting" in restart_command(reg),
           restart_command(reg))
+    spec0 = analyze.registered_rounds(reg)[0]
+    fc = fire_command(reg, analyze.prompt_sha256(reg, spec0["prompt_round"]))
+    check("every remote command — blocking or backgrounded — uses the one registered argv builder",
+          ssh_argv(reg, "true", 5).startswith("timeout 5 ssh -o BatchMode=yes -o ConnectTimeout=10 ")
+          and reg["host"]["ssh"] in ssh_argv(reg, "true", 5), ssh_argv(reg, "true", 5))
+    check("fire_command runs in the registered scratch dir",
+          fc.startswith("cd %s && {" % scratch_dir(reg)), fc[:80])
+    check("fire_command sends the registered body file to the registered endpoint",
+          "--data @%s/req-" % scratch_dir(reg) in fc and "%s%s" % (reg["host"]["url"],
+                                                                   analyze.session_spec(reg)["endpoint"])
+          in fc, fc[:200])
+    check("fire_command captures the dispatch stderr (a failed round must not be invisible)",
+          "2> %s/fire-" % scratch_dir(reg) in fc, fc[-80:])
+    check("fire_command launches every registered session",
+          fc.count("> resp-") == 1 and "seq 1 %d" % int(analyze.session_spec(reg)["sessions_per_round"])
+          in fc, fc[:200])
     check("rollback command is the registered d0 route",
           rollback_command(reg).endswith("inkling-apu-pool64 64gib rollback-d3"), rollback_command(reg))
     check("write_remote creates the registered scratch dir",
