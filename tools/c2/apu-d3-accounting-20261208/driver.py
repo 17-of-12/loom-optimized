@@ -31,6 +31,11 @@ def utcnow():
 
 # --------------------------------------------------------------------- the registered probe layer
 
+def scratch_dir(reg):
+    """The registered scratch directory on the host (`host.scratch`)."""
+    return reg["host"]["scratch"].rstrip("/")
+
+
 def ssh(reg, command, timeout=60):
     """The registered SSH route, one invocation, hard timeout (+15 s so the inner `timeout` wins first)."""
     full = "timeout %d ssh -o BatchMode=yes -o ConnectTimeout=10 %s %s" % (
@@ -51,24 +56,28 @@ def probe_commands(reg):
 
     The command for a section comes from `host.<x>_probe` verbatim, so a probe the registration does not
     register cannot be run (the fix for the ancestor window that read a vram field its document had
-    mistaken for pool state). `url`/`port` are the registered endpoint; the two HTTP reads are built from
-    them, and their stderr is folded in so a failed curl is recorded as text instead of vanishing (the
-    aborted 17:30:41Z attempt lost M0's status read exactly that way). The metrics read uses the
-    registered 127.0.0.1 endpoint and an anchored match: unanchored, the `# HELP` line is the first
-    mention and is not a sample.
+    mistaken for pool state); the two HTTP reads are built from the registered `url`, and the metrics read
+    uses the registered 127.0.0.1 endpoint. Two details cost an aborted attempt and are now rules:
+
+    * every section is emitted as `( cmd; echo )` — a JSON body that does not end in a newline glues the
+      next `@@MARKER` onto its last line, and a marker that is not at the start of a line is not a marker
+      (that is how M0/M1/M2 of 20261208T17:34:00Z lost their status, vram and serve-pid reads);
+    * the metrics section carries the *sample* lines (`^name{`), not the first mention: unanchored, the
+      `# HELP` line matches first and is not a sample, and a HELP line parsed as a value is worse than no
+      value.
     """
     h = reg["host"]
     metrics_curl = h["metrics_probe"].split(" (")[0].strip()
     return {
-        "STATUS": "curl -sS -m 20 %s/v1/status 2>&1" % h["url"],
-        "MODELS": "curl -sS -m 20 -w '\n%%{http_code}' %s/v1/models 2>&1" % h["url"],
-        "SS": h["ss_probe"],
-        "VRAM": h["vram_probe"],
-        "DMESG": h["dmesg_probe"],
-        "SERVE_UNIT": h["serve_unit_probe"],
-        "GUARD_UNIT": h["guard_unit_probe"],
-        "SSH_CLIENT": 'echo "$SSH_CLIENT"',
-        "METRICS": "%s | awk '/^loom_serve_model_active_requests /{print; exit}'" % metrics_curl,
+        "STATUS": "( curl -sS -m 20 %s/v1/status 2>&1; echo )" % h["url"],
+        "MODELS": "( curl -sS -m 20 -w '\\n%%{http_code}' %s/v1/models 2>&1; echo )" % h["url"],
+        "SS": "( %s; echo )" % h["ss_probe"],
+        "VRAM": "( %s; echo )" % h["vram_probe"],
+        "DMESG": "( %s; echo )" % h["dmesg_probe"],
+        "SERVE_UNIT": "( %s; echo )" % h["serve_unit_probe"],
+        "GUARD_UNIT": "( %s; echo )" % h["guard_unit_probe"],
+        "SSH_CLIENT": '( echo "$SSH_CLIENT"; echo )',
+        "METRICS": "( %s | grep '^loom_serve_model_active_requests{'; echo )" % metrics_curl,
     }
 
 
@@ -101,14 +110,22 @@ def unit_field(raw, key):
 
 
 def metrics_active(raw):
-    """`loom_serve_model_active_requests{...} 0` -> 0.0 (the guard's own parse of the same line)."""
+    """The metric's sample lines -> the total active requests across every model/kind/incarnation.
+
+    Only sample lines count (`name{labels} value`); the exposition's `# HELP` / `# TYPE` comments are not
+    samples, and reading the first mention unanchored reads a comment instead of a number. Summing every
+    sample is what the pool-guard does with the same response, and the settle poll uses the same filter,
+    so a moment and a settle can never disagree about what "active" means.
+    """
+    total, found = 0.0, False
     for line in (raw or "").splitlines():
-        if line.startswith("loom_serve_model_active_requests"):
+        if line.startswith("loom_serve_model_active_requests{"):
             try:
-                return float(line.split()[-1])
+                total += float(line.split()[-1])
+                found = True
             except ValueError:
                 continue
-    return None
+    return total if found else None
 
 
 def collect_once(reg, moment_id, context):
@@ -217,7 +234,7 @@ def completion_probe(reg, model_id):
     body = json.dumps({"model": model_id,
                        "messages": [{"role": "user", "content": "What is 17 x 23? Answer with only the number."}],
                        "max_tokens": 16, "temperature": 0.0, "stream": False})
-    path = "/home/austinsr/apu-d3-accounting-20261208/probe-%s.json" % model_id.replace("/", "_")
+    path = os.path.join(scratch_dir(reg), "probe-%s.json" % model_id.replace("/", "_"))
     write_remote(reg, path, body)
     rc, out = ssh(reg, "curl -sS -m 60 -X POST -H 'Content-Type: application/json' --data @%s %s%s"
                   % (shlex.quote(path), reg["host"]["url"], "/v1/chat/completions"), 90)
@@ -232,8 +249,15 @@ def completion_probe(reg, model_id):
 
 
 def write_remote(reg, path, text, timeout=60):
+    """Write a file on the host, creating its directory first.
+
+    The registered scratch directory does not exist until a run creates it. `cat > path` in a missing
+    directory fails and — because the response files were redirected into that same directory — the whole
+    round of the 17:34:00Z attempt produced four invisible curl failures and an empty session list.
+    """
     full = "timeout %d ssh -o BatchMode=yes -o ConnectTimeout=10 %s %s" % (
-        int(timeout), reg["host"]["ssh"], shlex.quote("cat > %s" % path))
+        int(timeout), reg["host"]["ssh"],
+        shlex.quote("mkdir -p %s && cat > %s" % (shlex.quote(os.path.dirname(path)), shlex.quote(path))))
     p = subprocess.run(full, shell=True, input=text, capture_output=True, text=True,
                        timeout=int(timeout) + 15)
     return p.returncode
@@ -242,7 +266,7 @@ def write_remote(reg, path, text, timeout=60):
 def trim(reg):
     """The registered trim request, exactly the contract the document records."""
     body = json.dumps({"pool": "pool", "target_bytes": 0})
-    path = "/home/austinsr/apu-d3-accounting-20261208/trim.json"
+    path = os.path.join(scratch_dir(reg), "trim.json")
     write_remote(reg, path, body)
     rc, out = ssh(reg, "curl -sS -m 60 -w '\\n%%{http_code}' -X POST -H 'Content-Type: application/json' "
                        "--data @%s %s/v1/pools/trim" % (shlex.quote(path), reg["host"]["url"]), 90)
@@ -278,10 +302,10 @@ def fire_round(reg, runid, spec):
                        "max_tokens": int(analyze.session_spec(reg)["max_tokens"]),
                        "temperature": float(analyze.session_spec(reg)["temperature"]),
                        "stream": bool(analyze.session_spec(reg)["stream"])})
-    path = "/home/austinsr/apu-d3-accounting-20261208/req-%s.json" % sha[:12]
+    path = os.path.join(scratch_dir(reg), "req-%s.json" % sha[:12])
     write_remote(reg, path, body)
     n = int(analyze.session_spec(reg)["sessions_per_round"])
-    cmd = ("cd /home/austinsr/apu-d3-accounting-20261208 && " +
+    cmd = ("cd %s && " % scratch_dir(reg) +
            "for i in $(seq 1 %d); do ( curl -sS -m %d -w '\\n%%{{http_code}}' -X POST "
            "-H 'Content-Type: application/json' --data @%s %s%s > resp-%s-s$i.json 2>&1 ) & done; wait"
            % (n, int(analyze.session_spec(reg)["per_session_timeout_s"]), shlex.quote(path),
@@ -293,8 +317,9 @@ def fire_round(reg, runid, spec):
                                 % spec["id"])
     rc = p.wait(timeout=int(analyze.session_spec(reg)["per_session_timeout_s"]) + 60)
     wall = round(time.time() - t0, 3)
-    _, fetched = ssh(reg, "cd /home/austinsr/apu-d3-accounting-20261208 && for i in $(seq 1 %d); do "
-                          "echo \"@@S$i\"; cat resp-%s-s$i.json 2>/dev/null; done" % (n, sha[:12]), 120)
+    _, fetched = ssh(reg, "cd %s && for i in $(seq 1 %d); do echo \"@@S$i\"; "
+                          "cat resp-%s-s$i.json 2>/dev/null; done"
+                       % (scratch_dir(reg), n, sha[:12]), 120)
     sessions = [parse_session(reg, spec, "s%d" % (i + 1), blob)
                 for i, blob in sorted(_sections(fetched).items())]
     rnd = {"id": spec["id"], "prompt_round": spec["prompt_round"], "salt": salt, "prompt_sha256": sha,
@@ -369,8 +394,8 @@ def settle(reg, round_start_utc):
            "a=$(curl -sS -m 10 %s/v1/status 2>/dev/null | python3 -c "
            "'import json,sys;d=json.load(sys.stdin);print(d[\"data\"][0][\"loom\"][\"status\"]"
            "[\"active_requests\"])' 2>/dev/null); "
-           "m=$(curl -sS -m 10 %s/metrics 2>/dev/null | grep -m1 loom_serve_model_active_requests | "
-           "awk '{print $NF}'); "
+           "m=$(curl -sS -m 10 %s/metrics 2>/dev/null | grep -m1 '^loom_serve_model_active_requests{' "
+           "| awk \'{print $NF}\'); "
            "if [ \"$a\" = \"0\" ] && [ \"$m\" = \"0\" ]; then echo \"settled=$i\"; exit 0; fi; "
            "sleep %d; done; echo \"not-settled\"; echo \"last_active=$a/$m\""
            % (polls, reg["host"]["url"], reg["host"]["url"], interval))
@@ -557,6 +582,10 @@ def driver_selftest():
           restart_command(reg))
     check("rollback command is the registered d0 route",
           rollback_command(reg).endswith("inkling-apu-pool64 64gib rollback-d3"), rollback_command(reg))
+    check("write_remote creates the registered scratch dir",
+          "mkdir -p %s" % shlex.quote(scratch_dir(reg)) in
+          shlex.quote("mkdir -p %s && cat > %s/x" % (shlex.quote(scratch_dir(reg)),
+                                                      shlex.quote(scratch_dir(reg) + "/x"))), "")
     cmd = collect_command(reg)
     for key in ("ss_probe", "vram_probe", "dmesg_probe", "serve_unit_probe", "guard_unit_probe"):
         check("collect runs the registered %s verbatim" % key, reg["host"][key] in cmd, reg["host"][key])
@@ -564,6 +593,9 @@ def driver_selftest():
           "curl -sS -m 10 http://127.0.0.1:8402/metrics" in cmd, cmd[:200])
     check("collect probes every section it claims",
           all(("@@%s;" % s2) in cmd for s2 in COLLECT_SECTIONS), cmd[:200])
+    check("every section's output is newline-terminated (bodies without a trailing newline would eat "
+          "the next marker)", all("( ; echo )" not in c and c.endswith("; echo )") or c.startswith("( ")
+                                  for c in probe_commands(reg).values()), "")
     blob = ("@@STATUS\n{\"object\":\"list\",\"data\":[{\"id\":\"inkling-apu-pool64-d3-rebased\","
             "\"loom\":{\"registration\":\"ready\",\"compilation\":{\"errors\":0},"
             "\"parameters\":{\"primary\":{\"reserved_bytes\":18022285312,\"committed_bytes\":18022285312,"
