@@ -1921,28 +1921,18 @@ def synth_summary(reg, case, mode="simulated", ts=None):
     verdict_hint = dict((c, v) for c, _d, v in SYNTHETICS)[case]
     keep = verdict_hint in ("ADMIT", "VOID")
     if keep:
-        last = rounds[-1]["snapshot_after"]
-        pr = {"action": "keep", "deck": _subject(reg)["d3_deck"],
-              "deck_sha256": _subject(reg)["d3_deck_sha256"],
-              "program_sha256": _subject(reg)["program_sha256"], "program_sha_ok": True,
-              "models": [_subject(reg)["d3_model_id"]], "models_http": 200, "models_non_empty": True,
-              "registration": last["registration"], "compile_errors": 0,
-              "error_code": last["error_code"],
-              "completion_probe": {"ran": True, "ok": True, "output": "391"},
-              "units": dict((u, "active") for u in reg["host"]["units"]), "units_active": True,
-              "unit": dict(rounds[-1]["serve_unit"]),
-              "dmesg_gpu_events": last["dmesg_gpu_events"], "vram_raw": _VRAM_RAW,
-              "vram_used_gib": 1.0, "vram_total_gib": 1.0,
-              "pool": dict(last), "peers": ["127.0.0.1:52000"], "peers_raw": _SS_ROW % "127.0.0.1:52000",
-              "finished_utc": ts,
-              "log": os.path.join(reg["artifact_paths"].get("host_dir", "/home/austinsr/apu-d3-distinct"),
-                                  "keep-d3.json"),
-              "rollback_file": os.path.join(reg["artifact_paths"].get("host_dir",
-                                                                      "/home/austinsr/apu-d3-distinct"),
-                                            "keep-d3.json"),
-              "rollback_sha256": _subject(reg)["d3_deck_sha256"],
-              "rollback_note": "subject deck kept served, as the registered consequence prescribes for an "
-                               "ADMIT or a VOID"}
+        last_round = rounds[-1]
+        pr = restore_record(reg, "keep", ts,
+                            synth_serve(reg, "d3", ts=ts, pool=dict(last_round["snapshot_after"]),
+                                        registration=last_round["snapshot_after"]["registration"]),
+                            last_round=last_round,
+                            rollback_file=os.path.join(
+                                reg["artifact_paths"].get("host_dir",
+                                                          "/home/austinsr/apu-d3-distinct-20261208"),
+                                "keep-d3.json"),
+                            rollback_sha256=_subject(reg)["d3_deck_sha256"],
+                            rollback_note="subject deck kept served, as the registered consequence "
+                                          "prescribes for an ADMIT or a VOID")
     else:
         pr = _d0_end_state(reg, ts)
     summ = {"schema": SCHEMA, "window": reg["window"], "runid": runid,
@@ -2011,29 +2001,66 @@ def _summary_wall(reg, serve, rounds, ts=None):
     return seconds + sum(f(r.get("wall_s")) or 0.0 for r in rounds)
 
 
-def _d0_end_state(reg, ts=None):
-    """The registered d0 end state, built from the same constructors as a live run's."""
+def restore_record(reg, action, ts, serve, last_round=None, rollback_file=None, rollback_sha256=None,
+                   rollback_note=None):
+    """The ONE builder for `post_restore` — the end state a run leaves behind (keep, served, or pending).
+
+    Its body is the serve record that produced the end state, so a live run's end state and a fixture's end
+    state are assembled identically (the earlier windows hand-wrote this dict in two places and they
+    disagreed). `last_round` lets a `keep` record carry the last measured snapshot instead of re-reading the
+    pool at some later moment, which is what the registered arm rule asks for: the state the window measured
+    IS the thing being certified, not a fresh sample taken after the fact.
+    """
+    if action not in ("keep", "served"):
+        raise ValueError("action must be keep|served, got %r" % action)
+    s = _subject(reg)
+    snap = (last_round or {}).get("snapshot_after") or {}
+    workdir = (reg.get("artifact_paths") or {}).get("host_dir", "/home/austinsr/apu-d3-distinct-20261208")
+    vram_used, vram_total = (snap.get("vram_used_gib"), snap.get("vram_total_gib"))
+    if vram_used is None:
+        vram_used, vram_total = serve.get("vram_used_gib"), serve.get("vram_total_gib")
+    return {
+        "action": action, "deck": serve["deck"], "deck_sha256": serve["deck_sha256"],
+        "program_sha256": serve["program_sha256"],
+        "program_sha_ok": serve["program_sha256"] == s["program_sha256"],
+        "models": serve["models"], "models_http": serve["http"],
+        "models_non_empty": serve["models_non_empty"],
+        "registration": snap.get("registration") or serve["registration"],
+        "compile_errors": snap.get("compile_errors", serve["compile_errors"]),
+        "error_code": snap.get("error_code", serve["error_code"]),
+        "completion_probe": serve["completion_probe"],
+        "units": serve["units"], "units_active": all(v == "active" for v in serve["units"].values()),
+        "unit": serve["unit"],
+        "dmesg_gpu_events": snap.get("dmesg_gpu_events", serve["dmesg_gpu_events"]),
+        "vram_raw": snap.get("vram_raw", serve["vram_raw"]),
+        "vram_used_gib": vram_used, "vram_total_gib": vram_total,
+        "pool": snap or serve.get("pool"),
+        "peers": (snap.get("peers") if snap else serve.get("peers")) or [],
+        "peers_raw": snap.get("peers_raw") if snap else serve.get("peers_raw") or _SS_ROW % "127.0.0.1:52000",
+        "finished_utc": ts,
+        "log": serve["log"],
+        "rollback_file": rollback_file or os.path.join(workdir, "%s-%s.json" % (ts.replace(":", ""), action)),
+        "rollback_sha256": rollback_sha256 or serve["deck_sha256"],
+        "rollback_note": rollback_note or "no rollback note recorded",
+    }
+
+
+def _d0_end_state(reg, ts=None, serve=None):
+    """The registered d0 end state — `restore_record` with the d0 serve record and row-18's rollback pair."""
     ts = ts or _SYNTH_TS
-    t = reg["thresholds"]
-    pool = synth_snapshot(reg, ts, 0.0, float(t["AT_REST_D3_COMMITTED_GIB"]), ["127.0.0.1:52000"],
-                          registration="ready", models=[_subject(reg)["d0_model_id"]])
-    s = synth_serve(reg, "d0", ts=ts, pool=pool)
-    return {"action": "served", "deck": s["deck"], "deck_sha256": s["deck_sha256"],
-            "program_sha256": s["program_sha256"], "program_sha_ok": True,
-            "models": s["models"], "models_http": s["http"], "models_non_empty": s["models_non_empty"],
-            "registration": s["registration"], "compile_errors": s["compile_errors"],
-            "error_code": s["error_code"], "completion_probe": s["completion_probe"],
-            "units": s["units"], "units_active": True, "unit": s["unit"],
-            "dmesg_gpu_events": s["dmesg_gpu_events"], "vram_raw": s["vram_raw"],
-            "vram_used_gib": s["vram_used_gib"], "vram_total_gib": s["vram_total_gib"],
-            "pool": s["pool"], "peers": s["pool"]["peers"], "peers_raw": _SS_ROW % "127.0.0.1:52000",
-            "finished_utc": ts, "log": s["log"],
-            "rollback_file": os.path.join(reg["serve_and_end_state"].get("restore_workdir",
-                                                                          "/home/austinsr/deploy/pool64"),
-                                          "inkling-apu-pool64.json"),
-            "rollback_sha256": _subject(reg)["d0_deck_sha256"],
-            "rollback_note": "the registered d0 deck, served through the pinned route (the REFUSE "
-                             "consequence this window declares in advance)"}
+    if serve is None:
+        pool = synth_snapshot(reg, ts, 0.0, float(reg["thresholds"]["AT_REST_D3_COMMITTED_GIB"]),
+                              ["127.0.0.1:52000"], registration="ready",
+                              models=[_subject(reg)["d0_model_id"]])
+        serve = synth_serve(reg, "d0", ts=ts, pool=pool)
+    return restore_record(reg, "served", ts, serve,
+                          rollback_file=os.path.join(
+                              reg["serve_and_end_state"].get("restore_workdir",
+                                                             "/home/austinsr/deploy/pool64"),
+                              "inkling-apu-pool64.json"),
+                          rollback_sha256=_subject(reg)["d0_deck_sha256"],
+                          rollback_note="the registered d0 deck, served through the pinned route (the "
+                                        "REFUSE consequence this window declares in advance)")
 
 
 SYNTH_RUNID = dict((c, "20261208T150000Z-%s" % c) for c, _d, _v in SYNTHETICS)
