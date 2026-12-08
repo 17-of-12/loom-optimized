@@ -210,7 +210,7 @@ def probe_snapshot(reg, t=None):
     """Take one snapshot moment live: the three registered probes, no assumptions."""
     t = t or reg["serve_tool_timeouts"]["ssh_generic_s"]
     st, payload = http_get("/v1/status", reg["serve_tool_timeouts"]["http_request_s"], reg)
-    pool = pool_snapshot(payload, t=None) if st == 200 else pool_snapshot({}, t=None)
+    pool = pool_snapshot(payload, ts=None) if st == 200 else pool_snapshot({}, ts=None)
     pool["models_http"] = st
     return snapshot_for(reg, t=now(),
                         vram_raw=ssh(reg["host"]["vram_probe"], t, reg)[1],
