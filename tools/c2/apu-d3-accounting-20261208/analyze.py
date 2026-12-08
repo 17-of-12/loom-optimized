@@ -161,7 +161,8 @@ def classify(series, tol):
     half = (len(deltas) + 1) // 2
     if any(large[:-half]) and not any(large[-half:]):
         return "plateau", deltas
-    if all(large):
+    # `monotonic` is a statement about direction, not magnitude: every step the same way (within tol).
+    if all(d >= -tol for d in deltas) or all(d <= tol for d in deltas):
         return "monotonic", deltas
     return "mixed", deltas
 
@@ -893,6 +894,13 @@ def selftest():
               if AGGREGATION_BANNED.search(ln) and "AGGREGATION_BANNED" not in ln]
     check("no forbidden aggregation word in source", not banned, "; ".join(banned[:3]))
     check("registration sha resolvable", len(sha) == 64, sha)
+    check("classify names a direction, not a magnitude",
+          classify([19.5346, 28.8471, 30.2221, 24.0346], 0.25)[0] == "mixed"
+          and classify([19.5346, 20.9721, 22.5346, 22.5346], 0.25)[0] == "monotonic"
+          and classify([19.5346, 19.6096, 19.6876, 19.6876], 0.25)[0] == "flat"
+          and classify([19.5346, 21.0346, 21.0346, 21.0346], 0.25)[0] == "jump"
+          and classify([19.5346, 19.5346, 19.5346, 19.5346], 0.25)[0] == "flat",
+          str(classify([19.5346, 28.8471, 30.2221, 24.0346], 0.25)))
     check("the registered failure restore is machine-readable and quoted in its own prose",
           reg["restore"]["arm_rule"]["failure_command"] in reg["restore"]["arm_rule"]["failure"],
           repr(reg["restore"]["arm_rule"].get("failure_command"))[:120])
