@@ -224,19 +224,34 @@ def backup_paths(log):
 
 # ------------------------------------------------------------------------------------ soak
 
-def cmd_soak(rounds=2):
-    """Trap 23: N consecutive registered rounds, each followed by the registered verification battery."""
+def cmd_soak(rounds=2, start=1):
+    """Trap 23: N consecutive registered rounds, each followed by the registered verification battery.
+
+    `start` numbers the executed rounds (default 1). The rounds written by this call are the record; any
+    other `round-*.json` in the run dir is listed in `prior_round_records` rather than dropped, so the
+    directory and the summary cannot disagree (the ancestor's `results/LATEST` defect class).
+    """
     reg, reg_sha = driver.load_reg()
     rid = runid()
     attach(rid)
     dep = read("deploy.json")
     model = dep["models"][0] if dep.get("models") else reg["subject"]["d3_model_id"]
     pid_at_deploy = (dep.get("verify_now") or {}).get("serve_unit", {}).get("main_pid")
+    mine = set(range(int(start), int(start) + int(rounds)))
+    others = []
+    for name in sorted(os.listdir(driver.STATE["results"])):
+        if re.match(r"^round-\d+\.json$", name) and int(re.findall(r"\d+", name)[0]) not in mine:
+            with open(os.path.join(driver.STATE["results"], name)) as fh:
+                prior = json.load(fh)
+            others.append({"file": name, "round": prior.get("round"), "salt": prior.get("salt"),
+                           "started_utc": prior.get("started_utc"), "wall_s": prior.get("wall_s"),
+                           "verify_passed": (prior.get("verify") or {}).get("passed"),
+                           "note": (prior.get("verify") or {}).get("harness_note")})
     doc = {"runid": rid, "utc": utc(), "prereg_sha256": reg_sha,
            "registered_by": "gate 2 PREREGISTRATION.md soak_and_deploy.soak (trap 23)",
            "served_deck": dep["deck"], "served_model": model,
-           "rounds_planned": int(rounds), "rounds": []}
-    for rnd in range(1, int(rounds) + 1):
+           "rounds_planned": int(rounds), "rounds": [], "prior_round_records": others}
+    for rnd in range(int(start), int(start) + int(rounds)):
         rec = driver.run_round(rnd, reg, rid, model)         # the registered prompt rule + 4 sessions
         ver = after_round(reg, model, pid_at_deploy)
         rec["verify"] = ver
@@ -275,7 +290,11 @@ def after_round(reg, model, pid_at_deploy):
     guard_unit, _ = driver.unit_record(reg, "guard")
     rc, vram_raw, _ = driver.ssh(reg["host"]["vram_probe"], t["ssh_generic_s"], reg)
     used, total = driver.vram_from(vram_raw)
-    rcd, dmesg, _ = driver.ssh(reg["host"]["dmesg_probe"], t["ssh_generic_s"], reg)
+    rcd, dmesg_raw, errd = driver.ssh(reg["host"]["dmesg_probe"], t["ssh_generic_s"], reg)
+    # `grep -c` exits 1 when the count is zero, so the count comes from stdout exactly as live_probe reads
+    # it (AGENTS §4: a zero a probe prints is a measurement; treating a nonzero rc as "unreadable" is the
+    # same defect class — the first version of this checker recorded null for a clean, 0-event dmesg).
+    dmesg_val = driver.as_int((dmesg_raw or "").strip())
     rcu, units_raw, _ = driver.ssh("systemctl is-active %s 2>&1" % " ".join(reg["host"]["units"]),
                                    t["ssh_generic_s"], reg)
     states = units_raw.split()
@@ -292,7 +311,8 @@ def after_round(reg, model, pid_at_deploy):
         "pool": pool,
         "vram": {"used_gib": used, "total_gib": total, "raw": (vram_raw or "").strip() or None,
                  "probe_rc": rc},
-        "dmesg_gpu_events": driver.as_int(dmesg) if rcd == 0 else None, "dmesg_probe_rc": rcd,
+        "dmesg_gpu_events": dmesg_val if isinstance(dmesg_val, int) else None,
+        "dmesg_probe_rc": rcd, "dmesg_probe_stderr": (errd or "").strip()[:120] or None,
         "units": units, "units_active": all(v == "active" for v in (units or {}).values()),
         "serve_unit": serve_unit or {}, "serve_unit_raw": (serve_raw or "")[:400],
         "mainpid_unchanged": bool(pid_at_deploy) and (serve_unit or {}).get("main_pid") == pid_at_deploy,
@@ -325,7 +345,8 @@ def main(argv=None):
         print("commands: %s" % ", ".join(sorted(COMMANDS)))
         return 2
     if argv[0] == "soak":
-        return cmd_soak(int(argv[1]) if len(argv) > 1 else 2)
+        return cmd_soak(int(argv[1]) if len(argv) > 1 else 2,
+                        int(argv[2]) if len(argv) > 2 else 1)
     return COMMANDS[argv[0]]()
 
 
