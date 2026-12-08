@@ -323,6 +323,13 @@ Implementation fixes (code only; the registered checks are untouched)
    connections on `:8402` were foreign peers and V3 voided every live run — contradicting the
    registration's own note ("the driver's own control connection is thereby tolerated, a co-tenant's is
    not"). It is now read from `$SSH_CLIENT` (verified `192.168.6.148 59846 22`), not guessed.
+8. `run` wrote `peers.before` as only the `ss` snapshot of `:8402`, while V3's allow-list is
+   `host.allowed_peers ∪ peers.before`. An HTTP GET is not established at the instant the pre-flight `ss`
+   runs, so the baseline was empty and the driver's own four burst sockets were counted as a co-tenant
+   (V3 VOID). `peers.before` now carries the declared `controller_peer` alongside the snapshot — the shape
+   the generated states use (`["192.168.6.148:51001"]`). `host.allowed_peers` is **not** widened:
+   `192.168.6.148` stays outside the co-tenant allow-list, it is tolerated as this run's controller, which
+   is the distinction the note draws.
 
 Any later amendment appends here and bumps `registered_utc` only by addition — the `prereg_sha256` a
 summary carries is how a stale pairing becomes visible (void condition 7). The block above is the file as

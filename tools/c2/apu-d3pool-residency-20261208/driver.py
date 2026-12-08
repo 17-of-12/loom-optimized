@@ -812,6 +812,15 @@ def cmd_run(args):
     gate = gate_document(reg, reg_sha, doc, source)        # the same object `gate` prints
     refused = gate["refused"]
     jdump("gate.json", gate)
+    # `peers.before` is the baseline V3 tolerates (analyze.evaluate: allow-list + peers.before). The
+    # driver's own connection belongs to that baseline by registration (`host.allowed_peers_note`: "the
+    # driver's own control connection is thereby tolerated"), and the generated states record it there; a
+    # live probe cannot capture it as an `ss` row, because an HTTP GET is not established at the instant
+    # `ss` runs. Without it the driver's own four burst sockets are the only peers on the port and V3
+    # voids every live run as contaminated by itself (Amend 1).
+    before = set(analyze.peer_ips(doc.get("ss_established")))
+    if doc.get("controller_peer"):
+        before |= {doc["controller_peer"]}
     summary = {"schema": analyze.SCHEMA, "window": reg["window"], "runid": runid,
                "prereg_sha256": reg_sha, "started_utc": now(), "host_probe": source,
                "gate": gate,
@@ -819,7 +828,7 @@ def cmd_run(args):
                "snapshots": {"baseline": None, "after_burst_1": None, "after_burst_2": None,
                              "post_restore": None},
                "bursts": [],
-               "peers": {"before": analyze.peer_ips(doc.get("ss_established")),
+               "peers": {"before": sorted(before),
                          "during_burst_1": None, "during_burst_2": None, "after": None},
                "restore": None, "abort": None}
     if refused:
