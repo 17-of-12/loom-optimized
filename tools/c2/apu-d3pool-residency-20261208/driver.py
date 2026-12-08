@@ -447,39 +447,52 @@ def write_host_states(reg):
     return written
 
 
-def cmd_gate(args):
-    """`gate` — print the registered table, the decision and every reason; exit 1 on a refusal."""
-    reg, reg_sha = load_reg()
-    doc, source = probe(args)
+def gate_document(reg, reg_sha, doc, source):
+    """The gate document: one object built from the registered `gate.checks`, printed by `gate --json`,
+    rendered as a table by `gate`, and embedded as `summary.gate` by `run` (which also writes it to
+    `results/<runid>/gate.json`). One builder for the ancestor's Amend-1 F2 class — the table a reviewer
+    reads, the JSON a machine reads and the summary the analyzer judges cannot disagree."""
     rows = gate_rows(doc, reg)
     refused = [r for r in rows if r["verdict"] != "PASS"]
-    lines = ["gate — apu-d3pool-residency-20261208 (registration sha %s, registered %s)"
-             % (reg_sha[:16], reg["registered_utc"]),
-             "host probe source: %s" % source, "",
+    action = ("the box is shared with no lease (192.168.6.148 / the Legion is the known co-tenant). Do not "
+              "force it: wait for the peers to drain, or if the peer is this driver's own control connection "
+              "declare it as `controller_peer` in the state. A pin mismatch is a different answer — see "
+              "PREREGISTRATION.md ## 9.") if any(r["id"] == "QUIET" for r in refused) else None
+    return {"window": reg["window"], "prereg_sha256": reg_sha,
+            "registered_utc": reg["registered_utc"], "probe_source": source,
+            "decision": "REFUSE" if refused else "PASS",
+            "refused": [r["id"] for r in refused], "action": action, "checks": rows}
+
+
+def gate_table(gate):
+    """The human rendering of a gate document (`--json` prints the document itself instead)."""
+    lines = ["gate — %s (registration sha %s, registered %s)"
+             % (gate["window"], str(gate["prereg_sha256"])[:16], gate["registered_utc"]),
+             "host probe source: %s" % gate["probe_source"], "",
              "%-18s %-5s %s" % ("CHECK", "OK", "OBSERVED"), "-" * 100]
-    for row in rows:
+    for row in gate["checks"]:
         lines.append("%-18s %-5s %s" % (row["id"], "yes" if row["verdict"] == "PASS" else "NO",
                                         row["observed"]))
         if row.get("detail"):
             lines.append("%-24s%s" % ("", row["detail"]))
     lines.append("-" * 100)
-    if refused:
+    if gate["decision"] == "REFUSE":
         lines.append("DECISION: REFUSE — %d of %d registered checks failed: %s"
-                     % (len(refused), len(rows), ", ".join(r["id"] for r in refused)))
-        if any(r["id"] in ("QUIET",) for r in refused):
-            lines.append("  action: the box is shared with no lease (192.168.6.148 / the Legion is the "
-                         "known co-tenant). Do not force it: wait for the peers to drain, or if the peer "
-                         "is this driver's own control connection declare it as `controller_peer` in the "
-                         "state. A pin mismatch is a different answer — see PREREGISTRATION.md ## 9.")
+                     % (len(gate["refused"]), len(gate["checks"]), ", ".join(gate["refused"])))
+        if gate.get("action"):
+            lines.append("  action: %s" % gate["action"])
     else:
         lines.append("DECISION: PASS — every registered check passed; `run` may proceed")
-    text = "\n".join(lines)
-    print(text)
-    if args.json:
-        print(json.dumps({"source": source,
-                          "decision": "REFUSE" if refused else "PASS",
-                          "checks": rows}, indent=1))
-    return 0 if not refused else 1
+    return "\n".join(lines)
+
+
+def cmd_gate(args):
+    """`gate` — the registered table (or, with `--json`, the document itself); exit 1 on a refusal."""
+    reg, reg_sha = load_reg()
+    doc, source = probe(args)
+    gate = gate_document(reg, reg_sha, doc, source)
+    print(json.dumps(gate, indent=1, sort_keys=True) if args.json else gate_table(gate))
+    return 0 if gate["decision"] == "PASS" else 1
 
 
 # ------------------------------------------------------------------ the plan (`run --dry-run`)
@@ -746,12 +759,12 @@ def cmd_run(args):
     runid = args.attempt or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     STATE["results"], STATE["t0"] = os.path.join(RESULTS_ROOT, runid), time.time()
     doc, source = probe(args)
-    rows = gate_rows(doc, reg)
-    refused = [r["id"] for r in rows if r["verdict"] != "PASS"]
+    gate = gate_document(reg, reg_sha, doc, source)        # the same object `gate` prints
+    refused = gate["refused"]
+    jdump("gate.json", gate)
     summary = {"schema": analyze.SCHEMA, "window": reg["window"], "runid": runid,
                "prereg_sha256": reg_sha, "started_utc": now(), "host_probe": source,
-               "gate": {"decision": "REFUSE" if refused else "PASS", "checks": rows,
-                        "reasons": refused},
+               "gate": gate,
                "serve": None,
                "snapshots": {"baseline": None, "after_burst_1": None, "after_burst_2": None,
                              "post_restore": None},
