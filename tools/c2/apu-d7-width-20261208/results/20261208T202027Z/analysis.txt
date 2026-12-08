@@ -1,0 +1,53 @@
+apu-d7-width-20261208 — analyzer output (2 depth rows, decode only, arms A=d3 B=d7)
+arms: A=deployed Inkling-attnv2-pool64 @ draft_depth 3  (live service at window start)
+      B=deployed Inkling-attnv2-pool64 @ draft_depth 7  (this window's deck render)
+      one program, both arms: llm.loom c8ab834bde52a74f  (/home/austinsr/models/Inkling-attnv2-pool64)
+blocks: 1=A 4=A 2=B 3=B  pairs=r(B2,A1),r(B3,A4)  ratio = metric_B / metric_A (r>1 => d7 faster than d3)
+
+depth metric          A(b1)    A(b4)    B(b2)    B(b3)  r(B2,A1)  r(B3,A4)   median verdict
+-------------------------------------------------------------------------------------------
+D32   decode_tps      43.59    43.28    43.82    43.43    1.0053    1.0035   1.0044 IND   
+D132  decode_tps      32.67    30.88    31.12    29.56    0.9523    0.9571   0.9547 IND   
+
+per-pair spread (raw repeatability, %, registered sigma 2.5 per AGENTS trap 21): D32=0.179, D132=0.498
+composite (geometric mean over depths): 0.9792   [MDE depth 0.070 / composite 0.035]
+VERDICT: REJECT-width  (rule 3: composite 0.9792 < 1.0)
+
+width contract (read off the program the service loads; the whole file:line evidence set):
+  prepare.loom:95              %depth_ok = scalar.cmpi ule, %draft_depth, %c7_i32 : i32
+                               -> the validator: draft_depth must be <= 7 (the task quotes this as `@require draft_depth <= 7`; the executed form on the APU package is the cmpi feeding %mode_ok at :96)
+  prepare.loom:136             %width = scalar.addi %depth64, %c1_w : i64
+                               -> the mapping the task asks for: width = draft_depth + 1 (%depth64 is %draft_depth extended at :134)
+  prepare.loom:139,211,234,265 %width_key = global.load @width_key  ->  @config_i64(%pstage|@vstage|@gvstage, %width_key, %width)
+                               -> that width is what the propose/verify/gated-verify stages are configured with, so the kernel's width argument and the deck's draft_depth are not independent
+  prepare.loom:293,309         @config_i64(%pstage_d1, %width_key, %c2_a64)
+                               -> the depth-1 fast path passes width = 2 for draft_depth 1 — the same depth+1 rule, spelled out
+  llm.loom:86992               config.decl @llm.width : %value: index where [range(%value, 2, 8)]
+                               -> the declaration the value above is checked against: width in [2,8], so depth 7 -> width 8 is the largest legal pairing and depth 8 would need width 9
+  llm.loom:58103               %length_b = scalar.assume %length32 [range(%length32, 1, 8)] : i32
+                               -> g_spec_accept's own contract on the span length it walks (r..r+width-1, kernel at :58043) — the same closed interval, max 8
+  llm.loom:58097-58098         scf.for %w = [%c2 to %c10 step %c1] { %wb = index.assume %w [range(%w, 2, 9)] : index
+                               -> the syntax proof the task's `[1,8)` reading needs: this loop enumerates 2..9 (scf.for's upper bound is exclusive) and its assume is range(%w, 2, 9) — an over-tensor index assume covering 2..9 proves range(low, high) is INCLUSIVE of high. An exclusive range(2,9) would exclude the index 9 the loop body stores at
+  llm.loom:86994 + prepare.loom:142 config.decl @llm.gated : %value: index where [range(%value, 0, 1)]  /  %gated_on = scalar.constant 1 : i64
+                               -> the second inclusivity proof, independent of the first: a boolean config declared range(0,1) whose value the SDK sets to 1, so the high bound cannot be exclusive
+  width = draft_depth + 1 (prepare.loom:136); the kernel's own contract is width in [1,8] (llm.loom:58103) and the config it feeds is declared [2,8] (llm.loom:86992); the validator caps draft_depth at 7 (prepare.loom:95). The three agree: the MAXIMUM LEGAL DEPTH IS 7 and 7 does NOT place width outside the kernel's assume (7+1 = 8 = the assume's upper bound). The task brief's `[1,8)`, i.e. width <= 7, misreads Loom's range syntax — Loom's range(low, high) is inclusive (proved twice above), which is why the brief's own recommended arm (d7) is nevertheless correct.
+
+the round table (block arm depth value decode_tps | salt | cached | ttft | tokens/step [recon] | pool committed->after / cached->after | vram | dmesg | guard)
+  b1 A D32  value=   43.59 salt=eb7fe7c7778e cached=36864 ttft=18.11 tps=248 tps_step=— pool=0.022->0.026 comm=23.722->24.847 vram=557527040 dmesg=0 guard={"pin": 0, "restart": 0, "trim": 0}
+  b1 A D132 value=   32.67 salt=eb7fe7c7778e cached=131072 ttft=68.47 tps=248 tps_step=— pool=0.026->0.041 comm=24.847->27.285 vram=559611904 dmesg=0 guard={"pin": 0, "restart": 0, "trim": 0}
+  b2 B D32  value=   43.82 salt=ce970ff5f0cf cached=36864 ttft=18.27 tps=248 tps_step=— pool=0.009->0.049 comm=19.535->23.847 vram=556400640 dmesg=0 guard={"pin": 1, "restart": 0, "trim": 0}
+  b2 B D132 value=   31.12 salt=ce970ff5f0cf cached=131072 ttft=68.71 tps=248 tps_step=— pool=0.049->0.064 comm=23.847->26.285 vram=558481408 dmesg=0 guard={"pin": 0, "restart": 0, "trim": 0}
+  b3 B D32  value=   43.43 salt=a570e00318b8 cached=36864 ttft=18.24 tps=248 tps_step=— pool=0.064->0.053 comm=26.285->27.347 vram=559443968 dmesg=0 guard={"pin": 0, "restart": 0, "trim": 0}
+  b3 B D132 value=   29.56 salt=a570e00318b8 cached=131072 ttft=68.63 tps=248 tps_step=— pool=0.053->0.077 comm=27.347->29.285 vram=561504256 dmesg=0 guard={"pin": 0, "restart": 0, "trim": 0}
+  b4 A D32  value=   43.28 salt=ba38ee248fca cached=36864 ttft=18.37 tps=248 tps_step=— pool=0.038->0.054 comm=19.722->23.847 vram=556347392 dmesg=0 guard={"pin": 0, "restart": 0, "trim": 0}
+  b4 A D132 value=   30.88 salt=ba38ee248fca cached=131072 ttft=68.63 tps=248 tps_step=— pool=0.054->0.069 comm=23.847->26.285 vram=558432256 dmesg=0 guard={"pin": 0, "restart": 0, "trim": 0}
+
+acceptance: acceptance RATE is unobtainable at depth > 0: /metrics schema 2 exports `draft_accepted_inputs` without `draft_proposed_tokens` (docs/50 row 34; the same asymmetry the d3 window recorded in its Amend 2). What is recorded is the accepted counter delta per probe, and the reconstruction the LoopSeer doc used: tokens/step = generated / (generated - accepted), labelled as a reconstruction, never printed as a measured acceptance rate.
+
+pool margins (registered: abort above 44.0 GiB committed, stop above 10.0 GiB cached, limit 64.0 GiB): max committed after a round 29.2846 (0 breaches), max cached after a round 0.0774 (0 breaches)
+
+registered context (every figure cited, none typed):
+  the d3 window (same arm A, apu-deployed-d3-decode-20261207 results/20261207T180901Z/analysis.txt (VERDICT SHIP)): D32 A=[35.98, 35.98] B=[45.86, 40.34] r=1.1979; D132 A=[25.91, 25.76] B=[34.77, 35.2] r=1.3542; composite 1.2737; VERDICT SHIP
+  tokens/step at d3 measured there: 1.87 (paper Table 1 3.58, Table 2 R=3 3.27) — docs/LOOPSEER-ASSESSMENT-20261208.md:234 (derived from the same run: 211 accepted draft_accepted_inputs 29->240 against 454 generated tokens on the d3 arms)
+  the paper decomposition under test: W=8 chain 296.0 of 315.0 tok/s (88 % of the gain is width) — docs/LOOPSEER-ASSESSMENT-20261208.md (arXiv:2612.10513 read against our program; the doc's own retraction of the 2.37x cell: ours is 2.09x Table 1, 2.20-2.31x Table 22)
+  live pool at registration: committed 23.972061 GiB / cached 3.155777 GiB (limit 64.0) — read on strix-play before the window (server.resources.pools[0].memory.retained, 64 GiB limit): committed 23.972061 GiB, cached 3.155777, peak 30.222061, released 9.765285, models [inkling-apu-pool64-d3-rebased], registration ready

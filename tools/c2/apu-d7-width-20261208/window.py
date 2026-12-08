@@ -281,9 +281,16 @@ def parse_metrics(text, model):
         if mp is None or (model and mp.group(1) != model):
             continue
         try:
-            fields[name.split("_", 2)[-1]] = int(float(val.strip()))
+            value = int(float(val.strip()))
         except ValueError:
             continue
+        # schema 2 packs every per-model counter under one metric name and puts the counter's name in a
+        # `field=` label (`loom_serve_model_observation_total{...,field="draft_accepted_inputs",...} 61`).
+        # Keying on the metric name alone loses all the draft counters and renders `tps_step=—`, which is
+        # what attempt 20261208T202027Z recorded; the legacy `loom_serve_model_<field>{...}` spelling
+        # still keys on the name, so both schemas are read.
+        fp = re.search(r'field="([^"]*)"', tags)
+        fields[fp.group(1) if fp else name.split("_", 2)[-1]] = value
         inc = re.search(r'incarnation="([^"]*)"', tags)
         if inc:
             incarnation = inc.group(1)
@@ -305,19 +312,31 @@ def draft_counters(model, sink=None, tag=None):
 
 def acceptance_delta(before, after):
     """The delta of the two draft counters across one round. An absent counter stays None — it is never
-    folded into 0 (the d3 window's Amend 2)."""
+    folded into 0 (the d3 window's Amend 2).
+
+    The value returned is always the per-round *delta* whenever both readings of a counter exist:
+    `analyze.tokens_per_step` reads `acceptance.accepted` as the tokens accepted in that round, so the
+    cumulative `after` value (what the old branch returned whenever `draft_proposed_tokens` was absent —
+    the schema-2 spelling, docs/50 row 34) was read as a round total and produced a wrong tokens/step. """
     if not before or not after:
         return None
     p0, p1 = before.get("proposed"), after.get("proposed")
     a0, a1 = before.get("accepted"), after.get("accepted")
-    if p0 is None or p1 is None or a0 is None or a1 is None:
+    if a0 is None and p0 is None:
+        return None                                     # neither counter existed: nothing measured
+    if a0 is None or a1 is None:                        # no accepted pair -> absolute values, no rate
         return {"proposed": p1, "accepted": a1,
                 "note": "counter absent (proposed %s -> %s, accepted %s -> %s); absolute values "
                         "reported, no rate computable" % (p0, p1, a0, a1)}
-    if p1 < p0 or a1 < a0:
+    if a1 < a0:                                         # incarnation restart mid-round
         return {"proposed": p1, "accepted": a1,
                 "note": "counters decreased; incarnation %s -> %s, absolute values reported"
                         % (before.get("incarnation"), after.get("incarnation"))}
+    if p0 is None or p1 is None:                        # schema 2: accepted without proposed
+        return {"proposed": None, "accepted": a1 - a0,
+                "note": "draft_proposed_tokens absent (proposed %s -> %s, accepted %s -> %s); "
+                        "accepted delta reported, no rate computable"
+                        % (p0, p1, a0, a1)}
     return {"proposed": p1 - p0, "accepted": a1 - a0}
 
 
