@@ -1,0 +1,63 @@
+# analysis — apu-d3-distinct-20261208 (third draft_depth 3 registration)
+registration sha   ca3e5f755125efb9e91f1699275b0b23b7b5bef8a47ed4a4711d441ef08a77fc
+summary runid      20261208T150000Z-unbounded   mode simulated   schema 1
+window             2026-12-08T15:00:00Z -> 2026-12-08T15:00:00Z (492s against a 2700s ceiling)
+subject            arm B program c8ab834bde52, deck /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json (6db07d0a...), draft_depth 3
+registered shape   4 rounds x 4 sessions x 60000 tokens x 64 completions, salt at the FRONT
+derived bounds   {
+                  "cold_round_min_wall_s": 120.0,
+                  "deadline_s": 2700,
+                  "e2_ceiling_gib": 48.0,
+                  "e3_bound_gib": 13.309968,
+                  "e3_bound_via_rate_gib": 13.30018,
+                  "headroom_above_observed_gib": 19.152939,
+                  "max_cached_bytes_per_token": 14876,
+                  "max_cached_tokens_per_session": 512,
+                  "max_guard_restarts": 0,
+                  "max_new_dmesg_gpu_events": 0,
+                  "max_post_restart_cached_gib": 1.0,
+                  "measured_cache_bytes_per_token": 14876,
+                  "per_round_committed_gib": 9.3125,
+                  "physical_bound_gib": 2.746582,
+                  "physical_bytes_per_token": 3072,
+                  "plateau_tol_gib": 0.25,
+                  "pool_limit_gib": 64.0,
+                  "projection_full_accumulation_gib": 56.784561,
+                  "rounds": 4,
+                  "session_tokens": 240000,
+                  "sessions_per_round": 4,
+                  "token_tolerance": 0.01
+                 }
+precedence         V0 schema -> V6 registration pairing -> G pre-flight gate -> S d3 serve -> V1 rounds and sessions -> V8 cold admissibility -> V2 readiness -> V3 contamination -> V4 gpu health -> V5 deadline -> V7 unexplained serve restart -> E1 terminal deck state -> E2 committed margin -> E3 cache over content -> E4 guard intervention -> otherwise -> ADMIT
+
+## rules
+V0 schema                PASS  schema 1; every registered section and nested field present (4 rounds, post_restore served)
+G pre-flight gate        PASS  recorded pre-flight decision PASS from 20 checks (20 PASS / 0 not), reproduced from the recorded state
+S d3 serve               PASS  d3 deck 6db07d0a... served via the pinned route (rc 0, 3000s budget): registration ready, compile_errors 0, /v1/models lists inkling-apu-pool64-d3-rebased, completion probe ok
+V1 rounds and sessions session set PASS  4 rounds x 4 sessions; every prompt hash and byte count matches the registered rule, all 4 salts distinct, the spec matches shape.max_tokens=64/temperature=1.0/stream=False/concurrency=4, every prompt_tokens within 1% of 60000
+V8 cold admissibility    PASS  all 4 rounds cold; per round 1:ct=0 2:ct=0 3:ct=0 4:ct=0 (budget: cached_tokens <= 512 per session, fallback wall >= 120s)
+V2 readiness vram        PASS  baseline vram 1073741824 / 1073741824 GiB — the 1.0 GiB BAR aperture, not the pool (trap 43 / docs/50 row 18)
+V2 readiness             PASS  all 14 registered snapshot moments carry a readable pool and a legible registration against the registered 64.0 GiB pool
+V3 contamination         PASS  no peer beyond the pre-flight baseline at any of the 14 capture moments; baseline 127.0.0.1:52000
+V4 gpu health            PASS  0 -> 0 dmesg GPU events (allowance +0)
+V5 deadline              PASS  492s against the registered 2700s ceiling
+V7 unexplained serve restart PASS  loom-serve-apu unchanged through every round (MainPID 728808, started Sun 2026-12-06 19:33:07 UTC, NRestarts 0)
+E1 terminal deck state   PASS  no terminal signature anywhere: registration ready and /v1/models non-empty at every d3 moment and the end state, no non-null error.code, no 503/waiting-for-capacity
+E2 committed margin      PASS  max committed 28.847061 GiB vs the 48.000000 ceiling (64.000000 x 0.750000 + 4 x 9.312500 projection: 56.784561 BEATS the ceiling); 19.152939 GiB headroom above the 28.847061 registered observation, 45.073533% of the 64.0 GiB pool
+E3 cache over content series NOTE  series 0.000000 -> 0.000000 -> 9.000000 -> 13.500000 -> 18.000000 -> 24.000000 -> mixed; classified `+0.000000,+9.000000,+4.500000,+4.500000,+6.000000` at tol 0.25 GiB (deltas +0.000000, +9.000000, +4.500000, +4.500000, +6.000000); registered prediction 3.327492 GiB per distinct document set x 4 rounds = 13.309968 GiB; registration 1 and 2's measured plateau was 3.327492 GiB; attribution: n/a (the series is still growing)
+E3 cache over content prediction NOTE  predicted per round 3.327492; observed per round r1=9.000000, r2=13.500000, r3=18.000000, r4=24.000000
+E3 cache over content    FAIL  max cached 24.000000 GiB > the registered bound 13.309968 GiB (4 rounds x 3.327492 GiB per document set; 2.746582 GiB at the physical 3072 B/token): the pool holds more than the distinct content that produced it can occupy, which is what not evicting looks like
+E4 guard intervention attribution PASS  every counted action is backed by the guard journal window recorded for that round: restarts 0 (logged 0), trims 0, pins 0, bad-state samples 0, error lines 0, heartbeat samples 540
+E4 guard intervention    PASS  no guard restart in the window; restarts 0 (logged 0), trims 0, pins 0, bad-state samples 0, error lines 0, heartbeat samples 540
+
+## rounds
+rd  salt          bytes    wall_s  cached_tok  before      during      after       peers reg   r/t/p
+1   9f1e4cb4163e  225143   120.0   0           19.534561   28.847061   28.847061   1     ready 0/0/0
+2   2349c4e714fb  225143   120.0   0           28.847061   28.847061   28.847061   1     ready 0/0/0
+3   dd06cbb5a553  225143   120.0   0           28.847061   28.847061   28.847061   1     ready 0/0/0
+4   8aef897b89f1  225143   120.0   0           28.847061   28.847061   28.847061   1     ready 0/0/0
+
+post_restore: action=served deck=/home/austinsr/loom-decks/inkling-apu-pool64.json sha=890fbb84... program_ok=True registration=ready models=inkling-apu-pool64 probe_ok=True units_active=True dmesg=0 pool={"cached_gib": 0.0, "committed_gib": 19.534561, "compile_errors": 0, "dmesg_gpu_events": 0, "error_code": null, "limit_g vram=1073741824/1073741824 rollback=stinsr/deploy/pool64/inkling-apu-pool64.json
+
+VERDICT: REFUSE
+consequence    roll back to draft_depth 0 IMMEDIATELY via the pinned route `cd /home/austinsr/apu-rebase-l2-20261207 && PROBE_TIMEOUT=1200 
