@@ -185,6 +185,8 @@ prefix-cache repeat.
     "hold_min_gib": 1.0,
     "trim_release_min_gib": 0.5,
     "plateau_tol_gib": 0.25,
+    "self_release_min_gib": 1.0,
+    "self_release_term": "A VERDICT TERM, printed in the verdict block beside VERDICT/RULE APPLIED, not in a footnote: SELF-RELEASE = -(M4 - M3) in GiB, the `retained.committed` the pool gave back between round B's settle and round C's settle — before the registered trim request. When it exceeds `self_release_min_gib` the report must state it in the verdict and say who did it: an `action=trim` recorded in round C's settle window attributes the release to loom-pool-guard-apu (the ancestor lesson in `settle.guard_watch`: a pool emptied by the supervisor is not the pool's own eviction), and only with no trim recorded there may it be called unsolicited. The term never changes a verdict word: the six VERDICTS, the four numeric thresholds and the precedence order below are untouched, the term is an addition computed for every verdict including FAILURE and INCOMPLETE, and an unmeasurable M4 - M3 is reported as unmeasurable rather than defaulted to zero. It is calibrated on the same scale as `hold_min_gib`: a return of at least the size the rule calls a hold is worth naming.",
     "precedence": [
       "FAILURE — any failure signature at any moment, round or session (see failure_signatures). Consequence: d3 is withdrawn and the box returns to d0.",
       "INCOMPLETE — the schema is incomplete (a required moment or field is missing/unreadable), the recorded prompts/salts are not what prompt_rule produces, a round's sessions are not the registered shape, round A or B was warm, the wall exceeded the ceiling, or a foreign peer contaminated the run. Consequence: the question stays open; never reported as FAILURE and never as a pass.",
@@ -193,10 +195,23 @@ prefix-cache repeat.
       "HELD — (M2 - M1) >= 1.0 GiB and (M4 - M5) <= 0.5 GiB: the growth is held and a trim does NOT release it — a reservation the pool keeps for work that is finished.",
       "AMBIGUOUS — 0.25 < (M2 - M1) < 1.0 with nothing else deciding: between the two registered thresholds, reported as such rather than rounded to either side."
     ],
-    "supporting_numbers_always_printed": ["M3 - M2 (does it accumulate per distinct prefix)", "M4 - M3 (does a repeated prefix add anything; expected ~0 under HELD)", "classify([M1,M2,M3,M4]) flat|jump|plateau|monotonic|mixed with PLATEAU_TOL 0.25", "per-round cached_tokens and wall_s (the cold proof)", "M4-M5 and the trim response", "max(reserved_bytes) over the moments"],
+    "supporting_numbers_always_printed": ["M3 - M2 (does it accumulate per distinct prefix)", "M4 - M3 (does a repeated prefix add anything; expected ~0 under HELD)", "SELF-RELEASE (M4 - M3) with its attribution, printed in the verdict block whenever it is measurable", "classify([M1,M2,M3,M4]) flat|jump|plateau|monotonic|mixed with PLATEAU_TOL 0.25", "per-round cached_tokens and wall_s (the cold proof)", "M4-M5 and the trim response", "max(reserved_bytes) over the moments"],
     "note_on_overlap": "the task's three numeric rules are checked in the order written above: the release test first, then the held branch, and inside the held branch the trim test chooses TRIMMABLE from HELD. A value strictly between 0.25 and 1.0 is its own registered verdict rather than a rounding decision.",
     "never_a_mean_of_means": "every multi-moment quantity is a difference or a max plus a classification. analyze.py --selftest greps its own source for mean/average/median/statistics and fails if one appears (trap 20)."
   },
+
+  "amendments": [
+    {
+      "utc": "2026-12-08T18:35:00Z",
+      "supersedes_sha256": "2a39beb548ef0e421525f2f06f9d63bed30be17be975d337095e5d771cf03191",
+      "change": "adds decision_rule.self_release_min_gib = 1.0 and the SELF-RELEASE verdict term (analyze.py:self_release_term), printed in the verdict block of analysis.txt",
+      "changes": "nothing else: no threshold, no verdict word, no precedence branch, no moment field, no prompt rule",
+      "why": "the run 20261208T171500Z recorded M4 - M3 = -6.1875 GiB — 6.19 GiB of committed returned between the two settles while the registered trim released nothing (M4 = M5 to the byte) — and the registered rule had no term for it, so the finding could only reach a report as prose. The term now makes it a reported verdict term in its own right.",
+      "runs_recorded_against_the_superseded_sha": ["20261208T171500Z"],
+      "reproduction_rule": "a summary whose prereg_sha256 equals a `supersedes_sha256` named here stays admissible and renders with a NOTE line naming the amendment; any other sha is still INCOMPLETE. analyze.py --selftest carries the negative control, and also checks that the recorded run still judges HELD.",
+      "attribution_note": "the amendment records what the superseded run's own data says about that 6.19 GiB: round C's settle window carries `2 action=trim`, so the release is attributable to loom-pool-guard-apu, not to the pool acting unaided. The ledger's prose for row 18 says \"came back on its own\"; the term prints the attribution beside the number rather than repeating either phrasing."
+    }
+  ],
 
   "failure_signatures": {
     "deck_state": "data[0].loom.registration != 'ready' at any moment (the M0 read, the M1 read, any round's before/during/after or the trim read) — 'failed' is the terminal state of trap 45; a non-null data[0].loom.error.code (code 8 = residency waiting for capacity, code 3 = deck range); /v1/models empty or not containing the model the live deck publishes (HTTP 200 alone is not readiness, trap 25b); server.resources.listeners[].waiting_for_capacity == true",
@@ -243,9 +258,23 @@ moments, the three rounds with per-session `usage`, the trim record, `post_resto
 Every write is `.tmp` + fsync + rename through the one write path, and `results/LATEST` is re-pointed by the
 same code (trap 36: never judge a file a run did not write).
 
-`results/synth/<case>/` holds the six fixture summaries the `--selftest` judges (released / held / trimmable /
-failure / incomplete / ambiguous) through the same `evaluate()` a live run goes through.
+`results/synth/<case>/` holds the nine fixture summaries the `--selftest` judges (released / held / trimmable /
+failure / ambiguous / incomplete_missing_moment / incomplete_warm_round_a, plus the two SELF-RELEASE cases
+`self_release_pool` and `self_release_supervisor`) through the same `evaluate()` a live run goes through.
 
 ## 2. Amendments
 
-None.
+**2026-12-08T18:35Z — adds the SELF-RELEASE verdict term** (the JSON block above carries the machine-readable
+form, with the superseded document sha `2a39beb548ef0e42…`). `decision_rule.self_release_min_gib = 1.0` and
+`analyze.py:self_release_term`, rendered in the verdict block of `analysis.txt` immediately under
+`RULE APPLIED`, with the corroboration (committed, the pool's own `released` counter, the workspace) and the
+attribution (a `action=trim` in round C's settle window belongs to loom-pool-guard-apu).
+
+It changes no threshold, no verdict word, no precedence branch, no moment field and no prompt rule; it is
+computed for every verdict, including FAILURE and INCOMPLETE. The reason it was not registered on 2026-12-08
+17:12 is that the rule set had no way to say \"the pool gave 6.19 GiB back between the rounds and our trim
+gave nothing\" — the run recorded it, the report could only narrate it.
+
+Reproduction of a pre-amendment run: a summary whose `prereg_sha256` names a superseded sha listed above
+stays admissible and prints a `NOTE:` line saying so; any other sha is still INCOMPLETE (`--selftest` holds
+that negative control, and that `results/20261208T171500Z/` still judges **HELD**, the word it shipped with).

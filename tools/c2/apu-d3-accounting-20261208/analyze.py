@@ -412,7 +412,10 @@ def admissibility(summ, reg):
         problems.append("schema %r != %d" % (summ.get("schema"), SCHEMA))
     if summ.get("window") != reg["window"]:
         problems.append("window %r != %r" % (summ.get("window"), reg["window"]))
-    if sha_of(reg) and summ.get("prereg_sha256") != sha_of(reg):
+    # A run recorded against a version the amended registration itself names stays judgeable (see
+    # `amendment_for`); any other sha is still a problem, never a warning.
+    if sha_of(reg) and summ.get("prereg_sha256") != sha_of(reg) \
+            and amendment_for(reg, summ.get("prereg_sha256")) is None:
         problems.append("prereg_sha256 %s != loaded registration %s"
                         % (str(summ.get("prereg_sha256"))[:16], sha_of(reg)[:16]))
     if summ.get("runid") != reg["run"]["runid"]:
@@ -480,6 +483,90 @@ def admissibility(summ, reg):
 
 # ------------------------------------------------------------------ the decision (one rule, printed)
 
+# The round whose settle window ends at each moment: M2 after round A, M3 after round B, M4 after round C
+# (the registered `moments` block, as data — driver.py already encodes the same map in dry_run()). The
+# SELF-RELEASE term needs it to attribute a fall between M3 and M4 to the guard actions recorded in *round
+# C's* settle window; `--selftest` checks the map against that prose so the two cannot drift.
+MOMENT_ROUND = {"A": "M2", "B": "M3", "C": "M4"}
+
+
+def amendments(reg):
+    """The registration's own amendment list (PREREGISTRATION.md section 2), machine-readable."""
+    return [a for a in (reg.get("amendments") or []) if isinstance(a, dict)]
+
+
+def amendment_for(reg, prereg_sha):
+    """The registered amendment that supersedes the version a summary was recorded against, else None.
+
+    This is what keeps a recorded run judgeable after the rule set grows a term without loosening the sha
+    binding: only a document sha that the amended registration itself names is accepted, so a summary
+    produced against any *other* version of the rule set is still INCOMPLETE — the fail-closed direction
+    docs/50 row 42 was filed about. An amendment that names no `change` unlocks nothing.
+    """
+    if not prereg_sha:
+        return None
+    for am in amendments(reg):
+        if am.get("supersedes_sha256") == prereg_sha and (am.get("change") or "").strip():
+            return am
+    return None
+
+
+def guard_actions_for(summ, mid):
+    """The settle-window guard actions the driver recorded for the round that produced moment `mid`."""
+    rid = next((r for r, m in MOMENT_ROUND.items() if m == mid), None)
+    for rnd in (summ.get("rounds") or []):
+        if isinstance(rnd, dict) and rnd.get("id") == rid:
+            return [str(a) for a in ((rnd.get("settle") or {}).get("guard_actions") or [])]
+    return []
+
+
+def self_release_term(summ, reg, d_c, d_trim):
+    """The SELF-RELEASE verdict term: what `retained.committed` gave back between M3 and M4, and who did it.
+
+    Between the two settles the pool can hand memory back without being asked. The run records the fall, the
+    pool's own `released` counter, the workspace, and any `action=trim` inside that same settle window (the
+    ancestor lesson in `settle.guard_watch`: a pool emptied by the supervisor is not the pool's own
+    eviction). Before this term existed the finding could only be read off the moment table — a fall above
+    the registered `self_release_min_gib` is now stated in the verdict block, with its attribution.
+
+    The term annotates, it never decides: it is not a precedence branch, it changes no threshold and no
+    verdict word, and an unmeasurable `M4 - M3` is reported as unmeasurable rather than as a zero release.
+    """
+    thr = float(reg["decision_rule"]["self_release_min_gib"])
+    moments = summ.get("moments") or {}
+    m3, m4 = moments.get("M3") or {}, moments.get("M4") or {}
+    rc3, rc4 = gib(m3.get("retained_released_bytes")), gib(m4.get("retained_released_bytes"))
+    ws3, ws4 = gib(m3.get("workspace_committed_bytes")), gib(m4.get("workspace_committed_bytes"))
+    falls = None if d_c is None else round(-d_c, 6)      # a fall in committed is a positive release
+    exceeds = falls is not None and falls > thr
+    trims = [a for a in guard_actions_for(summ, "M4") if "action=trim" in a]
+    trim_txt = "n/a" if d_trim is None else "%.6f" % d_trim
+    if falls is None:
+        statement = ("not measurable — M3 or M4 unreadable, so nothing is asserted either way (a missing "
+                     "number is a measurement, not a zero)")
+    elif exceeds and trims:
+        statement = ("%.6f GiB of committed came back between M3 and M4, above the registered %.2f GiB term, "
+                     "attributed to [%s] recorded in round C's settle window — the supervisor released it, "
+                     "not our registered trim request (M4 - M5 = %s GiB)" % (falls, thr, "; ".join(trims), trim_txt))
+    elif exceeds:
+        statement = ("%.6f GiB of committed came back between M3 and M4 with no trim recorded in that window, "
+                     "above the registered %.2f GiB term — the pool released it unsolicited, while our "
+                     "registered trim afterwards moved M4 - M5 = %s GiB" % (falls, thr, trim_txt))
+    else:
+        statement = ("%.6f GiB came back between M3 and M4, at or below the registered %.2f GiB term — no "
+                     "unsolicited release to report (our trim moved M4 - M5 = %s GiB)"
+                     % (falls, thr, trim_txt))
+    evidence = ("retained.committed M3 %s -> M4 %s GiB, retained.released counter %s -> %s GiB, "
+                "workspace.committed %s -> %s GiB"
+                % (f(gib(m3.get("retained_committed_bytes"))), f(gib(m4.get("retained_committed_bytes"))),
+                   f(rc3), f(rc4), f(ws3), f(ws4)))
+    return {"threshold_gib": thr, "released_gib": falls, "exceeds": exceeds,
+            "attributed_to": ("supervisor-trim" if (exceeds and trims) else ("pool" if exceeds else "none")),
+            "guard_trim_actions": trims, "released_counter_gib": {"M3": rc3, "M4": rc4},
+            "workspace_committed_gib": {"M3": ws3, "M4": ws4},
+            "statement": statement, "evidence": evidence}
+
+
 def decide(summ, reg):
     """Apply the registered precedence and return {verdict, applied_rule, numbers, rows}."""
     moments = summ.get("moments") or {}
@@ -526,17 +613,31 @@ def decide(summ, reg):
         rule = ("M2 - M1 = %.6f is between the registered thresholds %.2f (released) and %.2f (held)"
                 % (d_a, release_max, hold_min))
 
+    # The SELF-RELEASE term is computed for every verdict — including FAILURE and INCOMPLETE, where the
+    # numbers may still be readable — and it does not feed the branch above.
+    sr = self_release_term(summ, reg, d_c, d_trim)
+    note = None
+    if sha_of(reg) and summ.get("prereg_sha256") != sha_of(reg):
+        am = amendment_for(reg, summ.get("prereg_sha256"))
+        if am is not None:
+            note = ("this run was recorded against registration %s and is judged under the rule set as "
+                    "amended %s: %s" % (str(summ.get("prereg_sha256"))[:16], f(am.get("utc")), am.get("change")))
+
     return {
         "verdict": verdict if verdict in VERDICTS else "INCOMPLETE",
         "applied_rule": rule,
         "failure_count": len(failures),
         "failures": failures,
         "admissibility_problems": problems,
+        "self_release": sr,
+        "registration_note": note,
         "numbers": {
             "committed_gib": g, "reserved_gib": r, "cached_gib": k,
             "committed_bytes": c,
             "delta_M2_M1_gib": d_a, "delta_M3_M2_gib": d_b, "delta_M4_M3_gib": d_c,
             "delta_M4_M5_gib": d_trim,
+            "self_release_gib": sr["released_gib"], "self_release_exceeds": sr["exceeds"],
+            "self_release_attribution": sr["attributed_to"],
             "max_reserved_gib": max([v for v in r.values() if v is not None] or [None]),
             "series_M1_M4": series, "classification": kind, "series_deltas": deltas,
         },
@@ -611,9 +712,13 @@ def render(summ, reg):
                % (f(summ.get("runid")), f(summ.get("mode"))))
     out.append("registration sha %s   registered 2026-12-08T17:12:00Z")
     out[-1] = out[-1] % sha_of(reg)
+    if d.get("registration_note"):
+        out.append("NOTE: %s" % d["registration_note"])
     out.append("")
     out.append("VERDICT: %s" % d["verdict"])
     out.append("RULE APPLIED: %s" % d["applied_rule"])
+    out.append("SELF-RELEASE (M4 - M3): %s" % d["self_release"]["statement"])
+    out.append("   evidence: %s" % d["self_release"]["evidence"])
     out.append("wall %s s against the registered ceiling %s s"
                % (f(summ.get("wall_s")), f(summ.get("deadline_s"))))
     out.append("")
@@ -845,6 +950,27 @@ def fixtures():
     # TRIMMABLE — the same growth, and a correct trim hands 2.925 GiB back.
     cases["trimmable"] = (fixture_summary(reg, moments(19.534561, 20.972061, 22.534561, 22.534561,
                                                         19.609561)), "TRIMMABLE")
+    # SELF-RELEASE — the held growth, and the pool gives 2.0 GiB back between M3 and M4 (the registered term
+    # is `self_release_min_gib`). Two attributions, one verdict word (HELD) in both: the term reports, it
+    # does not decide.
+    SR = (19.534561, 20.972061, 22.534561, 20.534561, 20.503311)   # M3 - M4 = 2.0 GiB returned
+
+    def sr_case(guard_actions):
+        m = moments(*SR)
+        # the pool's own `released` counter rises by the same 2.0 GiB, so the fall is corroborated by the
+        # counter and not only by the committed delta (the live record shows exactly that shape).
+        m["M3"] = dict(m["M3"], retained_released_bytes=1638400)
+        m["M4"] = dict(m["M4"], retained_released_bytes=1638400 + _gib_v(2.0))
+        return fixture_summary(reg, m, rounds=[
+            fixture_round(reg, "A", 151.6, [0, 0, 0, 0]),
+            fixture_round(reg, "B", 152.2, [0, 0, 0, 0]),
+            fixture_round(reg, "C", 13.8, [4095, 4095, 4095, 4095],
+                          extra={"settle": {"active_status": 0, "active_metrics": 0.0, "polls": 1,
+                                            "grace_s": int(reg["settle"]["grace_s"]), "settled": True,
+                                            "guard_actions": guard_actions}})])
+
+    cases["self_release_pool"] = (sr_case([]), "HELD")
+    cases["self_release_supervisor"] = (sr_case(["2 action=trim", "1 action=pin"]), "HELD")
     # FAILURE — the same numbers, plus the terminal registration state of trap 45 at M4.
     fail_m = moments(19.534561, 20.972061, 22.534561, 22.534561, 19.609561)
     fail_m["M4"] = fixture_moment(reg, "M4", _gib_v(22.534561), ts="2026-12-08T17:23:00Z",
@@ -925,6 +1051,66 @@ def selftest():
           prompt_for(reg, 1)[0][:40])
     check("the repeated round C and round A are byte-identical",
           prompt_sha256(reg, 1) == prompt_sha256(reg, 1), "same builder, same hash")
+
+    # --- the SELF-RELEASE term: registered as an addition, judged in both directions ---
+    thr = float(reg["decision_rule"]["self_release_min_gib"])
+    check("the self-release threshold is registered and positive", thr > 0, str(thr))
+    check("MOMENT_ROUND agrees with the registered moments prose",
+          all(("after round %s " % rid) in str(reg["moments"].get(mid, ""))
+              for rid, mid in MOMENT_ROUND.items()),
+          json.dumps({r: str(reg["moments"].get(m, ""))[:20] for r, m in MOMENT_ROUND.items()},
+                     sort_keys=True))
+    check("every amendment names a superseded sha, a date and a change — never the live sha",
+          all(len(str(a.get("supersedes_sha256"))) == 64 and a.get("supersedes_sha256") != sha
+              and (a.get("change") or "").strip() and a.get("utc") for a in amendments(reg)),
+          json.dumps(amendments(reg), sort_keys=True)[:200])
+    branch = src.split('verdict, rule = "AMBIGUOUS"')[1].split("sr = self_release_term")[0]
+    check("no registered precedence branch consults the self-release term",
+          "self_release" not in branch and " sr" not in branch, branch[:120])
+    fx = fixtures()
+    fires = {c: decide(fx[c][0], reg)["self_release"] for c in fx}
+    check("every fixture prints the SELF-RELEASE line in its verdict block",
+          all("SELF-RELEASE (M4 - M3):" in render(fx[c][0], reg) for c in fx),
+          ",".join(c for c in sorted(fx) if "SELF-RELEASE (M4 - M3):" not in render(fx[c][0], reg)))
+    check("SELF-RELEASE fires above the registered term, in both attributions",
+          fires["self_release_pool"]["exceeds"] is True and fires["self_release_pool"]["released_gib"] == 2.0
+          and fires["self_release_supervisor"]["exceeds"] is True
+          and fires["self_release_supervisor"]["released_gib"] == 2.0,
+          json.dumps({c: fires[c]["released_gib"] for c in sorted(fires)}, sort_keys=True))
+    check("SELF-RELEASE does not fire at or below the registered term",
+          all(fires[c]["exceeds"] is False for c in ("held", "trimmable", "released", "ambiguous",
+                                                     "failure", "incomplete_missing_moment"))
+          and fires["held"]["released_gib"] == 0.0 and fires["ambiguous"]["released_gib"] == 0.46875,
+          json.dumps({c: fires[c]["released_gib"] for c in sorted(fires)}, sort_keys=True))
+    check("the attribution names the supervisor when round C's window records a trim, the pool when it does "
+          "not, and nothing when the term does not fire",
+          fires["self_release_supervisor"]["attributed_to"] == "supervisor-trim"
+          and fires["self_release_supervisor"]["guard_trim_actions"] == ["2 action=trim"]
+          and fires["self_release_pool"]["attributed_to"] == "pool"
+          and fires["held"]["attributed_to"] == "none",
+          json.dumps({c: fires[c]["attributed_to"] for c in sorted(fires)}, sort_keys=True))
+    check("the firing statement quotes the corroboration the record carries",
+          "retained.released counter 0.001526 -> 2.00153" in render(fx["self_release_pool"][0], reg), "")
+    check("an unmeasurable M4 - M3 is stated as unmeasurable, not as a zero release",
+          fires["incomplete_missing_moment"]["released_gib"] is None
+          and "not measurable" in fires["incomplete_missing_moment"]["statement"],
+          fires["incomplete_missing_moment"]["statement"][:60])
+    # the amendment path: a superseded sha stays admissible, an unknown sha still fails closed
+    rec = os.path.join(results_dir(reg), "20261208T171500Z", "summary.json")
+    live = json.load(open(rec)) if os.path.exists(rec) else None
+    if live is not None:
+        rd = decide(live, reg)
+        check("the recorded run still judges HELD under the amended rule set",
+              rd["verdict"] == "HELD" and rd["registration_note"]
+              and rd["self_release"]["exceeds"] is True
+              and rd["self_release"]["attributed_to"] == "supervisor-trim",
+              "%s / note=%s / %s" % (rd["verdict"], bool(rd["registration_note"]),
+                                     rd["self_release"]["attributed_to"]))
+        check("the amended render names both registration shas",
+              "NOTE:" in render(live, reg), "no NOTE line")
+    shifted = dict(fixture_summary(reg, {}), prereg_sha256="f" * 64)
+    check("a sha the amendments do not name is still INCOMPLETE (fails closed)",
+          any("prereg_sha256" in p for p in admissibility(shifted, reg)), "no complaint")
 
     for case, (summ, want) in sorted(fixtures().items()):
         got = decide(summ, reg)["verdict"]

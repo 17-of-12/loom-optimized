@@ -1,0 +1,125 @@
+apu-d3-accounting-20261208 — analysis of run 20261208T171500Z (mode simulated)
+registration sha fcc132049c62c370771ba7cc9403bc88450c860a5429b82fdfb135c1a5a7991e   registered 2026-12-08T17:12:00Z
+
+VERDICT: HELD
+RULE APPLIED: M2 - M1 = 1.437500 >= 1.00 (held) and M4 - M5 = 0.031250 <= 0.50 (a trim does not release it)
+SELF-RELEASE (M4 - M3): 2.000000 GiB of committed came back between M3 and M4 with no trim recorded in that window, above the registered 1.00 GiB term — the pool released it unsolicited, while our registered trim afterwards moved M4 - M5 = 0.031250 GiB
+   evidence: retained.committed M3 22.5346 -> M4 20.5346 GiB, retained.released counter 0.001526 -> 2.00153 GiB, workspace.committed 4.9576 -> 4.5176 GiB
+wall 620 s against the registered ceiling 2700 s
+
+--- decision numbers
+M2 - M1  1.4375 GiB   (released <= 0.25, held >= 1)
+M3 - M2  1.5625 GiB   (accumulation per distinct prefix)
+M4 - M3  -2 GiB   (what a REPEATED prefix adds; expected ~0 if growth is per distinct prefix)
+M4 - M5  0.03125 GiB   (what a correct trim releases; > 0.5 => trimmable)
+series M1..M4 19.5346,20.9721,22.5346,20.5346 -> mixed (1.4375,1.5625,-2)
+max retained.reserved over the moments: 94.5625 GiB (elastic virtual reservation, not the metric)
+failure signatures: 0
+
+--- moment table (M0..M5, every registered field)
+[M0] retained limit 68719476736 reserved 101535711232 committed 37282529280 cached 20328448 pending 0 releasing 0 released 0
+  storage r/c 412647424/412647424   workspace r/c/f 0/8202156441/8202156441 slabs 23
+  params.primary r/c/p/r 18022285312/18022285312/0/0 active=True phase=ready
+  registration=ready compile_errors=0 error_code=- models=inkling-apu-pool64-d3-rebased http=200
+  vram 555216896/1073741824 bytes  dmesg_gpu=0  mainpid=742613 (nrestarts=0) guard=742699
+  peers=127.0.0.1:52000|127.0.0.1:8402  context=fixture
+[M1] retained limit 68719476736 reserved 101535711232 committed 20975075159 cached 20328448 pending 0 releasing 0 released 0
+  storage r/c 412647424/412647424   workspace r/c/f 0/4614516534/4614516534 slabs 23
+  params.primary r/c/p/r 18022285312/18022285312/0/0 active=True phase=ready
+  registration=ready compile_errors=0 error_code=- models=inkling-apu-pool64-d3-rebased http=200
+  vram 555216896/1073741824 bytes  dmesg_gpu=0  mainpid=743101 (nrestarts=0) guard=742699
+  peers=127.0.0.1:52000|127.0.0.1:8402  context=fixture
+[M2] retained limit 68719476736 reserved 101535711232 committed 22518579031 cached 20328448 pending 0 releasing 0 released 0
+  storage r/c 412647424/412647424   workspace r/c/f 0/4954087386/4954087386 slabs 23
+  params.primary r/c/p/r 18022285312/18022285312/0/0 active=True phase=ready
+  registration=ready compile_errors=0 error_code=- models=inkling-apu-pool64-d3-rebased http=200
+  vram 555216896/1073741824 bytes  dmesg_gpu=0  mainpid=743101 (nrestarts=0) guard=742699
+  peers=127.0.0.1:52000|127.0.0.1:8402  context=fixture
+[M3] retained limit 68719476736 reserved 101535711232 committed 24196300631 cached 20328448 pending 0 releasing 0 released 1638400
+  storage r/c 412647424/412647424   workspace r/c/f 0/5323186138/5323186138 slabs 23
+  params.primary r/c/p/r 18022285312/18022285312/0/0 active=True phase=ready
+  registration=ready compile_errors=0 error_code=- models=inkling-apu-pool64-d3-rebased http=200
+  vram 555216896/1073741824 bytes  dmesg_gpu=0  mainpid=743101 (nrestarts=0) guard=742699
+  peers=127.0.0.1:52000|127.0.0.1:8402  context=fixture
+[M4] retained limit 68719476736 reserved 101535711232 committed 22048816983 cached 20328448 pending 0 releasing 0 released 2149122048
+  storage r/c 412647424/412647424   workspace r/c/f 0/4850739736/4850739736 slabs 23
+  params.primary r/c/p/r 18022285312/18022285312/0/0 active=True phase=ready
+  registration=ready compile_errors=0 error_code=- models=inkling-apu-pool64-d3-rebased http=200
+  vram 555216896/1073741824 bytes  dmesg_gpu=0  mainpid=743101 (nrestarts=0) guard=742699
+  peers=127.0.0.1:52000|127.0.0.1:8402  context=fixture
+[M5] retained limit 68719476736 reserved 101535711232 committed 22015262551 cached 20328448 pending 0 releasing 0 released 0
+  storage r/c 412647424/412647424   workspace r/c/f 0/4843357761/4843357761 slabs 23
+  params.primary r/c/p/r 18022285312/18022285312/0/0 active=True phase=ready
+  registration=ready compile_errors=0 error_code=- models=inkling-apu-pool64-d3-rebased http=200
+  vram 555216896/1073741824 bytes  dmesg_gpu=0  mainpid=743101 (nrestarts=0) guard=742699
+  peers=127.0.0.1:52000|127.0.0.1:8402  context=fixture
+
+--- rounds
+round A (prompt_round 1, salt 7a4704b35727, 225135 B, wall 151.6 s)
+   s1  ok=True  http=200  prompt=60023   completion=64     cached=0      37.900 s 
+   s2  ok=True  http=200  prompt=60023   completion=64     cached=0      37.900 s 
+   s3  ok=True  http=200  prompt=60023   completion=64     cached=0      37.900 s 
+   s4  ok=True  http=200  prompt=60023   completion=64     cached=0      37.900 s 
+   settle: active(status=0 metrics=0) polls=3 grace=25s settled=True guard=none
+round B (prompt_round 2, salt 0e6e21ef7681, 225135 B, wall 152.2 s)
+   s1  ok=True  http=200  prompt=60023   completion=64     cached=0      38.050 s 
+   s2  ok=True  http=200  prompt=60023   completion=64     cached=0      38.050 s 
+   s3  ok=True  http=200  prompt=60023   completion=64     cached=0      38.050 s 
+   s4  ok=True  http=200  prompt=60023   completion=64     cached=0      38.050 s 
+   settle: active(status=0 metrics=0) polls=3 grace=25s settled=True guard=none
+round C (prompt_round 1, salt 7a4704b35727, 225135 B, wall 13.8 s)
+   s1  ok=True  http=200  prompt=60023   completion=64     cached=4095   3.450 s 
+   s2  ok=True  http=200  prompt=60023   completion=64     cached=4095   3.450 s 
+   s3  ok=True  http=200  prompt=60023   completion=64     cached=4095   3.450 s 
+   s4  ok=True  http=200  prompt=60023   completion=64     cached=4095   3.450 s 
+   settle: active(status=0 metrics=0) polls=1 grace=25s settled=True guard=none
+
+--- trim
+{
+ "http": 200,
+ "request": {
+  "body": {
+   "pool": "pool",
+   "target_bytes": 0
+  },
+  "method": "POST",
+  "path": "/v1/pools/trim"
+ },
+ "response_head": "{\"target_bytes\":0,\"pool\":{\"key\":\"pool\"}}",
+ "utc": "2026-12-08T17:25:40Z"
+}
+
+--- end state (post_restore)
+{
+ "action": "keep",
+ "compile_errors": 0,
+ "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+ "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+ "dmesg_gpu_events": 0,
+ "error_code": null,
+ "guard_main_pid": "742699",
+ "models": [
+  "inkling-apu-pool64-d3-rebased"
+ ],
+ "models_http": "200",
+ "probe": {
+  "ok": true,
+  "output": "391",
+  "ran": true
+ },
+ "program_sha_ok": true,
+ "registration": "ready",
+ "serve_main_pid": "743101",
+ "units": {
+  "loom-pool-guard-apu": "active",
+  "loom-serve-apu": "active"
+ },
+ "vram_total_bytes": 1073741824,
+ "vram_used_bytes": 555216896
+}
+
+registered rounds: [{"expect": "cold", "id": "A", "prompt_round": 1, "purpose": "one cold 4x60K fill on the fresh process \u2014 the round whose cost M2-M1 measures"}, {"expect": "cold", "id": "B", "prompt_round": 2, "purpose": "a DISTINCT second fill \u2014 M3-M2 separates a one-round jump from per-distinct-prefix accumulation"}, {"expect": "warm", "id": "C", "prompt_round": 1, "purpose": "A's exact bytes again \u2014 a deliberate prefix-cache hit. If the growth is per DISTINCT prefix, a repeat adds ~0 (M4-M3). If A's prefix had already been released, C is cold instead, which is itself evidence for the released reading and is recorded as such."}]
+registered salts:  {"A": "7a4704b35727", "B": "0e6e21ef7681", "C": "7a4704b35727"}
+gates re-read:     {"gate_1": "980f414e8d61d6eb5152a456c0f2247e14f469c427c2c7e48547ba89b54ef342", "gate_2": "de96af247ee8f081c5d2ca4c3be1fd38b759bd277674f6caf44ec9ed1e74569e", "gate_3": "00a0819488f4768e8b63ec8f96015bb09cff1630f625effca4e377aeb7fea8ed"}
+registered restart command: cd /home/austinsr/apu-rebase-l2-20261207 && PROBE_TIMEOUT=2400 /home/austinsr/apu-rebase-l2-20261207/serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib d3accounting
+registered rollback:        served — the registered d0 deck: `cd /home/austinsr/apu-rebase-l2-20261207 && PROBE_TIMEOUT=1200 /home/austinsr/apu-rebase-l2-20261207/serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib rollback-d3`, then verify (deck sha 890fbb84..., program sha c8ab834b..., /v1/models contains inkling-apu-pool64, a real completion, both units active, MainPID, vram, dmesg, pool).
