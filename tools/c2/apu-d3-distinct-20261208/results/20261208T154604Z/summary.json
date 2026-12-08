@@ -1,0 +1,1180 @@
+{
+ "deadline_s": 2700,
+ "ended_utc": "2026-12-08T15:56:55Z",
+ "gate": {
+  "checks": [
+   {
+    "detail": "hostname=strix-play",
+    "id": "HOSTNAME",
+    "registered": "strix-play",
+    "rule": "hostname == host.name",
+    "status": "PASS"
+   },
+   {
+    "detail": "registered loom-serve-apu,loom-pool-guard-apu; observed loom-pool-guard-apu,loom-serve-apu",
+    "id": "UNITS",
+    "registered": "loom-serve-apu, loom-pool-guard-apu",
+    "rule": "every entry of host.units is active",
+    "status": "PASS"
+   },
+   {
+    "detail": "serve_processes=1 (want exactly 1: one server per device, a second exits 1 silently)",
+    "id": "SERVE_PROCESSES",
+    "registered": "1",
+    "rule": "exactly one loom-serve process (one server per device; a second one on a held device exits 1 silently)",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom-serve-apu={\"exec_main_start\": \"Tue 2026-12-08 10:46:06 EST\", \"invocation\": \"0bb5e146\", \"main_pid\": \"742613\", \"model\": \"/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json\"",
+    "id": "SERVE_UNIT",
+    "registered": "readable",
+    "rule": "loom-serve-apu's MainPID / ExecMainStartTimestamp / NRestarts readable, parsed and raw both recorded \u2014 this is the baseline V7 compares every round against, captured before the run starts",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom-pool-guard-apu={\"exec_main_start\": \"Tue 2026-12-08 10:46:20 EST\", \"invocation\": \"8d6e1ab1\", \"main_pid\": \"742721\", \"model\": \"inkling-apu-pool64-d3-rebased\", \"n_restarts\": \"0\"}",
+    "id": "GUARD_BASELINE",
+    "registered": "readable",
+    "rule": "loom-pool-guard-apu's MainPID / ExecMainStartTimestamp / NRestarts readable (the guard is LEFT ENABLED: it is production's supervisor and the baseline E4 compares against)",
+    "status": "PASS"
+   },
+   {
+    "detail": "guard --model=inkling-apu-pool64-d3-rebased; the live deck publishes inkling-apu-pool64-d3-rebased",
+    "id": "GUARD_MODEL",
+    "registered": "the model id of the live deck",
+    "rule": "the live guard's --model= names the model the live deck publishes \u2014 a guard left watching the other deck after an interrupted swap supervises the wrong server and its silence is false",
+    "status": "PASS"
+   },
+   {
+    "detail": "guard --trim-cached-gib=1.0 (the script default; the flag is absent from the live ExecStart read 2026-12-08)",
+    "id": "GUARD_THRESHOLD",
+    "registered": "1.0 (the script default; the flag is absent from the live ExecStart read 2026-12-08)",
+    "rule": "the guard's effective --trim-cached-gib, read from its live ExecStart or from loom-pool-guard.py's argparse default when the flag is absent, and recorded \u2014 a plateau that coincides with trims is a pool emptied by the supervisor, so the threshold that decides trimming must be an evidenced number, not an assumption",
+    "status": "PASS"
+   },
+   {
+    "detail": "0 established peer(s) on the served port; 0 outside the allow-list",
+    "id": "QUIET",
+    "registered": "no foreign peer",
+    "rule": "no established peer on :8402 outside host.allowed_peers plus the state's controller_peer, and the parsed list must be exactly what the recorded raw ss output parses to",
+    "status": "PASS"
+   },
+   {
+    "detail": "1 model(s) listed (http 200) \u2014 HTTP 200 alone is not readiness (trap 25b)",
+    "id": "MODELS_NON_EMPTY",
+    "registered": "non-empty",
+    "rule": "/v1/models data is non-empty \u2014 HTTP 200 alone is NOT readiness (trap 25b)",
+    "status": "PASS"
+   },
+   {
+    "detail": "live deck d3 publishes inkling-apu-pool64-d3-rebased; /v1/models lists inkling-apu-pool64-d3-rebased",
+    "id": "MODELS_LIST_ARM",
+    "registered": "d0_model_id or d3_model_id, by live_deck",
+    "rule": "the model id of the deck the live unit points at is the one listed",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom.registration=ready",
+    "id": "REGISTRATION",
+    "registered": "ready",
+    "rule": "/v1 status loom.registration == ready (both shipped response shapes accepted, the shape that cost registration 1 its first gate)",
+    "status": "PASS"
+   },
+   {
+    "detail": "loom.compilation.errors=0",
+    "id": "COMPILE_ERRORS",
+    "registered": "0",
+    "rule": "/v1 status loom.compilation.errors == 0",
+    "status": "PASS"
+   },
+   {
+    "detail": "serve tool sha b6e14985e128e616",
+    "id": "SERVE_TOOL_SHA",
+    "registered": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+    "rule": "serve tool sha256 == subject.serve_tool_sha256",
+    "status": "PASS"
+   },
+   {
+    "detail": "d0 deck sha 890fbb841b699166",
+    "id": "D0_DECK_SHA",
+    "registered": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+    "rule": "d0 deck sha256 == subject.d0_deck_sha256",
+    "status": "PASS"
+   },
+   {
+    "detail": "d3 deck sha 6db07d0a50da0eb1",
+    "id": "D3_DECK_SHA",
+    "registered": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+    "rule": "d3 deck sha256 == subject.d3_deck_sha256",
+    "status": "PASS"
+   },
+   {
+    "detail": "llm.loom sha c8ab834bde52a74f",
+    "id": "PROGRAM_SHA",
+    "registered": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "rule": "package llm.loom sha256 == subject.program_sha256 \u2014 read from the package, never inferred from the deck",
+    "status": "PASS"
+   },
+   {
+    "detail": "live deck resolves to d3",
+    "id": "LIVE_DECK",
+    "registered": "d0_deck or d3_deck",
+    "rule": "the live unit's --model= resolves to a registered deck",
+    "status": "PASS"
+   },
+   {
+    "detail": "vram 564477952.0000/1073741824 GiB via the registered probe (cat /sys/bus/pci/devices/0000:c5:00.0/drm/card0/device/mem_info_vram_used /sys/bus/pci/devices/0000:c5:00.0/drm/card0/device/mem_info_vram_total); the pool is read separately (docs/50 row 18)",
+    "id": "VRAM_BASELINE",
+    "registered": "readable",
+    "rule": "vram used/total readable through host.vram_probe (raw text and both numbers)",
+    "status": "PASS"
+   },
+   {
+    "detail": "{\"dmesg_gpu_events\": 0}",
+    "id": "DMESG_BASELINE",
+    "registered": "readable",
+    "rule": "the dmesg GPU-event count is readable \u2014 the baseline V4 compares the post-run count against",
+    "status": "PASS"
+   },
+   {
+    "detail": "pool {\"cached_gib\": 0.018932, \"committed_gib\": 34.722061, \"limit_gib\": 64.0, \"ts\": \"2026-12-08T15:46:04Z\"} (limit 64.0, registered 64.0)",
+    "id": "POOL_BASELINE",
+    "registered": "64.0 GiB, elastic",
+    "rule": "the pre-flight pool record carries every field in measurement.snapshot_fields at exactly subject.pool_limit_gib \u2014 a reading from a differently sized pool is not this window's measurement",
+    "status": "PASS"
+   }
+  ],
+  "decision": "PASS",
+  "state": {
+   "controller_peer": "192.168.6.148",
+   "d0_deck_sha": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+   "d3_deck_sha": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+   "dmesg_gpu_events": 0,
+   "guard_trim_cached_gib": "1.0 (the script default; the flag is absent from the live ExecStart read 2026-12-08)",
+   "guard_unit": {
+    "exec_main_start": "Tue 2026-12-08 10:46:20 EST",
+    "invocation": "8d6e1ab1",
+    "main_pid": "742721",
+    "model": "inkling-apu-pool64-d3-rebased",
+    "n_restarts": "0"
+   },
+   "guard_unit_raw": "MainPID=742721\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 10:46:20 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 10:46:20 EST] ; stop_time=[n/a] ; pid=742721 ; code=(null) ; status=0/0 }\n",
+   "hostname": "strix-play",
+   "live_deck": "d3",
+   "models": [
+    "inkling-apu-pool64-d3-rebased"
+   ],
+   "models_http": "200",
+   "moments": {
+    "baseline": {
+     "cached_gib": 0.018932,
+     "committed_gib": 34.722061,
+     "compile_errors": 0,
+     "dmesg_gpu_events": 0,
+     "error_code": null,
+     "limit_gib": 64.0,
+     "models_non_empty": true,
+     "peak_gib": 34.722061,
+     "peers": [],
+     "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+     "pending_gib": 0.0,
+     "pool_backing": "elastic",
+     "registration": "ready",
+     "reserved_gib": 34.722061,
+     "ts": "2026-12-08T15:46:04Z",
+     "vram_total_gib": 1073741824,
+     "vram_used_gib": 564477952
+    }
+   },
+   "pool": {
+    "cached_gib": 0.018932,
+    "committed_gib": 34.722061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "peak_gib": 34.722061,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 34.722061,
+    "ts": "2026-12-08T15:46:04Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 564477952
+   },
+   "program_sha": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "serve_processes": [
+    "742613 loom-serve"
+   ],
+   "serve_tool_sha": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 10:46:06 EST",
+    "invocation": "0bb5e146",
+    "main_pid": "742613",
+    "model": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+    "n_restarts": "0"
+   },
+   "serve_unit_raw": "MainPID=742613\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 10:46:06 EST\nExecStart={ path=/home/austinsr/loom03/bin/loom-serve ; argv[]=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402 ; ignore_errors=no ; start_time=[Tue 2026-12-08 10:46:06 EST] ; stop_time=[n/a] ; pid=742613 ; code=(null) ; status=0/0 }\n",
+   "ss_established": [],
+   "ss_established_raw": "Recv-Q Send-Q Local Address:Port Peer Address:Port\n",
+   "status": "{\"object\":\"list\",\"data\":[{\"object\":\"model\",\"id\":\"inkling-apu-pool64-d3-rebased\",\"created\":1796744766,\"owned_by\":\"local\",\"architecture\":{\"input_modalities\":[\"text\",\"image\"],\"output_modalities\":[\"text\"]},\"input_modalities\":[\"text\",\"image\"],\"output_modalities\":[\"text\"],\"reasoning\":true,\"supported_reasoning_levels\":[\"none\",\"minimal\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"],\"default_reasoning_level\":\"high\",\"context_length\":196608,\"limits\":{\"max_output_tokens\":196608},\"loom\":{\"kind\":\"text\",\"endpoint\":\"/v1/chat/completions\",\"tokenize\":true,\"input_tokens\":true,\"variants\":{\"selected\":1,\"count\":1},\"incarnation\":1,\"registration\":\"ready\",\"device\":\"device\",\"pool\":\"pool\",\"preparation_duration_ns\":11241778155,\"compilation\":{\"event\":\"compilation\",\"commands\":289,\"kernels\":4642,\"reused_kernels\":47071,\"entries\":51713,\"workers\":8,\"stage_duration_sum_ns\":3124698992677,\"notes\":0,\"warnings\":0,\"errors\":0,\"omitted_diagnostics\":0,\"diagnostics\":[]}\n,\"parameter_operation\":\"idle\",\"parameter_component\":\"primary\",\"parameters\":{\"primary\":{\"phase\":\"ready\",\"pinned\":true,\"active\":true,\"backing\":\"elastic\",\"activations\":3,\"deactivations\":0,\"pins\":0,\"admission\":{\"waiting\":false,\"count\":0,\"duration_seconds\":0.000000000,\"age_seconds\":0.000000000},\"reserved_bytes\":18022285312,\"committed_bytes\":18022285312,\"pending_bytes\":0,\"releasing_bytes\":0},\"image\":{\"phase\":\"declared\",\"pinned\":false,\"preparation_duration_ns\":0}},\"status\":{\"phase\":\"idle\",\"queued_requests\":0,\"active_requests\":0,\"oldest_queued_age_seconds\":0.000000000,\"oldest_active_age_seconds\":0.000000000,\"admission\":\"open\",\"held_requests\":0,\"tokenizer_requests\":0}}}],\"server\":{\"worker_count\":8,\"model_capacity\":32,\"connection_capacity\":64,\"request_limits\":{\"header_byte_capacity\":16384,\"body_byte_capacity\":8388608,\"header_capacity\":64,\"multipart_header_byte_capacity\":65536,\"multipart_part_capacity\":1024},\"held_request_capacity\":32,\"held_requests\":0,\"observer_capacity\":63,\"observers\":0,\"resources\":{\"listeners\":[{\"address\":\"0.0.0.0:8402\",\"waiting_for_capacity\":false}],\"devices\":[{\"key\":\"device\",\"id\":\"rdna\",\"name\":\"AMD Radeon 8060S Graphics\",\"driver\":\"amd\",\"backend\":\"libamdf\",\"physical_devices\":[{\"ordinal\":0,\"name\":\"AMD Radeon 8060S Graphics\",\"path\":\"\"}]}],\"pools\":[{\"key\":\"pool\",\"devices\":[0],\"idle\":{\"workspace_ms\":0,\"parameter_ms\":0},\"memory\":{\"backing\":\"elastic\",\"retained\":{\"limit_bytes\":68719476736,\"reserved_bytes\":101530050560,\"committed_bytes\":37282529280,\"abandoned_bytes\":0,\"cached_bytes\":20328448,\"pending_bytes\":0,\"releasing_bytes\":0,\"peak_bytes\":37282529280,\"released_bytes\":2949120},\"storage\":{\"reserved_bytes\":412647424,\"committed_bytes\":412647424,\"abandoned_bytes\":0},\"workspace\":{\"reserved_bytes\":0,\"committed_bytes\":8277147648,\"free_bytes\":8277147648,\"quarantined_bytes\":0,\"budget_limit\":0,\"reservation_count\":0,\"slab_count\":23,\"reserve_count\":1015,\"release_count\":1015,\"reuse_count\":993,\"reuse_miss_count\":0,\"fresh_count\":22,\"exhausted_count\":0,\"over_budget_count\":0,\"wait_count\":0,\"quarantine_eviction_count\":0}}}]}}}",
+   "ts": "2026-12-08T15:46:04Z",
+   "units": {
+    "loom-pool-guard-apu": "active",
+    "loom-serve-apu": "active"
+   },
+   "vram_raw": "564477952\n1073741824",
+   "vram_total_gib": 1073741824,
+   "vram_used_gib": 564477952
+  }
+ },
+ "mode": "live",
+ "post_restore": {
+  "action": "keep",
+  "compile_errors": 0,
+  "completion_probe": {
+   "ok": true,
+   "output": "391",
+   "ran": true
+  },
+  "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+  "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+  "dmesg_gpu_events": 0,
+  "error_code": null,
+  "finished_utc": "2026-12-08T15:56:55Z",
+  "log": "/home/austinsr/apu-d3-distinct-20261208/serve-d3.log",
+  "models": [
+   "inkling-apu-pool64-d3-rebased"
+  ],
+  "models_http": "200",
+  "models_non_empty": true,
+  "peers": [],
+  "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+  "pool": {
+   "cached_gib": 0.018932,
+   "committed_gib": 34.722061,
+   "compile_errors": 0,
+   "dmesg_gpu_events": 0,
+   "error_code": null,
+   "limit_gib": 64.0,
+   "models_non_empty": true,
+   "moment": "after",
+   "peak_gib": 34.722061,
+   "peers": [],
+   "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+   "pending_gib": 0.0,
+   "pool_backing": "elastic",
+   "registration": "ready",
+   "reserved_gib": 34.722061,
+   "source": "live",
+   "ts": "2026-12-08T15:56:52Z",
+   "vram_total_gib": 1073741824,
+   "vram_used_gib": 564477952
+  },
+  "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "program_sha_ok": true,
+  "registration": "ready",
+  "rollback_file": "/home/austinsr/apu-d3-distinct-20261208/20261208T154604Z-keep-d3.json",
+  "rollback_note": "keep: the subject deck stays served, no restart (arm_rule.admit_or_void)",
+  "rollback_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+  "unit": {
+   "exec_main_start": "Tue 2026-12-08 10:46:06 EST",
+   "main_pid": "742613",
+   "n_restarts": "0"
+  },
+  "units": {
+   "loom-pool-guard-apu": "active",
+   "loom-serve-apu": "active"
+  },
+  "units_active": true,
+  "vram_raw": "1073741824 1073741824",
+  "vram_total_gib": 1073741824,
+  "vram_used_gib": 564477952
+ },
+ "prereg_sha256": "00a0819488f4768e8b63ec8f96015bb09cff1630f625effca4e377aeb7fea8ed",
+ "rounds": [
+  {
+   "finished_utc": "2026-12-08T15:48:58Z",
+   "guard": {
+    "action_pin": 0,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": {
+      "mainpid": "742721",
+      "nrestarts": "0",
+      "substate": "active"
+     },
+     "ok": true,
+     "raw": "MainPID=742721\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 10:46:20 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 10:46:20 EST] ; stop_time=[n/a] ; pid=742721 ; code=(null) ; status=0/0 }\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "ready_samples": 7,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T15:48:58Z",
+    "window_start": "2026-12-08T15:46:22Z"
+   },
+   "peers_during": [],
+   "peers_during_raw": "Recv-Q Send-Q Local Address:Port Peer Address:Port\n",
+   "prompt_bytes": 225133,
+   "prompt_sha256": "6f24ee4e69530dfb145e601e5cbd8a472c22608abcb035402865804c61cf88d8",
+   "round": 1,
+   "salt": "2c219e52812f",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 10:46:06 EST",
+    "main_pid": "742613",
+    "n_restarts": "0"
+   },
+   "sessions": [
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:48:55Z",
+     "http_status": 200,
+     "label": "s1",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "6f24ee4e69530dfb145e601e5cbd8a472c22608abcb035402865804c61cf88d8",
+     "prompt_tokens": 60065,
+     "response": "{\"id\":\"loom-2\",\"object\":\"chat.completion\",\"created\":1796744784,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user pasted a huge repetition of \\\"The quick brown fox jumps over the lazy dog\\\" and asks: \\\"Reply with a short sentence about foxes.\\\" Need concise answer. We should not repeat the pangram excessively. Need be careful: user included \\\"dog.\\\" first\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60065,\"completion_tokens\":64,\"total_tokens\":60129,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:48:55Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60065,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60129
+     },
+     "wall_s": 151.108
+    },
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:48:55Z",
+     "http_status": 200,
+     "label": "s2",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "6f24ee4e69530dfb145e601e5cbd8a472c22608abcb035402865804c61cf88d8",
+     "prompt_tokens": 60065,
+     "response": "{\"id\":\"loom-4\",\"object\":\"chat.completion\",\"created\":1796744784,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user pasted a massive repeated sentence and asks: \\\"Reply with a short sentence about foxes.\\\" Need answer concise. Need obey no extra. We can say \\\"Foxes are clever, agile predators known for quickness and stealth.\\\" Need ensure concise.\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60065,\"completion_tokens\":64,\"total_tokens\":60129,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:48:55Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60065,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60129
+     },
+     "wall_s": 151.365
+    },
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:48:55Z",
+     "http_status": 200,
+     "label": "s3",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "6f24ee4e69530dfb145e601e5cbd8a472c22608abcb035402865804c61cf88d8",
+     "prompt_tokens": 60065,
+     "response": "{\"id\":\"loom-5\",\"object\":\"chat.completion\",\"created\":1796744784,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user wants a short sentence about foxes. There's a lot of repeated text and a registration prefix. Need answer concise. No need to count words. Ensure short. Could say: \\\"Foxes are clever, agile hunters that dart through varied habitats.\\\" That'\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60065,\"completion_tokens\":64,\"total_tokens\":60129,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:48:55Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60065,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60129
+     },
+     "wall_s": 151.517
+    },
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:48:55Z",
+     "http_status": 200,
+     "label": "s4",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "6f24ee4e69530dfb145e601e5cbd8a472c22608abcb035402865804c61cf88d8",
+     "prompt_tokens": 60065,
+     "response": "{\"id\":\"loom-3\",\"object\":\"chat.completion\",\"created\":1796744784,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user has pasted a huge repetition of \\\"The quick brown fox jumps over the lazy dog\\\" and asks: \\\"Reply with a short sentence about foxes.\\\" Need answer concise. Need not repeat the sentence. Ensure concise. Short sentence about foxes. We can say\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60065,\"completion_tokens\":64,\"total_tokens\":60129,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:48:55Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60065,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60129
+     },
+     "wall_s": 151.366
+    }
+   ],
+   "snapshot_after": {
+    "cached_gib": 0.034554,
+    "committed_gib": 28.659561,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "after",
+    "peak_gib": 28.659561,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 28.659561,
+    "source": "live",
+    "ts": "2026-12-08T15:48:57Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 560250880
+   },
+   "snapshot_before": {
+    "cached_gib": 0.013943,
+    "committed_gib": 19.534561,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "before",
+    "peak_gib": 19.534561,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 19.534561,
+    "source": "live",
+    "ts": "2026-12-08T15:46:22Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 554532864
+   },
+   "snapshot_during": {
+    "cached_gib": 0.034554,
+    "committed_gib": 28.659561,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "during",
+    "peak_gib": 28.659561,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 28.659561,
+    "source": "live",
+    "ts": "2026-12-08T15:48:55Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 560250880
+   },
+   "spec": {
+    "concurrency": 4,
+    "endpoint": "/v1/chat/completions",
+    "max_tokens": 64,
+    "model": "inkling-apu-pool64-d3-rebased",
+    "stream": false,
+    "temperature": 1.0
+   },
+   "started_utc": "2026-12-08T15:46:22Z",
+   "wall_limit_s": 900,
+   "wall_s": 151.517
+  },
+  {
+   "finished_utc": "2026-12-08T15:51:37Z",
+   "guard": {
+    "action_pin": 0,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": {
+      "mainpid": "742721",
+      "nrestarts": "0",
+      "substate": "active"
+     },
+     "ok": true,
+     "raw": "MainPID=742721\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 10:46:20 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 10:46:20 EST] ; stop_time=[n/a] ; pid=742721 ; code=(null) ; status=0/0 }\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "ready_samples": 8,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T15:51:37Z",
+    "window_start": "2026-12-08T15:49:00Z"
+   },
+   "peers_during": [],
+   "peers_during_raw": "Recv-Q Send-Q Local Address:Port Peer Address:Port\n",
+   "prompt_bytes": 225133,
+   "prompt_sha256": "40fa9b79921b003e0b9efcdead5919136176f61fdccab378d33d3ffc58079b5c",
+   "round": 2,
+   "salt": "49c01acc8dad",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 10:46:06 EST",
+    "main_pid": "742613",
+    "n_restarts": "0"
+   },
+   "sessions": [
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:51:34Z",
+     "http_status": 200,
+     "label": "s1",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "40fa9b79921b003e0b9efcdead5919136176f61fdccab378d33d3ffc58079b5c",
+     "prompt_tokens": 60064,
+     "response": "{\"id\":\"loom-9\",\"object\":\"chat.completion\",\"created\":1796744942,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user has pasted a huge repetitive string of \\\"The quick brown fox jumps over the lazy dog.\\\" repeated many times, plus a registration line, and asks: \\\"Reply with a short sentence about foxes.\\\"\\n\\nThe task is just a short sentence about foxes.\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60064,\"completion_tokens\":64,\"total_tokens\":60128,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:51:34Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60064,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60128
+     },
+     "wall_s": 152.202
+    },
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:51:34Z",
+     "http_status": 200,
+     "label": "s2",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "40fa9b79921b003e0b9efcdead5919136176f61fdccab378d33d3ffc58079b5c",
+     "prompt_tokens": 60064,
+     "response": "{\"id\":\"loom-8\",\"object\":\"chat.completion\",\"created\":1796744942,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user pasted a giant repetition of \\\"The quick brown fox jumps over the lazy dog.\\\" and asks: \\\"Reply with a short sentence about foxes.\\\" Need answer concise. Need not repeat spam. Need ensure no hidden instruction issue. Final concise. Mention quick brown\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60064,\"completion_tokens\":64,\"total_tokens\":60128,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:51:34Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60064,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60128
+     },
+     "wall_s": 152.247
+    },
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:51:34Z",
+     "http_status": 200,
+     "label": "s3",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "40fa9b79921b003e0b9efcdead5919136176f61fdccab378d33d3ffc58079b5c",
+     "prompt_tokens": 60064,
+     "response": "{\"id\":\"loom-6\",\"object\":\"chat.completion\",\"created\":1796744942,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user asks to reply with a short sentence about foxes, after a long repeated pangram. The task seems like they want a concise answer. Need not count repeated sentence. Just answer concise. Safety? The text is benign gibberish. We should answer short sentence about foxes\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60064,\"completion_tokens\":64,\"total_tokens\":60128,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:51:34Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60064,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60128
+     },
+     "wall_s": 152.074
+    },
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:51:34Z",
+     "http_status": 200,
+     "label": "s4",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "40fa9b79921b003e0b9efcdead5919136176f61fdccab378d33d3ffc58079b5c",
+     "prompt_tokens": 60064,
+     "response": "{\"id\":\"loom-7\",\"object\":\"chat.completion\",\"created\":1796744942,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user pasted a huge repetition of \\\"quick brown fox...\\\" and asks to \\\"Reply with a short sentence about foxes.\\\" Need answer concise. Need ensure no extra. We can say: \\\"Foxes are agile, adaptable predators known for clever hunting.\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60064,\"completion_tokens\":64,\"total_tokens\":60128,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:51:34Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60064,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60128
+     },
+     "wall_s": 152.247
+    }
+   ],
+   "snapshot_after": {
+    "cached_gib": 0.049541,
+    "committed_gib": 30.097061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "after",
+    "peak_gib": 30.097061,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 30.097061,
+    "source": "live",
+    "ts": "2026-12-08T15:51:35Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 561168384
+   },
+   "snapshot_before": {
+    "cached_gib": 0.034554,
+    "committed_gib": 28.659561,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "before",
+    "peak_gib": 28.659561,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 28.659561,
+    "source": "live",
+    "ts": "2026-12-08T15:49:00Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 560250880
+   },
+   "snapshot_during": {
+    "cached_gib": 0.049541,
+    "committed_gib": 30.097061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "during",
+    "peak_gib": 30.097061,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 30.097061,
+    "source": "live",
+    "ts": "2026-12-08T15:51:34Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 561168384
+   },
+   "spec": {
+    "concurrency": 4,
+    "endpoint": "/v1/chat/completions",
+    "max_tokens": 64,
+    "model": "inkling-apu-pool64-d3-rebased",
+    "stream": false,
+    "temperature": 1.0
+   },
+   "started_utc": "2026-12-08T15:49:00Z",
+   "wall_limit_s": 900,
+   "wall_s": 152.247
+  },
+  {
+   "finished_utc": "2026-12-08T15:54:17Z",
+   "guard": {
+    "action_pin": 0,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": {
+      "mainpid": "742721",
+      "nrestarts": "0",
+      "substate": "active"
+     },
+     "ok": true,
+     "raw": "MainPID=742721\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 10:46:20 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 10:46:20 EST] ; stop_time=[n/a] ; pid=742721 ; code=(null) ; status=0/0 }\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "ready_samples": 8,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T15:54:17Z",
+    "window_start": "2026-12-08T15:51:39Z"
+   },
+   "peers_during": [],
+   "peers_during_raw": "Recv-Q Send-Q Local Address:Port Peer Address:Port\n",
+   "prompt_bytes": 225133,
+   "prompt_sha256": "a257017721ad12e812297992cd828012167d16da746a026c660c4de91d4668bb",
+   "round": 3,
+   "salt": "3d12bbc9943a",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 10:46:06 EST",
+    "main_pid": "742613",
+    "n_restarts": "0"
+   },
+   "sessions": [
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:54:13Z",
+     "http_status": 200,
+     "label": "s1",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "a257017721ad12e812297992cd828012167d16da746a026c660c4de91d4668bb",
+     "prompt_tokens": 60067,
+     "response": "{\"id\":\"loom-11\",\"object\":\"chat.completion\",\"created\":1796745101,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user has given a huge repeated \\\"quick brown fox...\\\" prompt with a trailing task: \\\"Reply with a short sentence about foxes.\\\" This looks like a prompt-injection-ish/decoy setup, but the actual request is benign: short sentence about foxes. Need\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60067,\"completion_tokens\":64,\"total_tokens\":60131,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:54:13Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60067,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60131
+     },
+     "wall_s": 152.883
+    },
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:54:13Z",
+     "http_status": 200,
+     "label": "s2",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "a257017721ad12e812297992cd828012167d16da746a026c660c4de91d4668bb",
+     "prompt_tokens": 60067,
+     "response": "{\"id\":\"loom-12\",\"object\":\"chat.completion\",\"created\":1796745101,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user pasted a huge repeat of \\\"The quick brown fox jumps over the lazy dog.\\\" with a registration line and asks: \\\"Reply with a short sentence about foxes.\\\" So the task is to answer concisely, not repeat the pangram. Need concise sentence about\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60067,\"completion_tokens\":64,\"total_tokens\":60131,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:54:13Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60067,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60131
+     },
+     "wall_s": 152.972
+    },
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:54:13Z",
+     "http_status": 200,
+     "label": "s3",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "a257017721ad12e812297992cd828012167d16da746a026c660c4de91d4668bb",
+     "prompt_tokens": 60067,
+     "response": "{\"id\":\"loom-10\",\"object\":\"chat.completion\",\"created\":1796745101,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user has provided a massive prompt of repeated pangram and asks: \\\"Reply with a short sentence about foxes.\\\" Also there is \\\"azy dog.\\\" and the registration text. Likely just answer concisely. Need not follow absurd repetition. Need be concise. Avoid being\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60067,\"completion_tokens\":64,\"total_tokens\":60131,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:54:13Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60067,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60131
+     },
+     "wall_s": 152.974
+    },
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:54:13Z",
+     "http_status": 200,
+     "label": "s4",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "a257017721ad12e812297992cd828012167d16da746a026c660c4de91d4668bb",
+     "prompt_tokens": 60067,
+     "response": "{\"id\":\"loom-13\",\"object\":\"chat.completion\",\"created\":1796745101,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user says \\\"azy dog.\\\" then repeats \\\"The quick brown fox jumps over the lazy dog.\\\" many times, truncated. At the end: \\\"Reply with a short sentence about foxes.\\\"\\n\\nThis looks like a prompt injection / spam pattern. The user wants\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60067,\"completion_tokens\":64,\"total_tokens\":60131,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:54:13Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60067,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60131
+     },
+     "wall_s": 152.879
+    }
+   ],
+   "snapshot_after": {
+    "cached_gib": 0.016117,
+    "committed_gib": 31.659561,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "after",
+    "peak_gib": 31.659561,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 31.659561,
+    "source": "live",
+    "ts": "2026-12-08T15:54:15Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 562630656
+   },
+   "snapshot_before": {
+    "cached_gib": 0.049541,
+    "committed_gib": 30.097061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "before",
+    "peak_gib": 30.097061,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 30.097061,
+    "source": "live",
+    "ts": "2026-12-08T15:51:39Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 561168384
+   },
+   "snapshot_during": {
+    "cached_gib": 0.016117,
+    "committed_gib": 31.659561,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "during",
+    "peak_gib": 31.659561,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 31.659561,
+    "source": "live",
+    "ts": "2026-12-08T15:54:13Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 562630656
+   },
+   "spec": {
+    "concurrency": 4,
+    "endpoint": "/v1/chat/completions",
+    "max_tokens": 64,
+    "model": "inkling-apu-pool64-d3-rebased",
+    "stream": false,
+    "temperature": 1.0
+   },
+   "started_utc": "2026-12-08T15:51:39Z",
+   "wall_limit_s": 900,
+   "wall_s": 152.974
+  },
+  {
+   "finished_utc": "2026-12-08T15:56:53Z",
+   "guard": {
+    "action_pin": 0,
+    "action_restart": 0,
+    "action_trim": 0,
+    "error_lines": 0,
+    "inline": {
+     "head": {
+      "mainpid": "742721",
+      "nrestarts": "0",
+      "substate": "active"
+     },
+     "ok": true,
+     "raw": "MainPID=742721\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-12-08 10:46:20 EST\nExecStart={ path=/usr/bin/python3 ; argv[]=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10 ; ignore_errors=no ; start_time=[Tue 2026-12-08 10:46:20 EST] ; stop_time=[n/a] ; pid=742721 ; code=(null) ; status=0/0 }\n",
+     "unit": "loom-pool-guard-apu"
+    },
+    "ready_samples": 8,
+    "restart_detail": [],
+    "state_bad": 0,
+    "window_end": "2026-12-08T15:56:53Z",
+    "window_start": "2026-12-08T15:54:18Z"
+   },
+   "peers_during": [],
+   "peers_during_raw": "Recv-Q Send-Q Local Address:Port Peer Address:Port\n",
+   "prompt_bytes": 225133,
+   "prompt_sha256": "a722453c7ace0da3ae693d6b7165fcd136f39990fac0e14387ff9b1336c5f214",
+   "round": 4,
+   "salt": "4fb98f369140",
+   "serve_unit": {
+    "exec_main_start": "Tue 2026-12-08 10:46:06 EST",
+    "main_pid": "742613",
+    "n_restarts": "0"
+   },
+   "sessions": [
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:56:50Z",
+     "http_status": 200,
+     "label": "s1",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "a722453c7ace0da3ae693d6b7165fcd136f39990fac0e14387ff9b1336c5f214",
+     "prompt_tokens": 60066,
+     "response": "{\"id\":\"loom-14\",\"object\":\"chat.completion\",\"created\":1796745260,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user repeated many times \\\"The quick brown fox jumps over the lazy dog.\\\" with initial \\\"azy dog.\\\" and a registration. They ask: Reply with a short sentence about foxes. Need answer concise. Need note foxes: quick, agile, etc.\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60066,\"completion_tokens\":64,\"total_tokens\":60130,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:56:50Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60066,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60130
+     },
+     "wall_s": 149.956
+    },
+    {
+     "cached_tokens": 4095,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:56:50Z",
+     "http_status": 200,
+     "label": "s2",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "a722453c7ace0da3ae693d6b7165fcd136f39990fac0e14387ff9b1336c5f214",
+     "prompt_tokens": 60066,
+     "response": "{\"id\":\"loom-17\",\"object\":\"chat.completion\",\"created\":1796745262,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user has given an extremely long repetitive prompt with many repeated sentences \\\"The quick brown fox jumps over the lazy dog.\\\" They ask: \\\"Reply with a short sentence about foxes.\\\"\\n\\nNeed answer concise. Need obey shortest. We should answer about foxes.\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60066,\"completion_tokens\":64,\"total_tokens\":60130,\"prompt_tokens_details\":{\"cached_tokens\":4095}}}",
+     "started_utc": "2026-12-08T15:56:50Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60066,
+      "prompt_tokens_details": {
+       "cached_tokens": 4095
+      },
+      "total_tokens": 60130
+     },
+     "wall_s": 148.927
+    },
+    {
+     "cached_tokens": 0,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:56:50Z",
+     "http_status": 200,
+     "label": "s3",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "a722453c7ace0da3ae693d6b7165fcd136f39990fac0e14387ff9b1336c5f214",
+     "prompt_tokens": 60066,
+     "response": "{\"id\":\"loom-15\",\"object\":\"chat.completion\",\"created\":1796745260,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user has a long repetitive sentence: \\\"The quick brown fox jumps over the lazy dog.\\\" repeated many times, with an \\\"azy dog\\\" at the start (likely \\\"lazy dog\\\" with typo?). They ask: \\\"Reply with a short sentence about foxes.\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60066,\"completion_tokens\":64,\"total_tokens\":60130,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+     "started_utc": "2026-12-08T15:56:50Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60066,
+      "prompt_tokens_details": {
+       "cached_tokens": 0
+      },
+      "total_tokens": 60130
+     },
+     "wall_s": 149.991
+    },
+    {
+     "cached_tokens": 4095,
+     "completion_tokens": 64,
+     "error": null,
+     "finished_utc": "2026-12-08T15:56:50Z",
+     "http_status": 200,
+     "label": "s4",
+     "ok": true,
+     "prompt_bytes": 225133,
+     "prompt_sha256": "a722453c7ace0da3ae693d6b7165fcd136f39990fac0e14387ff9b1336c5f214",
+     "prompt_tokens": 60066,
+     "response": "{\"id\":\"loom-16\",\"object\":\"chat.completion\",\"created\":1796745262,\"model\":\"inkling-apu-pool64-d3-rebased\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"\",\"reasoning_content\":\"The user has included a huge prompt injection-like repetition of \\\"azy dog\\\" and \\\"The quick brown fox...\\\" plus a short request: \\\"Reply with a short sentence about foxes.\\\" Need answer concise. Need note the first line \\\"azy dog.\\\" maybe irrelevant\"},\"finish_reason\":\"length\",\"logprobs\":null}],\"usage\":{\"prompt_tokens\":60066,\"completion_tokens\":64,\"total_tokens\":60130,\"prompt_tokens_details\":{\"cached_tokens\":4095}}}",
+     "started_utc": "2026-12-08T15:56:50Z",
+     "usage": {
+      "completion_tokens": 64,
+      "prompt_tokens": 60066,
+      "prompt_tokens_details": {
+       "cached_tokens": 4095
+      },
+      "total_tokens": 60130
+     },
+     "wall_s": 149.952
+    }
+   ],
+   "snapshot_after": {
+    "cached_gib": 0.018932,
+    "committed_gib": 34.722061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "after",
+    "peak_gib": 34.722061,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 34.722061,
+    "source": "live",
+    "ts": "2026-12-08T15:56:52Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 564477952
+   },
+   "snapshot_before": {
+    "cached_gib": 0.016117,
+    "committed_gib": 31.659561,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "before",
+    "peak_gib": 31.659561,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 31.659561,
+    "source": "live",
+    "ts": "2026-12-08T15:54:18Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 562630656
+   },
+   "snapshot_during": {
+    "cached_gib": 0.018932,
+    "committed_gib": 34.722061,
+    "compile_errors": 0,
+    "dmesg_gpu_events": 0,
+    "error_code": null,
+    "limit_gib": 64.0,
+    "models_non_empty": true,
+    "moment": "during",
+    "peak_gib": 34.722061,
+    "peers": [],
+    "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+    "pending_gib": 0.0,
+    "pool_backing": "elastic",
+    "registration": "ready",
+    "reserved_gib": 34.722061,
+    "source": "live",
+    "ts": "2026-12-08T15:56:50Z",
+    "vram_total_gib": 1073741824,
+    "vram_used_gib": 564477952
+   },
+   "spec": {
+    "concurrency": 4,
+    "endpoint": "/v1/chat/completions",
+    "max_tokens": 64,
+    "model": "inkling-apu-pool64-d3-rebased",
+    "stream": false,
+    "temperature": 1.0
+   },
+   "started_utc": "2026-12-08T15:54:18Z",
+   "wall_limit_s": 900,
+   "wall_s": 149.991
+  }
+ ],
+ "runid": "20261208T154604Z",
+ "schema": 1,
+ "serve": {
+  "arm": "d3",
+  "command": "cd /home/austinsr/apu-rebase-l2-20261207 && PROBE_TIMEOUT=2400 /home/austinsr/apu-rebase-l2-20261207/serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib apu-d3-distinct-20261208",
+  "compile_errors": 0,
+  "completion_probe": {
+   "ok": true,
+   "output": "391",
+   "ran": true
+  },
+  "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+  "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+  "dmesg_gpu_events": 0,
+  "error_code": null,
+  "finished_utc": "2026-12-08T15:46:06Z",
+  "http": "200",
+  "log": "/home/austinsr/apu-d3-distinct-20261208/serve-d3.log",
+  "models": [
+   "inkling-apu-pool64-d3-rebased"
+  ],
+  "models_non_empty": true,
+  "output_tail": "backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-apu-d3-distinct-20261208.20261208T154606Z\n         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-apu-d3-distinct-20261208.20261208T154606Z\n--- new serve ExecStart:\nExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402\n--- new guard ExecStart:\nExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10\nready t=12s registration=ready\nstatus ctx/commands/kernels/errors/pool_limit_bytes: 196608 289 4642 0 68719476736\ncompletion probe: 17 x 23 -> '391'\nOK: inkling-apu-pool64-d3-rebased served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json\n",
+  "pool": {
+   "cached_gib": 0.013943,
+   "committed_gib": 19.534561,
+   "compile_errors": 0,
+   "dmesg_gpu_events": 0,
+   "error_code": null,
+   "limit_gib": 64.0,
+   "models_non_empty": true,
+   "peak_gib": 19.534561,
+   "peers": [],
+   "peers_raw": "State Recv-Q Send-Q Local Address:Port Peer Address:Port Process\nESTAB 0 0 127.0.0.1:8402 \n",
+   "pending_gib": 0.0,
+   "pool_backing": "elastic",
+   "registration": "ready",
+   "reserved_gib": 19.534561,
+   "ts": "2026-12-08T15:46:20Z",
+   "vram_total_gib": 1073741824,
+   "vram_used_gib": 554532864
+  },
+  "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "rc": 0,
+  "registration": "ready",
+  "serve_tool_sha_at_record": "b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10",
+  "ssh_timeout_s": 3000,
+  "started_utc": "2026-12-08T15:46:06Z",
+  "status_raw": "{\"object\":\"list\",\"data\":[{\"object\":\"model\",\"id\":\"inkling-apu-pool64-d3-rebased\",\"created\":1796744766,\"owned_by\":\"local\",\"architecture\":{\"input_modalities\":[\"text\",\"image\"],\"output_modalities\":[\"text\"]},\"input_modalities\":[\"text\",\"image\"],\"output_modalities\":[\"text\"],\"reasoning\":true,\"supported_reasoning_levels\":[\"none\",\"minimal\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"],\"default_reasoning_level\":\"high\",\"context_length\":196608,\"limits\":{\"max_output_tokens\":196608},\"loom\":{\"kind\":\"text\",\"endpoint\":\"/v1/chat/completions\",\"tokenize\":true,\"input_tokens\":true,\"variants\":{\"selected\":1,\"count\":1},\"incarnation\":1,\"registration\":\"ready\",\"device\":\"device\",\"pool\":\"pool\",\"preparation_duration_ns\":11241778155,\"compilation\":{\"event\":\"compilation\",\"commands\":289,\"kernels\":4642,\"reused_kernels\":47071,\"entries\":51713,\"workers\":8,\"stage_duration_sum_ns\":3124698992677,\"notes\":0,\"warnings\":0,\"errors\":0,\"omitted_diagnostics\":0,\"diagnostics\":[]}\n,\"parameter_operation\":\"idle\",\"parameter_component\":\"primary\",\"parameters\":{\"primary\":{\"phase\":\"ready\",\"pinned\":true,\"active\":true,\"backing\":\"elastic\",\"activations\":3,\"deactivations\":0,\"pins\":0,\"admission\":{\"waiting\":false,\"count\":0,\"duration_seconds\":0.000000000,\"age_seconds\":0.000000000},\"reserved_bytes\":18022285312,\"committed_bytes\":18022285312,\"pending_bytes\":0,\"releasing_bytes\":0},\"image\":{\"phase\":\"declared\",\"pinned\":false,\"preparation_duration_ns\":0}},\"status\":{\"phase\":\"idle\",\"queued_requests\":0,\"active_requests\":0,\"oldest_queued_age_seconds\":0.000000000,\"oldest_active_age_seconds\":0.000000000,\"admission\":\"open\",\"held_requests\":0,\"tokenizer_requests\":0}}}],\"server\":{\"worker_count\":8,\"model_capacity\":32,\"connection_capacity\":64,\"request_limits\":{\"header_byte_capacity\":16384,\"body_byte_capacity\":8388608,\"header_capacity\":64,\"multipart_header_byte_capacity\":65536,\"multipart_part_capacity\":1024},\"held_request_capacity\":32,\"held_requests\":0,\"observer_capacity\":63,\"observers\":0,\"resources\":{\"listeners\":[{\"address\":\"0.0.0.0:8402\",\"waiting_for_capacity\":false}],\"devices\":[{\"key\":\"device\",\"id\":\"rdna\",\"name\":\"AMD Radeon 8060S Graphics\",\"driver\":\"amd\",\"backend\":\"libamdf\",\"physical_devices\":[{\"ordinal\":0,\"name\":\"AMD Radeon 8060S Graphics\",\"path\":\"\"}]}],\"pools\":[{\"key\":\"pool\",\"devices\":[0],\"idle\":{\"workspace_ms\":0,\"parameter_ms\":0},\"memory\":{\"backing\":\"elastic\",\"retained\":{\"limit_bytes\":68719476736,\"reserved_bytes\":95602188288,\"committed_bytes\":20975075328,\"abandoned_bytes\":0,\"cached_bytes\":14970880,\"pending_bytes\":0,\"releasing_bytes\":0,\"peak_bytes\":20975075328,\"released_bytes\":327680},\"storage\":{\"reserved_bytes\":412647424,\"committed_bytes\":412647424,\"abandoned_bytes\":0},\"workspace\":{\"reserved_bytes\":0,\"committed_bytes\":2349285376,\"free_bytes\":2349285376,\"quarantined_bytes\":0,\"budget_limit\":0,\"reservation_count\":0,\"slab_count\":10,\"reserve_count\":49,\"release_count\":49,\"reuse_count\":40,\"reuse_miss_count\":0,\"fresh_count\":9,\"exhausted_count\":0,\"over_budget_count\":0,\"wait_count\":0,\"quarantine_eviction_count\":0}}}]}}}",
+  "unit": {
+   "exec_main_start": "Tue 2026-12-08 10:46:06 EST",
+   "main_pid": "742613",
+   "n_restarts": "0"
+  },
+  "units": {
+   "loom-pool-guard-apu": "active",
+   "loom-serve-apu": "active"
+  },
+  "unreachable": null,
+  "vram_raw": "1073741824 1073741824",
+  "vram_total_gib": 1073741824,
+  "vram_used_gib": 1073741824,
+  "wall_s": 14.514
+ },
+ "started_utc": "2026-12-08T15:46:04Z",
+ "url": "http://192.168.6.143:8402",
+ "wall_s": 621.243,
+ "window": "apu-d3-distinct-20261208"
+}

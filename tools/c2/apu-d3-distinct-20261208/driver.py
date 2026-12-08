@@ -41,6 +41,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -69,7 +70,7 @@ def now_runid():
 def _ssh(reg, command, timeout):
     """The registered SSH route, one invocation, hard timeout (+15 s so `timeout` inside wins first)."""
     full = "timeout %d ssh -o BatchMode=yes -o ConnectTimeout=10 %s %s" % (
-        int(timeout), reg["host"]["ssh"], subprocess.list2cmdline([command]))
+        int(timeout), reg["host"]["ssh"], shlex.quote(command))
     try:
         p = subprocess.run(full, shell=True, capture_output=True, text=True, timeout=int(timeout) + 15)
         return p.returncode, p.stdout
@@ -167,27 +168,44 @@ class Host(object):
         rc, tool = get("serve_tool_sha")
         s["serve_tool_sha"] = tool.split()[0] if rc == 0 and tool.strip() else None
         s["hostname"] = r["host"]["name"]
-        s["live_deck"], s["program_sha"] = self.deck_and_program(arm)
-        s["d0_deck_sha"] = analyze._subject(r)["d0_deck_sha256"]
-        s["d3_deck_sha"] = analyze._subject(r)["d3_deck_sha256"]
+        s["live_deck"], s["program_sha"], s["d3_deck_sha"], s["d0_deck_sha"] = \
+            self.deck_and_program(arm)
         s["models_http"], s["models"] = self.models()
         # `status` is the raw /v1/status payload, not a word derived from /v1/models: the registered
         # REGISTRATION and COMPILE_ERRORS checks read the loom record OUT OF IT (analyze.loom_records
         # accepts both shipped envelopes), and to them the string "ready" is an unreadable field.
         s["status"] = self.status_raw()
-        s["pool"] = self.pool(s, ts)
+        install_baseline_moment(s, r, ts)
         return s
 
     def deck_and_program(self, arm):
-        """(deck, program sha) verified on the host; a deck whose sha is not the registered one is reported
-        as the hash that was found so V6/S can name the mismatch instead of blessing the installation."""
+        """(live_deck, program_sha, d3_deck_sha, d0_deck_sha), every one read FROM THE HOST.
+
+        Three defects in the first live capture (2026-12-08 15:40:49Z), all from deriving identity from the
+        argument instead of measuring it:
+
+        * `live_deck` got the deck PATH, while `measurement.live_deck_domains` allows only `d0`/`d3` and
+          `r_gate.LIVE_DECK`/`MODELS_LIST_ARM`/`GUARD_MODEL` answer "not a registered deck" for anything
+          else — the box was on the registered d3 deck and the gate could not say so;
+        * the two deck shas were copied out of the registration, so `D3_DECK_SHA` compared the registration
+          with itself and could never fail (the gate-1 class of check that cannot fail);
+        * `program_sha` hashed `<dirname(deck)>/program/llm.loom`, a path that does not exist — the program
+          lives in the SUBJECT PACKAGE (`subject.package`), so the check read `unreadable` on a box whose
+          llm.loom hashes to exactly the registered c8ab834b….
+
+        Now: each deck is sha256sum'd, the arm name is returned only if the arm's deck matches the
+        registered sha (otherwise `unregistered`, which is the truth the checks should print), and the
+        program sha comes from the package the registration names.
+        """
         s = analyze._subject(self.reg)
-        deck, want = ((s["d3_deck"], s["d3_deck_sha256"]) if arm == "d3"
-                      else (s["d0_deck"], s["d0_deck_sha256"]))
-        got = probe(self.reg, "file:" + deck, self.live)[1].split()[:1]
-        prog = probe(self.reg, "file:%s/program/llm.loom" % os.path.dirname(deck), self.live)[1].split()[:1]
-        return (deck if got and got[0] == want else "deck-sha-%s" % (got or ["unreadable"])[0],
-                prog[0] if prog else None)
+        shas = {}
+        for a in ("d3", "d0"):
+            rc, out = probe(self.reg, "file:" + s[a + "_deck"], self.live)
+            shas[a] = (out.split()[:1] or [None])[0] if rc == 0 and out.strip() else None
+        rc, prog = probe(self.reg, "file:%s/program/llm.loom" % s["package"], self.live)
+        program = (prog.split()[:1] or [None])[0] if rc == 0 and prog.strip() else None
+        live = arm if shas.get(arm) == s[arm + "_deck_sha256"] else "unregistered"
+        return live, program, shas["d3"], shas["d0"]
 
     def models(self):
         """(http_status, [model ids]) from GET /v1/models — the readiness signal on this SDK (row 18)."""
@@ -231,6 +249,20 @@ class Host(object):
         snap["source"] = "live"
         snap["moment"] = kind
         return snap
+
+
+def install_baseline_moment(st, reg, ts):
+    """Set `pool` AND `moments["baseline"]` from ONE snapshot record — analyze's own convention.
+
+    `analyze.synth_state` does exactly this pair (`st["pool"] = st["moments"]["baseline"]`), and `r_v.V0`
+    refuses a summary whose `gate.state.moments` has no `baseline` even when the gate passed: the live
+    capture filled `pool` and left `moments` at {}, so the first complete live run (20261208T154604Z, all
+    four rounds measured) judged VOID on the schema baseline alone and the other rules never ran. Building
+    both from one call means a state can no longer have a pool without the moment the rules read.
+    """
+    st["pool"] = snapshot_record(reg, ts, st)
+    st["moments"] = dict(st.get("moments") or {}, baseline=st["pool"])
+    return st["pool"]
 
 
 def unit_fields(raw):
@@ -357,7 +389,7 @@ def snapshot_record(reg, ts, st):
 def write_remote(reg, path, text, timeout=60):
     """Write a file on the host through the same SSH route (the request bodies live in `host_dir`)."""
     full = "timeout %d ssh -o BatchMode=yes -o ConnectTimeout=10 %s %s" % (
-        int(timeout), reg["host"]["ssh"], subprocess.list2cmdline(["cat > %s" % path]))
+        int(timeout), reg["host"]["ssh"], shlex.quote("cat > %s" % path))
     p = subprocess.run(full, shell=True, input=text, capture_output=True, text=True,
                        timeout=int(timeout) + 15)
     return p.returncode
@@ -890,6 +922,24 @@ def driver_selftest():
     checks.append(("the live capture satisfies r_gate's POOL_BASELINE and REGISTRATION checks",
                    analyze._pool_baseline(st_fix, reg)[0] and analyze._registration_of(st_fix, reg)[0],
                    analyze._pool_baseline(st_fix, reg)[1][:120]))
+    st_nomo = dict(st_fix)
+    st_nomo.pop("moments")
+    install_baseline_moment(st_nomo, reg, "2026-12-08T20:00:00Z")
+    checks.append(("capture_state's rule: pool and moments.baseline are the SAME record (V0 reads moments)",
+                   st_nomo["pool"] == snap_live and st_nomo["moments"]["baseline"] == snap_live
+                   and sorted(st_nomo) == sorted(set(reg["gate"]["state_fields"]) | {"moments"}),
+                   "%d state fields, baseline %d fields"
+                   % (len(st_nomo), len(st_nomo["moments"]["baseline"]))))
+    summ_nomo = summary_shell(reg, sha, "20261208T150000Z-clean", "d3", "live",
+                              "2026-12-08T20:00:00Z",
+                              analyze.synth_serve(reg, "d3", ts="2026-12-08T20:00:00Z",
+                                                  pool=snap_live, rc=0, registration="ready",
+                                                  dmesg=0, wall=14.5),
+                              [], dict(PENDING), state=st_nomo)
+    rows_nomo, _v_nomo = analyze.evaluate(summ_nomo, reg, sha)
+    v0 = [r for r in rows_nomo if r["id"].split()[0] == "V0"]
+    checks.append(("a live-shaped summary with the baseline moment installed clears V0",
+                   bool(v0) and v0[0]["status"] == "PASS", v0[0]["detail"][:120] if v0 else "no V0 row"))
     checks.append(("units_active parses the registered unit list from `systemctl is-active`",
                    units_active("active\nactive\n", reg["host"]["units"])
                    == dict((u, "active") for u in reg["host"]["units"])
