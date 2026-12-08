@@ -1,0 +1,108 @@
+{
+ "hsaco": null,
+ "kernel": null,
+ "grid": null,
+ "block": null,
+ "args": [
+  {
+   "type": "buffer",
+   "name": "v_plane",
+   "role": "input",
+   "file": "v_plane.raw",
+   "size_bytes": 294912,
+   "dtype": "u4packed+labeled_scales",
+   "note": "2 payload elements per byte, little-endian nibbles; scale block per row per the geometry table"
+  },
+  {
+   "type": "buffer",
+   "name": "origins",
+   "role": "input",
+   "file": "origins.raw",
+   "size_bytes": 168,
+   "dtype": "i32"
+  },
+  {
+   "type": "buffer",
+   "name": "info",
+   "role": "input",
+   "file": "info.raw",
+   "size_bytes": 128,
+   "dtype": "i32"
+  },
+  {
+   "type": "buffer",
+   "name": "tiles",
+   "role": "input",
+   "file": "tiles.raw",
+   "size_bytes": 128,
+   "dtype": "i32"
+  }
+ ],
+ "_meta": {
+  "preset": "gfx1151",
+  "kind": "fp4q_v_channel",
+  "hsaco_sha256": null,
+  "program": "/home/user/projects/inkling/tmp/reproduce/apu/llm.loom",
+  "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "program_sha_note": "the base program this fp4 variant derives from; restamp PROGRAM.sha256 and _meta when the fp4 program lands -- read_fp4_fixtures.py refuses a mismatch (AGENTS trap-19-style stamping; there is no trap 19 in the tree -- see NOTES.md)",
+  "geometry": {
+   "name": "v_channel",
+   "schema_target": "#encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 32, scale_operands = 1, scale_topology = channel>",
+   "schema_compiled_probe2": "#encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 1, scale_operands = 1, scale_topology = channel>",
+   "schema_note": "the brief's group value (32) is the schema the instance carries; probe2.loom compiled the channel topology with group 1. The settled 576-B row pins the EFFECTIVE coverage: 1024 scales per 16-position tile = 64 per position = 16 elements (16 tokens x 1 channel) each. See NOTES.md 'schema-parameter tension'.",
+   "scale_group_elements": 32,
+   "scale_topology": "channel",
+   "tile_positions": 16,
+   "scales_per_tile": 1024,
+   "scales_per_position": 64,
+   "row_bytes": 576,
+   "layout": "[512 B payload: little-endian nibbles, channel order][64 B scale slice: row t carries table[64t:64t+64]; the page's 1024-B table is assembled from its 16 rows]",
+   "plane_rows": 512,
+   "plane_bytes": 294912,
+   "written_slots": [
+    496,
+    497,
+    498,
+    499,
+    500,
+    501,
+    502,
+    503,
+    504,
+    505,
+    506,
+    507,
+    508,
+    509,
+    510,
+    511,
+    480,
+    481,
+    482,
+    483,
+    484,
+    485,
+    486,
+    487,
+    488,
+    489,
+    490,
+    491,
+    492,
+    493,
+    494,
+    495
+   ],
+   "poison": "unwritten slots: payload 0x00, scale 0xFF (e8m0 NaN, refused)"
+  },
+  "shape": {
+   "tokens": 32,
+   "context": 512,
+   "pool": 512,
+   "layer": 0,
+   "blocks": 32,
+   "seed": 4608052,
+   "page_map": "boundary"
+  }
+ }
+}

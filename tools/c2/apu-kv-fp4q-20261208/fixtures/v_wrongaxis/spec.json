@@ -1,0 +1,103 @@
+{
+ "hsaco": null,
+ "kernel": null,
+ "grid": null,
+ "block": null,
+ "args": [
+  {
+   "type": "buffer",
+   "name": "v_plane",
+   "role": "input",
+   "file": "v_plane.raw",
+   "size_bytes": 786432,
+   "dtype": "u4packed+labeled_scales",
+   "note": "2 payload elements per byte, little-endian nibbles; scale block per row per the geometry table"
+  },
+  {
+   "type": "buffer",
+   "name": "origins",
+   "role": "input",
+   "file": "origins.raw",
+   "size_bytes": 168,
+   "dtype": "i32"
+  },
+  {
+   "type": "buffer",
+   "name": "info",
+   "role": "input",
+   "file": "info.raw",
+   "size_bytes": 128,
+   "dtype": "i32"
+  },
+  {
+   "type": "buffer",
+   "name": "tiles",
+   "role": "input",
+   "file": "tiles.raw",
+   "size_bytes": 128,
+   "dtype": "i32"
+  }
+ ],
+ "_meta": {
+  "preset": "gfx1151",
+  "kind": "fp4q_v_wrongaxis",
+  "hsaco_sha256": null,
+  "program": "/home/user/projects/inkling/tmp/reproduce/apu/llm.loom",
+  "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "program_sha_note": "the base program this fp4 variant derives from; restamp PROGRAM.sha256 and _meta when the fp4 program lands -- read_fp4_fixtures.py refuses a mismatch (AGENTS trap-19-style stamping; there is no trap 19 in the tree -- see NOTES.md)",
+  "geometry": {
+   "name": "v_wrongaxis",
+   "scale_topology": "channel, tile 1 (WRONG AXIS)",
+   "scales_per_position": 1024,
+   "row_bytes": 1536,
+   "layout": "[512 B payload][1024 B scale, element-major: byte j is the scale of element j]",
+   "plane_rows": 512,
+   "plane_bytes": 786432,
+   "written_slots": [
+    496,
+    497,
+    498,
+    499,
+    500,
+    501,
+    502,
+    503,
+    504,
+    505,
+    506,
+    507,
+    508,
+    509,
+    510,
+    511,
+    480,
+    481,
+    482,
+    483,
+    484,
+    485,
+    486,
+    487,
+    488,
+    489,
+    490,
+    491,
+    492,
+    493,
+    494,
+    495
+   ],
+   "verdict": "REFUSED as a serving geometry: 1,536 B/plane = 1.5x the fp8 plane; the per-(position, channel) scales vary across the PV reduction, so a post-MMA rescale must share one scale per channel (measured below)"
+  },
+  "shape": {
+   "tokens": 32,
+   "context": 512,
+   "pool": 512,
+   "layer": 0,
+   "blocks": 32,
+   "seed": 4608052,
+   "page_map": "boundary"
+  },
+  "contract_verdict": "REFUSED_WRONG_AXIS"
+ }
+}

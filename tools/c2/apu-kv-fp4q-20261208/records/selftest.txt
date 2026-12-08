@@ -1,0 +1,25 @@
+P  positive controls
+  ok    P1 round-trip 16 codes x 8 scale bytes exact
+  ok    P2 zero codes decode to zero under all 255 scale bytes; 0xFF refused
+  ok    P3a K scale bytes == scale_byte_for_amax(amax), all 256 groups (fallback group 0x00)
+  ok    P3b V scale bytes == scale_byte_for_amax(amax), all 2048 channel-tiles
+  ok    P4 numpy path == exact scalar path on every fixture element (quantise + dequantise)
+  ok    P5 contract reader decodes all three sets exactly  -- k_per_token:32768 v_channel:32768 v_wrongaxis:32768
+N  negative controls (each must be caught)
+  ok    N1 nibble order swapped MUST fail (swapped decode differs: 29638 elements; correct decode differs: 0)
+  ok    N2 V decoded with K's wrong-axis scale table MUST fail (21169 of 32768 elements differ)
+  ok    N3 mismatched program stamp refused (PROGRAM_SHA)
+  ok    N4 truncated plane refused (STRIDE)
+OK       k_per_token: {"set": "k_per_token", "plane_bytes": 270336, "slots_written": 32, "max_slot": 511, "verdict": "OK", "decode_exact": 32768}
+OK       v_channel: {"set": "v_channel", "plane_bytes": 294912, "slots_written": 32, "max_slot": 511, "verdict": "OK", "decode_exact": 32768}
+OK       v_wrongaxis: {"set": "v_wrongaxis", "plane_bytes": 786432, "slots_written": 32, "max_slot": 511, "verdict": "REFUSED_WRONG_AXIS", "decode_exact": 32768}
+REFUSE  v_wrongaxis: contract verdict REFUSED_WRONG_AXIS -- not a serving geometry (pass --expect-refusal to accept it as the expected outcome)
+OK       k_per_token: {"set": "k_per_token", "plane_bytes": 270336, "slots_written": 32, "max_slot": 511, "verdict": "OK", "decode_exact": 32768}
+OK       v_channel: {"set": "v_channel", "plane_bytes": 294912, "slots_written": 32, "max_slot": 511, "verdict": "OK", "decode_exact": 32768}
+OK       v_wrongaxis: {"set": "v_wrongaxis", "plane_bytes": 786432, "slots_written": 32, "max_slot": 511, "verdict": "REFUSED_WRONG_AXIS", "decode_exact": 32768}
+       (contract verdict REFUSED_WRONG_AXIS is the expected outcome for v_wrongaxis)
+  ok    N5 v_wrongaxis as serving geometry MUST exit non-zero (no flag: rc=1; with --expect-refusal: rc=0)
+  ok    N6 fallback inconsistency refused (FALLBACK)
+  ok    N7 lifted poison refused (POISON)
+
+PASS -- all positive controls hold and all negative controls are caught
