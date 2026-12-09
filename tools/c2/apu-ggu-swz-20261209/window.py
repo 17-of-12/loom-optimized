@@ -630,7 +630,7 @@ def main():
     signal.signal(signal.SIGINT, on_exit)
     pins = {"window.py": sha256_file(os.path.abspath(__file__)),
             "analyze.py": sha256_file(os.path.join(BASE, "analyze.py")),
-            "PREREGISTRATION.md": sha256_file(os.path.join(BASE, "PREREGISTRATION.md")),
+            "PREREG.md": sha256_file(os.path.join(BASE, "PREREG.md")),
             "base_prog": BASE_PROG_SHA, "var_prog": VAR_PROG_SHA}
     with open(os.path.join(RESULTS, "pins.json"), "w") as fh:
         json.dump(pins, fh, indent=1, sort_keys=True)

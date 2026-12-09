@@ -31,27 +31,43 @@ amdgpu.lds → **amdgpu.vgpr**, occupancy 50 % → **43 %**, residency tier 8 �
 `limiting: false` in the report).
 
 The bank-behaviour half of the design stands: the swizzle is applied and conflict-free
-(§3). The window therefore tests a **smaller, cleaner hypothesis than the design
-intended**:
+(§3). **Amendment, before the window runs, from the pre-card emulator counters:** the
+swizzle also carries an **instruction cost**. The store-side address arithmetic (27
+XORs) is hoisted into the prologue; the load side uses one per-wave mask (every row
+base in this kernel is 16-aligned, so all row classes reduce to `(lane%16)&7`) with 7
+block XORs **inside the K-loop region**, and the per-load address adds re-execute per
+K step. Measured on the emulator (chain F1/S2 dispatch, identical inputs, 144 wg × 8
+waves): wave_instructions **14,459,072 → 19,181,056 (+32.7%)**, vector family
+**+55.4%**, control +33.6%; matrix (wmma) and lds family counts **unchanged**; the
++4,099 instr/wave ≈ 114/iteration × 36 K-steps matches the per-iteration address
+recomputation. The physical addresses — hence bank behaviour — are identical either
+way; hoisting/rematerialisation changes instruction count, not where data lands.
+
+The window therefore tests a hypothesis with **two competing terms**, not one:
 
 > H1: at fixed conflict-free bank behaviour (both arms), B's +16 % resident waves
-> (37 % → 43 %) produces a measurable **prefill** gain in the gu kernel's share of
-> throughput. Predicted direction: positive on pf12/pf78.
+> (37 % → 43 %) is weighed against B's +33 % wave-instruction cost in the gu kernel.
+> The net direction is **not predicted** — it is the measurement. If the gu kernel at
+> these shapes is wave/latency-limited, B wins; if it is issue-limited, B loses.
 
 Predictions, per shape:
 
-- **pf12, pf78** (t ≥ 64, m128i path): H1 signal. Gain bounded by the gu kernel's
-  Amdahl share of prefill; the previous window measured the *bank* effect alone
-  (W=64 linear, 8x contention) at median −50.6 %, 24/24 pairs. This window holds
-  banks fixed and moves occupancy only.
+- **pf12, pf78** (t ≥ 64, m128i path): H1 signal — the net of occupancy gain vs
+  instruction cost. Bounded above by the gu kernel's Amdahl share of prefill; the
+  previous window measured the *bank* effect alone (W=64 linear, 8x contention) at
+  median −50.6 %, 24/24 pairs. This window holds banks fixed and moves occupancy and
+  instruction count together.
 - **dec32, dec132** (t < 64: split/combine family only, m128i not dispatched):
   **null controls**. Any sign-test verdict here is service chaos, not kernel effect;
   the analyzer reports it, the report reads it as a control.
 
-If pf medians come out ≤ −bar with ≥9/12 negatives: REFUTED — and the refutation is
-*not* the bank model (banks are identical by construction on both arms); it would mean
-the occupancy gain does not convert, i.e. the gu kernel at these shapes is not
-wave-count-limited. State that class explicitly in the report.
+If pf medians come out ≤ −bar with ≥9/12 negatives: REFUTED — the refutation is *not*
+the bank model (banks are identical by construction on both arms); it would mean the
+occupancy gain does not convert against the instruction cost, i.e. the gu kernel at
+these shapes is issue-limited, not wave-limited. State that class explicitly in the
+report. If pf medians come out ≥ +bar with ≥9/12 positives: the occupancy conversion
+wins and the instruction cost is acceptable — a SHIP-relevant result despite the
+deviation from the design's tier-8 prediction.
 
 ## 3. Pre-card gates (status at write time; final numbers pasted in REPORT.md)
 
@@ -68,17 +84,25 @@ wave-count-limited. State that class explicitly in the report.
 3. **ISA check** (`work/isa_xor_check.py`, bounded backward dataflow trace):
    **56/56** `ds_load_b128`+`ds_store_b128` swizzled accesses carry XOR-derived vaddr;
    the 4 NO-XOR are exactly the inv_view drain stores. 34 `v_xor_b32` survive CSE over
-   6 AND-7 mask producers. The address arithmetic is loop-invariant and was **hoisted
-   out of the K-step loop** (the XOR cluster sits at 0x1190–0x125C, before the loop);
-   nothing was folded away. Bank behaviour depends on the per-access physical address,
-   not on where the arithmetic executes — hoisting does not change the answer, and is
-   stated here because the task asked for it.
+   6 AND-7 mask producers. Structure (address-ordered): the 8 swizzled stores and their
+   27 XORs sit in the prologue (0x1190–0x125C, before the first ds at 0x14D4); the 48
+   b128 loads sit in the K-loop region (0x1A50–0x1E8C, interleaved with the 32 wmma at
+   0x1B3C–0x1F14) and their mask (0x19EC) + 7 block XORs (0x1A10–0x1CC8) are **inside**
+   that region — the load-side address adds re-execute per K step. Bank behaviour is
+   unaffected by where the arithmetic executes (the physical address per access is the
+   same); the instruction cost is real and is quantified by the emulator counters (5),
+   which the task's "moved it out of the loop, say so" clause requires me to report:
+   part of the swizzle arithmetic is in the loop, and it costs +32.7 % wave instructions.
 4. **Chain gate** (emulator, gfx1151, fixtures sha-identical to the committed base run):
-   F1+F2 both ACCEPT, 9/9 controls REFUSE, all stage outputs **byte-identical to the
-   base run** (previous window: A 40/40, B 96/96 files). S2 emulator stats must equal
-   base's (observed mid-run: out=13/1149696 exact=1113943 max_abs=0.75, identical).
-5. **Emulator counters**: base vs swz64, one dispatch each, identical inputs (chain
-   F1/S2 case), fresh plugin-out per arm (`work/run_counters.sh`, adapted).
+   F1+F2 both ACCEPT, 9/9 controls REFUSE, **142/142 stage output files byte-identical
+   to the committed base run** (previous window counted per variant run: A 40/40,
+   B 96/96; this run covers both fixtures in one pass). S2 emulator stats equal base's
+   (out=13/1149696 exact=1113943 max_abs=0.75, identical coverage).
+5. **Emulator counters** (`counter/{base,swz64}-S2.counters.json`, chain F1/S2 case,
+   144 wg × 8 waves both arms): wave_instructions **+32.7 %**, vector +55.4 %,
+   control +33.6 %, scalar +0.5 %; **matrix and lds families unchanged**; vgprs
+   152 → 208 (matches the compile report); wall_seconds_host_sim 17.01 → 18.05 (host
+   simulation time, not a device claim).
 
 ## 4. Window protocol (mechanism unchanged from the completed lds window)
 
