@@ -1,0 +1,62 @@
+{
+ "schema": "fp4v-chain-run/1",
+ "lane": "apu-kv-fp4v-20261209",
+ "arm": "fp4v-L7-identity",
+ "run_dir": "work/l1/runs/chain3/fp4v-L7-identity",
+ "run_record": "work/l1/runs/chain3/fp4v-L7-identity/chain3_results.json",
+ "run_record_sha256": "498e2244460d438ef6a9fbcfe043163747194f4bbecc4d111ada18eb01ac828b",
+ "kernel_map": "work/l1/kernel-map.fp4v-own.json",
+ "program": "work/out/llm.fp4v-own.loom",
+ "program_sha256": "54d9c8366011fa5fb7d8ac8691222bb16f2466cf83eab8bf3b96aaab858b4ec3",
+ "hsaco_sha256": {
+  "kv_prep_store": "986505a82c78c236e35a4a4f5abb07f38adb32da3f4c441a93f39f0939d95a91",
+  "far_zero": "ede5a01c0a9bea0c7aa4483e73239d764691a943ded87b721f2d72a96bd5beac",
+  "far": "1ee221ca911bdf900519a474ecf2721d2c09f64394a13914dfdaf17349a4ac2b",
+  "ts2": "cf197c8c1b6c30f7486096883cfe14b96c546b03f37312c53da2fb8f01c19df7"
+ },
+ "compile": "gfx1151, hrx-loom 0.3.0 SDK loom-compile; work/compile-fp4v/*.hsaco + *.report.json, all status OK (records/compile-fp4v.md)",
+ "arena_bytes": 11305408,
+ "arena_row_model": "pair_record 1104 B (K 512 payload + 8 e8m0 + 8 pad | V 512 payload + 64 e8m0), addressing g_kv_offset8 (work/l1/gen_inputs.py pair_record entry point)",
+ "writer": {
+  "n": 11305408,
+  "n_exact": 11305408,
+  "n_diff": 0,
+  "max_byte_delta": 0,
+  "sha256_writeback": "31c746bdc5fe7816169989d8384f7441c7e9f36acfdd42efc50f643fe6340d9c",
+  "sha256_expected": "31c746bdc5fe7816169989d8384f7441c7e9f36acfdd42efc50f643fe6340d9c",
+  "slots_exact": 256,
+  "slots_total": 256,
+  "decoded_max_abs": 0.0,
+  "verdict": "BYTE-EXACT against the host model (gen_inputs pair_record build); the 944 B/record double-write of the predecessor lane is gone (intra-record steps halved, K and V halves written once each)"
+ },
+ "far": {
+  "out": {"n": 393216, "max_abs": 0.0009765625, "n_over_1e-3": 0, "n_over_1e-2": 0,
+           "sha256": "aa6fed1d08905433250a016628dabeac3b4bee4f7d5350c9146978e39c1467f5"},
+  "far_m": {"n": 3072, "max_abs": 0.001953125, "n_over_1e-3": 1, "n_over_1e-2": 0,
+            "sha256": "589dc6604575478076fe1a0bc18977d7a89cb715a4fd0fd048a033bd5681d201"},
+  "far_l": {"n": 3072, "max_abs": 0.0002117156982421875, "n_over_1e-3": 0, "n_over_1e-2": 0,
+            "sha256": "b72150288caf9f81906a3a86b7960a45daa63eefd7f26e53890f1f84d4490feb"},
+  "far_end": {"n": 128, "n_exact": 128, "max_abs": 0.0,
+              "sha256": "8fccf3dbfc9638efdf18b7bafb0fe98f29da368043db47eeb50c73beeed4aa73"}
+ },
+ "ts2": {
+  "out": {"n": 393216, "max_abs": 156.1607666015625, "n_over_1e-3": 664, "n_over_1e-2": 357,
+          "sha256": "80ad6f910a7e60d9a9c2502248e300eb009717aac8ce78ccb0348644d0df0ace"}
+ },
+ "inherited_thresholds": {
+  "source": "work/l1/chain_metric.py THRESH (calibrated on the fp8-draw controls: good arms 8.12e-4/8.43e-4, known-bad layout split 3.079)",
+  "far.out": "max_abs <= 5.0e-2",
+  "far.far_m": "max_abs <= 1.0e-3",
+  "far.far_l": "max_abs <= 1.0e-2",
+  "far.far_end": "exact",
+  "ts2.out": "max_abs <= 5.0e-3 and n_gt_1e-2 == 0"
+ },
+ "verdict_vs_inherited_thresholds": {
+  "far.out": "within (9.77e-4 <= 5e-2)",
+  "far.far_m": "1.95e-3 > 1e-3 -- one f32 ulp of the staged log2 max: the fp4 draw's e8m0 scale bytes make scores ~1e4, where f32 ulp is 1-2e-3, not ~6e-5 as in the fp8 draw (scores ~500); decomposition in ts2-ref-degeneracy.json model.far_m_f32_ulp_check",
+  "far.far_l": "within (2.12e-4 <= 1e-2)",
+  "far.far_end": "within (128/128 exact)",
+  "ts2.out": "156.16 > 5e-3, 357 > 0 -- NOT a kernel defect: the device output matches the pipeline-exact f64 model to 0.149 (0.1%) over all 393,216 elements; the 156.16 is the inherited att_reference's score-rounding artifact at 11 near-degenerate (t,qh) of this draw. records/ts2-ref-degeneracy.json + ts2-ref-degeneracy.md"
+ },
+ "note": "The chain-contract oracle (chain-gate.py cm.chain_expectations) decodes the arena at fp8 geometry (1024 B/plane, e4m3 carrier); this arm's arena is the 1104 B pair-record model, so the arm is scored by chain3's own fp4_record expectation (kernel-map value_model=fp4_record), as the predecessor lane's arms were. The fp4v arm is the first fp4 arm whose writer is byte-exact, so its readers' input is the record the writers stored -- the arena is readable."
+}

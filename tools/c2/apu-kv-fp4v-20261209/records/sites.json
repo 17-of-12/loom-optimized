@@ -1,0 +1,96 @@
+{
+ "addresser": {
+  "dim_stride_bytes": 8,
+  "head_stride_bytes": 128,
+  "k_load_delta_bytes": 64,
+  "kv_gap": 528,
+  "page_bytes": 17664,
+  "pair_half": 552,
+  "pos_bytes": 1104
+ },
+ "addresser_source": "the def's own inline addresser (records/kv-sites table: calls_g_kv_offset8 = 0 for this kernel.def)",
+ "arithmetic": {
+  "fp4_values_in_one_view": 16,
+  "fp8_view_values": 8,
+  "k_arm_max_byte": 1024,
+  "k_arm_spill": 496,
+  "k_half": {
+   "bytes": 528,
+   "carrier": 1024,
+   "carrier_end": 1024,
+   "off": 0,
+   "spill_into_v_half": 496
+  },
+  "record_bytes": 1104,
+  "two_carriers_vs_record": 944,
+  "v_arm_second_load": 1632,
+  "v_half": {
+   "bytes": 576,
+   "carrier": 1024,
+   "carrier_end": 1552,
+   "off": 528,
+   "past_record_end": 448
+  },
+  "verdict": "one view cannot carry both planes"
+ },
+ "gen_inputs_crosscheck": {
+  "k_bytes": 528,
+  "k_carrier": 1024,
+  "source": "work/l1/gen_inputs.kv_addressing",
+  "v_bytes": 576,
+  "v_carrier": 1024
+ },
+ "kernel": "g_ink_attention_flash2_far",
+ "kernel_lines": [
+  1043,
+  1635
+ ],
+ "lines_after": 110353,
+ "lines_before": 110335,
+ "out": "/home/austinsr/wt/fp4b3/tools/c2/apu-kv-fp4b3-20261209/work/out/llm.fp4b3-far2v.loom",
+ "out_sha256": "565b74dee4640d227a2b279c7b84ab27dde6261bc30d7517f8ec50194f451a85",
+ "program": "/home/austinsr/wt/fp4b3/tools/c2/apu-kv-fp4b3-20261209/work/out/llm.fp4f-final.loom",
+ "program_sha256": "dc22eaf78f55c354145f5422353a2135e0b067e90e3ad20c36be450e84d85206",
+ "sites": [
+  {
+   "line": 1315,
+   "load_line": 1317,
+   "load_text": "%pr0_8 = vector.load %lv0_pro[%c0] : view<8xf8E4M3> -> vector<8xf8E4M3>",
+   "offset_symbol": "%la0_pro",
+   "plane": "both",
+   "symbol": "%lv0_pro",
+   "via": "arith(%ld_base0:arith(%ld_plane_off:select(%k_plane_off:table(g_ink_attention_flash2_far),%v_plane_off:table(g_ink_attention_flash2_far))@1224,%ld_bo0:select(%k_bo0:name(%k_bo0)@1203,%v_bo0:name(%v_bo0)@1221)@1226)@1227)@1313",
+   "view_type": "view<8xf8E4M3>"
+  },
+  {
+   "line": 1316,
+   "load_line": 1319,
+   "load_text": "%pr1_8 = vector.load %lv1_pro[%c0] : view<8xf8E4M3> -> vector<8xf8E4M3>",
+   "offset_symbol": "%la1_pro",
+   "plane": "both",
+   "symbol": "%lv1_pro",
+   "via": "arith(%la0_pro:arith(%ld_base0:arith(%ld_plane_off:select(%k_plane_off:table(g_ink_attention_flash2_far),%v_plane_off:table(g_ink_attention_flash2_far))@1224,%ld_bo0:select(%k_bo0:name(%k_bo0)@1203,%v_bo0:name(%v_bo0)@1221)@1226)@1227)@1313,%ld_d1:table(g_ink_attention_flash2_far))@1314",
+   "view_type": "view<8xf8E4M3>"
+  },
+  {
+   "line": 1443,
+   "load_line": 1445,
+   "load_text": "%nr0_8 = vector.load %lv0_nxt[%c0] : view<8xf8E4M3> -> vector<8xf8E4M3>",
+   "offset_symbol": "%la0_nxt",
+   "plane": "both",
+   "symbol": "%lv0_nxt",
+   "via": "arith(%ld_base0:arith(%ld_plane_off:select(%k_plane_off:table(g_ink_attention_flash2_far),%v_plane_off:table(g_ink_attention_flash2_far))@1224,%ld_bo0:select(%k_bo0:name(%k_bo0)@1203,%v_bo0:name(%v_bo0)@1221)@1226)@1227)@1441",
+   "view_type": "view<8xf8E4M3>"
+  },
+  {
+   "line": 1444,
+   "load_line": 1447,
+   "load_text": "%nr1_8 = vector.load %lv1_nxt[%c0] : view<8xf8E4M3> -> vector<8xf8E4M3>",
+   "offset_symbol": "%la1_nxt",
+   "plane": "both",
+   "symbol": "%lv1_nxt",
+   "via": "arith(%la0_nxt:arith(%ld_base0:arith(%ld_plane_off:select(%k_plane_off:table(g_ink_attention_flash2_far),%v_plane_off:table(g_ink_attention_flash2_far))@1224,%ld_bo0:select(%k_bo0:name(%k_bo0)@1203,%v_bo0:name(%v_bo0)@1221)@1226)@1227)@1441,%ld_d1:table(g_ink_attention_flash2_far))@1442",
+   "view_type": "view<8xf8E4M3>"
+  }
+ ]
+}
