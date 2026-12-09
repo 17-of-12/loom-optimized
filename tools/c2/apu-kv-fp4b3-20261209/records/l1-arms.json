@@ -1,0 +1,170 @@
+{
+ "schema": "fp4f-l1-arms/1",
+ "lane": "apu-kv-fp4f-20261209",
+ "harness": "work/l1 (copied forward from tools/c2/apu-l1-harness-20261206/work; gen_inputs.py carries the fp4f rules, see its arena_elem/shape_table/make_arrays comments)",
+ "harness_sha256": {
+  "gen_inputs.py": "b71090e3c22a54c0b5ac84407fbcc4d2c8ce933e2700f4c9b9e5e4f2db8095b3",
+  "chain3.py": "de3f5d7f9636a19120dba7f1e97b9c65a9214ab877090254d45341b1e626970b",
+  "bounds.py": "90dbf61c6e3a6b82862191a7657b3bcea8b39fc48db1946f084b2219a58e43b3",
+  "chain-gate.py": "789264b6df0367b9b7ce7446d2d12ec27de3358ec529e1c683017047169711a9",
+  "oracle.py": "88829e71fbb8882ac135e7bf239da4097259a0820e145bbe5c188a0be898346b"
+ },
+ "arms": [
+  {
+   "arm": "A-own-geometry",
+   "map": "work/l1/kernel-map.fp4f-own.json",
+   "target_program_sha256": "dc22eaf78f55c354145f5422353a2135e0b067e90e3ad20c36be450e84d85206",
+   "command": "python3 chain3.py --mode program --kernel-map kernel-map.fp4f-own.json --layer 7",
+   "verdict": "REFUSED",
+   "refusal": "gen_inputs: REFUSE: ARENA_ROW_MODEL: a plane row is 1104 B of i8 = 1104 values but the fixture models KVH x D = 8 x 128 = 1024; the fp4 record layout (K 528 B = 512 payload + 8 e8m0 + 8 pad, V 576 B = 512 payload + 64 e8m0, @g_kv_offset8) has no host representation",
+   "why": "the fixture's host model of a pool row is KVH x D elements of the arena element type (1,024 B for fp8, 2,048 B for f16). The fp4 row is 512 packed payload bytes + scale bytes, and oracle.py has no packed-e2m1 host decode, so the chain cannot be built or scored for an fp4 program. Recorded, not faked.",
+   "geometries": {
+    "program": "/home/austinsr/wt/fp4f/tools/c2/apu-kv-fp4f-20261209/work/out/llm.fp4f-final.loom",
+    "program_sha256": "dc22eaf78f55c354145f5422353a2135e0b067e90e3ad20c36be450e84d85206",
+    "geometries": {
+     "kv_prep_store": {
+      "pos_bytes": 1104,
+      "arena_elem": "i8",
+      "row_bytes": 1104,
+      "view_bytes": 1024
+     },
+     "far": {
+      "pos_bytes": 1104,
+      "arena_elem": "f8E4M3",
+      "row_bytes": 1104,
+      "view_bytes": 8
+     },
+     "ts2": {
+      "pos_bytes": 1104,
+      "arena_elem": "i8",
+      "row_bytes": 1104,
+      "view_bytes": 1024
+     }
+    }
+   }
+  },
+  {
+   "arm": "B-fp8-reader-arena",
+   "map": "work/l1/kernel-map.fp4f-rfp8.json",
+   "target_program_sha256": "dc22eaf78f55c354145f5422353a2135e0b067e90e3ad20c36be450e84d85206",
+   "reader_program": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/llm.rebase-fp8.honest.loom",
+   "reader_kernels": [
+    "far",
+    "ts2"
+   ],
+   "command": "python3 chain3.py --mode program --kernel-map kernel-map.fp4f-rfp8.json --layer 7",
+   "verdict": "REFUSED",
+   "refusal": "gen_inputs: REFUSE: ARENA_ROW_MODEL: (same string as arm A -- the writer table is built first, so the row model fires before the reader-arena comparison)",
+   "second_order": "had the writer table built, the reader arm is itself a refusal: pb_r=1024 vs pb_w=1104 gives reader arena (2*7+2)*1280*1024 = 20,971,520 B < the writer's writeback (2*7+2)*1280*1104 = 22,609,920 B, which chain3 refuses with 'reader arena 20971520 smaller than the writer's writeback 22609920'. The geometry gate already states the same fact (records/gate-deployed-vs-fp4-storage.json: program [1024, 2048] vs storage [1104, 2048]).",
+   "geometries_reader": {
+    "program": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/llm.rebase-fp8.honest.loom",
+    "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "geometries": {
+     "kv_prep_store": {
+      "pos_bytes": 1024,
+      "arena_elem": "f8E4M3",
+      "row_bytes": 1024,
+      "view_bytes": 1024
+     },
+     "far": {
+      "pos_bytes": 1024,
+      "arena_elem": "f8E4M3",
+      "row_bytes": 1024,
+      "view_bytes": 8
+     },
+     "ts2": {
+      "pos_bytes": 1024,
+      "arena_elem": "f8E4M3",
+      "row_bytes": 1024,
+      "view_bytes": 1024
+     }
+    }
+   }
+  },
+  {
+   "arm": "R-reference-own-geometry",
+   "map": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/kernel-map.l1.json",
+   "target_program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "command": "python3 chain3.py --mode program --kernel-map <rebase-fp8-honest map> --layer 7 --out work/l1/runs/chain3/rebase-fp8-honest-L7-identity... ; chain-gate.py --mode program --kernel-map <same> --layer 7 --run-dir <that run> --json ...",
+   "verdict": "ACCEPT",
+   "gate": "chain-gate/1 VERDICT: ACCEPT -- far.out ACCEPT max_abs 0.01466 (<=0.05); far.far_m ACCEPT 3.815e-06 (<=1e-3); far.far_l ACCEPT 5.493e-04 (<=1e-2); far.far_end ACCEPT exact 128/128; ts2.out ACCEPT max_abs 8.426e-04 (<=5e-3), n_gt_1e-2 0; writer byte-exact ACCEPT 20971520/20971520 (slots 256/256, decoded_max_abs 0.0)",
+   "run_record": "work/l1/runs/chain3/rebase-fp8-honest-L7-identity.chain3_results.json",
+   "gate_record": "work/l1/runs/chain3/rebase-fp8-honest-L7-identity.gate.json",
+   "harness_change_proven": "the run record from this lane's harness copy differs from the shared harness's run of the same map in EXACTLY the two keys the change adds (shape.arena_elem_all, shape.arena_elem_bytes); every other value is identical (203 keys compared, 0 value diffs) -> the fp4f harness rules are behaviour-preserving for a single-element program.",
+   "geometries": {
+    "program": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/llm.rebase-fp8.honest.loom",
+    "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "geometries": {
+     "kv_prep_store": {
+      "pos_bytes": 1024,
+      "arena_elem": "f8E4M3",
+      "row_bytes": 1024,
+      "view_bytes": 1024
+     },
+     "far": {
+      "pos_bytes": 1024,
+      "arena_elem": "f8E4M3",
+      "row_bytes": 1024,
+      "view_bytes": 8
+     },
+     "ts2": {
+      "pos_bytes": 1024,
+      "arena_elem": "f8E4M3",
+      "row_bytes": 1024,
+      "view_bytes": 1024
+     }
+    }
+   }
+  }
+ ],
+ "per_kernel_geometries": {
+  "retyped_fp4f": {
+   "program": "/home/austinsr/wt/fp4f/tools/c2/apu-kv-fp4f-20261209/work/out/llm.fp4f-final.loom",
+   "program_sha256": "dc22eaf78f55c354145f5422353a2135e0b067e90e3ad20c36be450e84d85206",
+   "geometries": {
+    "kv_prep_store": {
+     "pos_bytes": 1104,
+     "arena_elem": "i8",
+     "row_bytes": 1104,
+     "view_bytes": 1024
+    },
+    "far": {
+     "pos_bytes": 1104,
+     "arena_elem": "f8E4M3",
+     "row_bytes": 1104,
+     "view_bytes": 8
+    },
+    "ts2": {
+     "pos_bytes": 1104,
+     "arena_elem": "i8",
+     "row_bytes": 1104,
+     "view_bytes": 1024
+    }
+   }
+  },
+  "reference_fp8": {
+   "program": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/llm.rebase-fp8.honest.loom",
+   "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "geometries": {
+    "kv_prep_store": {
+     "pos_bytes": 1024,
+     "arena_elem": "f8E4M3",
+     "row_bytes": 1024,
+     "view_bytes": 1024
+    },
+    "far": {
+     "pos_bytes": 1024,
+     "arena_elem": "f8E4M3",
+     "row_bytes": 1024,
+     "view_bytes": 8
+    },
+    "ts2": {
+     "pos_bytes": 1024,
+     "arena_elem": "f8E4M3",
+     "row_bytes": 1024,
+     "view_bytes": 1024
+    }
+   }
+  }
+ }
+}

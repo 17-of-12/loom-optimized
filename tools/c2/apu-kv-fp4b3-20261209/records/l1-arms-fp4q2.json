@@ -1,0 +1,672 @@
+{
+ "schema": "fp4q2-l1-arms/1",
+ "lane": "apu-kv-fp4q-20261209",
+ "predecessor_lane": "apu-kv-fp4f-20261209 (commit 5abff84, merged; work/l1 and records/ copied forward)",
+ "harness_change": {
+  "summary": "one row model in gen_inputs (single `half()` accessor for the two addressing models), and the oracle's fp4 answers; see the file comments",
+  "changed_files": {
+   "gen_inputs.py": "f7488de17106665264463eaeda1ab756c3772e3515662e74648aa9dfc59b5703",
+   "oracle.py": "15b66abbc15b25943c76baa630cd32673aba28adafa6aa88f695cdc3954ecd30",
+   "chain3.py": "002aa70c9661b766f6f574e2ffcaf1001f92aa97a117de961f83c4cf8d8274b8",
+   "bounds.py": "5405bca45c1ae18c3066892174c717e973c8020645f5578c9ddc2dd860eb120f"
+  },
+  "unchanged_files": {
+   "chain-gate.py": "789264b6df0367b9b7ce7446d2d12ec27de3358ec529e1c683017047169711a9",
+   "chain_metric.py": "89e0ee5900b758984b75335df06a04badb247d235e5c19dfd56005521426ecd5",
+   "controls.py": "f20aa1400fb4e48393a0b36d78387af725e14bd2a1bd7b68e90af6de3dba476f"
+  },
+  "carried_from_predecessor": {
+   "record": "records/l1-arms.json (schema fp4f-l1-arms/1)",
+   "arms_A_and_B_were": "both REFUSED with `ARENA_ROW_MODEL` -- the fixture had no host representation for an fp4 position record; they now run"
+  }
+ },
+ "maps": {
+  "own": {
+   "file": "work/l1/kernel-map.fp4q2-own.json",
+   "name": "fp4q2",
+   "program": "/home/austinsr/wt/fp4q2/tools/c2/apu-kv-fp4q-20261209/work/out/llm.fp4f-final.loom",
+   "program_sha256": "dc22eaf78f55c354145f5422353a2135e0b067e90e3ad20c36be450e84d85206",
+   "hsaco_dir": "/home/austinsr/wt/fp4q2/tools/c2/apu-kv-fp4q-20261209/work/compile1151"
+  },
+  "rfp8": {
+   "file": "work/l1/kernel-map.fp4q2-rfp8.json",
+   "name": "fp4q2-rfp8",
+   "program": "/home/austinsr/wt/fp4q2/tools/c2/apu-kv-fp4q-20261209/work/out/llm.fp4f-final.loom",
+   "program_sha256": "dc22eaf78f55c354145f5422353a2135e0b067e90e3ad20c36be450e84d85206",
+   "hsaco_dir": "/home/austinsr/wt/fp4q2/tools/c2/apu-kv-fp4q-20261209/work/compile1151"
+  },
+  "ref": {
+   "file": "work/l1/kernel-map.ref.json",
+   "name": "rebase-fp8-honest",
+   "copied_from": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/kernel-map.l1.json",
+   "program": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/llm.rebase-fp8.honest.loom",
+   "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3"
+  }
+ },
+ "arms": [
+  {
+   "arm": "fp4q2",
+   "map": "l1/kernel-map.fp4q2-own.json",
+   "run_record": "l1/runs/chain3/fp4q2-L7-identity/chain3_results.json",
+   "command": "python3 chain3.py --mode program --kernel-map kernel-map.fp4q2-own.json --layer 7 --page-map identity",
+   "shape": {
+    "pool": 1280,
+    "layer": 7,
+    "pos_bytes": 1104,
+    "addressing_model": "pair_record",
+    "addressing": "index.div %plane, %c2 then index.madd %pair, %pool, %slot",
+    "kv_gap": 528,
+    "plane_halves": {
+     "k": {
+      "off": 0,
+      "bytes": 528,
+      "payload": 512,
+      "scale": 8,
+      "group": 128,
+      "carrier": 1024
+     },
+     "v": {
+      "off": 528,
+      "bytes": 576,
+      "payload": 512,
+      "scale": 64,
+      "group": 16,
+      "carrier": 1024
+     }
+    },
+    "kernels": []
+   },
+   "reader_arena": {
+    "size_bytes": 11305408,
+    "plane_bytes_reader": 1104,
+    "writer_reachable_max": 11305407
+   },
+   "stages": {
+    "writer": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_kv_prep_store grid=[128,1,1] block=[256,1,1] args=9",
+     "score": {
+      "n": 11305408,
+      "n_exact": 11258587,
+      "n_diff": 46821,
+      "max_byte_delta": 193,
+      "sha256_writeback": "3cbcbcd1eea0a82bf4451c716c508b0c44e8579b3a4bdadfe0c9c4f4a07c9036",
+      "sha256_expected": "cb1399eaf74bba27434bed5f5f090f2e3f010c89903c92d03c44662008e6fa6a",
+      "slots_exact": 107,
+      "slots_total": 256,
+      "decoded_max_abs": 6.375,
+      "plane_windows_vs_reader_fp8": [
+       {
+        "plane": 14,
+        "writer_window": [
+         19783680,
+         21196800
+        ],
+        "reader_window": [
+         19783680,
+         21196800
+        ],
+        "overlap_bytes": 1413120
+       },
+       {
+        "plane": 15,
+        "writer_window": [
+         21196800,
+         22609920
+        ],
+        "reader_window": [
+         21196800,
+         22609920
+        ],
+        "overlap_bytes": 1413120
+       }
+      ]
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    },
+    "far_zero": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_far_zero grid=[1,1,1] block=[256,1,1] args=2",
+     "score": {
+      "n_exact": 128,
+      "n": 128,
+      "sha256": "076a27c79e5ace2a3d47f9dd2e83e4ff6ea8872b3c2218f66c92b89b55f36560"
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    },
+    "far": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_attention_flash2_far grid=[8,8,1] block=[768,1,1] args=13",
+     "score": {
+      "out": {
+       "n": 393216,
+       "n_exact": 240020,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 49152,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": NaN,
+       "mean_abs": NaN,
+       "max_rel": NaN,
+       "n_over_1e-3": 1138,
+       "n_over_1e-2": 622,
+       "sha256": "d69d83674d43808f37fd045e7255d4da67f79b22a700df01f06129a2d042f13c"
+      },
+      "far_m": {
+       "n": 3072,
+       "n_exact": 121,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 0,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": 1931.694580078125,
+       "mean_abs": 37.959382678071655,
+       "max_rel": 1.136816324382152,
+       "n_over_1e-3": 327,
+       "n_over_1e-2": 241,
+       "sha256": "e40b1a76327d02303eca9eeb1ae4a2980787a0d29875304d1b3f9228a8626770"
+      },
+      "far_l": {
+       "n": 3072,
+       "n_exact": 2595,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 384,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": NaN,
+       "mean_abs": NaN,
+       "max_rel": NaN,
+       "n_over_1e-3": 11,
+       "n_over_1e-2": 5,
+       "sha256": "f838d631fad5bd4fb5450b8b2eb984dc71c439928212b935a1adebd54938b0fe"
+      },
+      "far_end": {
+       "n": 128,
+       "n_exact": 128,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 0,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": 0.0,
+       "mean_abs": 0.0,
+       "max_rel": 0.0,
+       "n_over_1e-3": 0,
+       "n_over_1e-2": 0,
+       "sha256": "8fccf3dbfc9638efdf18b7bafb0fe98f29da368043db47eeb50c73beeed4aa73"
+      }
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    },
+    "ts2": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_attention_flash2_ts2 grid=[8,8,1] block=[192,1,1] args=18",
+     "score": {
+      "out": {
+       "n": 393216,
+       "n_exact": 155815,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 49152,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": NaN,
+       "mean_abs": NaN,
+       "max_rel": NaN,
+       "n_over_1e-3": 3366,
+       "n_over_1e-2": 1409,
+       "sha256": "00fb69f0c20dfd303d544a17cd292c3989bac3fde5fd3e9dc7569d384850e0ef"
+      }
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    }
+   },
+   "map_kernels": {
+    "kv_prep_store": "g_ink_kv_prep_store",
+    "far_zero": "g_ink_far_zero",
+    "far": "g_ink_attention_flash2_far",
+    "ts2": "g_ink_attention_flash2_ts2"
+   },
+   "geometries": {
+    "far": {
+     "pos_bytes": 1104,
+     "arena_elem": "f8E4M3",
+     "row_bytes": 1104,
+     "view_bytes": 8
+    },
+    "far_zero": {
+     "error": "BoundsRefusal: UNPARSABLE_PROGRAM: g_ink_far_zero: no %pos_bytes constant in its body"
+    },
+    "kv_prep_store": {
+     "pos_bytes": 1104,
+     "arena_elem": "i8",
+     "row_bytes": 1104,
+     "view_bytes": 1024
+    },
+    "ts2": {
+     "pos_bytes": 1104,
+     "arena_elem": "i8",
+     "row_bytes": 1104,
+     "view_bytes": 1024
+    }
+   }
+  },
+  {
+   "arm": "fp4q2-rfp8",
+   "map": "l1/kernel-map.fp4q2-rfp8.json",
+   "run_record": "l1/runs/chain3/fp4q2-rfp8-L7-identity/chain3_results.json",
+   "command": "python3 chain3.py --mode program --kernel-map kernel-map.fp4q2-rfp8.json --layer 7 --page-map identity",
+   "shape": {
+    "pool": 1280,
+    "layer": 7,
+    "pos_bytes": 1104,
+    "addressing_model": "pair_record",
+    "addressing": "index.div %plane, %c2 then index.madd %pair, %pool, %slot",
+    "kv_gap": 528,
+    "plane_halves": {
+     "k": {
+      "off": 0,
+      "bytes": 528,
+      "payload": 512,
+      "scale": 8,
+      "group": 128,
+      "carrier": 1024
+     },
+     "v": {
+      "off": 528,
+      "bytes": 576,
+      "payload": 512,
+      "scale": 64,
+      "group": 16,
+      "carrier": 1024
+     }
+    },
+    "kernels": []
+   },
+   "reader_arena": {
+    "size_bytes": 11305408,
+    "plane_bytes_reader": 1104,
+    "writer_reachable_max": 11305407
+   },
+   "stages": {
+    "writer": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_kv_prep_store grid=[128,1,1] block=[256,1,1] args=9",
+     "score": {
+      "n": 11305408,
+      "n_exact": 11268726,
+      "n_diff": 36682,
+      "max_byte_delta": 194,
+      "sha256_writeback": "597b194ffea5abd2c3c00cae915dde7c2068c6f60f7b7ffe55251fa475231c16",
+      "sha256_expected": "cb1399eaf74bba27434bed5f5f090f2e3f010c89903c92d03c44662008e6fa6a",
+      "slots_exact": 84,
+      "slots_total": 256,
+      "decoded_max_abs": 6.375,
+      "plane_windows_vs_reader_fp8": [
+       {
+        "plane": 14,
+        "writer_window": [
+         19783680,
+         21196800
+        ],
+        "reader_window": [
+         19783680,
+         21196800
+        ],
+        "overlap_bytes": 1413120
+       },
+       {
+        "plane": 15,
+        "writer_window": [
+         21196800,
+         22609920
+        ],
+        "reader_window": [
+         21196800,
+         22609920
+        ],
+        "overlap_bytes": 1413120
+       }
+      ]
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    },
+    "far_zero": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_far_zero grid=[1,1,1] block=[256,1,1] args=2",
+     "score": {
+      "n_exact": 128,
+      "n": 128,
+      "sha256": "076a27c79e5ace2a3d47f9dd2e83e4ff6ea8872b3c2218f66c92b89b55f36560"
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    },
+    "far": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_attention_flash2_far grid=[8,8,1] block=[768,1,1] args=13",
+     "score": {
+      "out": {
+       "n": 393216,
+       "n_exact": 240020,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 49152,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": NaN,
+       "mean_abs": NaN,
+       "max_rel": NaN,
+       "n_over_1e-3": 1138,
+       "n_over_1e-2": 622,
+       "sha256": "d69d83674d43808f37fd045e7255d4da67f79b22a700df01f06129a2d042f13c"
+      },
+      "far_m": {
+       "n": 3072,
+       "n_exact": 121,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 0,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": 1931.694580078125,
+       "mean_abs": 37.959382678071655,
+       "max_rel": 1.136816324382152,
+       "n_over_1e-3": 327,
+       "n_over_1e-2": 241,
+       "sha256": "e40b1a76327d02303eca9eeb1ae4a2980787a0d29875304d1b3f9228a8626770"
+      },
+      "far_l": {
+       "n": 3072,
+       "n_exact": 2595,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 384,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": NaN,
+       "mean_abs": NaN,
+       "max_rel": NaN,
+       "n_over_1e-3": 11,
+       "n_over_1e-2": 5,
+       "sha256": "f838d631fad5bd4fb5450b8b2eb984dc71c439928212b935a1adebd54938b0fe"
+      },
+      "far_end": {
+       "n": 128,
+       "n_exact": 128,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 0,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": 0.0,
+       "mean_abs": 0.0,
+       "max_rel": 0.0,
+       "n_over_1e-3": 0,
+       "n_over_1e-2": 0,
+       "sha256": "8fccf3dbfc9638efdf18b7bafb0fe98f29da368043db47eeb50c73beeed4aa73"
+      }
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    },
+    "ts2": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_attention_flash2_ts2 grid=[8,8,1] block=[192,1,1] args=18",
+     "score": {
+      "out": {
+       "n": 393216,
+       "n_exact": 155815,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 49152,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": NaN,
+       "mean_abs": NaN,
+       "max_rel": NaN,
+       "n_over_1e-3": 3366,
+       "n_over_1e-2": 1409,
+       "sha256": "00fb69f0c20dfd303d544a17cd292c3989bac3fde5fd3e9dc7569d384850e0ef"
+      }
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    }
+   },
+   "map_kernels": {
+    "kv_prep_store": "g_ink_kv_prep_store",
+    "far_zero": "g_ink_far_zero",
+    "far": "g_ink_attention_flash2_far",
+    "ts2": "g_ink_attention_flash2_ts2"
+   },
+   "geometries": {
+    "far": {
+     "pos_bytes": 1104,
+     "arena_elem": "f8E4M3",
+     "row_bytes": 1104,
+     "view_bytes": 8
+    },
+    "far_zero": {
+     "error": "BoundsRefusal: UNPARSABLE_PROGRAM: g_ink_far_zero: no %pos_bytes constant in its body"
+    },
+    "kv_prep_store": {
+     "pos_bytes": 1104,
+     "arena_elem": "i8",
+     "row_bytes": 1104,
+     "view_bytes": 1024
+    },
+    "ts2": {
+     "pos_bytes": 1104,
+     "arena_elem": "i8",
+     "row_bytes": 1104,
+     "view_bytes": 1024
+    }
+   }
+  },
+  {
+   "arm": "rebase-fp8-honest",
+   "map": "l1/kernel-map.ref.json",
+   "run_record": "l1/runs/chain3/rebase-fp8-honest-L7-identity/chain3_results.json",
+   "command": "python3 chain3.py --mode program --kernel-map kernel-map.ref.json --layer 7 --page-map identity",
+   "shape": {
+    "pool": 1280,
+    "layer": 7,
+    "pos_bytes": 1024,
+    "addressing_model": "plane_major",
+    "addressing": "index.madd %plane, %pool, %slot",
+    "kv_gap": null,
+    "plane_halves": {
+     "k": {
+      "off": 0,
+      "bytes": 1024,
+      "payload": 1024,
+      "scale": 0,
+      "group": 1,
+      "carrier": 1024
+     },
+     "v": {
+      "off": 0,
+      "bytes": 1024,
+      "payload": 1024,
+      "scale": 0,
+      "group": 1,
+      "carrier": 1024
+     }
+    },
+    "kernels": []
+   },
+   "reader_arena": {
+    "size_bytes": 20971520,
+    "plane_bytes_reader": 1024,
+    "writer_reachable_max": 20971519
+   },
+   "stages": {
+    "writer": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_kv_prep_store grid=[128,1,1] block=[256,1,1] args=9",
+     "score": {
+      "n": 20971520,
+      "n_exact": 20971520,
+      "n_diff": 0,
+      "max_byte_delta": 0,
+      "sha256_writeback": "f9bc4af6221a581d220089d6182fef8fc573bff283a026aea095ef389551878a",
+      "sha256_expected": "f9bc4af6221a581d220089d6182fef8fc573bff283a026aea095ef389551878a",
+      "slots_exact": 256,
+      "slots_total": 256,
+      "decoded_max_abs": 0.0,
+      "plane_windows_vs_reader_fp8": [
+       {
+        "plane": 14,
+        "writer_window": [
+         18350080,
+         19660800
+        ],
+        "reader_window": [
+         18350080,
+         19660800
+        ],
+        "overlap_bytes": 1310720
+       },
+       {
+        "plane": 15,
+        "writer_window": [
+         19660800,
+         20971520
+        ],
+        "reader_window": [
+         19660800,
+         20971520
+        ],
+        "overlap_bytes": 1310720
+       }
+      ]
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    },
+    "far_zero": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_far_zero grid=[1,1,1] block=[256,1,1] args=2",
+     "score": {
+      "n_exact": 128,
+      "n": 128,
+      "sha256": "076a27c79e5ace2a3d47f9dd2e83e4ff6ea8872b3c2218f66c92b89b55f36560"
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    },
+    "far": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_attention_flash2_far grid=[8,8,1] block=[768,1,1] args=13",
+     "score": {
+      "out": {
+       "n": 393216,
+       "n_exact": 24762,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 0,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": 0.014659881591796875,
+       "mean_abs": 9.516081907616028e-06,
+       "max_rel": 1.0535735293365456,
+       "n_over_1e-3": 581,
+       "n_over_1e-2": 54,
+       "sha256": "1e7eff9664357e7d16a1604c69eeb5228d608878c458631037c85121f7b61296"
+      },
+      "far_m": {
+       "n": 3072,
+       "n_exact": 1523,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 0,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": 3.814697265625e-06,
+       "mean_abs": 3.5118622084458667e-07,
+       "max_rel": 3.225195745192765e-07,
+       "n_over_1e-3": 0,
+       "n_over_1e-2": 0,
+       "sha256": "db919e07d451f19e28e3a26d4cfe671259a8b077633d27b981256bda69f31544"
+      },
+      "far_l": {
+       "n": 3072,
+       "n_exact": 340,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 0,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": 0.00054931640625,
+       "mean_abs": 1.1349446140229702e-05,
+       "max_rel": 2.6697513329534456e-06,
+       "n_over_1e-3": 0,
+       "n_over_1e-2": 0,
+       "sha256": "6d9e3bcc67a9575d724ffd5c599641464c5facb7adb273ddc894f1f5d7d7a7f0"
+      },
+      "far_end": {
+       "n": 128,
+       "n_exact": 128,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 0,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": 0.0,
+       "mean_abs": 0.0,
+       "max_rel": 0.0,
+       "n_over_1e-3": 0,
+       "n_over_1e-2": 0,
+       "sha256": "8fccf3dbfc9638efdf18b7bafb0fe98f29da368043db47eeb50c73beeed4aa73"
+      }
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    },
+    "ts2": {
+     "rc": 0,
+     "last": "harness: ok kernel=g_ink_attention_flash2_ts2 grid=[8,8,1] block=[192,1,1] args=18",
+     "score": {
+      "out": {
+       "n": 393216,
+       "n_exact": 1661,
+       "n_expected_nan": 0,
+       "n_got_nan_where_expected_number": 0,
+       "n_got_number_where_expected_nan": 0,
+       "max_abs": 0.0008425712585449219,
+       "mean_abs": 1.895380946328634e-05,
+       "max_rel": 18.82806500930201,
+       "n_over_1e-3": 0,
+       "n_over_1e-2": 0,
+       "sha256": "d6b1dd1ef7b477567d6e1b7a152413cda4b5e3fa0a07f90a144efd2564e772ed"
+      }
+     },
+     "max_offset": null,
+     "arena_bytes": null,
+     "verdict": null
+    }
+   },
+   "map_kernels": {
+    "kv_prep_store": "g_ink_kv_prep_store",
+    "far_zero": "g_ink_far_zero",
+    "far": "g_ink_attention_flash2_far",
+    "ts2": "g_ink_attention_flash2_ts2"
+   },
+   "geometries": {
+    "far": {
+     "pos_bytes": 1024,
+     "arena_elem": "f8E4M3",
+     "row_bytes": 1024,
+     "view_bytes": 8
+    },
+    "far_zero": {
+     "error": "BoundsRefusal: UNPARSABLE_PROGRAM: g_ink_far_zero: no %pos_bytes constant in its body"
+    },
+    "kv_prep_store": {
+     "pos_bytes": 1024,
+     "arena_elem": "f8E4M3",
+     "row_bytes": 1024,
+     "view_bytes": 1024
+    },
+    "ts2": {
+     "pos_bytes": 1024,
+     "arena_elem": "f8E4M3",
+     "row_bytes": 1024,
+     "view_bytes": 1024
+    }
+   }
+  }
+ ]
+}
