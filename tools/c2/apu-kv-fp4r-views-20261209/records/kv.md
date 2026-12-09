@@ -1,9 +1,9 @@
-# kv.md
+# kv7.md
 
 stage `kv`
 
-input  `llm.fp4r-k.loom` sha256 `dc4cc8e66b8a71b52ed5ae63890964198c1699f2265590ed955f441ff10e0899`
-output `llm.fp4r-kv.loom` sha256 `5a40e44ed6fc55bbc9e919c5c1240fffe93089a3941a0d7c12b871f1b587fc86`
+input  `k7.loom` sha256 `cbcb9c228933a3b1d4527d4848d9c68551decab0a953fe4e3fab97f8272fabca`
+output `kv7.loom` sha256 `057d540b5aeb23714a8365030cd43bd6e01915454aea3a2152760d9f87b371e1`
 
 | metric | value |
 |---|---|
@@ -19,34 +19,34 @@ output `llm.fp4r-kv.loom` sha256 `5a40e44ed6fc55bbc9e919c5c1240fffe93089a3941a0d
 | retyped_this_stage | 21 |
 | unclassified_sites | 0 |
 | v_view_sites | 21 |
-| value_conversions_recorded | 47 |
+| value_conversions_recorded | 44 |
 | value_types_distinct | 3 |
 
 ## retyped view sites
 
 | def | line | symbol | shape | plane | classified via | lines | new view type |
 |---|---|---|---|---|---|---|---|
-| g16_ink_attn_split_listed | 55298 | %vc | `8x32x4` | v | table(g16_ink_attn_split_listed) | 2 | `view<8x32x4 x i8, g16_ink_attn_split_listed_f4v_storage>` |
-| g_ink_attention_flash2_partial | 53186 | %v_cache_p0 | `8x128` | v | table(g_ink_attention_flash2_partial) | 4 | `view<8x128 x i8, g_ink_attention_flash2_partial_f4v_storage>` |
-| g_ink_attention_flash2_partial | 53209 | %v_cache_p1 | `8x128` | v | table(g_ink_attention_flash2_partial) | 4 | `view<8x128 x i8, g_ink_attention_flash2_partial_f4v_storage>` |
-| g_ink_attention_flash2_partial | 53233 | %v_cache_p2 | `8x128` | v | table(g_ink_attention_flash2_partial) | 4 | `view<8x128 x i8, g_ink_attention_flash2_partial_f4v_storage>` |
-| g_ink_attention_flash2_partial | 53979 | %v_cache_p0_pt | `8x128` | v | table(g_ink_attention_flash2_partial) | 2 | `view<8x128 x i8, g_ink_attention_flash2_partial_f4v_storage>` |
-| g_ink_attention_flash2_partial | 54002 | %v_cache_p1_pt | `8x128` | v | table(g_ink_attention_flash2_partial) | 2 | `view<8x128 x i8, g_ink_attention_flash2_partial_f4v_storage>` |
-| g_ink_attention_flash2_partial | 54026 | %v_cache_p2_pt | `8x128` | v | table(g_ink_attention_flash2_partial) | 2 | `view<8x128 x i8, g_ink_attention_flash2_partial_f4v_storage>` |
-| g_ink_attention_flash2_ts2 | 1969 | %v_cache_p0 | `8x128` | v | table(g_ink_attention_flash2_ts2) | 2 | `view<8x128 x i8, g_ink_attention_flash2_ts2_f4v_storage>` |
-| g_ink_attention_flash2_ts2 | 1993 | %v_cache_p1 | `8x128` | v | table(g_ink_attention_flash2_ts2) | 2 | `view<8x128 x i8, g_ink_attention_flash2_ts2_f4v_storage>` |
-| g_ink_attn_direct | 44819 | %vc | `8x32x4` | v | table(g_ink_attn_direct) | 2 | `view<8x32x4 x i8, g_ink_attn_direct_f4v_storage>` |
-| g_ink_attn_split | 44525 | %vc | `8x32x4` | v | table(g_ink_attn_split) | 4 | `view<8x32x4 x i8, g_ink_attn_split_f4v_storage>` |
-| g_ink_attn_split_span | 45035 | %vc | `8x32x4` | v | table(g_ink_attn_split_span) | 4 | `view<8x32x4 x i8, g_ink_attn_split_span_f4v_storage>` |
-| g_ink_attn_split_span_q1 | 45487 | %vpg_far | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q1) | 2 | `view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4v_storage>` |
-| g_ink_attn_split_span_q1 | 45543 | %vpg_nr | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q1) | 9 | `view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4v_storage>` |
-| g_ink_attn_split_span_q2 | 46167 | %vpg_far | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q2) | 2 | `view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4v_storage>` |
-| g_ink_attn_split_span_q2 | 46253 | %vpg_nr | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q2) | 9 | `view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4v_storage>` |
-| g_ink_attn_split_span_q4 | 47299 | %vpg_far | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q4) | 2 | `view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4v_storage>` |
-| g_ink_attn_split_span_q4 | 47445 | %vpg_nr | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q4) | 9 | `view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4v_storage>` |
-| g_ink_kv_prep_store | 44389 | %vc | `8x32x4` | v | table(g_ink_kv_prep_store) | 2 | `view<8x32x4 x i8, g_ink_kv_prep_store_f4v_storage>` |
-| g_ink_kv_prep_store_lv | 107297 | %vc | `8x32x4` | v | table(g_ink_kv_prep_store_lv) | 2 | `view<8x32x4 x i8, g_ink_kv_prep_store_lv_f4v_storage>` |
-| g_ink_sconv1_dyn_kv_prep_store | 42495 | %vc | `8x32x4` | v | table(g_ink_sconv1_dyn_kv_prep_store) | 2 | `view<8x32x4 x i8, g_ink_sconv1_dyn_kv_prep_store_f4v_storage>` |
+| g16_ink_attn_split_listed | 55298 | %vc | `8x32x4` | v | table(g16_ink_attn_split_listed) | 2 | `view<8x32x4 x i8, %g16_ink_attn_split_listed_f4v_storage>` |
+| g_ink_attention_flash2_partial | 53186 | %v_cache_p0 | `8x128` | v | table(g_ink_attention_flash2_partial) | 4 | `view<8x128 x i8, %g_ink_attention_flash2_partial_f4v_storage>` |
+| g_ink_attention_flash2_partial | 53209 | %v_cache_p1 | `8x128` | v | table(g_ink_attention_flash2_partial) | 4 | `view<8x128 x i8, %g_ink_attention_flash2_partial_f4v_storage>` |
+| g_ink_attention_flash2_partial | 53233 | %v_cache_p2 | `8x128` | v | table(g_ink_attention_flash2_partial) | 4 | `view<8x128 x i8, %g_ink_attention_flash2_partial_f4v_storage>` |
+| g_ink_attention_flash2_partial | 53979 | %v_cache_p0_pt | `8x128` | v | table(g_ink_attention_flash2_partial) | 2 | `view<8x128 x i8, %g_ink_attention_flash2_partial_f4v_storage>` |
+| g_ink_attention_flash2_partial | 54002 | %v_cache_p1_pt | `8x128` | v | table(g_ink_attention_flash2_partial) | 2 | `view<8x128 x i8, %g_ink_attention_flash2_partial_f4v_storage>` |
+| g_ink_attention_flash2_partial | 54026 | %v_cache_p2_pt | `8x128` | v | table(g_ink_attention_flash2_partial) | 2 | `view<8x128 x i8, %g_ink_attention_flash2_partial_f4v_storage>` |
+| g_ink_attention_flash2_ts2 | 1969 | %v_cache_p0 | `8x128` | v | table(g_ink_attention_flash2_ts2) | 2 | `view<8x128 x i8, %g_ink_attention_flash2_ts2_f4v_storage>` |
+| g_ink_attention_flash2_ts2 | 1993 | %v_cache_p1 | `8x128` | v | table(g_ink_attention_flash2_ts2) | 2 | `view<8x128 x i8, %g_ink_attention_flash2_ts2_f4v_storage>` |
+| g_ink_attn_direct | 44819 | %vc | `8x32x4` | v | table(g_ink_attn_direct) | 2 | `view<8x32x4 x i8, %g_ink_attn_direct_f4v_storage>` |
+| g_ink_attn_split | 44525 | %vc | `8x32x4` | v | table(g_ink_attn_split) | 4 | `view<8x32x4 x i8, %g_ink_attn_split_f4v_storage>` |
+| g_ink_attn_split_span | 45035 | %vc | `8x32x4` | v | table(g_ink_attn_split_span) | 4 | `view<8x32x4 x i8, %g_ink_attn_split_span_f4v_storage>` |
+| g_ink_attn_split_span_q1 | 45487 | %vpg_far | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q1) | 2 | `view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4v_storage>` |
+| g_ink_attn_split_span_q1 | 45543 | %vpg_nr | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q1) | 9 | `view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4v_storage>` |
+| g_ink_attn_split_span_q2 | 46167 | %vpg_far | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q2) | 2 | `view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4v_storage>` |
+| g_ink_attn_split_span_q2 | 46253 | %vpg_nr | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q2) | 9 | `view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4v_storage>` |
+| g_ink_attn_split_span_q4 | 47299 | %vpg_far | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q4) | 2 | `view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4v_storage>` |
+| g_ink_attn_split_span_q4 | 47445 | %vpg_nr | `8x2x8x16x8` | v | table(g_ink_attn_split_span_q4) | 9 | `view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4v_storage>` |
+| g_ink_kv_prep_store | 44389 | %vc | `8x32x4` | v | table(g_ink_kv_prep_store) | 2 | `view<8x32x4 x i8, %g_ink_kv_prep_store_f4v_storage>` |
+| g_ink_kv_prep_store_lv | 107297 | %vc | `8x32x4` | v | table(g_ink_kv_prep_store_lv) | 2 | `view<8x32x4 x i8, %g_ink_kv_prep_store_lv_f4v_storage>` |
+| g_ink_sconv1_dyn_kv_prep_store | 42495 | %vc | `8x32x4` | v | table(g_ink_sconv1_dyn_kv_prep_store) | 2 | `view<8x32x4 x i8, %g_ink_sconv1_dyn_kv_prep_store_f4v_storage>` |
 
 ## deferred -- one view serves both planes
 

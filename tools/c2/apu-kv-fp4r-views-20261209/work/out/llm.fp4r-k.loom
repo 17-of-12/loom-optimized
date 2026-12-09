@@ -1641,10 +1641,10 @@ kernel.def export("g_ink_attention_flash2_ts2") @g_ink_attention_flash2_ts2(%tok
   %tiles_count = index.div %tokens, %c16 : index
   kernel.launch.config workgroups(%tiles_count, %ckv, %c1) workgroup_size(%clanes, %c1, %c1) : index
 } launch(%tokens_arg: index, %layer_arg: index, %sliding: i32, %context_arg: index, %pool_arg: index, %q: buffer, %r: buffer, %rel_bias: buffer, %sinks: buffer, %gate: buffer, %info: buffer, %tiles: buffer, %origins: buffer, %arena: buffer, %out: buffer, %far_m: buffer, %far_l: buffer, %far_end: buffer) {
-  g_ink_attention_flash2_ts2_f4k_layout = encoding.layout.dense : encoding<layout>
-  g_ink_attention_flash2_ts2_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g_ink_attention_flash2_ts2_f4k_storage = encoding.define #encoding.storage {layout = g_ink_attention_flash2_ts2_f4k_layout : encoding<layout>, schema = g_ink_attention_flash2_ts2_f4k_schema : encoding<schema>} : encoding<storage>
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 16, 8192), multiple_of(%tokens_arg, 16)] : index
+  %g_ink_attention_flash2_ts2_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g_ink_attention_flash2_ts2_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g_ink_attention_flash2_ts2_f4k_storage = encoding.define #encoding.storage {layout = %g_ink_attention_flash2_ts2_f4k_layout : encoding<layout>, schema = %g_ink_attention_flash2_ts2_f4k_schema : encoding<schema>} : encoding<storage>
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %context = index.assume %context_arg [range(%context_arg, 16, 1048576)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
@@ -1962,9 +1962,9 @@ kernel.def export("g_ink_attention_flash2_ts2") @g_ink_attention_flash2_ts2(%tok
       %kp_p0 = index.assume %key_pos_p0 [range(%key_pos_p0, 0, 1048575)] : index
       %k_off_p0 = func.call @g_kv_offset8(%origins, %row, %kp_p0, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
       %v_off_p0 = index.add %k_off_p0, %kv_gap : offset
-      %k_cache_p0 = buffer.view %arena[%k_off_p0] : buffer -> view<8x128 x i8, g_ink_attention_flash2_ts2_f4k_storage>
+      %k_cache_p0 = buffer.view %arena[%k_off_p0] : buffer -> view<8x128 x i8, %g_ink_attention_flash2_ts2_f4k_storage>
       %v_cache_p0 = buffer.view %arena[%v_off_p0] : buffer -> view<8x128xf8E4M3>
-      %kh8_p0 = vector.load %k_cache_p0[%kv, %st_dim_p0] : view<8x128 x i8, g_ink_attention_flash2_ts2_f4k_storage> -> vector<16xf8E4M3>
+      %kh8_p0 = vector.load %k_cache_p0[%kv, %st_dim_p0] : view<8x128 x i8, %g_ink_attention_flash2_ts2_f4k_storage> -> vector<16xf8E4M3>
       %vh8_p0 = vector.load %v_cache_p0[%kv, %st_dim_p0] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
       %kh_p0 = vector.extf %kh8_p0 : vector<16xf8E4M3> to vector<16xf16>
       %vh_p0 = vector.extf %vh8_p0 : vector<16xf8E4M3> to vector<16xf16>
@@ -1986,9 +1986,9 @@ kernel.def export("g_ink_attention_flash2_ts2") @g_ink_attention_flash2_ts2(%tok
         %kp_p1 = index.assume %key_pos_p1 [range(%key_pos_p1, 0, 1048575)] : index
         %k_off_p1 = func.call @g_kv_offset8(%origins, %row, %kp_p1, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
         %v_off_p1 = index.add %k_off_p1, %kv_gap : offset
-        %k_cache_p1 = buffer.view %arena[%k_off_p1] : buffer -> view<8x128 x i8, g_ink_attention_flash2_ts2_f4k_storage>
+        %k_cache_p1 = buffer.view %arena[%k_off_p1] : buffer -> view<8x128 x i8, %g_ink_attention_flash2_ts2_f4k_storage>
         %v_cache_p1 = buffer.view %arena[%v_off_p1] : buffer -> view<8x128xf8E4M3>
-        %kh8_p1 = vector.load %k_cache_p1[%kv, %st_dim_p1] : view<8x128 x i8, g_ink_attention_flash2_ts2_f4k_storage> -> vector<16xf8E4M3>
+        %kh8_p1 = vector.load %k_cache_p1[%kv, %st_dim_p1] : view<8x128 x i8, %g_ink_attention_flash2_ts2_f4k_storage> -> vector<16xf8E4M3>
         %vh8_p1 = vector.load %v_cache_p1[%kv, %st_dim_p1] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
         %kh_p1 = vector.extf %kh8_p1 : vector<16xf8E4M3> to vector<16xf16>
         %vh_p1 = vector.extf %vh8_p1 : vector<16xf8E4M3> to vector<16xf16>
@@ -42308,10 +42308,10 @@ kernel.def export("g_ink_sconv1_dyn_kv_prep_store") @g_ink_sconv1_dyn_kv_prep_st
   %c256 = index.constant 256 : index
   kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
 } launch(%spans_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %kv_slot_arg: index, %off_k_arg: index, %off_v_arg: index, %metadata: buffer, %info: buffer, %origins: buffer, %arena: buffer, %k_raw: buffer, %v_raw: buffer, %wk: buffer, %wv: buffer, %dyn_k: buffer, %dyn_v: buffer) {
-  g_ink_sconv1_dyn_kv_prep_store_f4k_layout = encoding.layout.dense : encoding<layout>
-  g_ink_sconv1_dyn_kv_prep_store_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g_ink_sconv1_dyn_kv_prep_store_f4k_storage = encoding.define #encoding.storage {layout = g_ink_sconv1_dyn_kv_prep_store_f4k_layout : encoding<layout>, schema = g_ink_sconv1_dyn_kv_prep_store_f4k_schema : encoding<schema>} : encoding<storage>
   %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
+  %g_ink_sconv1_dyn_kv_prep_store_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g_ink_sconv1_dyn_kv_prep_store_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g_ink_sconv1_dyn_kv_prep_store_f4k_storage = encoding.define #encoding.storage {layout = %g_ink_sconv1_dyn_kv_prep_store_f4k_layout : encoding<layout>, schema = %g_ink_sconv1_dyn_kv_prep_store_f4k_schema : encoding<schema>} : encoding<storage>
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 47)] : index
@@ -42417,8 +42417,8 @@ kernel.def export("g_ink_sconv1_dyn_kv_prep_store") @g_ink_sconv1_dyn_kv_prep_st
     %kfv = vector.splat %kf : vector<4xf32>
     %kout = vector.mulf %kconv, %kfv : vector<4xf32>
     %k8 = vector.fptrunc %kout : vector<4xf32> to vector<4xf8E4M3>
-    %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, g_ink_sconv1_dyn_kv_prep_store_f4k_storage>
-    vector.store %k8, %kc[%kh, %lane, %c0] : vector<4xf8E4M3>, view<8x32x4 x i8, g_ink_sconv1_dyn_kv_prep_store_f4k_storage>
+    %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, %g_ink_sconv1_dyn_kv_prep_store_f4k_storage>
+    vector.store %k8, %kc[%kh, %lane, %c0] : vector<4xf8E4M3>, view<8x32x4 x i8, %g_ink_sconv1_dyn_kv_prep_store_f4k_storage>
     %voff_b = index.assume %off_v_arg [range(%off_v_arg, 0, 1048576)] : index
     %voff = index.cast %voff_b : index to offset
     %vlb = index.add %layer_bytes0, %voff : offset
@@ -44316,10 +44316,10 @@ kernel.def export("g_ink_kv_prep_store") @g_ink_kv_prep_store(%tokens: index) {
   %c256 = index.constant 256 : index
   kernel.launch.config workgroups(%tokens, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
 } launch(%tokens_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %info: buffer, %origins: buffer, %k_in: buffer, %v_in: buffer, %arena: buffer) {
-  g_ink_kv_prep_store_f4k_layout = encoding.layout.dense : encoding<layout>
-  g_ink_kv_prep_store_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g_ink_kv_prep_store_f4k_storage = encoding.define #encoding.storage {layout = g_ink_kv_prep_store_f4k_layout : encoding<layout>, schema = g_ink_kv_prep_store_f4k_schema : encoding<schema>} : encoding<storage>
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %g_ink_kv_prep_store_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g_ink_kv_prep_store_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g_ink_kv_prep_store_f4k_storage = encoding.define #encoding.storage {layout = %g_ink_kv_prep_store_f4k_layout : encoding<layout>, schema = %g_ink_kv_prep_store_f4k_schema : encoding<schema>} : encoding<storage>
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
@@ -44365,8 +44365,8 @@ kernel.def export("g_ink_kv_prep_store") @g_ink_kv_prep_store(%tokens: index) {
     %kfv = vector.splat %kf : vector<4xf32>
     %kout = vector.mulf %k0, %kfv : vector<4xf32>
     %k8 = vector.fptrunc %kout : vector<4xf32> to vector<4xf8E4M3>
-    %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, g_ink_kv_prep_store_f4k_storage>
-    vector.store %k8, %kc[%kh, %lane, %c0] : vector<4xf8E4M3>, view<8x32x4 x i8, g_ink_kv_prep_store_f4k_storage>
+    %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, %g_ink_kv_prep_store_f4k_storage>
+    vector.store %k8, %kc[%kh, %lane, %c0] : vector<4xf8E4M3>, view<8x32x4 x i8, %g_ink_kv_prep_store_f4k_storage>
     %vv = buffer.view %v_in[%zero] : buffer -> view<[%tokens]x8x32x4xf32>
     %v0 = vector.load %vv[%tok, %kh, %lane, %c0] : view<[%tokens]x8x32x4xf32> -> vector<4xf32>
     %vsq = vector.dotf<reassoc|contract> %v0, %v0, %zero_f : vector<4xf32>, vector<4xf32>, f32
@@ -44392,10 +44392,10 @@ kernel.def export("g_ink_attn_split") @g_ink_attn_split(%tokens: index) {
   %lanes = index.constant 96 : index
   kernel.launch.config workgroups(%tokens, %cKH, %cS) workgroup_size(%lanes, %c1, %c1) : index
 } launch(%tokens_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %sliding_arg: i32, %info: buffer, %origins: buffer, %q_in: buffer, %r_in: buffer, %rel_bias: buffer, %arena: buffer, %pm: buffer, %pl: buffer, %po: buffer) {
-  g_ink_attn_split_f4k_layout = encoding.layout.dense : encoding<layout>
-  g_ink_attn_split_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g_ink_attn_split_f4k_storage = encoding.define #encoding.storage {layout = g_ink_attn_split_f4k_layout : encoding<layout>, schema = g_ink_attn_split_f4k_schema : encoding<schema>} : encoding<storage>
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %g_ink_attn_split_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g_ink_attn_split_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g_ink_attn_split_f4k_storage = encoding.define #encoding.storage {layout = %g_ink_attn_split_f4k_layout : encoding<layout>, schema = %g_ink_attn_split_f4k_schema : encoding<schema>} : encoding<storage>
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
@@ -44506,8 +44506,8 @@ kernel.def export("g_ink_attn_split") @g_ink_attn_split(%tokens: index) {
               %kp = index.add %lo_pos, %j : index
               %j_off = index.scale %j, %pos_bytes : index, offset -> offset
               %ko = index.add %ko_base, %j_off : offset
-              %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, g_ink_attn_split_f4k_storage>
-              %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, g_ink_attn_split_f4k_storage> -> vector<4xf8E4M3>
+              %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, %g_ink_attn_split_f4k_storage>
+              %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, %g_ink_attn_split_f4k_storage> -> vector<4xf8E4M3>
               %k4 = vector.extf %kh8 : vector<4xf8E4M3> to vector<4xf32>
               %vo = index.add %ko, %kv_gap : offset
               %vc = buffer.view %arena[%vo] : buffer -> view<8x32x4xf8E4M3>
@@ -44544,8 +44544,8 @@ kernel.def export("g_ink_attn_split") @g_ink_attn_split(%tokens: index) {
             %m2, %l2, %a2 = scf.for %j = [%c0 to %n_in_pg step %c1](%mi = %m : f32, %li = %l : f32, %ai = %acc : vector<4xf32>) -> (f32, f32, vector<4xf32>) {
               %j_off = index.scale %j, %pos_bytes : index, offset -> offset
               %ko = index.add %ko_base, %j_off : offset
-              %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, g_ink_attn_split_f4k_storage>
-              %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, g_ink_attn_split_f4k_storage> -> vector<4xf8E4M3>
+              %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, %g_ink_attn_split_f4k_storage>
+              %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, %g_ink_attn_split_f4k_storage> -> vector<4xf8E4M3>
               %k4 = vector.extf %kh8 : vector<4xf8E4M3> to vector<4xf32>
               %vo = index.add %ko, %kv_gap : offset
               %vc = buffer.view %arena[%vo] : buffer -> view<8x32x4xf8E4M3>
@@ -44732,10 +44732,10 @@ kernel.def export("g_ink_attn_direct") @g_ink_attn_direct(%tokens: index) {
   %lanes = index.constant 96 : index
   kernel.launch.config workgroups(%tokens, %cKH, %c1) workgroup_size(%lanes, %c1, %c1) : index
 } launch(%tokens_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %sliding_arg: i32, %info: buffer, %origins: buffer, %q_in: buffer, %r_in: buffer, %rel_bias: buffer, %sinks: buffer, %gate: buffer, %arena: buffer, %out: buffer) {
-  g_ink_attn_direct_f4k_layout = encoding.layout.dense : encoding<layout>
-  g_ink_attn_direct_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g_ink_attn_direct_f4k_storage = encoding.define #encoding.storage {layout = g_ink_attn_direct_f4k_layout : encoding<layout>, schema = g_ink_attn_direct_f4k_schema : encoding<schema>} : encoding<storage>
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %g_ink_attn_direct_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g_ink_attn_direct_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g_ink_attn_direct_f4k_storage = encoding.define #encoding.storage {layout = %g_ink_attn_direct_f4k_layout : encoding<layout>, schema = %g_ink_attn_direct_f4k_schema : encoding<schema>} : encoding<storage>
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
@@ -44797,8 +44797,8 @@ kernel.def export("g_ink_attn_direct") @g_ink_attn_direct(%tokens: index) {
     %sink = view.load %sv[%tok, %hd] : view<[%tokens]x24xf32> -> f32
     %mf, %lf, %af = scf.for %kp = [%w_low to %pos_p1 step %c1](%m = %sink : f32, %l = %one_f : f32, %acc = %zero4 : vector<4xf32>) -> (f32, f32, vector<4xf32>) {
       %ko = func.call @g_kv_offset8(%origins, %row, %kp, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
-      %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, g_ink_attn_direct_f4k_storage>
-      %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, g_ink_attn_direct_f4k_storage> -> vector<4xf8E4M3>
+      %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, %g_ink_attn_direct_f4k_storage>
+      %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, %g_ink_attn_direct_f4k_storage> -> vector<4xf8E4M3>
       %k4 = vector.extf %kh8 : vector<4xf8E4M3> to vector<4xf32>
       %vo = index.add %ko, %kv_gap : offset
       %vc = buffer.view %arena[%vo] : buffer -> view<8x32x4xf8E4M3>
@@ -44852,10 +44852,10 @@ kernel.def export("g_ink_attn_split_span") @g_ink_attn_split_span(%spans: index)
   %lanes = index.constant 96 : index
   kernel.launch.config workgroups(%spans, %cKH, %cS) workgroup_size(%lanes, %c1, %c1) : index
 } launch(%tokens_arg: index, %spans_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %metadata: buffer, %origins: buffer, %q_in: buffer, %r_in: buffer, %rel_bias: buffer, %arena: buffer, %pm: buffer, %pl: buffer, %po: buffer) {
-  g_ink_attn_split_span_f4k_layout = encoding.layout.dense : encoding<layout>
-  g_ink_attn_split_span_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g_ink_attn_split_span_f4k_storage = encoding.define #encoding.storage {layout = g_ink_attn_split_span_f4k_layout : encoding<layout>, schema = g_ink_attn_split_span_f4k_schema : encoding<schema>} : encoding<storage>
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %g_ink_attn_split_span_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g_ink_attn_split_span_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g_ink_attn_split_span_f4k_storage = encoding.define #encoding.storage {layout = %g_ink_attn_split_span_f4k_layout : encoding<layout>, schema = %g_ink_attn_split_span_f4k_schema : encoding<schema>} : encoding<storage>
   %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index
@@ -45010,8 +45010,8 @@ kernel.def export("g_ink_attn_split_span") @g_ink_attn_split_span(%spans: index)
                 %kp = index.add %lo_pos, %j : index
                 %j_off = index.scale %j, %pos_bytes : index, offset -> offset
                 %ko = index.add %ko_base, %j_off : offset
-                %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, g_ink_attn_split_span_f4k_storage>
-                %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, g_ink_attn_split_span_f4k_storage> -> vector<4xf8E4M3>
+                %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, %g_ink_attn_split_span_f4k_storage>
+                %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, %g_ink_attn_split_span_f4k_storage> -> vector<4xf8E4M3>
                 %k4 = vector.extf %kh8 : vector<4xf8E4M3> to vector<4xf32>
                 %vo = index.add %ko, %kv_gap : offset
                 %vc = buffer.view %arena[%vo] : buffer -> view<8x32x4xf8E4M3>
@@ -45159,8 +45159,8 @@ kernel.def export("g_ink_attn_split_span") @g_ink_attn_split_span(%spans: index)
               %fm0, %fl0, %fa0, %fm1, %fl1, %fa1, %fm2, %fl2, %fa2, %fm3, %fl3, %fa3 = scf.for %j = [%c0 to %n_in_pg step %c1](%mi_0 = %m0 : f32, %li_0 = %l0 : f32, %ai_0 = %a0 : vector<4xf32>, %mi_1 = %m1 : f32, %li_1 = %l1 : f32, %ai_1 = %a1 : vector<4xf32>, %mi_2 = %m2 : f32, %li_2 = %l2 : f32, %ai_2 = %a2 : vector<4xf32>, %mi_3 = %m3 : f32, %li_3 = %l3 : f32, %ai_3 = %a3 : vector<4xf32>) -> (f32, f32, vector<4xf32>, f32, f32, vector<4xf32>, f32, f32, vector<4xf32>, f32, f32, vector<4xf32>) {
                 %j_off = index.scale %j, %pos_bytes : index, offset -> offset
                 %ko = index.add %ko_base, %j_off : offset
-                %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, g_ink_attn_split_span_f4k_storage>
-                %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, g_ink_attn_split_span_f4k_storage> -> vector<4xf8E4M3>
+                %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, %g_ink_attn_split_span_f4k_storage>
+                %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, %g_ink_attn_split_span_f4k_storage> -> vector<4xf8E4M3>
                 %k4 = vector.extf %kh8 : vector<4xf8E4M3> to vector<4xf32>
                 %vo = index.add %ko, %kv_gap : offset
                 %vc = buffer.view %arena[%vo] : buffer -> view<8x32x4xf8E4M3>
@@ -45309,10 +45309,10 @@ kernel.def export("g_ink_attn_split_span_q1") @g_ink_attn_split_span_q1(%spans: 
   %lanes = index.constant 96 : index
   kernel.launch.config workgroups(%spans, %cKH, %cS) workgroup_size(%lanes, %c1, %c1) : index
 } launch(%tokens_arg: index, %spans_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %metadata: buffer, %origins: buffer, %q_in: buffer, %r_in: buffer, %rel_bias: buffer, %arena: buffer, %pm: buffer, %pl: buffer, %po: buffer) {
-  g_ink_attn_split_span_q1_f4k_layout = encoding.layout.dense : encoding<layout>
-  g_ink_attn_split_span_q1_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g_ink_attn_split_span_q1_f4k_storage = encoding.define #encoding.storage {layout = g_ink_attn_split_span_q1_f4k_layout : encoding<layout>, schema = g_ink_attn_split_span_q1_f4k_schema : encoding<schema>} : encoding<storage>
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %g_ink_attn_split_span_q1_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g_ink_attn_split_span_q1_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g_ink_attn_split_span_q1_f4k_storage = encoding.define #encoding.storage {layout = %g_ink_attn_split_span_q1_f4k_layout : encoding<layout>, schema = %g_ink_attn_split_span_q1_f4k_schema : encoding<schema>} : encoding<storage>
   %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index
@@ -45462,14 +45462,14 @@ kernel.def export("g_ink_attn_split_span_q1") @g_ink_attn_split_span_q1(%spans: 
           %pg_off = index.scale %phys, %page_bytes : index, offset -> offset
           %ko_far = index.add %k_plane_off, %pg_off : offset
           %vo_far = index.add %ko_far, %kv_gap : offset
-          %kpg_far = buffer.view %arena[%ko_far] : buffer -> view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4k_storage>
+          %kpg_far = buffer.view %arena[%ko_far] : buffer -> view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4k_storage>
           %vpg_far = buffer.view %arena[%vo_far] : buffer -> view<8x2x8x16x8xf8E4M3>
           %sp_pdepth = index.constant 3 : index
           %sp_punroll = index.constant 2 : index
           %sp_tau = scalar.constant 8.0 : f32
           %nm_far_0, %l_far_0_7, %o_far_0_7 = scf.for %ri = [%c0 to %c8 step %c1](%pm0 = %m0_far_in : f32, %pl0 = %l0_far_in : f32, %po0 = %o0_far_in : vector<8xf32>) -> (f32, f32, vector<8xf32>) pipeline(%sp_pdepth) unroll(%sp_punroll) schedule(recurrence) {
             %rb_i = index.assume %ri [range(%ri, 0, 7)] : index
-            %kh_r_8 = vector.load %kpg_far[%rb_i, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
+            %kh_r_8 = vector.load %kpg_far[%rb_i, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
             %kh_r = vector.extf %kh_r_8 : vector<8xf8E4M3> to vector<8xf16>
             %vh_r_8 = vector.load %vpg_far[%rb_i, %hf, %kh, %c, %c0] : view<8x2x8x16x8xf8E4M3> -> vector<8xf8E4M3>
             %vh_r = vector.extf %vh_r_8 : vector<8xf8E4M3> to vector<8xf16>
@@ -45518,24 +45518,24 @@ kernel.def export("g_ink_attn_split_span_q1") @g_ink_attn_split_span_q1(%spans: 
           %pg_off = index.scale %phys, %page_bytes : index, offset -> offset
           %ko_nr = index.add %k_plane_off, %pg_off : offset
           %vo_nr = index.add %ko_nr, %kv_gap : offset
-          %kpg_nr = buffer.view %arena[%ko_nr] : buffer -> view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4k_storage>
+          %kpg_nr = buffer.view %arena[%ko_nr] : buffer -> view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4k_storage>
           %vpg_nr = buffer.view %arena[%vo_nr] : buffer -> view<8x2x8x16x8xf8E4M3>
           %p_base_nr = index.mul %pg, %c16 : index
-          %kh_nr_0_8 = vector.load %kpg_nr[%cr0, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_0_8 = vector.load %kpg_nr[%cr0, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_0 = vector.extf %kh_nr_0_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_1_8 = vector.load %kpg_nr[%cr1, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_1_8 = vector.load %kpg_nr[%cr1, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_1 = vector.extf %kh_nr_1_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_2_8 = vector.load %kpg_nr[%cr2, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_2_8 = vector.load %kpg_nr[%cr2, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_2 = vector.extf %kh_nr_2_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_3_8 = vector.load %kpg_nr[%cr3, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_3_8 = vector.load %kpg_nr[%cr3, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_3 = vector.extf %kh_nr_3_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_4_8 = vector.load %kpg_nr[%cr4, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_4_8 = vector.load %kpg_nr[%cr4, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_4 = vector.extf %kh_nr_4_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_5_8 = vector.load %kpg_nr[%cr5, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_5_8 = vector.load %kpg_nr[%cr5, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_5 = vector.extf %kh_nr_5_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_6_8 = vector.load %kpg_nr[%cr6, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_6_8 = vector.load %kpg_nr[%cr6, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_6 = vector.extf %kh_nr_6_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_7_8 = vector.load %kpg_nr[%cr7, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_7_8 = vector.load %kpg_nr[%cr7, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q1_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_7 = vector.extf %kh_nr_7_8 : vector<8xf8E4M3> to vector<8xf16>
           %vh_nr_0_8 = vector.load %vpg_nr[%cr0, %hf, %kh, %c, %c0] : view<8x2x8x16x8xf8E4M3> -> vector<8xf8E4M3>
           %vh_nr_0 = vector.extf %vh_nr_0_8 : vector<8xf8E4M3> to vector<8xf16>
@@ -45978,10 +45978,10 @@ kernel.def export("g_ink_attn_split_span_q2") @g_ink_attn_split_span_q2(%spans: 
   %lanes = index.constant 96 : index
   kernel.launch.config workgroups(%spans, %cKH, %cS) workgroup_size(%lanes, %c1, %c1) : index
 } launch(%tokens_arg: index, %spans_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %metadata: buffer, %origins: buffer, %q_in: buffer, %r_in: buffer, %rel_bias: buffer, %arena: buffer, %pm: buffer, %pl: buffer, %po: buffer) {
-  g_ink_attn_split_span_q2_f4k_layout = encoding.layout.dense : encoding<layout>
-  g_ink_attn_split_span_q2_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g_ink_attn_split_span_q2_f4k_storage = encoding.define #encoding.storage {layout = g_ink_attn_split_span_q2_f4k_layout : encoding<layout>, schema = g_ink_attn_split_span_q2_f4k_schema : encoding<schema>} : encoding<storage>
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %g_ink_attn_split_span_q2_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g_ink_attn_split_span_q2_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g_ink_attn_split_span_q2_f4k_storage = encoding.define #encoding.storage {layout = %g_ink_attn_split_span_q2_f4k_layout : encoding<layout>, schema = %g_ink_attn_split_span_q2_f4k_schema : encoding<schema>} : encoding<storage>
   %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index
@@ -46139,14 +46139,14 @@ kernel.def export("g_ink_attn_split_span_q2") @g_ink_attn_split_span_q2(%spans: 
           %pg_off = index.scale %phys, %page_bytes : index, offset -> offset
           %ko_far = index.add %k_plane_off, %pg_off : offset
           %vo_far = index.add %ko_far, %kv_gap : offset
-          %kpg_far = buffer.view %arena[%ko_far] : buffer -> view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4k_storage>
+          %kpg_far = buffer.view %arena[%ko_far] : buffer -> view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4k_storage>
           %vpg_far = buffer.view %arena[%vo_far] : buffer -> view<8x2x8x16x8xf8E4M3>
           %sp_pdepth = index.constant 3 : index
           %sp_punroll = index.constant 2 : index
           %sp_tau = scalar.constant 8.0 : f32
           %nm_far_0, %l_far_0_7, %o_far_0_7, %nm_far_1, %l_far_1_7, %o_far_1_7 = scf.for %ri = [%c0 to %c8 step %c1](%pm0 = %m0_far_in : f32, %pl0 = %l0_far_in : f32, %po0 = %o0_far_in : vector<8xf32>, %pm1 = %m1_far_in : f32, %pl1 = %l1_far_in : f32, %po1 = %o1_far_in : vector<8xf32>) -> (f32, f32, vector<8xf32>, f32, f32, vector<8xf32>) pipeline(%sp_pdepth) unroll(%sp_punroll) schedule(recurrence) {
             %rb_i = index.assume %ri [range(%ri, 0, 7)] : index
-            %kh_r_8 = vector.load %kpg_far[%rb_i, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
+            %kh_r_8 = vector.load %kpg_far[%rb_i, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
             %kh_r = vector.extf %kh_r_8 : vector<8xf8E4M3> to vector<8xf16>
             %vh_r_8 = vector.load %vpg_far[%rb_i, %hf, %kh, %c, %c0] : view<8x2x8x16x8xf8E4M3> -> vector<8xf8E4M3>
             %vh_r = vector.extf %vh_r_8 : vector<8xf8E4M3> to vector<8xf16>
@@ -46225,24 +46225,24 @@ kernel.def export("g_ink_attn_split_span_q2") @g_ink_attn_split_span_q2(%spans: 
           %pg_off = index.scale %phys, %page_bytes : index, offset -> offset
           %ko_nr = index.add %k_plane_off, %pg_off : offset
           %vo_nr = index.add %ko_nr, %kv_gap : offset
-          %kpg_nr = buffer.view %arena[%ko_nr] : buffer -> view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4k_storage>
+          %kpg_nr = buffer.view %arena[%ko_nr] : buffer -> view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4k_storage>
           %vpg_nr = buffer.view %arena[%vo_nr] : buffer -> view<8x2x8x16x8xf8E4M3>
           %p_base_nr = index.mul %pg, %c16 : index
-          %kh_nr_0_8 = vector.load %kpg_nr[%cr0, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_0_8 = vector.load %kpg_nr[%cr0, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_0 = vector.extf %kh_nr_0_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_1_8 = vector.load %kpg_nr[%cr1, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_1_8 = vector.load %kpg_nr[%cr1, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_1 = vector.extf %kh_nr_1_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_2_8 = vector.load %kpg_nr[%cr2, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_2_8 = vector.load %kpg_nr[%cr2, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_2 = vector.extf %kh_nr_2_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_3_8 = vector.load %kpg_nr[%cr3, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_3_8 = vector.load %kpg_nr[%cr3, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_3 = vector.extf %kh_nr_3_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_4_8 = vector.load %kpg_nr[%cr4, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_4_8 = vector.load %kpg_nr[%cr4, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_4 = vector.extf %kh_nr_4_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_5_8 = vector.load %kpg_nr[%cr5, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_5_8 = vector.load %kpg_nr[%cr5, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_5 = vector.extf %kh_nr_5_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_6_8 = vector.load %kpg_nr[%cr6, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_6_8 = vector.load %kpg_nr[%cr6, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_6 = vector.extf %kh_nr_6_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_7_8 = vector.load %kpg_nr[%cr7, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_7_8 = vector.load %kpg_nr[%cr7, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q2_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_7 = vector.extf %kh_nr_7_8 : vector<8xf8E4M3> to vector<8xf16>
           %vh_nr_0_8 = vector.load %vpg_nr[%cr0, %hf, %kh, %c, %c0] : view<8x2x8x16x8xf8E4M3> -> vector<8xf8E4M3>
           %vh_nr_0 = vector.extf %vh_nr_0_8 : vector<8xf8E4M3> to vector<8xf16>
@@ -47062,10 +47062,10 @@ kernel.def export("g_ink_attn_split_span_q4") @g_ink_attn_split_span_q4(%spans: 
   %lanes = index.constant 96 : index
   kernel.launch.config workgroups(%spans, %cKH, %cS) workgroup_size(%lanes, %c1, %c1) : index
 } launch(%tokens_arg: index, %spans_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %metadata: buffer, %origins: buffer, %q_in: buffer, %r_in: buffer, %rel_bias: buffer, %arena: buffer, %pm: buffer, %pl: buffer, %po: buffer) {
-  g_ink_attn_split_span_q4_f4k_layout = encoding.layout.dense : encoding<layout>
-  g_ink_attn_split_span_q4_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g_ink_attn_split_span_q4_f4k_storage = encoding.define #encoding.storage {layout = g_ink_attn_split_span_q4_f4k_layout : encoding<layout>, schema = g_ink_attn_split_span_q4_f4k_schema : encoding<schema>} : encoding<storage>
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %g_ink_attn_split_span_q4_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g_ink_attn_split_span_q4_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g_ink_attn_split_span_q4_f4k_storage = encoding.define #encoding.storage {layout = %g_ink_attn_split_span_q4_f4k_layout : encoding<layout>, schema = %g_ink_attn_split_span_q4_f4k_schema : encoding<schema>} : encoding<storage>
   %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index
@@ -47268,14 +47268,14 @@ kernel.def export("g_ink_attn_split_span_q4") @g_ink_attn_split_span_q4(%spans: 
           %pg_off = index.scale %phys, %page_bytes : index, offset -> offset
           %ko_far = index.add %k_plane_off, %pg_off : offset
           %vo_far = index.add %ko_far, %kv_gap : offset
-          %kpg_far = buffer.view %arena[%ko_far] : buffer -> view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4k_storage>
+          %kpg_far = buffer.view %arena[%ko_far] : buffer -> view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4k_storage>
           %vpg_far = buffer.view %arena[%vo_far] : buffer -> view<8x2x8x16x8xf8E4M3>
           %sp_pdepth = index.constant 3 : index
           %sp_punroll = index.constant 2 : index
           %sp_tau = scalar.constant 8.0 : f32
           %nm_far_0, %l_far_0_7, %o_far_0_7, %nm_far_1, %l_far_1_7, %o_far_1_7, %nm_far_2, %l_far_2_7, %o_far_2_7, %nm_far_3, %l_far_3_7, %o_far_3_7 = scf.for %ri = [%c0 to %c8 step %c1](%pm0 = %m0_far_in : f32, %pl0 = %l0_far_in : f32, %po0 = %o0_far_in : vector<8xf32>, %pm1 = %m1_far_in : f32, %pl1 = %l1_far_in : f32, %po1 = %o1_far_in : vector<8xf32>, %pm2 = %m2_far_in : f32, %pl2 = %l2_far_in : f32, %po2 = %o2_far_in : vector<8xf32>, %pm3 = %m3_far_in : f32, %pl3 = %l3_far_in : f32, %po3 = %o3_far_in : vector<8xf32>) -> (f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>) pipeline(%sp_pdepth) unroll(%sp_punroll) schedule(recurrence) {
             %rb_i = index.assume %ri [range(%ri, 0, 7)] : index
-            %kh_r_8 = vector.load %kpg_far[%rb_i, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
+            %kh_r_8 = vector.load %kpg_far[%rb_i, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
             %kh_r = vector.extf %kh_r_8 : vector<8xf8E4M3> to vector<8xf16>
             %vh_r_8 = vector.load %vpg_far[%rb_i, %hf, %kh, %c, %c0] : view<8x2x8x16x8xf8E4M3> -> vector<8xf8E4M3>
             %vh_r = vector.extf %vh_r_8 : vector<8xf8E4M3> to vector<8xf16>
@@ -47414,24 +47414,24 @@ kernel.def export("g_ink_attn_split_span_q4") @g_ink_attn_split_span_q4(%spans: 
           %pg_off = index.scale %phys, %page_bytes : index, offset -> offset
           %ko_nr = index.add %k_plane_off, %pg_off : offset
           %vo_nr = index.add %ko_nr, %kv_gap : offset
-          %kpg_nr = buffer.view %arena[%ko_nr] : buffer -> view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4k_storage>
+          %kpg_nr = buffer.view %arena[%ko_nr] : buffer -> view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4k_storage>
           %vpg_nr = buffer.view %arena[%vo_nr] : buffer -> view<8x2x8x16x8xf8E4M3>
           %p_base_nr = index.mul %pg, %c16 : index
-          %kh_nr_0_8 = vector.load %kpg_nr[%cr0, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_0_8 = vector.load %kpg_nr[%cr0, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_0 = vector.extf %kh_nr_0_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_1_8 = vector.load %kpg_nr[%cr1, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_1_8 = vector.load %kpg_nr[%cr1, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_1 = vector.extf %kh_nr_1_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_2_8 = vector.load %kpg_nr[%cr2, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_2_8 = vector.load %kpg_nr[%cr2, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_2 = vector.extf %kh_nr_2_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_3_8 = vector.load %kpg_nr[%cr3, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_3_8 = vector.load %kpg_nr[%cr3, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_3 = vector.extf %kh_nr_3_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_4_8 = vector.load %kpg_nr[%cr4, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_4_8 = vector.load %kpg_nr[%cr4, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_4 = vector.extf %kh_nr_4_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_5_8 = vector.load %kpg_nr[%cr5, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_5_8 = vector.load %kpg_nr[%cr5, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_5 = vector.extf %kh_nr_5_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_6_8 = vector.load %kpg_nr[%cr6, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_6_8 = vector.load %kpg_nr[%cr6, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_6 = vector.extf %kh_nr_6_8 : vector<8xf8E4M3> to vector<8xf16>
-          %kh_nr_7_8 = vector.load %kpg_nr[%cr7, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
+          %kh_nr_7_8 = vector.load %kpg_nr[%cr7, %hf, %kh, %c, %c0] : view<8x2x8x16x8 x i8, %g_ink_attn_split_span_q4_f4k_storage> -> vector<8xf8E4M3>
           %kh_nr_7 = vector.extf %kh_nr_7_8 : vector<8xf8E4M3> to vector<8xf16>
           %vh_nr_0_8 = vector.load %vpg_nr[%cr0, %hf, %kh, %c, %c0] : view<8x2x8x16x8xf8E4M3> -> vector<8xf8E4M3>
           %vh_nr_0 = vector.extf %vh_nr_0_8 : vector<8xf8E4M3> to vector<8xf16>
@@ -52839,10 +52839,10 @@ kernel.def export("g_ink_attention_flash2_partial") @g_ink_attention_flash2_part
   %tiles_count = index.mul %tiles_div, %c4 : index
   kernel.launch.config workgroups(%tiles_count, %ckv, %c1) workgroup_size(%clanes, %c1, %c1) : index
 } launch(%tokens_arg: index, %layer_arg: index, %sliding: i32, %context_arg: index, %pool_arg: index, %q: buffer, %r: buffer, %rel_bias: buffer, %sinks: buffer, %gate: buffer, %info: buffer, %tiles: buffer, %origins: buffer, %arena: buffer, %out: buffer) {
-  g_ink_attention_flash2_partial_f4k_layout = encoding.layout.dense : encoding<layout>
-  g_ink_attention_flash2_partial_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g_ink_attention_flash2_partial_f4k_storage = encoding.define #encoding.storage {layout = g_ink_attention_flash2_partial_f4k_layout : encoding<layout>, schema = g_ink_attention_flash2_partial_f4k_schema : encoding<schema>} : encoding<storage>
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 16, 8192), multiple_of(%tokens_arg, 16)] : index
+  %g_ink_attention_flash2_partial_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g_ink_attention_flash2_partial_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g_ink_attention_flash2_partial_f4k_storage = encoding.define #encoding.storage {layout = %g_ink_attention_flash2_partial_f4k_layout : encoding<layout>, schema = %g_ink_attention_flash2_partial_f4k_schema : encoding<schema>} : encoding<storage>
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %context = index.assume %context_arg [range(%context_arg, 16, 1048576)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
@@ -53152,9 +53152,9 @@ kernel.def export("g_ink_attention_flash2_partial") @g_ink_attention_flash2_part
       %kp_p0 = index.assume %key_pos_p0 [range(%key_pos_p0, 0, 1048575)] : index
       %k_off_p0 = func.call @g_kv_offset8(%origins, %row, %kp_p0, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
       %v_off_p0 = index.add %k_off_p0, %kv_gap : offset
-      %k_cache_p0 = buffer.view %arena[%k_off_p0] : buffer -> view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage>
+      %k_cache_p0 = buffer.view %arena[%k_off_p0] : buffer -> view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage>
       %v_cache_p0 = buffer.view %arena[%v_off_p0] : buffer -> view<8x128xf8E4M3>
-      %kh8_p0 = vector.load %k_cache_p0[%kv, %st_dim_p0] : view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
+      %kh8_p0 = vector.load %k_cache_p0[%kv, %st_dim_p0] : view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
       %vh8_p0 = vector.load %v_cache_p0[%kv, %st_dim_p0] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
       %kh_p0 = vector.extf %kh8_p0 : vector<16xf8E4M3> to vector<16xf16>
       %vh_p0 = vector.extf %vh8_p0 : vector<16xf8E4M3> to vector<16xf16>
@@ -53175,9 +53175,9 @@ kernel.def export("g_ink_attention_flash2_partial") @g_ink_attention_flash2_part
       %kp_p1 = index.assume %key_pos_p1 [range(%key_pos_p1, 0, 1048575)] : index
       %k_off_p1 = func.call @g_kv_offset8(%origins, %row, %kp_p1, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
       %v_off_p1 = index.add %k_off_p1, %kv_gap : offset
-      %k_cache_p1 = buffer.view %arena[%k_off_p1] : buffer -> view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage>
+      %k_cache_p1 = buffer.view %arena[%k_off_p1] : buffer -> view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage>
       %v_cache_p1 = buffer.view %arena[%v_off_p1] : buffer -> view<8x128xf8E4M3>
-      %kh8_p1 = vector.load %k_cache_p1[%kv, %st_dim_p1] : view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
+      %kh8_p1 = vector.load %k_cache_p1[%kv, %st_dim_p1] : view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
       %vh8_p1 = vector.load %v_cache_p1[%kv, %st_dim_p1] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
       %kh_p1 = vector.extf %kh8_p1 : vector<16xf8E4M3> to vector<16xf16>
       %vh_p1 = vector.extf %vh8_p1 : vector<16xf8E4M3> to vector<16xf16>
@@ -53199,9 +53199,9 @@ kernel.def export("g_ink_attention_flash2_partial") @g_ink_attention_flash2_part
         %kp_p2 = index.assume %key_pos_p2 [range(%key_pos_p2, 0, 1048575)] : index
         %k_off_p2 = func.call @g_kv_offset8(%origins, %row, %kp_p2, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
         %v_off_p2 = index.add %k_off_p2, %kv_gap : offset
-        %k_cache_p2 = buffer.view %arena[%k_off_p2] : buffer -> view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage>
+        %k_cache_p2 = buffer.view %arena[%k_off_p2] : buffer -> view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage>
         %v_cache_p2 = buffer.view %arena[%v_off_p2] : buffer -> view<8x128xf8E4M3>
-        %kh8_p2 = vector.load %k_cache_p2[%kv, %st_dim_p2] : view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
+        %kh8_p2 = vector.load %k_cache_p2[%kv, %st_dim_p2] : view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
         %vh8_p2 = vector.load %v_cache_p2[%kv, %st_dim_p2] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
         %kh_p2 = vector.extf %kh8_p2 : vector<16xf8E4M3> to vector<16xf16>
         %vh_p2 = vector.extf %vh8_p2 : vector<16xf8E4M3> to vector<16xf16>
@@ -53945,9 +53945,9 @@ kernel.def export("g_ink_attention_flash2_partial") @g_ink_attention_flash2_part
       %kp_p0_pt = index.assume %key_pos_p0_pt [range(%key_pos_p0_pt, 0, 1048575)] : index
       %k_off_p0_pt = func.call @g_kv_offset8(%origins, %row, %kp_p0_pt, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
       %v_off_p0_pt = index.add %k_off_p0_pt, %kv_gap : offset
-      %k_cache_p0_pt = buffer.view %arena[%k_off_p0_pt] : buffer -> view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage>
+      %k_cache_p0_pt = buffer.view %arena[%k_off_p0_pt] : buffer -> view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage>
       %v_cache_p0_pt = buffer.view %arena[%v_off_p0_pt] : buffer -> view<8x128xf8E4M3>
-      %kh8_p0_pt = vector.load %k_cache_p0_pt[%kv, %st_dim_p0] : view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
+      %kh8_p0_pt = vector.load %k_cache_p0_pt[%kv, %st_dim_p0] : view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
       %vh8_p0_pt = vector.load %v_cache_p0_pt[%kv, %st_dim_p0] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
       %kh_p0_pt = vector.extf %kh8_p0_pt : vector<16xf8E4M3> to vector<16xf16>
       %vh_p0_pt = vector.extf %vh8_p0_pt : vector<16xf8E4M3> to vector<16xf16>
@@ -53968,9 +53968,9 @@ kernel.def export("g_ink_attention_flash2_partial") @g_ink_attention_flash2_part
       %kp_p1_pt = index.assume %key_pos_p1_pt [range(%key_pos_p1_pt, 0, 1048575)] : index
       %k_off_p1_pt = func.call @g_kv_offset8(%origins, %row, %kp_p1_pt, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
       %v_off_p1_pt = index.add %k_off_p1_pt, %kv_gap : offset
-      %k_cache_p1_pt = buffer.view %arena[%k_off_p1_pt] : buffer -> view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage>
+      %k_cache_p1_pt = buffer.view %arena[%k_off_p1_pt] : buffer -> view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage>
       %v_cache_p1_pt = buffer.view %arena[%v_off_p1_pt] : buffer -> view<8x128xf8E4M3>
-      %kh8_p1_pt = vector.load %k_cache_p1_pt[%kv, %st_dim_p1] : view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
+      %kh8_p1_pt = vector.load %k_cache_p1_pt[%kv, %st_dim_p1] : view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
       %vh8_p1_pt = vector.load %v_cache_p1_pt[%kv, %st_dim_p1] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
       %kh_p1_pt = vector.extf %kh8_p1_pt : vector<16xf8E4M3> to vector<16xf16>
       %vh_p1_pt = vector.extf %vh8_p1_pt : vector<16xf8E4M3> to vector<16xf16>
@@ -53992,9 +53992,9 @@ kernel.def export("g_ink_attention_flash2_partial") @g_ink_attention_flash2_part
         %kp_p2_pt = index.assume %key_pos_p2_pt [range(%key_pos_p2_pt, 0, 1048575)] : index
         %k_off_p2_pt = func.call @g_kv_offset8(%origins, %row, %kp_p2_pt, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
         %v_off_p2_pt = index.add %k_off_p2_pt, %kv_gap : offset
-        %k_cache_p2_pt = buffer.view %arena[%k_off_p2_pt] : buffer -> view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage>
+        %k_cache_p2_pt = buffer.view %arena[%k_off_p2_pt] : buffer -> view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage>
         %v_cache_p2_pt = buffer.view %arena[%v_off_p2_pt] : buffer -> view<8x128xf8E4M3>
-        %kh8_p2_pt = vector.load %k_cache_p2_pt[%kv, %st_dim_p2] : view<8x128 x i8, g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
+        %kh8_p2_pt = vector.load %k_cache_p2_pt[%kv, %st_dim_p2] : view<8x128 x i8, %g_ink_attention_flash2_partial_f4k_storage> -> vector<16xf8E4M3>
         %vh8_p2_pt = vector.load %v_cache_p2_pt[%kv, %st_dim_p2] : view<8x128xf8E4M3> -> vector<16xf8E4M3>
         %kh_p2_pt = vector.extf %kh8_p2_pt : vector<16xf8E4M3> to vector<16xf16>
         %vh_p2_pt = vector.extf %vh8_p2_pt : vector<16xf8E4M3> to vector<16xf16>
@@ -55174,10 +55174,10 @@ kernel.def export("g16_ink_attn_split_listed") @g16_ink_attn_split_listed(%count
   %clanes = index.constant 96 : index
   kernel.launch.config workgroups(%count, %ckvh, %cS) workgroup_size(%clanes, %c1, %c1) : index
 } launch(%tokens_arg: index, %list: buffer, %layer_arg: index, %sliding: i32, %context_arg: index, %pool_arg: index, %q: buffer, %r: buffer, %rel_bias: buffer, %info: buffer, %origins: buffer, %arena: buffer, %part_acc: buffer, %part_ml: buffer) {
-  g16_ink_attn_split_listed_f4k_layout = encoding.layout.dense : encoding<layout>
-  g16_ink_attn_split_listed_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g16_ink_attn_split_listed_f4k_storage = encoding.define #encoding.storage {layout = g16_ink_attn_split_listed_f4k_layout : encoding<layout>, schema = g16_ink_attn_split_listed_f4k_schema : encoding<schema>} : encoding<storage>
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %g16_ink_attn_split_listed_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g16_ink_attn_split_listed_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g16_ink_attn_split_listed_f4k_storage = encoding.define #encoding.storage {layout = %g16_ink_attn_split_listed_f4k_layout : encoding<layout>, schema = %g16_ink_attn_split_listed_f4k_schema : encoding<schema>} : encoding<storage>
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %context = index.assume %context_arg [range(%context_arg, 16, 1048576)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
@@ -55258,8 +55258,8 @@ kernel.def export("g16_ink_attn_split_listed") @g16_ink_attn_split_listed(%count
         %kp_raw = index.add %w_low, %k : index
         %kp = index.assume %kp_raw [range(%kp_raw, 0, 1048575)] : index
         %ko = func.call @g_kv_offset8(%origins, %row, %kp, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
-        %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, g16_ink_attn_split_listed_f4k_storage>
-        %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, g16_ink_attn_split_listed_f4k_storage> -> vector<4xf8E4M3>
+        %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, %g16_ink_attn_split_listed_f4k_storage>
+        %kh8 = vector.load %kc[%kh, %lane, %c0] : view<8x32x4 x i8, %g16_ink_attn_split_listed_f4k_storage> -> vector<4xf8E4M3>
         %k4 = vector.extf %kh8 : vector<4xf8E4M3> to vector<4xf32>
         %vo = index.add %ko, %kv_gap : offset
         %vc = buffer.view %arena[%vo] : buffer -> view<8x32x4xf8E4M3>
@@ -107191,10 +107191,10 @@ kernel.def export("g_ink_kv_prep_store_lv") @g_ink_kv_prep_store_lv(%tokens: ind
   %c256 = index.constant 256 : index
   kernel.launch.config workgroups(%tokens, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
 } launch(%tokens_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %info: buffer, %origins: buffer, %k_in: buffer, %v_in: buffer, %arena: buffer) {
-  g_ink_kv_prep_store_lv_f4k_layout = encoding.layout.dense : encoding<layout>
-  g_ink_kv_prep_store_lv_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
-  g_ink_kv_prep_store_lv_f4k_storage = encoding.define #encoding.storage {layout = g_ink_kv_prep_store_lv_f4k_layout : encoding<layout>, schema = g_ink_kv_prep_store_lv_f4k_schema : encoding<schema>} : encoding<storage>
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %g_ink_kv_prep_store_lv_f4k_layout = encoding.layout.dense : encoding<layout>
+  %g_ink_kv_prep_store_lv_f4k_schema = encoding.define #encoding.f4e2m1<scale_format = e8m0, scale_group_elements = 128, scale_operands = 1, scale_topology = per_token> : encoding<schema>
+  %g_ink_kv_prep_store_lv_f4k_storage = encoding.define #encoding.storage {layout = %g_ink_kv_prep_store_lv_f4k_layout : encoding<layout>, schema = %g_ink_kv_prep_store_lv_f4k_schema : encoding<schema>} : encoding<storage>
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
   %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
@@ -107246,8 +107246,8 @@ kernel.def export("g_ink_kv_prep_store_lv") @g_ink_kv_prep_store_lv(%tokens: ind
     %kfv = vector.splat %kf : vector<4xf32>
     %kout = vector.mulf %k0, %kfv : vector<4xf32>
     %k8 = vector.fptrunc %kout : vector<4xf32> to vector<4xf8E4M3>
-    %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, g_ink_kv_prep_store_lv_f4k_storage>
-    vector.store %k8, %kc[%kh, %lane, %c0] : vector<4xf8E4M3>, view<8x32x4 x i8, g_ink_kv_prep_store_lv_f4k_storage>
+    %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4 x i8, %g_ink_kv_prep_store_lv_f4k_storage>
+    vector.store %k8, %kc[%kh, %lane, %c0] : vector<4xf8E4M3>, view<8x32x4 x i8, %g_ink_kv_prep_store_lv_f4k_storage>
     %vv = buffer.view %v_in[%zero] : buffer -> view<[%tokens]x8x32x4xf32>
     %v0 = vector.load %vv[%tok, %kh, %lane, %c0] : view<[%tokens]x8x32x4xf32> -> vector<4xf32>
     %vsq = vector.dotf<reassoc|contract> %v0, %v0, %zero_f : vector<4xf32>, vector<4xf32>, f32

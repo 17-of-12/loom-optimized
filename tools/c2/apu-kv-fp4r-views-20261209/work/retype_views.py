@@ -59,6 +59,11 @@ AT_RE = re.compile(r"@([A-Za-z0-9_.]+)")
 ASSIGN_RE = re.compile(r"^\s*(%[A-Za-z0-9_]+)\s*=")
 SYMRX = r"%[A-Za-z0-9_]+"
 FP8_VIEW_RE = re.compile(r"view\s*<\s*([0-9]+(?:x[0-9]+)*)\s*x\s*f8E4M3\s*>")
+# a view that already carries a named encoding: `view<8x32x4xi8, %sym>` / `view<...,
+# @sym>`. A stage run over a program it just produced must recognise its own output,
+# otherwise the second run dies with VIEW_SYNTAX on the line it wrote in the first.
+CODED_VIEW_RE = re.compile(r"view\s*<\s*([0-9]+(?:x[0-9]+)*)\s*x\s*(i8|f8E4M3)\s*,"
+                           r"\s*(%?[@]?[A-Za-z0-9_.]+)\s*>")
 VECTOR_FP8_RE = re.compile(r"vector\s*<\s*([0-9]+)\s*x\s*f8E4M3\s*>")
 BUFFER_VIEW_RE = re.compile(r"^\s*(?P<sym>%s)\s*=\s*buffer\.view\s+(?P<buf>%s)\[(?P<off>[^\]]*)\]"
                       % (SYMRX, SYMRX))
@@ -134,12 +139,24 @@ def parse_defs(lines):
         if kind == "kernel.def":
             for j in range(start, end + 1):
                 if re.match(r"^\}?\s*launch\(", lines[j - 1]):
-                    d.body_open = j
+                    # The body starts on the line AFTER `} launch(...)`: that line closes
+                    # the launch-config region the header opened and opens the body. Using
+                    # the launch line itself put insertions *inside the config region*, so
+                    # a value defined there is invisible to the body and loom-compile says
+                    # `error [ENCODING/004]: result type references encoding value ...
+                    # which is not defined at this point` (found 2026-12-09).
+                    d.body_open = j + 1
                     break
             if d.body_open is None:
                 die(1, "NO_BODY %s line %d: no `launch(` line in the def span" % (name, start))
         else:
-            d.body_open = start
+            # A header may wrap: the region opens on the first line that carries `{`, and
+            # the body is the line after it. Inserting at the header line itself would put
+            # definitions outside the def (before its `func.def` line).
+            j = start
+            while j <= end and "{" not in lines[j - 1]:
+                j += 1
+            d.body_open = j + 1 if j <= end else start + 1
         defs.append(d)
     return defs
 
@@ -367,9 +384,19 @@ def load_seeds(pair_table, base_table):
 
 
 def enc_symbols(def_name, plane):
+    """The three encoding symbols a coded view of `plane` needs, for one def.
+
+    They are SSA names and must carry the `%`: the base program spells every encoding that
+    way (`%out_layout = encoding.layout.strided [%c1, %cqd] : encoding<layout>`, used as
+    `view<128x64xf16, %out_layout>`). Without the `%` the file parses no more than an
+    unadorned identifier would anywhere else, and the first `loom-compile` says so:
+    `error [PARSE/003]: unexpected token \'g_..._f4v_layout\', expected op name`
+    (found by work/compile_counts.py on 2026-12-09; the pair-patch table stores the
+    bare identifier, which is why generating from it lost the sigil).
+    """
     tag = ENCODING[plane][0]
-    return ("%s_%s_layout" % (def_name, tag), "%s_%s_schema" % (def_name, tag),
-            "%s_%s_storage" % (def_name, tag))
+    return ("%%%s_%s_layout" % (def_name, tag), "%%%s_%s_schema" % (def_name, tag),
+            "%%%s_%s_storage" % (def_name, tag))
 
 
 def retype(args, allow_names=True):
@@ -426,6 +453,7 @@ def retype(args, allow_names=True):
     for s in targets:
         by_def.setdefault(s["def_key"], []).append(s)
     inserts, replacements, values = {}, {}, []
+    seen_values = set()
     for dkey in sorted(by_def):
         d = [x for x in defs if x.key == dkey][0]
         layout, schema, storage = enc_symbols(d.name, want)
@@ -462,10 +490,22 @@ def retype(args, allow_names=True):
                     STORE_RE.match(ln).group(1) if STORE_RE.match(ln) else "")
                 consumers = []
                 if op == "load" and value:
+                    # The symbol always appears with its `%`, and `\b` before a `%` never
+                    # matches (a space is not a word char) -- which is how every consumer
+                    # silently escaped repointing on 2026-12-09 and left
+                    # `%x = vector.extf %v : vector<16xf8E4M3> ...` reading the i8 carrier.
+                    pat = re.compile(re.escape(value) + r"(?![\w%])")
                     for k in range(j + 1, d.end + 1):
-                        if re.search(r"\b%s\b" % re.escape(value), lines[k - 1]):
+                        if pat.search(lines[k - 1]):
                             consumers.append(k)
                 for vm in VECTOR_FP8_RE.finditer(ln):
+                    # one record per (def, line, type, op, value): a def can reach the same
+                    # load line through several of its views, and duplicates here made two
+                    # cast names for one value, which stage conv then chained into
+                    # `%kh8_p0_pt_f8e4m3_2_f8e4m3` (loom-compile: undefined SSA value).
+                    if (dkey, j, vm.group(0), op, value) in seen_values:
+                        continue
+                    seen_values.add((dkey, j, vm.group(0), op, value))
                     values.append({"def": d.name, "def_key": dkey, "plane": want,
                                    "view": s["symbol"], "view_line": s["line"], "line": j,
                                    "op": op, "value": value, "vector_type": vm.group(0),
@@ -483,11 +523,14 @@ def retype(args, allow_names=True):
     used = set()
     for v in sorted(values, key=lambda x: (x["def_key"], x["line"], x["vector_type"])):
         base = ("%s_f8e4m3" % v["value"]) if v["value"] else "%f8e4m3"
+        # every op that names a value needs a unique name, not just loads: a def stores to
+        # several records from one fp8 value (`vector.store %t, ...` repeated across the
+        # unrolled body), so the old `and v["op"] == "load"` guard left every store with
+        # the same name and stage conv emitted duplicate definitions.
         nm, n = base, 2
-        while (v["def_key"], nm) in used and v["op"] == "load":
+        while (v["def_key"], nm) in used:
             nm, n = "%s_%d" % (base, n), n + 1
-        if v["op"] == "load":
-            used.add((v["def_key"], nm))
+        used.add((v["def_key"], nm))
         v["cast"] = nm
     return lines, defs, sites, targets, deferred, unclassified, replacements, inserts, values
 
@@ -507,10 +550,26 @@ def apply_edits(lines, replacements, ins_before, ins_after, out_path):
         for add in ins_before.get(i, []):
             out.append(add)
         new = line
-        for old, rep in sorted(set(replacements.get(i, [])), key=lambda p: -len(p[0])):
-            if old not in new:
-                die(1, "REPLACE_MISS line %d: %r (not found in %r)" % (i, old, line.strip()))
-            new = new.replace(old, rep)
+        reps = sorted(set(replacements.get(i, [])), key=lambda p: -len(p[0]))
+        if reps:
+            # One simultaneous pass, longest pattern first. Sequential str.replace lets a
+            # later pattern rewrite what an earlier one just wrote: `%X -> %X_f8e4m3` plus
+            # a second `%X -> %X_f8e4m3_2` produced `%X_f8e4m3_f8e4m3`, which loom-compile
+            # reports as `error [PARSE/001]: undefined SSA value`. set() cannot separate
+            # those (the tuples differ only in the replacement), so the mapping is built
+            # from the canonicalised set and each pattern resolves to exactly one rewrite.
+            by_old = {}
+            for old, rep in reps:
+                if old not in line:
+                    die(1, "REPLACE_MISS line %d: %r (not found in %r)" % (i, old,
+                                                                            line.strip()))
+                if old in by_old and by_old[old] != rep:
+                    die(1, "REPLACE_CONFLICT line %d: %r -> both %r and %r" % (i, old,
+                                                                                by_old[old], rep))
+                by_old[old] = rep
+            new = re.compile("|".join(re.escape(o) for o in
+                                      sorted(by_old, key=len, reverse=True))).sub(
+                lambda m: by_old[m.group(0)], new)
         out.append(new)
         mapping[i] = len(out)
         for add in ins_after.get(i, []):
@@ -521,6 +580,50 @@ def apply_edits(lines, replacements, ins_before, ins_after, out_path):
     with open(out_path, "w", encoding="utf-8") as fh:
         fh.write(data)
     return mapping
+
+
+def consumer_lines(lines, d, from_line, value_symbol):
+    """Lines of `d` after `from_line` that read `value_symbol`, limited to the region the
+    value is defined in.
+
+    Recomputed against the file in hand instead of trusting the k/kv record's `consumers`
+    list: those numbers were written in the pair program's coordinates and only the
+    records' own `line` field is re-based by each stage, so a nested list is one rewrite
+    behind. A stale number used to be skipped silently, which left
+    `%kh_p0 = vector.extf %kh8_p0 : vector<16xf8E4M3> to vector<16xf16>` reading the i8
+    carrier while the fp8 type still named the pre-bitcast value -- loom-compile:
+    `[TYPE/001] 'input' type vector<16xi8> does not match 'type annotation' type
+    vector<16xf8E4M3>` (found 2026-12-09 by work/compile_counts.py).
+
+    Two guards keep the scan inside the value's own scope:
+      * the scan stops at the first less-indented line, i.e. the end of the region the
+        value lives in -- otherwise a *sibling* region's identically named value
+        (`%kh8` is defined once per `scf.if` arm in `g_ink_attn_direct`) is captured;
+      * a line that *defines* the symbol is never a consumer of it. Repointing a
+        definition is what produced `error [PARSE/001]: undefined SSA value '%kh8'`
+        (`%kh8 = vector.load ...` became `%kh8_f8e4m3 = vector.load ...`, deleting the
+        name other lines still read).
+    """
+    out = []
+    if not value_symbol or d is None:
+        return out
+    pat = re.compile(re.escape(value_symbol) + r"(?![\w%])")
+    asg = re.compile(r"^\s*" + re.escape(value_symbol) + r"\s*=")
+    base = lines[from_line - 1]
+    indent = len(base) - len(base.lstrip())
+    for cl in range(from_line + 1, d.end + 1):
+        line = lines[cl - 1]
+        if not line.strip():
+            continue
+        if len(line) - len(line.lstrip()) < indent:
+            break                                   # the region the value lives in ended
+        if "vector.bitcast" in line:
+            continue                                # a bridge we inserted ourselves
+        if asg.match(line):
+            continue                                # a definition, not a use
+        if pat.search(line):
+            out.append(cl)
+    return out
 
 
 def stage_conv(args):
@@ -546,10 +649,16 @@ def stage_conv(args):
                "than bitcasts; the carrier+bitcast route is the one with a proof -- see "
                "REPORT.md, and pass without --inline-decode")
     replacements, ins_before, ins_after, convs = {}, {}, {}, []
+    defs_here = parse_defs(lines)
     for v in values:
         ln = v["line"]
         if v["op"] not in ("load", "store"):
             continue
+        d_here = owner_of(defs_here, ln)
+        if d_here is None or d_here.name != v["def"]:
+            die(1, "CONV_DEF_MISMATCH line %d: the record says %s, this file's def is %s "
+                   "(%s) -- a record addressed to another file" % (
+                       ln, v["def"], d_here.name if d_here else "<no def>", args.program))
         text = lines[ln - 1]
         old_v, new_v = v["vector_type"], v["carrier_type"]
         if old_v.replace(" ", "") not in text.replace(" ", ""):
@@ -564,9 +673,9 @@ def stage_conv(args):
             replacements.setdefault(ln, []).append((old_v, new_v))
             ins_after.setdefault(ln, []).append(bridge % (indent, cast, v["value"],
                                                           new_v, old_v))
-            for cl in v["consumers"]:
-                if 0 < cl - 1 < len(lines) and v["value"] in lines[cl - 1]:
-                    replacements.setdefault(cl, []).append((v["value"], cast))
+            cs = consumer_lines(lines, d_here, ln, v["value"])
+            for cl in cs:
+                replacements.setdefault(cl, []).append((v["value"], cast))
         else:
             # store side: the fp8 value is produced upstream (a vector.fptrunc), so the
             # bridge to the carrier must precede the store, which then stores the i8.
@@ -583,7 +692,9 @@ def stage_conv(args):
                       "plane": v["plane"], "view": v.get("view", ""), "line": ln,
                       "op": v["op"], "value": v["value"], "cast": cast,
                       "placement": placement, "vector_type": old_v,
-                      "carrier_type": new_v, "consumers": v.get("consumers", []),
+                      "carrier_type": new_v,
+                      "consumers": cs if v["op"] == "load" else [],
+                      "consumers_recorded": v.get("consumers", []),
                       "line_text": v.get("line_text", text.strip())})
     if not convs:
         die(1, "NO_CONVERSIONS: the record %s carries no load/store fp8 values" % args.json_in)
