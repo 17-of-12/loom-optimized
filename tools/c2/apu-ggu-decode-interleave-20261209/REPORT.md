@@ -126,3 +126,16 @@ separate instrumented window.
 5. strix-play retains attempt artifacts: `results-attempt1-stopped-cache/`,
    `results-attempt2-stopped-pool/`, staged `Inkling-attnv2-pool64-gguil` (18 GB) +
    variant deck — inert, preserved, deletion pending.
+
+## Rejection record (2026-12-09, for whoever picks up the MoE prefill work)
+
+The ggu decode-interleave variant is **rejected**: 24/24 adjacent pairs slower on both prefill
+shapes (median -1.8 %, sign test p ~ 6e-8), no decode effect, chain-gate outputs byte-identical.
+Do not re-attempt it without new evidence.
+
+The mechanism points elsewhere, and that is the reusable part. The gu family is **LDS-bound at 37 %
+occupancy** (`g_moe_ggu_nvfp4_fused_sc_f16o_k2304_m128i`, 36,864 B LDS, limiting resource LDS,
+tier 6), and the compile report says **-4,096 B of LDS reaches tier 8**. The kernel's 72-wide
+(+8 f16/row) LDS padding consumes exactly 4,096 B. So the next candidate is the padding/occupancy
+trade, not decode scheduling: remove or reshape the padding, gain a tier, and measure the
+bank-conflict cost the padding was there to avoid.
