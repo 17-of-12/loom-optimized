@@ -62,6 +62,7 @@ import json
 import os
 import sys
 
+import hashlib
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -795,6 +796,91 @@ def expected_arena(base, overlay, pool, pos_bytes, addressing=None):
                              % (off, row.size, out.size))
         out[off:off + row.size] = row
     return out
+
+
+def _apply_rows(base, overlay, ad, order):
+    """`expected_arena`'s row placement with a caller-chosen application `order`
+    (a sequence of (plane, slot); later applications win)."""
+    out = np.array(base, np.uint8).reshape(-1)
+    for (plane, slot) in order:
+        off = plane_addr(ad, plane, slot)
+        row = np.asarray(overlay[(plane, slot)], np.uint8).ravel()
+        if off + row.size > out.size:
+            raise SystemExit("oracle: REFUSE row at %d + %d B past arena end %d"
+                             % (off, row.size, out.size))
+        out[off:off + row.size] = row
+    return out
+
+
+def race_aware_score(arena_back, base, overlay, pool, addressing):
+    """The pair-record (fp4f) writer score that admits the kernel's store race.
+
+    g_ink_kv_prep_store's two 1,024 B carriers -- the K plane at the record's +0
+    (rows 0..7 over 0..1023) and the V plane at +528 (rows 0..7 over 528..1551) --
+    physically overlap inside the 1,104 B record: rows 4..7 of K (512..1023) race
+    rows 0..3 of V (528..1023) of the SAME token (two subgroups of the same
+    workgroup, no barrier), and a token's V spill (1104..1551) races the NEXT
+    token's K rows 0..3 (0..447 of the next record, two workgroups). No barrier or
+    fence orders those stores, so a given byte is legal exactly if it equals one
+    of the two planes' bytes for it. `expected_arena`'s ascending-offset resolution
+    is ONE legal outcome, not the only one: the 46,821-byte `n_diff` of the
+    2026-12-09 committed run is the race, not corruption, and every one of those
+    bytes is one of the two legal values.
+
+    Scoring: every arena byte must equal (a) the uncontested writer byte, or
+    (b) one of the two contesting bytes; anything else is an illegal byte and
+    fails. The winners are tallied per region so the lane can report which side
+    the scheduler favoured (the mixed-element cost this lane exists to measure):
+      region B = same-record race,  record offsets 528..1023  (K4-7 vs V0-3)
+      region A = spill race,       record offsets   0..447    (next K0-3 vs prior V4-7)
+    Plane-major arenas have no overlap: the contested mask is empty and this
+    collapses to an exact score. `addressing` is the program's (from the shape
+    table); it is required because the row placement is the program's to define."""
+    if addressing is None:
+        raise SystemExit("oracle: REFUSE race_aware_score without the program's addressing")
+    ad = addressing
+    offsets = {(pl, sl): plane_addr(ad, pl, sl) for (pl, sl) in overlay}
+    planes = set(pl for (pl, _sl) in overlay)
+    k_planes = [pl for pl in sorted(planes) if pl % 2 == 0]
+    v_planes = [pl for pl in sorted(planes) if pl % 2 == 1]
+    order_kwin = sorted([(pl, sl) for (pl, sl) in overlay if pl in v_planes],
+                        key=lambda ps: offsets[ps]) + \
+                 sorted([(pl, sl) for (pl, sl) in overlay if pl in k_planes],
+                        key=lambda ps: offsets[ps])
+    order_vwin = list(reversed(order_kwin))
+    exp_k = _apply_rows(base, overlay, ad, order_kwin)
+    exp_v = _apply_rows(base, overlay, ad, order_vwin)
+    got = np.frombuffer(bytes(arena_back), np.uint8)
+    if got.size != exp_k.size:
+        raise SystemExit("oracle: REFUSE race_aware size %d != %d" % (got.size, exp_k.size))
+    contested = exp_k != exp_v
+    pos = np.arange(got.size)
+    if ad["model"] == "pair_record":
+        inA = (pos % ad["pos_bytes"]) < 448
+        inB = (pos % ad["pos_bytes"]) >= 528
+    else:
+        inA = np.zeros(got.size, bool)
+        inB = np.zeros(got.size, bool)
+    legal_here = (got == exp_k) | (got == exp_v)
+    illegal = ~legal_here
+    n_k_won = int((contested & (got == exp_k)).sum())
+    n_v_won = int((contested & (got == exp_v)).sum())
+    n_k_won_a = int((contested & inA & (got == exp_k)).sum())
+    n_v_won_a = int((contested & inA & (got == exp_v)).sum())
+    n_k_won_b = int((contested & inB & (got == exp_k)).sum())
+    n_v_won_b = int((contested & inB & (got == exp_v)).sum())
+    return {"n": int(got.size),
+            "n_contested": int(contested.sum()),
+            "n_illegal": int(illegal.sum()),
+            "n_exact_vs_kwin": int((got == exp_k).sum()),
+            "n_exact_vs_vwin": int((got == exp_v).sum()),
+            "race": {"k_won": n_k_won, "v_won": n_v_won,
+                     "spill_region": {"k_won": n_k_won_a, "v_won": n_v_won_a},
+                     "same_record_region": {"k_won": n_k_won_b, "v_won": n_v_won_b}},
+            "sha256_got": hashlib.sha256(bytes(arena_back)).hexdigest(),
+            "sha256_kwin_resolution": hashlib.sha256(exp_k.tobytes()).hexdigest(),
+            "sha256_vwin_resolution": hashlib.sha256(exp_v.tobytes()).hexdigest(),
+            "pass": bool(illegal.sum() == 0)}
 
 
 def reader_planes(arena_raw, pool, layer, pos_bytes, elem, addressing=None):

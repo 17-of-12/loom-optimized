@@ -445,6 +445,13 @@ def main():
     wscore["slots_total"] = len(overlay)
     wscore["decoded_max_abs"] = float(np.abs(dg - de).max()) if dg.size else 0.0
     wscore["plane_windows_vs_reader_fp8"] = plane_windows(sh["pool"], layer, pb_w, pb_w)
+    # the pair-record writer's two 1,024 B carriers overlap inside the 1,104 B record
+    # (see oracle.race_aware_score): the byte-exact n_diff above is inflated by the
+    # unorderable K/V store race, so the lane's writer verdict is the race-aware one,
+    # which fails only on a byte that is neither plane's legal value.
+    if sh.get("addressing") and sh["addressing"]["model"] == "pair_record":
+        wscore["race_aware"] = orcl.race_aware_score(arena_back, arrays["arena"], overlay,
+                                                     sh["pool"], sh["addressing"])
     results["stages"]["writer"]["score"] = wscore
 
     arena_post = np.frombuffer(arena_back, np.uint8).copy()

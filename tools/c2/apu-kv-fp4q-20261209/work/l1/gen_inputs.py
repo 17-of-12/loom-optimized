@@ -205,7 +205,15 @@ def fp8_e4m3_encode_rne(x, ties="even"):
 
 
 def fp8_e4m3_decode(b):
-    """e4m3fn byte pattern -> float32 (exactly what `vector.extf` yields on device)."""
+    """e4m3fn byte pattern -> float32 (exactly what `vector.extf` yields on device).
+
+    0x7F and 0xFF are the two e4m3fn NaN patterns: the device decodes them to
+    NaN and this table must too. The old body fell through to the normal formula
+    and returned finite +/-480 for those codes -- an e4m3fn deviation that let a
+    fixture byte 0x7F in the fp4 scale regions score as a finite number on host
+    while the device read NaN (the 49,152-NaN far/ts2 failure of 2026-12-09).
+    The finite-code values (0x00..0x7E) are unchanged, so the encoder lookup and
+    every arena that avoids the NaN patterns are byte-for-byte unaffected."""
     b = np.asarray(b, np.uint8)
     sign = np.where((b & 0x80).astype(bool), -1.0, 1.0)
     bits = (b & 0x7F).astype(np.int64)
@@ -213,7 +221,9 @@ def fp8_e4m3_decode(b):
     mant = bits & 0x7
     sub = e == -7
     normal = np.ldexp(1.0, np.clip(e, -6, 8).astype(np.int32)) * (1.0 + mant / 8.0)
-    return (sign * np.where(sub, mant * 2.0 ** -9, normal)).astype(np.float32)
+    v = np.where(sub, mant * 2.0 ** -9, normal)
+    v = np.where((b & np.uint8(0x7F)) == np.uint8(0x7F), np.float32("nan"), v)
+    return (sign * v).astype(np.float32)
 
 
 _E4M3_POS_CODES = np.arange(0x7F, dtype=np.uint8)          # 0x7F is NaN in e4m3fn
@@ -608,14 +618,25 @@ def fp4_random_record(rng, ad):
     (any e8m0 that has a value), so the record can always be read back through
     `fp4_record_decode`. Random *bytes* for the scales would sometimes draw 0xFF -- the
     fp8e4m3fn NaN, which has no value -- and turn a scoring run into a refusal for a
-    reason the program has nothing to do with."""
+    reason the program has nothing to do with. (Nor may the window contain
+    0x7F, the other e4m3fn NaN -- see the 0x7F -> 0x7E remap below.)"""
     rec = np.zeros(ad["pos_bytes"], np.uint8)
     for h in (ad["plane"]["k"], ad["plane"]["v"]):
         rec[h["off"]:h["off"] + h["payload"]] = finite_fp8_bytes(rng, h["payload"])
         nscale = h["bytes"] - h["payload"]
         if nscale:
-            rec[h["off"] + h["payload"]:h["off"] + h["bytes"]] = \
-                rng.integers(120, 136, nscale, dtype=np.uint8)
+            # 120..135 = "any e8m0 that has a value" -- but the window CONTAINS
+            # 0x7F (127), the other e4m3fn NaN. The scale/pad bytes sit inside
+            # the carrier's kv-head-4 rows (K dims 0..15, V dims 0..63), so a
+            # drawn 0x7F made the retyped program's kv-head-4 row NaN and the
+            # reader's output NaN (the 49,152-NaN far/ts2 failure of
+            # 2026-12-09; the host expectation stayed finite only because the
+            # old fp8_e4m3_decode scored 0x7F as 480). Remap 0x7F -> 0x7E
+            # (e8m0 2^-1, finite e4m3) as finite_fp8_bytes does for payloads;
+            # 0xFF cannot fall in 120..135.
+            sb = rng.integers(120, 136, nscale, dtype=np.uint8)
+            sb = np.where(sb == np.uint8(0x7F), np.uint8(0x7E), sb)
+            rec[h["off"] + h["payload"]:h["off"] + h["bytes"]] = sb
     return rec
 
 
