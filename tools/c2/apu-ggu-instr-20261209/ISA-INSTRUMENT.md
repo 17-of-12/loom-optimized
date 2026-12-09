@@ -43,3 +43,26 @@ It cannot repair VOPD or the `0x06` class. So the standing rule:
 
 Qualifies, without invalidating, the comparisons already made: the LDS and swizzle windows compared two
 listings produced by the same broken decoder, so their **deltas** stand; their absolute inventories did not.
+
+## 2026-12-09 second pass — the repair was still lossy; the counts above are corrected
+
+`tools/isa-decode.py` passed its selftest while **dropping 176 of 1,766 lines (10.0 %)** — its
+`LINE` regex required whitespace before `//`, and objdump drops that padding when the operand
+text reaches column 80. Lost: all 32 `v_wmma` sites, 60 objdump-named `v_dual_*`, 32
+`v_mov_b32_dpp`, 52 `s_delay_alu`. Two further defects fixed with it: an 8 B VOP3/VOP3P that
+objdump splits across two lines had its src-field word ignored (42 repairs came out operandless),
+and the mix's `encoding_bytes` was applied as a fixed size, so a `v_mul_lo_u32` with **no** `0xFF`
+literal marker was read as 12 B and swallowed the next instruction.
+
+Corrected, measured on this kernel (`--stats`, `unparsed: 0`):
+
+| here | was | now |
+|---|---|---|
+| objdump lines | 1,766 | 1,766 |
+| instruction slots | 1,520 | **1,719** |
+| repairable words | 45 | **46** (45 at 8 B, **1** at 12 B) |
+| 12-byte sites | 3 | **1** (`0x18A0`; the other three were mis-reads) |
+| unnamed | 16 VOPD + 16 `0x06` | unchanged — they are **16 VOPD dual-issue pairs**, 32 words |
+
+The standing rule stands and was used: per-iteration counts came from the dynamic mix, the
+listing only for sites. See `FINDINGS.md` §0 and §1a for the receipts.

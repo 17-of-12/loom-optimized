@@ -42,8 +42,11 @@ import json
 import re
 import sys
 
+# `\s*` not `\s+`: objdump drops the padding space before `//` when the operand text is
+# long enough to reach column 80, so a `\s+` here silently loses every long line (176 of 1,766
+# on this kernel, including all 32 v_wmma sites). Address parsing must not depend on padding.
 LINE = re.compile(
-    r"\s*(?:(?P<text>\S[^/]*?)\s+)?//\s+(?P<addr>[0-9A-F]{12}):\s+"
+    r"\s*(?:(?P<text>\S[^/]*?)\s*)//\s+(?P<addr>[0-9A-F]{12}):\s+"
     r"(?P<w0>[0-9A-F]{8})(?P<w1>(?:\s+[0-9A-F]{8})?)"
 )
 ENC = {0x33: "VOPD (dual-issue pair, 2 ops in 8 B — not repairable here)",
@@ -73,19 +76,24 @@ def fields(w0, w1):
 
 
 def repair(text, table):
-    words, original = {}, {}
+    words, original, lines = {}, {}, 0
+    unparsed = []
     for line in text.split("\n"):
+        if "//" in line and re.search(r"//\s+[0-9A-F]{12}:", line):
+            lines += 1
         m = LINE.match(line)
         if m:
             a = int(m.group("addr"), 16)
             words[a] = (m.group("w0"), m.group("w1").strip())
             original[a] = line.rstrip()
+        elif "//" in line and re.search(r"//\s+[0-9A-F]{12}:", line):
+            unparsed.append(line.strip())
     if not words:
-        return text.split("\n"), {"words": 0}
+        return text.split("\n"), {"words": 0, "unparsed": len(unparsed)}
 
     addrs = sorted(words)
-    st = {"words": len(addrs), "repaired": 0, "repaired_12": 0, "undecoded": 0,
-          "classes": {}, "emitted": 0}
+    st = {"lines": lines, "words": len(addrs), "unparsed": len(unparsed),
+          "repaired": 0, "repaired_12": 0, "undecoded": 0, "classes": {}, "emitted": 0}
     out, cur, last = [], addrs[0], addrs[-1]
     while cur <= last:
         if cur not in words:
@@ -113,16 +121,22 @@ def repair(text, table):
             st["undecoded"] += 1
             cur += 4
             continue
-        name, size = entry
-        if size == 8 and 0xFF in f["src"]:      # VOP3 + literal = 12 B on disk
-            size = 12
+        name, tsize = entry
+        # objdump splits an 8 B VOP3/VOP3P across two lines (`.long W0` then a *fabricated*
+        # 4-byte decode of W1); the real src fields are in W1, which sits at cur+4.
+        if not w1 and (cur + 4) in words:
+            f = fields(w0, words[cur + 4][0])       # srcs sit in the field word
+        # 12 B only when a src field is the 0xFF literal marker -- the tool's own rule, applied
+        # in both directions. The mix records v_mul_lo_u32 as 12 B because that is its longest
+        # form; taking that as fixed silently eats the following instruction at the three sites
+        # with no 0xFF (0x163C/0x1DE8/0x1E24), whose "literal" word is in fact the encoding of
+        # the next instruction (a ds_store_b128, a v_and_b32_e32 and an s_delay_alu).
+        size = 12 if (f["enc"] in (0x34, 0x35) and 0xFF in f["src"]) else 8
         if size == 12 and (cur + 8) not in words:
             out.append(original[cur])
             st["undecoded"] += 1
             cur += 4
             continue
-        if size == 12 and (cur + 4) in words:
-            f = fields(w0, words[cur + 4][0])       # srcs sit in the field word
         srcs = ", ".join("v%d" % x if x != 0xFF else "Lit" for x in f["src"])
         body = "%s v%d, %s" % (name, f["vdst"], srcs) if srcs else name
         if size == 12:
@@ -185,6 +199,33 @@ def selftest():
     lv, sv = repair("\t.long 0xcc104014                                  // 000000001574: CC104014",
                     table)
     check(any("VOPD" in k for k in sv["classes"]), "VOPD not classified", sv["classes"])
+    # a long operand line reaches column 80 and objdump drops the padding space before `//`;
+    # it is still one instruction and must be seen (176 of 1,766 lines on this kernel)
+    nospace = ("\tv_wmma_f32_16x16x16_f16 v[32:39], v[128:135], v[112:119], v[32:39]"
+               "// 000000001908: CC404020 1C82E180")
+    lns, sns = repair(nospace, table)
+    check(sns["unparsed"] == 0 and sns["words"] == 1, "long line with no space before // lost", sns)
+    check(any("1908" in l for l in lns), "long line dropped from the output", lns)
+    # an 8 B VOP3P objdump split in two: the +4 word carries the src fields
+    split8 = "\n".join([
+        "\t.long 0xd446001a                          // 000000001174: D446001A",
+        "\tv_cndmask_b32_e32 v0, v12, v128, vcc_lo   // 000000001178: 0201010C",
+        "\ts_nop 0                                   // 00000000117C: BF800000",
+    ])
+    ls8, ss8 = repair(split8, {70: ("v_cmp_ge_i32", 8)})
+    check(ss8["repaired"] == 1 and any("v26" in l for l in ls8),
+          "split 8 B VOP3P operands not recovered", ls8)
+    check(not any("v_cndmask" in l for l in ls8) and any("117C" in l for l in ls8),
+          "fabricated 4 B line survived or the following instruction was lost", ls8)
+    # no 0xFF literal marker -> the VOP3 is 8 B and the following instruction is not eaten
+    no12 = "\n".join([
+        "\t.long 0xd72c0010                          // 00000000163C: D72C0010",
+        "\tv_cndmask_b32_e32 v0, v26, v137, vcc_lo   // 000000001640: 0201131A",
+        "\tds_store_b128 v25, v[28:31]               // 000000001644: DB7C6C00 00001C19",
+    ])
+    ln, sn = repair(no12, table)
+    check(sn["repaired_12"] == 0 and any("ds_store_b128" in l for l in ln),
+          "a VOP3 without a literal marker was read as 12 B", ln)
     print("SELFTEST", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 
