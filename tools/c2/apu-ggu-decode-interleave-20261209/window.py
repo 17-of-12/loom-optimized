@@ -63,7 +63,9 @@ SHAPES = [                      # (name, target served tokens, max_tokens)
 ]
 BLOCKS = ["A1", "B1", "B2", "A2"]
 ROUNDS = 6
-POOL_ABORT_GIB = 44.0
+POOL_ABORT_GIB = 60.0         # v3: measured cold growth 23-26 KB/token; 44 guaranteed an
+                              # abort inside round 4 (PREREGISTRATION §3b)
+CACHE_ABORT_TOKENS = 1024     # a scored round with more cached than this is not cold (v2)
 DEADLINE_MIN = 200
 START = time.time()
 _trap_armed = False
@@ -403,25 +405,35 @@ def on_exit(signum, frame):
 
 # ----------------------------------------------------------------------------- staging
 def stage_variant():
-    """Full copy of the live package with the variant program; deck rendered from the live one."""
+    """Full copy of the live package with the variant program; deck rendered from the live one.
+    Idempotent across restarts: staged artifacts are REUSED only if their shas equal the pins
+    (a re-rendered deck must hash identically); anything else aborts."""
     if os.path.exists(VAR_PKG):
-        raise SystemExit("preflight: %s already exists — remove it or restore state; "
-                         "the window does not overwrite staged state" % VAR_PKG)
-    t0 = time.time()
-    shutil.copytree(LIVE_PKG, VAR_PKG, symlinks=False)   # cp -r semantics (trap 38: not -a)
-    rec({"rec": "stage-copy", "seconds": round(time.time() - t0, 1)})
-    dst = os.path.join(VAR_PKG, "program", "llm.loom")
-    got = sha256_file(VAR_PROG_SRC)
-    if got != VAR_PROG_SHA:
-        raise SystemExit("preflight: staged variant source sha %s != %s" % (got, VAR_PROG_SHA))
-    shutil.copyfile(VAR_PROG_SRC, dst)
-    after = sha256_file(dst)
-    if after != VAR_PROG_SHA:
-        raise SystemExit("preflight: variant program sha mismatch after copy: %s" % after)
-    tok_live = sha256_file(os.path.join(LIVE_PKG, "tokenizer.json"))
-    tok_var = sha256_file(os.path.join(VAR_PKG, "tokenizer.json"))
-    if tok_live != tok_var:
-        raise SystemExit("preflight: tokenizer mismatch live=%s var=%s" % (tok_live, tok_var))
+        got = sha256_file(os.path.join(VAR_PKG, "program", "llm.loom"))
+        tok = sha256_file(os.path.join(VAR_PKG, "tokenizer.json"))
+        tok_live = sha256_file(os.path.join(LIVE_PKG, "tokenizer.json"))
+        if got == VAR_PROG_SHA and tok == tok_live:
+            log("stage-variant: reusing staged package (shas verified)")
+            rec({"rec": "stage-reuse", "pkg": VAR_PKG, "prog_sha": got})
+        else:
+            raise SystemExit("preflight: %s exists with unexpected shas (prog=%s tok=%s); "
+                             "the window does not overwrite staged state" % (VAR_PKG, got, tok))
+    else:
+        t0 = time.time()
+        shutil.copytree(LIVE_PKG, VAR_PKG, symlinks=False)   # cp -r semantics (trap 38: not -a)
+        rec({"rec": "stage-copy", "seconds": round(time.time() - t0, 1)})
+        dst = os.path.join(VAR_PKG, "program", "llm.loom")
+        got = sha256_file(VAR_PROG_SRC)
+        if got != VAR_PROG_SHA:
+            raise SystemExit("preflight: staged variant source sha %s != %s" % (got, VAR_PROG_SHA))
+        shutil.copyfile(VAR_PROG_SRC, dst)
+        after = sha256_file(dst)
+        if after != VAR_PROG_SHA:
+            raise SystemExit("preflight: variant program sha mismatch after copy: %s" % after)
+        tok_live = sha256_file(os.path.join(LIVE_PKG, "tokenizer.json"))
+        tok_var = sha256_file(os.path.join(VAR_PKG, "tokenizer.json"))
+        if tok_live != tok_var:
+            raise SystemExit("preflight: tokenizer mismatch live=%s var=%s" % (tok_live, tok_var))
     deck = json.load(open(LIVE_DECK))
     if deck.get("name") != LIVE_MODEL_ID:
         raise SystemExit("preflight: live deck name %r unexpected" % deck.get("name"))
@@ -430,10 +442,19 @@ def stage_variant():
         deck["model"]["path"] = os.path.join(VAR_PKG, "model.json")
     else:
         raise SystemExit("preflight: live deck has no model.path object")
-    with open(VAR_DECK, "w") as fh:
-        json.dump(deck, fh, indent=1, sort_keys=True)
-    out = {"pkg": VAR_PKG, "prog_sha": after, "deck": VAR_DECK,
-           "deck_sha": sha256_file(VAR_DECK), "tokenizer_sha": tok_live,
+    rendered = json.dumps(deck, indent=1, sort_keys=True)
+    if os.path.exists(VAR_DECK):
+        existing = open(VAR_DECK).read()
+        if existing != rendered:
+            raise SystemExit("preflight: %s exists and differs from the rendered deck; "
+                             "the window does not overwrite staged state" % VAR_DECK)
+        log("stage-variant: reusing staged deck (content verified)")
+    else:
+        with open(VAR_DECK, "w") as fh:
+            fh.write(rendered)
+    out = {"pkg": VAR_PKG, "prog_sha": VAR_PROG_SHA, "deck": VAR_DECK,
+           "deck_sha": sha256_file(VAR_DECK),
+           "tokenizer_sha": sha256_file(os.path.join(LIVE_PKG, "tokenizer.json")),
            "deck_fields_changed": ["name", "model.path"]}
     rec({"rec": "stage-variant", **out})
     log("stage-variant: %s" % json.dumps(out))
@@ -447,14 +468,20 @@ def tokenize_raw(model_id, text, timeout=300):
 
 
 def build_text(block, shape, rnd, n):
-    salt = " Reference marker %s %s %d qz7x4m. " % (block, shape, rnd)
-    return FOX * n + salt + TAIL
+    # AMENDMENT v2: the salt leads the content. Attempt 1 put it at the tail and the
+    # session-shared prefix cache reused the FOX block across rounds and shapes
+    # (pf78 r2: cached_tokens=77824, wall 0.402 s vs r1 38.757 s) — see PREREGISTRATION
+    # §3a. With the salt first, the longest common prefix of any two prompts is the
+    # chat template (~15 tokens) plus the salt diverging at the block/shape/round
+    # token, so no scored round can cache-hit.
+    salt = "Reference marker %s %s %d qz7x4m. " % (block, shape, rnd)
+    return salt + FOX * n + TAIL
 
 
 def fit_shape(model_id, block, shape, rnd, target):
     """n fox repeats so the SERVED prompt_tokens lands on target (±FIT_TOL), refprofile method."""
     tail_tokens = len(tokenize_raw(model_id, TAIL))
-    salt = " Reference marker %s %s %d qz7x4m. " % (block, shape, rnd)
+    salt = "Reference marker %s %s %d qz7x4m. " % (block, shape, rnd)
     salt_tokens = len(tokenize_raw(model_id, salt))
     r1 = len(tokenize_raw(model_id, build_text(block, shape, rnd, 1)))
     per = r1 - tail_tokens - salt_tokens          # tokens per FOX repeat (approx; refined below)
@@ -569,6 +596,15 @@ def run_block(block, arm, deck_path, model_id, pkg_prog_sha, prompts, dmesg_base
                         cg, POOL_ABORT_GIB, shape, rnd)
                     rec({"rec": "pool-abort", **outcome, "requests": len(outcome["requests"])})
                     log("%s: POOL ABORT — %s" % (block, outcome["aborted"]))
+                    break
+                cached = ((r.get("usage") or {}).get("cached_tokens")) or 0
+                if cached > CACHE_ABORT_TOKENS:
+                    outcome["aborted"] = ("cache defect: %s r%d cached_tokens=%d > %d "
+                                          "(prompt not cold)" % (shape, rnd, cached,
+                                                                 CACHE_ABORT_TOKENS))
+                    rec({"rec": "cache-abort", **outcome,
+                         "requests": len(outcome["requests"])})
+                    log("%s: CACHE ABORT — %s" % (block, outcome["aborted"]))
                     break
             if outcome["aborted"]:
                 break

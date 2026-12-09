@@ -66,6 +66,80 @@ temperature; spanl1/refprofile precedent). Text = FOX×n + salt line + tail, fit
 served-token target via the arm's own `/tokenize` (the refprofile `fit_shape` method,
 tolerance ±12 served tokens; per-round served `prompt_tokens` recorded regardless).
 
+### 3a. AMENDMENT v2 (2026-12-09, before any verdict-bearing data): salt leads the content
+
+Attempt 1 (launched 02:18:59Z, stopped 02:24:15Z, units restored, probe391 OK) put the
+salt at the **tail** of the prompt. The service's prefix cache is session-shared and
+matches the FOX body across rounds **and shapes**, so from round 2 the prompts were
+mostly cache hits, not cold prefills — the pre-registered "all 96 prompts cold" premise
+was refuted by the run's own `cached_tokens` field:
+
+```
+A1 pf78 r1: cached_tokens=8192   wall=38.757   (r1 vs the pf12 FOX prefix, block-granular)
+A1 pf78 r2: cached_tokens=77824  wall=0.402    (the pf78 r1 FOX prefix — 99.8 % cached)
+A1 dec132 r1: cached_tokens=77824 wall=50.641  (the pf78 FOX prefix, cross-shape)
+B1 pf78 r1: cached_tokens=8192   wall=39.822
+```
+
+The deck carries `prefix_cache_capacity: 16`; the cache evicts nothing relevant inside
+one block. Rounds 2-6 would have measured the cache path for the prefill shapes, and the
+prefill verdict would have been a cache-path verdict — invalid against this
+preregistration. The window was stopped mid-B1 (SIGTERM to the driver; its trap restored
+both units; live service verified: `/v1/models` non-empty, probe391 = 391). Attempt 1's
+results are preserved on the box as `results-attempt1-stopped-cache/` (diagnostic only,
+not verdict-bearing; no verdict was computed from them).
+
+**Fix**: the salt line now **leads** the content (`salt + FOX×n + tail`). The longest
+common prefix of any two prompts is then the chat template (~15 tokens, measured) plus
+the salt diverging at the block/shape/round token — below any cache granularity, so no
+scored round can cache-hit. **New guard**: any scored round with `cached_tokens > 1024`
+aborts its block (`cache defect`, fail-closed, same restore path as the pool abort).
+Staging is idempotent across the restart: the staged variant package and deck are reused
+only if their shas/content equal the pins; anything else aborts.
+
+The attempt-1 first-round cold measurements (A1/B1 r1, and the B1 dec32 r1) are
+consistent with attempt 2's r1 values and are **not** merged into any verdict.
+
+### 3b. AMENDMENT v3 (2026-12-09, before any verdict-bearing data): pool abort 44 → 60 GiB
+
+Attempt 2 (launched 02:25:58Z, stopped 02:34Z by hand during B1; units restored and
+verified, probe deferred to the attempt-3 preflight) ran the salt-leading prompts and
+confirmed the fix: **every scored round cached_tokens=0** (A1 r1-r3, all four shapes),
+and the cold prefill times are the real ones (dec132 ttft 85.9 s / 86.1 s vs attempt 1's
+cache-assisted 43.3 s). It also measured the pool growth the v2 abort threshold had not
+been sized against — attempt 1's rounds 2-6 were cache hits, so its growth was not the
+cold-round growth:
+
+```
+A1 (cold, salt-leading) committed_gib trajectory:
+  r1: 22.16 → 28.60   (+6.44 for 254K tokens = 26.0 KB/token)
+  r2: 29.10 → 35.03   (+5.93 = 23.3 KB/token)
+  r3: 35.16 → 37.28 (+dec132 ≈ +2.8)
+  projected end of r6: ≈ 57-61 GiB (cap 64 GiB; ~90 GiB system RAM available)
+```
+
+The 44 GiB threshold was sized from docs/50's "+1.5-3 GiB per 240K fresh tokens"
+(6-12 KB/token) — the measured cold marginal rate is 2-4× that, so **every block would
+have pool-aborted inside round 4**, yielding 6 pairs per shape against the pre-registered
+9-of-12 requirement: a guaranteed INCONCLUSIVE_SHORT, i.e. a ~100-minute card window
+whose verdict could not be reached by construction. That is a design defect in the
+threshold, found from the run's own recorded numbers before any analysis.
+
+**Amendment**: `POOL_ABORT_GIB` 44 → **60 GiB** committed (weights+KV; the pool limit is
+64 GiB, leaving 4 GiB). The abort remains fail-closed and per-request; a request that
+fails near the cap (503/refusal) is an invalid pair, not a pass. The regime is single
+session and sequential — trap 26's pool-death mode is a four-session concurrent load,
+ot this; the guard is stopped for the block by design (§2) and the per-request check is
+the protection. Physical RAM is not the binding constraint (~90 GiB available at idle,
+committed 60 + workspace ≈ 61 GiB). Growth shows a downward trend (26.0 → 23.3 KB/token)
+consistent with the elastic pool beginning to reuse slabs, which if it plateaus below 60
+lets all six rounds complete; if it does not, the abort fires and the report says so with
+the trajectory pasted.
+
+Attempt 2's results are preserved as `results-attempt2-stopped-pool/` (diagnostic only;
+no verdict was computed from them; the A1 r1-r3 cold timings are consistent with
+attempt 3's and are likewise not merged).
+
 Per block: stop units → serve → wait registration ready (≤900 s) → read back program sha +
 deck sha + compile errors → 2 uncounted warm-ups → 24 graded requests → per-request pool
 check → stop serve → restart units + guard → verify units active.

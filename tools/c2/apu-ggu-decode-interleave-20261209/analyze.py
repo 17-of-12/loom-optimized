@@ -125,7 +125,9 @@ def main():
             diffs.append({"A": ra["block"] + "r%d" % ra["round"],
                           "B": rb["block"] + "r%d" % rb["round"],
                           "a": round(ma, 3), "b": round(mb, 3),
-                          "rel": round((ma - mb) / ma, 4)})
+                          "rel": round((ma - mb) / ma, 4),
+                          "cached_a": (ra.get("usage") or {}).get("cached_tokens"),
+                          "cached_b": (rb.get("usage") or {}).get("cached_tokens")})
         return diffs, invalid
 
     all_pairs = []
@@ -135,8 +137,13 @@ def main():
             # pair order is (base, variant) for the rel math; temporal adjacency is kept by
             # the ABBA design: (A1_r then B1_r) and (B2_r then A2_r) — the two pair types
             # have opposite temporal order, so monotonic session drift cancels between them.
-            pairs.append(((by[("A1", shape, r)], by[("B1", shape, r)]), ""))
-            pairs.append(((by[("A2", shape, r)], by[("B2", shape, r)]), ""))
+            # A missing side (pool-aborted block) is a skipped pair, not a crash.
+            a1, b1 = by.get(("A1", shape, r)), by.get(("B1", shape, r))
+            a2, b2 = by.get(("A2", shape, r)), by.get(("B2", shape, r))
+            if a1 and b1:
+                pairs.append(((a1, b1), ""))
+            if a2 and b2:
+                pairs.append(((a2, b2), ""))
         diffs, invalid = pair_stats(pairs)
         out["invalid_pairs"].extend(invalid)
         rel = [d["rel"] for d in diffs]
@@ -164,10 +171,13 @@ def main():
             entry["verdict"] = "INCONCLUSIVE"
         out["shapes"][shape] = entry
         if shape.startswith("pf"):
-            all_pairs.extend((by[("A1", shape, r)], by[("B1", shape, r)])
-                             for r in range(1, 7))
-            all_pairs.extend((by[("A2", shape, r)], by[("B2", shape, r)])
-                             for r in range(1, 7))
+            for r in range(1, 7):
+                a1, b1 = by.get(("A1", shape, r)), by.get(("B1", shape, r))
+                a2, b2 = by.get(("A2", shape, r)), by.get(("B2", shape, r))
+                if a1 and b1:
+                    all_pairs.append((a1, b1))
+                if a2 and b2:
+                    all_pairs.append((a2, b2))
 
     # ---- pooled prefill
     pdiffs, pinvalid = pair_stats([((a, b), "") for a, b in all_pairs])
