@@ -1,0 +1,15 @@
+  CALIBRATION (must reproduce two measured facts)
+    W=72: worst 1.00x (load16)  per class {k: round(v,2) for k,v in c.items()}
+    W=64: worst 8.00x (load16)  per class {k: round(v,2) for k,v in c.items()}
+
+  SWIZZLE CANDIDATES  phys_block = k ^ h(r)
+    r & 7                  W=64: worst 1.00x (load16)  classes {'load16': 1.0, 'xstore': 1.0, 'wstore': 1.0}
+    r & 7                  W=72: worst 8.00x (load16)  classes {'load16': 8.0, 'xstore': 4.0, 'wstore': 2.0}
+    (r + r//8) & 7         W=64: worst 1.00x (load16)  classes {'load16': 1.0, 'xstore': 1.0, 'wstore': 1.0}
+    (r + r//8) & 7         W=72: worst 4.00x (load16)  classes {'load16': 4.0, 'xstore': 2.0, 'wstore': 2.0}
+    (r + 2*(r//8)) & 7     W=64: worst 1.00x (load16)  classes {'load16': 1.0, 'xstore': 1.0, 'wstore': 1.0}
+    (r + 2*(r//8)) & 7     W=72: worst 4.00x (load16)  classes {'load16': 4.0, 'xstore': 2.0, 'wstore': 2.0}
+    (r + 4*(r//8)) & 7     W=64: worst 1.00x (load16)  classes {'load16': 1.0, 'xstore': 1.0, 'wstore': 1.0}
+    (r + 4*(r//8)) & 7     W=72: worst 4.00x (load16)  classes {'load16': 4.0, 'xstore': 4.0, 'wstore': 2.0}
+    (3r + r//8) & 7        W=64: worst 1.00x (load16)  classes {'load16': 1.0, 'xstore': 1.0, 'wstore': 1.0}
+    (3r + r//8) & 7        W=72: worst 2.00x (load16)  classes {'load16': 2.0, 'xstore': 2.0, 'wstore': 2.0}

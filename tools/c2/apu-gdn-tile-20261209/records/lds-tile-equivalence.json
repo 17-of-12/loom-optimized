@@ -1,0 +1,46 @@
+{
+ "schema": "gdn-tile.lds-tile-equivalence.v1",
+ "date": "2026-12-09",
+ "question": "does g_moe_gdn_nvfp4_sc_f16o_k1152_m128i's 72-wide LDS padding carry the same cost as the gu m128i kernel's (tools/c2/apu-ggu-lds-20261209)?",
+ "gdn_compile": {
+  "provenance": "compile/base.m128i.report.json (gfx1151, SDK 0.3.0)",
+  "lds_bytes": 36864,
+  "lds_limiting": true,
+  "lds_independent_tier": 6,
+  "reduction_units_to_next_better_tier": 4096,
+  "occupancy_percent": 37,
+  "limiting_resource": "amdgpu.lds",
+  "resident_subgroups_per_simd": 6,
+  "pool_units": 131072
+ },
+ "gu_reference": {
+  "provenance": "tools/c2/apu-ggu-lds-20261209/REPORT.md + PREDICTION.md (card-measured on strix-play)",
+  "lds_bytes_base": 36864,
+  "occupancy_percent": 37,
+  "tier": "6 -> 8 at -4096 B",
+  "W64_card_result": "REFUTED, 24/24 prefill pairs slower, median -50.6%, P~6e-8"
+ },
+ "equivalence": {
+  "lds_bytes_identical": true,
+  "padding_bytes": "4096 = 256 rows x 8 f16 x 2 B (72-wide: 64 data + 8 pad per row, 144 B stride)",
+  "row_format": "256 rows x 144 B = 36,864 B, identical to gu base tile",
+  "per_wave_iteration": {
+   "ds_load_b128": 48.0,
+   "ds_store_b128": 8.1111,
+   "ds_load_b32": 0.8889,
+   "v_wmma_f32_16x16x16_f16": 32.0,
+   "note": "gu cone: 48 loads + 32 wmma + 8 stores/iter (REPORT.md) - class counts match"
+  },
+  "load_skeleton": {
+   "provenance": "work/base.isa.rep (hsdis listing, 81 .long repairs) vs tools/c2/apu-ggu-instr-20261209/work/base.isa",
+   "gdn_x_load_v14": "16 x ds_load_b128, offsets {8,24,...,120} + {2312..2424} (band +2304), 128B half-split via (lane%2)*128",
+   "gdn_w_load_v12": "32 x ds_load_b128, bands {18432,20736,23040,25344} (rows 128,144,160,176) x {16B sub-offsets}",
+   "gu_x_load_v19": "16 x ds_load_b128, offsets {0,16,...,112} + {2304..2416}",
+   "gu_w_load_v18": "32 x ds_load_b128, same 4 bands x 16B sub-offsets",
+   "delta": "gdn x-load skeleton = gu x-load skeleton + 8 B (half-f16 phase); banks shift by 2 u32, same conflict class"
+  },
+  "wmma_arithmetic": "32 v_wmma/wave-iter = (128x128x64 MACs / 8 waves) / 4096 MACs per 16x16x16 wmma - exact decomposition, no headroom at this shape"
+ },
+ "wave_iterations": 20736,
+ "wave_iterations_note": "144 workgroups (grid 18x8) x 8 waves x 18 k-iter (k=1152/64)"
+}

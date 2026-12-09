@@ -1,0 +1,27 @@
+{
+ "schema": "gdn-tile.bank-model.v1",
+ "date": "2026-12-09",
+ "provenance": "work/bank_model.py (sha256 136c74bd6504891a) executed on CPU; calibration targets are the two measured facts from tools/c2/apu-ggu-lds-20261209/REPORT.md (W=72 measured conflict-free on strix-play; W=64 measured -50.6% prefill, 24/24 pairs, P~6e-8)",
+ "model": "32 banks x 4 B; 16 B ds_load = 4 consecutive bank windows; stride in f16 words; ratio = max bank hits / mean",
+ "calibration": {
+  "W72_padded_36864B": {
+   "worst_ratio": 1.0,
+   "class": "load16",
+   "verdict": "balanced (2 accesses/bank) - matches measured conflict-free"
+  },
+  "W64_unpadded_32768B": {
+   "worst_ratio": 8.0,
+   "class": "load16",
+   "verdict": "16 accesses on 4 banks - matches measured -50.6%"
+  }
+ },
+ "swizzle_candidates_W64": {
+  "r & 7": 1.0,
+  "(r + r//8) & 7": 1.0,
+  "(r + 2*(r//8)) & 7": 1.0,
+  "(r + 4*(r//8)) & 7": 1.0,
+  "(3r + r//8) & 7": 1.0
+ },
+ "swizzle_note": "all five candidates are 1.0x at W=64 (conflict-free unpadded) but degrade W=72 (2-8x); swizzle is the ggu-swz lane's open item, not this campaign's",
+ "stdout": "CALIBRATION (must reproduce two measured facts)\n    W=72: worst 1.00x (load16)  per class {k: round(v,2) for k,v in c.items()}\n    W=64: worst 8.00x (load16)  per class {k: round(v,2) for k,v in c.items()}\n\n  SWIZZLE CANDIDATES  phys_block = k ^ h(r)\n    r & 7                  W=64: worst 1.00x (load16)  classes {'load16': 1.0, 'xstore': 1.0, 'wstore': 1.0}\n    r & 7                  W=72: worst 8.00x (load16)  classes {'load16': 8.0, 'xstore': 4.0, 'wstore': 2.0}\n    (r + r//8) & 7         W=64: worst 1.00x (load16)  classes {'load16': 1.0, 'xstore': 1.0, 'wstore': 1.0}\n    (r + r//8) & 7         W=72: worst 4.00x (load16)  classes {'load16': 4.0, 'xstore': 2.0, 'wstore': 2.0}\n    (r + 2*(r//8)) & 7     W=64: worst 1.00x (load16)  classes {'load16': 1.0, 'xstore': 1.0, 'wstore': 1.0}\n    (r + 2*(r//8)) & 7     W=72: worst 4.00x (load16)  classes {'load16': 4.0, 'xstore': 2.0, 'wstore': 2.0}\n    (r + 4*(r//8)) & 7     W=64: worst 1.00x (load16)  classes {'load16': 1.0, 'xstore': 1.0, 'wstore': 1.0}\n    (r + 4*(r//8)) & 7     W=72: worst 4.00x (load16)  classes {'load16': 4.0, 'xstore': 4.0, 'wstore': 2.0}\n    (3r + r//8) & 7        W=64: worst 1.00x (load16)  classes {'load16': 1.0, 'xstore': 1.0, 'wstore': 1.0}\n    (3r + r//8) & 7        W=72: worst 2.00x (load16)  classes {'load16': 2.0, 'xstore': 2.0, 'wstore': 2.0}"
+}

@@ -1,0 +1,50 @@
+{
+ "schema": "gdn-tile.wave-tiling-traffic.v1",
+ "date": "2026-12-09",
+ "question": "can the gdn m128i tile raise WMMA per staged tile?",
+ "fixed_by_gemm": {
+  "macs_per_iter": 1048576,
+  "note": "128x128x64 k-chunk; 32 v_wmma/wave-iter = 1048576/8 waves/4096 - exact, no headroom",
+  "staged_bytes_per_iter": 36864,
+  "staged_breakdown": {
+   "x_128x64_f16": 16384,
+   "w_64x128_f16": 16384,
+   "pad_256x8f16": 4096
+  }
+ },
+ "measured_lds_read_traffic_per_iter": {
+  "provenance": "records/counter/base-instr-mix.json (ds_load_b128 995328 = 48 sites x 512 B x 8 waves; class split from work/base.isa.rep static skeleton: x = 16 v14 sites, w = 32 v12 sites)",
+  "x_bytes": 65536,
+  "w_bytes": 131072,
+  "total_bytes": 196608,
+  "reread_factors": {
+   "x": 4.0,
+   "w": 8.0,
+   "total_vs_staged": 5.333
+  },
+  "macs_per_lds_byte": 5.333,
+  "operand_reuse_implied": "x (A) load serves 2 n-subtiles (8 subtiles / 4x = reuse 2); w (B): no cross-m-subtile reuse visible (current layout has 1 m-subtile per wave - no opportunity)"
+ },
+ "key_derivation": "R_x = (128/m_w) waves-per-m-row is 1, x re-read = n-bands x (n_w/16 / A_reuse) = (128/n_w) x (n_w/32) = 4 for ANY tiling at A_reuse 2 (invariant). R_w = m-bands x (m_w/16 / B_reuse) = 8/B_reuse: tiling-invariant unless the wave has >= 2 m-subtiles AND the lowering reuses the B register across them.",
+ "candidates": {
+  "A_reuse_2_B_reuse_1_current": {
+   "total_bytes": 196608,
+   "x": 65536,
+   "w": 131072
+  },
+  "B_reuse_2_needs_m_w>=32": {
+   "total_bytes": 131072,
+   "x": 65536,
+   "w": 65536,
+   "delta": "-33%"
+  },
+  "A_reuse_4_plus_B_reuse_2": {
+   "total_bytes": 98304,
+   "x": 32768,
+   "w": 65536,
+   "delta": "-50%"
+  }
+ },
+ "resource_neutrality": "candidate tilings (32m x 64n = 4x2 waves, or 64m x 32n = 2x4) keep 32 wmma/wave-iter, 64 accumulator VGPR (8 subtiles x 8 f32), 36,864 B LDS stage - the reuse change is a register-lowering property, not a tile/occupancy change",
+ "falsifier": "patched build + venus counters: ds_load_b128 must fall from 995328 to <= 663552 (B reuse) / <= 497664 (both); if the lowering does not share operand registers across sub-tiles, traffic is tiling-invariant and this lever is closed"
+}
