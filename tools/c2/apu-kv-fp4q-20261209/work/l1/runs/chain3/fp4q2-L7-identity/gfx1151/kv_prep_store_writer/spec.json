@@ -1,0 +1,133 @@
+{
+  "hsaco": "llm.fp4f-final.g_ink_kv_prep_store.hsaco",
+  "kernel": "g_ink_kv_prep_store",
+  "grid": [
+    128,
+    1,
+    1
+  ],
+  "block": [
+    256,
+    1,
+    1
+  ],
+  "args": [
+    {
+      "type": "index",
+      "value": 128
+    },
+    {
+      "type": "index",
+      "value": 80
+    },
+    {
+      "type": "index",
+      "value": 1280
+    },
+    {
+      "type": "index",
+      "value": 7
+    },
+    {
+      "type": "buffer",
+      "name": "info",
+      "role": "input",
+      "file": "info.raw",
+      "size_bytes": 2048,
+      "dtype": "i32"
+    },
+    {
+      "type": "buffer",
+      "name": "origins",
+      "role": "input",
+      "file": "origins.raw",
+      "size_bytes": 360,
+      "dtype": "i32"
+    },
+    {
+      "type": "buffer",
+      "name": "k_in",
+      "role": "input",
+      "file": "k_in.raw",
+      "size_bytes": 524288,
+      "dtype": "f32"
+    },
+    {
+      "type": "buffer",
+      "name": "v_in",
+      "role": "input",
+      "file": "v_in.raw",
+      "size_bytes": 524288,
+      "dtype": "f32"
+    },
+    {
+      "type": "buffer",
+      "name": "arena",
+      "role": "rw",
+      "file": "arena.raw",
+      "size_bytes": 11305408,
+      "dtype": "f8E4M3"
+    }
+  ],
+  "_meta": {
+    "preset": "gfx1151",
+    "kind": "kv_prep_store",
+    "hsaco_sha256": "50a5267756374b84314fcce315473f2d874ab95b0f8c77dce05397eb8a3a7b55",
+    "program": "/home/austinsr/wt/fp4q2/tools/c2/apu-kv-fp4q-20261209/work/out/llm.fp4f-final.loom",
+    "program_sha256": "dc22eaf78f55c354145f5422353a2135e0b067e90e3ad20c36be450e84d85206",
+    "shape": {
+      "program": "/home/austinsr/wt/fp4q2/tools/c2/apu-kv-fp4q-20261209/work/out/llm.fp4f-final.loom",
+      "program_sha256": "dc22eaf78f55c354145f5422353a2135e0b067e90e3ad20c36be450e84d85206",
+      "tokens": 128,
+      "context": 1280,
+      "pool": 1280,
+      "layer": 7,
+      "blocks": 80,
+      "command": "llm_advance",
+      "command_def_line": 67642,
+      "arena_plane_bytes": 1104,
+      "page_map": "identity",
+      "arena_elem": "i8",
+      "arena_elem_all": [
+        "f8E4M3",
+        "i8"
+      ],
+      "arena_elem_bytes": {
+        "f8E4M3": 8,
+        "i8": 1024
+      },
+      "arena_plane_bytes_derived": 1104,
+      "addressing": {
+        "name": "g_kv_offset8",
+        "line": 37,
+        "pos_bytes": 1104,
+        "model": "pair_record",
+        "kv_gap": 528,
+        "c2": 2,
+        "addressing": "index.div %plane, %c2 then index.madd %pair, %pool, %slot",
+        "pool": 1280,
+        "layer": 7,
+        "element": "i8",
+        "plane": {
+          "k": {
+            "off": 0,
+            "bytes": 528,
+            "payload": 512,
+            "scale": 8,
+            "group": 128,
+            "carrier": 1024
+          },
+          "v": {
+            "off": 528,
+            "bytes": 576,
+            "payload": 512,
+            "scale": 64,
+            "group": 16,
+            "carrier": 1024
+          }
+        },
+        "row_bytes": 1104
+      }
+    }
+  }
+}
