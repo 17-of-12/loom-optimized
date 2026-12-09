@@ -123,3 +123,17 @@ only resolvable on a card; no per-kernel card timing without a separate instrume
    unattributable — no within-arm text control in the window machinery.
 5. strix-play now retains two inert staged variant packages (`Inkling-attnv2-pool64-gguil`,
    `Inkling-attnv2-pool64-lds64`, ~18 GB each) + decks; deletion pending orchestrator.
+
+## What this closes, and the one thing it leaves open
+
+**Closed:** the padding/occupancy trade. The padding is worth **44-57 % of prefill time**; without it the
+gu kernel is 50.6 % slower end to end. The reshape space is also closed pre-card: W=68 is
+balance-identical to the base (2 accesses/bank, ideal) but still 34,816 B and still tier 6 — 2,048 B
+short of the 32,768 cliff — and W=66/70 are worse on both axes. Drop-or-keep is the whole trade; keep wins.
+
+**Open:** permutation. The base's padding is doing conflict avoidance *by stride*. The untested
+alternative — the other half of AMD's "LDS padding versus permutation" — is an XOR swizzle on the
+physical address, which is conflict-free at **any** tile size and would therefore let a 32,768 B tile
+reach tier 8 without paying the conflict cost that produced this refutation. That is the next
+experiment this window creates, and it is a different mechanism, not a different width.
+
