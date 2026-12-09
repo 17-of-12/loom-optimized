@@ -27,9 +27,12 @@ addressing-only; no value changes.
 
 ## 2. What the accesses are (ISA-verified, `compile/base.*.hsaco`, gfx1151)
 
-Loop body (one K step, 36 iterations): **32 `v_wmma_f32_16x16x16_f16` + 48 `ds_load_b128`
-+ 12 `ds_store_b128`** (matches the decode-interleave report's 32/48/8... the store count
-here is 12, not 8 — see §5 note).
+Loop body (one K step, 36 iterations; loop = ISA `0x1368→0x1BA4`, the back-branch
+targets +0x368): **32 `v_wmma_f32_16x16x16_f16` + 48 `ds_load_b128` + 8
+`ds_store_b128` + 2 `s_barrier`**. The kernel's 12th-... the remaining 4 ds_store_b128
+(v3, x_stage offsets 0-48) are the post-loop epilogue drain (the pipeline stores tile
+s+1 at the top of iteration s+1). Per-iteration bytes: x 64 B/lane + w 32 + w2 32 =
+128 B/lane × 256 lanes = 32 KiB = the three tiles exactly.
 
 - 16 loads from `x_stage` (LHS fragments): base reg v19 = `(v0 & 15)*0x90 + v20` — the
   per-lane row offset is `(lane%16) × 144 B`; immediates 0..112 and 2304..2416 (the
@@ -109,11 +112,28 @@ would measure noise, and saying so is cheaper than measuring it.
 
 ## 5. Notes / corrections to the lead's framing
 
-- The lead says "32 wmma + 48 ds_load/iter" — confirmed; it does not state the store
-  count. The ISA has **12** ds_store_b128/iter (x: 4 via v3 + 4 via v9 — the compiler
-  splits the x store across two register sets; w/w2: 2+2 via v25), not 8. Immaterial to
-  the trade (loads dominate 48:12) but the report should not inherit "8".
+- The lead says "32 wmma + 48 ds_load/iter" — confirmed; the per-iteration store count
+  is **8** ds_store_b128 (x: 4 via v9; w/w2: 2+2 via v25), with 4 more (v3) in the
+  epilogue drain — 12 static in the kernel, 8 per iteration. Loads dominate 48:8.
 - The base's balance is not an accident of taste: stride 36 words ≡ 4 mod 32 gives a
   4-bank shift per row, and 8 rows cover all 32 banks. That is the classic +8-f16 padding
   and the brute force confirms it is optimal-in-class (max/bank = ideal for every W ≡ 0
   or 2 mod 4 in range).
+## 6. Postscript — what the pre-card gates said (2026-12-09, after the variants existed)
+
+- Compile: A (W=64) → **32,768 B, tier 8, 50 %**; B (W=68) → **34,816 B, tier 6** (both
+  as predicted; VGPR 152 / SGPR 40 / spills 0 unchanged everywhere; s64i from variant A
+  byte-identical to the base pin `566d6a4a…`).
+- ISA: base `v_mul_u32_u24 0x90` (×144); A `v_lshl_add_u32 …,7,…` (fused ×128+base —
+  the compiler removed an instruction per address site); B `v_mul_u32_u24 0x88` (×136).
+  32 wmma / 48 ds_load_b128 / 12 ds_store_b128 identical in all three.
+- Chain gate: both variants F1+F2 ACCEPT, 9/9 controls REFUSE, **all output files
+  byte-identical** to the committed base run (A: 40/40; B: 96/96) — numeric deltas zero.
+- Emulator counters: lds/matrix/global/scalar identical across arms. **Falsifier 4 fired
+  in part**: A's wave_instructions are −2.3 % (14,123,776 vs 14,459,072), not equal —
+  mechanism identified statically before reading the counters' sign as anything but a
+  bonus: the ×128 stride fuses mul+add into `v_lshl_add_u32`. The *semantic* claim
+  ("addressing-only") survived — outputs byte-identical — but the falsifier as written
+  ("a delta refutes addressing-only") was too strong: the delta is a consequence of the
+  addressing change itself, in the compiler's favor. W=68: counters identical to base
+  (×136 cannot fuse), as the stride analysis implies.
