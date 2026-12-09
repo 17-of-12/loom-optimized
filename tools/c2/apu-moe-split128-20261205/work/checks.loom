@@ -1,0 +1,452 @@
+check.case public @m128_mat_a_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %t = check.literal value(4096) : index
+  %mt = check.literal value(640) : index
+  %ids = check.file.read.npy path("fixtures/f1/ids_i32.npy") : tensor<4096x8xi32>
+  %info = check.file.read.npy path("fixtures/f1/info_i32.npy") : tensor<4096x4xi32>
+  %ti = check.generate.fill value(0) : tensor<640x2xi32>
+  %rm = check.generate.fill value(-1) : tensor<40960xi32>
+  %pos = check.generate.fill value(-1) : tensor<32768xi32>
+  %ti_ref = check.file.read.npy path("fixtures/f1/ref_tile_info_i32.npy") : tensor<640x2xi32>
+  check.expect.equal actual(%ti) expected(%ti_ref) : tensor<640x2xi32>
+  check.file.write.npy value(%ti) path("mat_a_f1_tile_info.npy") mode(always) : tensor<640x2xi32>
+  check.file.write.npy value(%rm) path("mat_a_f1_rowmap.npy") mode(always) : tensor<40960xi32>
+  check.file.write.npy value(%pos) path("mat_a_f1_pos.npy") mode(always) : tensor<32768xi32>
+  kernel.launch @g_moe_bucket[%t](%t, %mt, %info, %ids, %ti, %rm, %pos) : [index](index, index, tensor<4096x4xi32>, tensor<4096x8xi32>, tensor<640x2xi32>, tensor<40960xi32>, tensor<32768xi32>)
+  check.return
+}
+check.case public @m128_mat_b_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %t = check.literal value(4096) : index
+  %mt = check.literal value(640) : index
+  %ids = check.file.read.npy path("fixtures/f1/ids_i32.npy") : tensor<4096x8xi32>
+  %info = check.file.read.npy path("fixtures/f1/info_i32.npy") : tensor<4096x4xi32>
+  %ti = check.generate.fill value(0) : tensor<640x2xi32>
+  %rm = check.generate.fill value(-1) : tensor<40960xi32>
+  %pos = check.generate.fill value(-1) : tensor<32768xi32>
+  %ti128 = check.generate.fill value(0) : tensor<640x4xi32>
+  %cnt128 = check.generate.fill value(0) : tensor<1xi32>
+  %ti64s = check.generate.fill value(0) : tensor<128x4xi32>
+  %cnt64 = check.generate.fill value(0) : tensor<1xi32>
+  %ti_a = check.file.read.npy path("mat_a_f1_tile_info.npy") : tensor<640x2xi32>
+  check.expect.equal actual(%ti) expected(%ti_a) : tensor<640x2xi32>
+  %ti_ref = check.file.read.npy path("fixtures/f1/ref_tile_info_i32.npy") : tensor<640x2xi32>
+  check.expect.equal actual(%ti) expected(%ti_ref) : tensor<640x2xi32>
+  %ti128_ref = check.file.read.npy path("fixtures/f1/ref_tile_info128_i32.npy") : tensor<640x4xi32>
+  check.expect.equal actual(%ti128) expected(%ti128_ref) : tensor<640x4xi32>
+  %ti64s_ref = check.file.read.npy path("fixtures/f1/ref_tile_info64s_i32.npy") : tensor<128x4xi32>
+  check.expect.equal actual(%ti64s) expected(%ti64s_ref) : tensor<128x4xi32>
+  %cnt128_ref = check.file.read.npy path("fixtures/f1/ref_cnt128_i32.npy") : tensor<1xi32>
+  check.expect.equal actual(%cnt128) expected(%cnt128_ref) : tensor<1xi32>
+  %cnt64_ref = check.file.read.npy path("fixtures/f1/ref_cnt64_i32.npy") : tensor<1xi32>
+  check.expect.equal actual(%cnt64) expected(%cnt64_ref) : tensor<1xi32>
+  check.file.write.npy value(%ti) path("mat_b_f1_tile_info.npy") mode(always) : tensor<640x2xi32>
+  check.file.write.npy value(%rm) path("mat_b_f1_rowmap.npy") mode(always) : tensor<40960xi32>
+  check.file.write.npy value(%pos) path("mat_b_f1_pos.npy") mode(always) : tensor<32768xi32>
+  check.file.write.npy value(%ti128) path("mat_b_f1_tile_info128.npy") mode(always) : tensor<640x4xi32>
+  check.file.write.npy value(%cnt128) path("mat_b_f1_cnt128.npy") mode(always) : tensor<1xi32>
+  check.file.write.npy value(%ti64s) path("mat_b_f1_tile_info64s.npy") mode(always) : tensor<128x4xi32>
+  check.file.write.npy value(%cnt64) path("mat_b_f1_cnt64.npy") mode(always) : tensor<1xi32>
+  kernel.launch @g_moe_bucket_pair128[%t](%t, %mt, %info, %ids, %ti, %rm, %pos, %ti128, %cnt128, %ti64s, %cnt64) : [index](index, index, tensor<4096x4xi32>, tensor<4096x8xi32>, tensor<640x2xi32>, tensor<40960xi32>, tensor<32768xi32>, tensor<640x4xi32>, tensor<1xi32>, tensor<128x4xi32>, tensor<1xi32>)
+  check.return
+}
+check.case public @m128_act_a_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %ti = check.file.read.npy path("mat_a_f1_tile_info.npy") : tensor<640x2xi32>
+  %rm = check.file.read.npy path("mat_a_f1_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f1/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f1/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f1/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f1/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  check.file.write.npy value(%y) path("act_a_f1_y.npy") mode(always) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304[%rows, %n](%rows, %k, %n, %xrows, %ti, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<640x2xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_act_b_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %cnt128 = check.literal value(256) : index
+  %cnt64 = check.literal value(59) : index
+  %ti128 = check.file.read.npy path("mat_b_f1_tile_info128.npy") : tensor<640x4xi32>
+  %ti64s = check.file.read.npy path("mat_b_f1_tile_info64s.npy") : tensor<128x4xi32>
+  %rm = check.file.read.npy path("mat_b_f1_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f1/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f1/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f1/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f1/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  check.file.write.npy value(%y) path("act_b_f1_y.npy") mode(always) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_m128i[%cnt128, %n](%rows, %k, %n, %xrows, %ti128, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<640x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_s64i[%cnt64, %n](%rows, %k, %n, %xrows, %ti64s, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<128x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_rs_a_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %n = check.literal value(1152) : index
+  %y = check.file.read.npy path("act_a_f1_y.npy") : tensor<40960x1152f32>
+  %ti = check.file.read.npy path("mat_a_f1_tile_info.npy") : tensor<640x2xi32>
+  %sr = check.generate.fill value(0.0) : tensor<40960x2xf32>
+  %a16 = check.generate.fill value(0.0) : tensor<40960x1152f16>
+  check.file.write.npy value(%sr) path("rs_a_f1_srows.npy") mode(always) : tensor<40960x2xf32>
+  check.file.write.npy value(%a16) path("rs_a_f1_act16.npy") mode(always) : tensor<40960x1152f16>
+  kernel.launch @g_row_scale_f16_tiles[%rows](%rows, %n, %y, %sr, %a16, %ti) : [index](index, index, tensor<40960x1152f32>, tensor<40960x2xf32>, tensor<40960x1152f16>, tensor<640x2xi32>)
+  check.return
+}
+check.case public @m128_rs_b_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %n = check.literal value(1152) : index
+  %y = check.file.read.npy path("act_b_f1_y.npy") : tensor<40960x1152f32>
+  %ti = check.file.read.npy path("mat_b_f1_tile_info.npy") : tensor<640x2xi32>
+  %sr = check.generate.fill value(0.0) : tensor<40960x2xf32>
+  %a16 = check.generate.fill value(0.0) : tensor<40960x1152f16>
+  check.file.write.npy value(%sr) path("rs_b_f1_srows.npy") mode(always) : tensor<40960x2xf32>
+  check.file.write.npy value(%a16) path("rs_b_f1_act16.npy") mode(always) : tensor<40960x1152f16>
+  kernel.launch @g_row_scale_f16_tiles[%rows](%rows, %n, %y, %sr, %a16, %ti) : [index](index, index, tensor<40960x1152f32>, tensor<40960x2xf32>, tensor<40960x1152f16>, tensor<640x2xi32>)
+  check.return
+}
+check.case public @m128_gu_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %ti = check.file.read.npy path("mat_a_f1_tile_info.npy") : tensor<640x2xi32>
+  %rm = check.file.read.npy path("mat_a_f1_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f1/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f1/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f1/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f1/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304[%rows, %n](%rows, %k, %n, %xrows, %ti, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<640x2xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_pair_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %cnt128 = check.literal value(256) : index
+  %cnt64 = check.literal value(59) : index
+  %ti128 = check.file.read.npy path("mat_b_f1_tile_info128.npy") : tensor<640x4xi32>
+  %ti64s = check.file.read.npy path("mat_b_f1_tile_info64s.npy") : tensor<128x4xi32>
+  %rm = check.file.read.npy path("mat_b_f1_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f1/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f1/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f1/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f1/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_m128i[%cnt128, %n](%rows, %k, %n, %xrows, %ti128, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<640x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_s64i[%cnt64, %n](%rows, %k, %n, %xrows, %ti64s, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<128x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_m128_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %cnt128 = check.literal value(256) : index
+  %ti128 = check.file.read.npy path("mat_b_f1_tile_info128.npy") : tensor<640x4xi32>
+  %rm = check.file.read.npy path("mat_b_f1_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f1/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f1/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f1/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f1/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_m128i[%cnt128, %n](%rows, %k, %n, %xrows, %ti128, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<640x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_s64_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %cnt64 = check.literal value(59) : index
+  %ti64s = check.file.read.npy path("mat_b_f1_tile_info64s.npy") : tensor<128x4xi32>
+  %rm = check.file.read.npy path("mat_b_f1_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f1/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f1/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f1/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f1/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_s64i[%cnt64, %n](%rows, %k, %n, %xrows, %ti64s, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<128x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_bkta_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %t = check.literal value(4096) : index
+  %mt = check.literal value(640) : index
+  %ids = check.file.read.npy path("fixtures/f1/ids_i32.npy") : tensor<4096x8xi32>
+  %info = check.file.read.npy path("fixtures/f1/info_i32.npy") : tensor<4096x4xi32>
+  %ti = check.generate.fill value(0) : tensor<640x2xi32>
+  %rm = check.generate.fill value(-1) : tensor<40960xi32>
+  %pos = check.generate.fill value(-1) : tensor<32768xi32>
+  kernel.launch @g_moe_bucket[%t](%t, %mt, %info, %ids, %ti, %rm, %pos) : [index](index, index, tensor<4096x4xi32>, tensor<4096x8xi32>, tensor<640x2xi32>, tensor<40960xi32>, tensor<32768xi32>)
+  check.return
+}
+check.case public @m128_bktb_f1 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %t = check.literal value(4096) : index
+  %mt = check.literal value(640) : index
+  %ids = check.file.read.npy path("fixtures/f1/ids_i32.npy") : tensor<4096x8xi32>
+  %info = check.file.read.npy path("fixtures/f1/info_i32.npy") : tensor<4096x4xi32>
+  %ti = check.generate.fill value(0) : tensor<640x2xi32>
+  %rm = check.generate.fill value(-1) : tensor<40960xi32>
+  %pos = check.generate.fill value(-1) : tensor<32768xi32>
+  %ti128 = check.generate.fill value(0) : tensor<640x4xi32>
+  %cnt128 = check.generate.fill value(0) : tensor<1xi32>
+  %ti64s = check.generate.fill value(0) : tensor<128x4xi32>
+  %cnt64 = check.generate.fill value(0) : tensor<1xi32>
+  kernel.launch @g_moe_bucket_pair128[%t](%t, %mt, %info, %ids, %ti, %rm, %pos, %ti128, %cnt128, %ti64s, %cnt64) : [index](index, index, tensor<4096x4xi32>, tensor<4096x8xi32>, tensor<640x2xi32>, tensor<40960xi32>, tensor<32768xi32>, tensor<640x4xi32>, tensor<1xi32>, tensor<128x4xi32>, tensor<1xi32>)
+  check.return
+}
+check.case public @m128_mat_a_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %t = check.literal value(4096) : index
+  %mt = check.literal value(640) : index
+  %ids = check.file.read.npy path("fixtures/f2/ids_i32.npy") : tensor<4096x8xi32>
+  %info = check.file.read.npy path("fixtures/f2/info_i32.npy") : tensor<4096x4xi32>
+  %ti = check.generate.fill value(0) : tensor<640x2xi32>
+  %rm = check.generate.fill value(-1) : tensor<40960xi32>
+  %pos = check.generate.fill value(-1) : tensor<32768xi32>
+  %ti_ref = check.file.read.npy path("fixtures/f2/ref_tile_info_i32.npy") : tensor<640x2xi32>
+  check.expect.equal actual(%ti) expected(%ti_ref) : tensor<640x2xi32>
+  check.file.write.npy value(%ti) path("mat_a_f2_tile_info.npy") mode(always) : tensor<640x2xi32>
+  check.file.write.npy value(%rm) path("mat_a_f2_rowmap.npy") mode(always) : tensor<40960xi32>
+  check.file.write.npy value(%pos) path("mat_a_f2_pos.npy") mode(always) : tensor<32768xi32>
+  kernel.launch @g_moe_bucket[%t](%t, %mt, %info, %ids, %ti, %rm, %pos) : [index](index, index, tensor<4096x4xi32>, tensor<4096x8xi32>, tensor<640x2xi32>, tensor<40960xi32>, tensor<32768xi32>)
+  check.return
+}
+check.case public @m128_mat_b_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %t = check.literal value(4096) : index
+  %mt = check.literal value(640) : index
+  %ids = check.file.read.npy path("fixtures/f2/ids_i32.npy") : tensor<4096x8xi32>
+  %info = check.file.read.npy path("fixtures/f2/info_i32.npy") : tensor<4096x4xi32>
+  %ti = check.generate.fill value(0) : tensor<640x2xi32>
+  %rm = check.generate.fill value(-1) : tensor<40960xi32>
+  %pos = check.generate.fill value(-1) : tensor<32768xi32>
+  %ti128 = check.generate.fill value(0) : tensor<640x4xi32>
+  %cnt128 = check.generate.fill value(0) : tensor<1xi32>
+  %ti64s = check.generate.fill value(0) : tensor<128x4xi32>
+  %cnt64 = check.generate.fill value(0) : tensor<1xi32>
+  %ti_a = check.file.read.npy path("mat_a_f2_tile_info.npy") : tensor<640x2xi32>
+  check.expect.equal actual(%ti) expected(%ti_a) : tensor<640x2xi32>
+  %ti_ref = check.file.read.npy path("fixtures/f2/ref_tile_info_i32.npy") : tensor<640x2xi32>
+  check.expect.equal actual(%ti) expected(%ti_ref) : tensor<640x2xi32>
+  %ti128_ref = check.file.read.npy path("fixtures/f2/ref_tile_info128_i32.npy") : tensor<640x4xi32>
+  check.expect.equal actual(%ti128) expected(%ti128_ref) : tensor<640x4xi32>
+  %ti64s_ref = check.file.read.npy path("fixtures/f2/ref_tile_info64s_i32.npy") : tensor<128x4xi32>
+  check.expect.equal actual(%ti64s) expected(%ti64s_ref) : tensor<128x4xi32>
+  %cnt128_ref = check.file.read.npy path("fixtures/f2/ref_cnt128_i32.npy") : tensor<1xi32>
+  check.expect.equal actual(%cnt128) expected(%cnt128_ref) : tensor<1xi32>
+  %cnt64_ref = check.file.read.npy path("fixtures/f2/ref_cnt64_i32.npy") : tensor<1xi32>
+  check.expect.equal actual(%cnt64) expected(%cnt64_ref) : tensor<1xi32>
+  check.file.write.npy value(%ti) path("mat_b_f2_tile_info.npy") mode(always) : tensor<640x2xi32>
+  check.file.write.npy value(%rm) path("mat_b_f2_rowmap.npy") mode(always) : tensor<40960xi32>
+  check.file.write.npy value(%pos) path("mat_b_f2_pos.npy") mode(always) : tensor<32768xi32>
+  check.file.write.npy value(%ti128) path("mat_b_f2_tile_info128.npy") mode(always) : tensor<640x4xi32>
+  check.file.write.npy value(%cnt128) path("mat_b_f2_cnt128.npy") mode(always) : tensor<1xi32>
+  check.file.write.npy value(%ti64s) path("mat_b_f2_tile_info64s.npy") mode(always) : tensor<128x4xi32>
+  check.file.write.npy value(%cnt64) path("mat_b_f2_cnt64.npy") mode(always) : tensor<1xi32>
+  kernel.launch @g_moe_bucket_pair128[%t](%t, %mt, %info, %ids, %ti, %rm, %pos, %ti128, %cnt128, %ti64s, %cnt64) : [index](index, index, tensor<4096x4xi32>, tensor<4096x8xi32>, tensor<640x2xi32>, tensor<40960xi32>, tensor<32768xi32>, tensor<640x4xi32>, tensor<1xi32>, tensor<128x4xi32>, tensor<1xi32>)
+  check.return
+}
+check.case public @m128_act_a_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %ti = check.file.read.npy path("mat_a_f2_tile_info.npy") : tensor<640x2xi32>
+  %rm = check.file.read.npy path("mat_a_f2_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f2/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f2/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f2/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f2/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  check.file.write.npy value(%y) path("act_a_f2_y.npy") mode(always) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304[%rows, %n](%rows, %k, %n, %xrows, %ti, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<640x2xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_act_b_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %cnt128 = check.literal value(250) : index
+  %cnt64 = check.literal value(121) : index
+  %ti128 = check.file.read.npy path("mat_b_f2_tile_info128.npy") : tensor<640x4xi32>
+  %ti64s = check.file.read.npy path("mat_b_f2_tile_info64s.npy") : tensor<128x4xi32>
+  %rm = check.file.read.npy path("mat_b_f2_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f2/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f2/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f2/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f2/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  check.file.write.npy value(%y) path("act_b_f2_y.npy") mode(always) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_m128i[%cnt128, %n](%rows, %k, %n, %xrows, %ti128, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<640x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_s64i[%cnt64, %n](%rows, %k, %n, %xrows, %ti64s, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<128x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_rs_a_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %n = check.literal value(1152) : index
+  %y = check.file.read.npy path("act_a_f2_y.npy") : tensor<40960x1152f32>
+  %ti = check.file.read.npy path("mat_a_f2_tile_info.npy") : tensor<640x2xi32>
+  %sr = check.generate.fill value(0.0) : tensor<40960x2xf32>
+  %a16 = check.generate.fill value(0.0) : tensor<40960x1152f16>
+  check.file.write.npy value(%sr) path("rs_a_f2_srows.npy") mode(always) : tensor<40960x2xf32>
+  check.file.write.npy value(%a16) path("rs_a_f2_act16.npy") mode(always) : tensor<40960x1152f16>
+  kernel.launch @g_row_scale_f16_tiles[%rows](%rows, %n, %y, %sr, %a16, %ti) : [index](index, index, tensor<40960x1152f32>, tensor<40960x2xf32>, tensor<40960x1152f16>, tensor<640x2xi32>)
+  check.return
+}
+check.case public @m128_rs_b_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %n = check.literal value(1152) : index
+  %y = check.file.read.npy path("act_b_f2_y.npy") : tensor<40960x1152f32>
+  %ti = check.file.read.npy path("mat_b_f2_tile_info.npy") : tensor<640x2xi32>
+  %sr = check.generate.fill value(0.0) : tensor<40960x2xf32>
+  %a16 = check.generate.fill value(0.0) : tensor<40960x1152f16>
+  check.file.write.npy value(%sr) path("rs_b_f2_srows.npy") mode(always) : tensor<40960x2xf32>
+  check.file.write.npy value(%a16) path("rs_b_f2_act16.npy") mode(always) : tensor<40960x1152f16>
+  kernel.launch @g_row_scale_f16_tiles[%rows](%rows, %n, %y, %sr, %a16, %ti) : [index](index, index, tensor<40960x1152f32>, tensor<40960x2xf32>, tensor<40960x1152f16>, tensor<640x2xi32>)
+  check.return
+}
+check.case public @m128_gu_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %ti = check.file.read.npy path("mat_a_f2_tile_info.npy") : tensor<640x2xi32>
+  %rm = check.file.read.npy path("mat_a_f2_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f2/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f2/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f2/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f2/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304[%rows, %n](%rows, %k, %n, %xrows, %ti, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<640x2xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_pair_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %cnt128 = check.literal value(250) : index
+  %cnt64 = check.literal value(121) : index
+  %ti128 = check.file.read.npy path("mat_b_f2_tile_info128.npy") : tensor<640x4xi32>
+  %ti64s = check.file.read.npy path("mat_b_f2_tile_info64s.npy") : tensor<128x4xi32>
+  %rm = check.file.read.npy path("mat_b_f2_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f2/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f2/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f2/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f2/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_m128i[%cnt128, %n](%rows, %k, %n, %xrows, %ti128, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<640x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_s64i[%cnt64, %n](%rows, %k, %n, %xrows, %ti64s, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<128x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_m128_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %cnt128 = check.literal value(250) : index
+  %ti128 = check.file.read.npy path("mat_b_f2_tile_info128.npy") : tensor<640x4xi32>
+  %rm = check.file.read.npy path("mat_b_f2_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f2/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f2/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f2/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f2/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_m128i[%cnt128, %n](%rows, %k, %n, %xrows, %ti128, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<640x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_s64_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %rows = check.literal value(40960) : index
+  %k = check.literal value(2304) : index
+  %n = check.literal value(1152) : index
+  %xrows = check.literal value(4096) : index
+  %cnt64 = check.literal value(121) : index
+  %ti64s = check.file.read.npy path("mat_b_f2_tile_info64s.npy") : tensor<128x4xi32>
+  %rm = check.file.read.npy path("mat_b_f2_rowmap.npy") : tensor<40960xi32>
+  %h16 = check.file.read.npy path("fixtures/f2/h16_f16.npy") : tensor<4096x2304xf16>
+  %sh = check.file.read.npy path("fixtures/f2/s_h_f32.npy") : tensor<4096x2xf32>
+  %mgu = check.file.read.npy path("fixtures/f2/mgu_i8.npy") : tensor<382205952xi8>
+  %gus = check.file.read.npy path("fixtures/f2/gus_f32.npy") : tensor<128xf32>
+  %y = check.generate.fill value(0.0) : tensor<40960x1152f32>
+  kernel.launch @g_moe_ggu_nvfp4_fused_sc_k2304_s64i[%cnt64, %n](%rows, %k, %n, %xrows, %ti64s, %rm, %h16, %sh, %mgu, %mgu, %gus, %y) : [index, index](index, index, index, index, tensor<128x4xi32>, tensor<40960xi32>, tensor<4096x2304xf16>, tensor<4096x2xf32>, tensor<382205952xi8>, tensor<382205952xi8>, tensor<128xf32>, tensor<40960x1152f32>)
+  check.return
+}
+check.case public @m128_bkta_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %t = check.literal value(4096) : index
+  %mt = check.literal value(640) : index
+  %ids = check.file.read.npy path("fixtures/f2/ids_i32.npy") : tensor<4096x8xi32>
+  %info = check.file.read.npy path("fixtures/f2/info_i32.npy") : tensor<4096x4xi32>
+  %ti = check.generate.fill value(0) : tensor<640x2xi32>
+  %rm = check.generate.fill value(-1) : tensor<40960xi32>
+  %pos = check.generate.fill value(-1) : tensor<32768xi32>
+  kernel.launch @g_moe_bucket[%t](%t, %mt, %info, %ids, %ti, %rm, %pos) : [index](index, index, tensor<4096x4xi32>, tensor<4096x8xi32>, tensor<640x2xi32>, tensor<40960xi32>, tensor<32768xi32>)
+  check.return
+}
+check.case public @m128_bktb_f2 {
+  check.requires<hal.amdgpu.target> {targets = ["gfx11-generic"]}
+  %t = check.literal value(4096) : index
+  %mt = check.literal value(640) : index
+  %ids = check.file.read.npy path("fixtures/f2/ids_i32.npy") : tensor<4096x8xi32>
+  %info = check.file.read.npy path("fixtures/f2/info_i32.npy") : tensor<4096x4xi32>
+  %ti = check.generate.fill value(0) : tensor<640x2xi32>
+  %rm = check.generate.fill value(-1) : tensor<40960xi32>
+  %pos = check.generate.fill value(-1) : tensor<32768xi32>
+  %ti128 = check.generate.fill value(0) : tensor<640x4xi32>
+  %cnt128 = check.generate.fill value(0) : tensor<1xi32>
+  %ti64s = check.generate.fill value(0) : tensor<128x4xi32>
+  %cnt64 = check.generate.fill value(0) : tensor<1xi32>
+  kernel.launch @g_moe_bucket_pair128[%t](%t, %mt, %info, %ids, %ti, %rm, %pos, %ti128, %cnt128, %ti64s, %cnt64) : [index](index, index, tensor<4096x4xi32>, tensor<4096x8xi32>, tensor<640x2xi32>, tensor<40960xi32>, tensor<32768xi32>, tensor<640x4xi32>, tensor<1xi32>, tensor<128x4xi32>, tensor<1xi32>)
+  check.return
+}
+check.benchmark<@m128_mat_a_f1> @moe128bm_mat_a_f1
+check.benchmark<@m128_mat_b_f1> @moe128bm_mat_b_f1
+check.benchmark<@m128_act_a_f1> @moe128bm_act_a_f1
+check.benchmark<@m128_act_b_f1> @moe128bm_act_b_f1
+check.benchmark<@m128_rs_a_f1> @moe128bm_rs_a_f1
+check.benchmark<@m128_rs_b_f1> @moe128bm_rs_b_f1
+check.benchmark<@m128_gu_f1> @moe128bm_gu_f1
+check.benchmark<@m128_pair_f1> @moe128bm_pair_f1
+check.benchmark<@m128_m128_f1> @moe128bm_m128_f1
+check.benchmark<@m128_s64_f1> @moe128bm_s64_f1
+check.benchmark<@m128_bkta_f1> @moe128bm_bkta_f1
+check.benchmark<@m128_bktb_f1> @moe128bm_bktb_f1
+check.benchmark<@m128_mat_a_f2> @moe128bm_mat_a_f2
+check.benchmark<@m128_mat_b_f2> @moe128bm_mat_b_f2
+check.benchmark<@m128_act_a_f2> @moe128bm_act_a_f2
+check.benchmark<@m128_act_b_f2> @moe128bm_act_b_f2
+check.benchmark<@m128_rs_a_f2> @moe128bm_rs_a_f2
+check.benchmark<@m128_rs_b_f2> @moe128bm_rs_b_f2
+check.benchmark<@m128_gu_f2> @moe128bm_gu_f2
+check.benchmark<@m128_pair_f2> @moe128bm_pair_f2
+check.benchmark<@m128_m128_f2> @moe128bm_m128_f2
+check.benchmark<@m128_s64_f2> @moe128bm_s64_f2
+check.benchmark<@m128_bkta_f2> @moe128bm_bkta_f2
+check.benchmark<@m128_bktb_f2> @moe128bm_bktb_f2
