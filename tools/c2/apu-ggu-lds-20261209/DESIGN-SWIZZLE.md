@@ -30,3 +30,24 @@ on Z8 sums to 4 mod 8, an orthomorphism would need 0). Measured candidates at W=
 so any difference is a bug in the permutation, not a numerical effect; (b) if the card shows no gain,
 either the occupancy tier does not matter at this kernel's IPC or the model's per-class classification
 is wrong, and the ISA must be re-read to say which.
+
+## Outcome (2026-12-09): the tier-8 form is unreachable, and the space is closed
+
+The swizzle was applied (27/27 sites, `k ^ (r&7)`, 56/56 LDS addresses XOR-derived in the ISA,
+142/142 chain-gate outputs byte-identical, 9/9 controls refusing) and measured. Two refutations,
+both with mechanisms:
+
+1. **The design's tier-8 prediction is refuted at the compile gate.** The compiler hoisted all 56
+   permuted addresses into registers: VGPR 152 → **208** (+56 exactly), so the kernel is **tier 7 at
+   43 %**, not tier 8 at 50 %, and its limiting resource becomes **VGPR instead of LDS**. The bank
+   model has no register-cost term; that omission is the whole error.
+2. **The reachable form is net-negative**: 24/24 adjacent pairs slower on prefill, median **-0.74 %**
+   (INCONCLUSIVE against the 2.5 % bar, but sign p ~ 6e-8), because the permuted address is
+   recomputed in-loop: **+32.7 % wave instructions** (+55 % vector), which slightly outweighs the
+   +16 % waves the extra tier buys.
+
+**The gu LDS/occupancy space is therefore closed**, by three measured refutations rather than by
+argument: unpadded (**-50.6 %**), reshaped at W=68 (2,048 B short of the tier, no better), swizzled
+(tier 7 and -0.74 %). The padding stays. The lesson generalises past this kernel: **in a kernel that
+is already register-tight, any address permutation trades the occupancy it buys for the registers it
+needs**, and the compile report's residency model will not say so.
