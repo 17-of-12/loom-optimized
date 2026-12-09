@@ -27,6 +27,8 @@ predicted and the vector-family scaling model is the thing that was wrong."* It 
 | launch | `runs-base/spec.json`, grid `[18,8,1]` × block `[256,1,1]` | `runs-v/spec.json`, grid `[9,8,1]` × block `[256,1,1]` |
 | runs | `runs-base/bridge7.log`, 2026-12-09T14:52:59Z | `runs-v/bridge.log` 15:40:12Z, `runs-v/bridge2.log` 15:44:03Z |
 | LDS | 36,864 B | 55,296 B (the ceiling is 65,536 B — `LDS-BUDGET.md`) |
+| disassembly | `work/base.isa` → `work/base.isa.rep` | `work/variant.n128.isa` → `work/variant.n128.isa.rep` |
+| per-mnemonic table | `work/base-instr-mix.json`, `work/attr2.json` | `work/variant-instr-mix.json`, `counter/base-vs-variant.mnemonics.json` |
 | VGPR / SGPR | 152 / 104 | **232** / 106 |
 | `act16.raw` sha256 | `d04665fe…` | `d04665fe…` (**identical**) |
 
@@ -70,13 +72,20 @@ Three families are counted, not estimated, and all three matched to the unit: `m
 for 55,296 B), and `global`. Everything else is scaled from construct counts, and the two scaled families
 overshot:
 
-* **`control` (+70 %).** The model assumed one `s_waitcnt` per ~2.7 memory accesses, carried over from the
-  base's 62 accesses/iteration. At 100 accesses/iteration the compiler emits close to one wait per access.
-  This single family accounts for most of the 76-slot miss and it is the reason the total gain is 5.7 % and
-  not 16.6 % — the wait schedule does not amortize when a tile is shared, only the payload accesses do.
+* **`control` (+70 %)** — the cause is named in the object file, not guessed. The variant's hsaco has **two**
+  symbols where the base's has one: the kernel plus `g_nvfp4_deq16_low`. The base inlines its two
+  `low.invoke @g_nvfp4_deq16_low` sites (24 `v_perm_b32` sites inside the kernel, 0 `s_swappc_b64`); the
+  variant's four invocations share one out-of-line body (58 lines, 12 `v_perm_b32`), so every iteration pays
+  **4 `s_swappc_b64` + 4 `s_setpc_b64` = 8 slots** that the prediction never modelled (82,944 executions of
+  each). `s_waitcnt` itself came in at 40.32/iter against the ~37 allowed — near-exact, like the other
+  counted families — and `s_delay_alu` went 12.31 → 39.83 (+27.5). Together those three mnemonics are the
+  bulk of the 76-slot miss. (An earlier version of this document blamed the wait-scaling rule; the per-
+  mnemonic table in `counter/base-vs-variant.mnemonics.json` shows that was wrong and the record now carries
+  the decomposition.)
 * **`scalar` (+54 %).** Duplicating the fp4 column group duplicates ~11 index ops per group (block, offset,
-  sub-byte math), not the 4 the model allowed.
-* **`vector` (+9 %)** stayed inside its band.
+  sub-byte math), not the 4 the model allowed — and the out-of-line calls need argument staging.
+* **`vector` (+9 %)** stayed inside its band: `v_perm_b32` executed 48/iter = 4 calls × the callee's 12
+  sites, exactly the 48 the prediction derived.
 * **`VGPR` 152 → 232**, which the prediction did not model at all. It is under the gfx1151 limit of 255, so
   the emulator launches it, but it is the cost the instruction-count model is blind to and the first thing
   that would constrain scheduling freedom (or occupancy) on a real part.
@@ -92,7 +101,8 @@ overshot:
   `work/patch_hoist_wr.py` (inherited from `apu-ggu-instr-20261209`) already document that the mma section
   recomputes the `%wr*` weight-register index math per column, and the N=128 shape doubles exactly that
   block. The next cheap experiment is N=128 **with** the hoist, which targets the `scalar`/`control` overrun
-  measured above.
+  measured above — now with a specific target: 8 call/return slots per iteration are removable by making the
+  compiler inline the four dequant invocations the way it inlines the base's two.
 
 ## Friction
 
@@ -103,9 +113,11 @@ overshot:
   spec, removes the whole class of error.
 * **No per-loop attribution for a new arm.** The campaign format wants per-iteration slot counts, but
   `extract_counters.py` only emits per-dispatch family totals, so the headline in-loop number here is derived
-  by subtracting a modelled out-of-loop figure (1,390 / 2,780). The predecessor campaign has
-  `work/loop_cone.py` + `work/counts.json` for the base arm; there is no equivalent for an arm this lane
-  creates, so part of the verdict rests on an estimate rather than a measurement.
+  by subtracting a modelled out-of-loop figure (1,390 / 2,780). `work/mnemonic_table.py` now emits the
+  per-mnemonic table for both arms (`counter/base-vs-variant.mnemonics.json`), which is what exposed the
+  call/return cost above, but a full loop-cone attribution for a *new* arm still has to be written by hand:
+  `work/attr2.py` hardcodes the base's loop bounds, and the two attempts to generalise it this session were
+  dropped as unsound (they disagreed with the base's published census).
 * **`wall_seconds_host_sim` is not deterministic** (17.8444 vs 17.1530 across two runs with byte-identical
   counters). Fine once you know it, but any doc that quotes simulator wall seconds should say which of the
   two numbers it means.

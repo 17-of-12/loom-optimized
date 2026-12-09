@@ -213,9 +213,41 @@ comparison = {
          'predicted_in_loop': 56, 'measured_in_loop': 94.9,
          'derivation': ('2,080,864 / 576 = 3,612.6 per wave; the base is 1,609.1 = 42 x 36 + 97 out-of-loop, '
                         'doubled here to 194 -> in-loop 3,418.6 / 36 = 94.9'),
-         'status': ('under-predicted by 70 %: with 100 memory accesses per iteration the scheduler emits '
-                    'close to one wait per access, not one per 2.7 - this single family is most of the miss')},
+         'status': 'under-predicted by 70 %, and the cause is named in the object file (see compiled_shape)',
+         'measured_per_iter': {'s_waitcnt': 40.32, 's_delay_alu': 39.83, 's_nop': 4.03,
+                               's_setpc_b64': 4.0, 's_swappc_b64': 4.0, 's_cbranch_scc0': 3.11,
+                               's_branch': 2.97, 's_barrier': 2.03, 's_endpgm': 0.03,
+                               's_waitcnt_vscnt': 0.03, 'total': 80.02},
+         'base_per_iter': {'s_waitcnt': 23.25, 's_delay_alu': 12.31, 's_cbranch_scc0': 3.11,
+                           's_branch': 2.97, 's_barrier': 2.03, 's_nop': 0.97, 's_endpgm': 0.03,
+                           's_waitcnt_vscnt': 0.03, 's_setpc_b64': 0.0, 's_swappc_b64': 0.0,
+                           'total': 44.70},
+         'reading': ('s_waitcnt landed at 40.32/iter against the ~37 the model allowed - near-exact, like '
+                     'the other counted families. The miss is the 8.0/iter of s_swappc_b64 + s_setpc_b64 '
+                     '(the dequant is an out-of-line call in this build) plus s_delay_alu 12.31 -> 39.83. '
+                     'This supersedes the first version of this record, which blamed the wait-scaling rule.'
+                     ),
+         'source': f'{R}/counter/base-vs-variant.mnemonics.json'},
     ],
+    'compiled_shape': {
+        'base_object': ('compile/base.m128i.hsaco: one symbol, g_moe_ggu_nvfp4_fused_sc_f16o_k2304_m128i, '
+                        '1,766 disassembly lines; the two `low.invoke @g_nvfp4_deq16_low` sites are inlined '
+                        '(24 v_perm_b32 sites inside the kernel, 0 s_swappc_b64)'),
+        'variant_object': ('compile/variant.n128.hsaco: two symbols - the kernel (3,056 lines, 64 '
+                           'v_wmma_f32_16x16x16_f16, no inlined v_perm_b32) and g_nvfp4_deq16_low (58 '
+                           'lines, 12 v_perm_b32). The four invocations share one out-of-line body: 4 '
+                           's_swappc_b64 and 4 s_setpc_b64 per iteration (82,944 executions of each), which '
+                           'the prediction did not model.'),
+        'consequence': ('those 8 call/return slots per iteration, plus the +27.5 s_delay_alu, are the bulk '
+                        'of the 76-slot miss. The executed vector count is still what the model said (48 '
+                        'v_perm_b32 per iteration = 4 calls x the callee\'s 12 sites, predicted 48), so the '
+                        'sharing is a code-size decision by the compiler, not a change in the work done.'),
+        'disassembly_tool': ('ROCm 22.0.0git llvm-objdump '
+                             '(/home/austinsr/rocjitsu-venus/rocm-prefix/rocm/lib/llvm/bin/llvm-objdump) '
+                             '-d; re-running it on the base hsaco reproduces work/base.isa byte for byte, so '
+                             'both arms are read with the same tool'),
+        'mnemonic_table': f'{R}/counter/base-vs-variant.mnemonics.json',
+    },
     'register_pressure': {
         'base_vgprs': base['vgprs'], 'variant_vgprs': v1['vgprs'],
         'base_sgprs': base['sgprs'], 'variant_sgprs': v1['sgprs'],
