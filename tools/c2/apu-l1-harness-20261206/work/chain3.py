@@ -422,16 +422,21 @@ def main():
 
     # score the writer: writeback vs expected arena, byte-level and decoded
     arena_back = open(os.path.join(rec_w["rundir"], "arena.raw"), "rb").read()
-    expected_arena = orcl.expected_arena(arrays["arena"], overlay, sh["pool"], pb_w)
+    expected_arena = orcl.expected_arena(arrays["arena"], overlay, sh["pool"], pb_w,
+                                         addressing=sh.get("addressing"))
     wscore = orcl.score_raw(arena_back, expected_arena)
     wscore["sha256_writeback"] = sha_bytes(arena_back)
     wscore["sha256_expected"] = sha_bytes(expected_arena.tobytes())
     # decoded agreement at the written slots (the e4m3 residual, if any)
     dec_got, dec_exp, n_slot_exact = [], [], 0
     for (plane, slot), row in overlay.items():
-        off = (plane * sh["pool"] + slot) * pb_w
-        g = np.frombuffer(arena_back[off:off + pb_w], np.uint8)
+        # where a slot's row lives is the addressing's answer, not (plane*pool+slot)*pb_w:
+        # for a pair-record (fp4) arena the K row sits at a 1,104 B record's +0 and the V
+        # row at +528, and the row's own length (its carrier) is what we read back.
+        off = orcl.plane_addr(sh["addressing"], plane, slot) if sh.get("addressing") \
+            else (plane * sh["pool"] + slot) * pb_w
         e = np.asarray(row, np.uint8)
+        g = np.frombuffer(arena_back[off:off + e.size], np.uint8)
         n_slot_exact += int((g == e).all())
         dec_got.append(gi.fp8_e4m3_decode(g).astype(np.float64))
         dec_exp.append(gi.fp8_e4m3_decode(e).astype(np.float64))
@@ -462,7 +467,8 @@ def main():
     # variant/f16 -> the writeback placed at fp8 offsets inside an arena at the
     # readers' own geometry, the tail zero (bytes the writer never wrote)
     pb_r = reader_geoms["far"]["pos_bytes"]
-    reader_arena_size = (2 * layer + 2) * sh["pool"] * pb_r
+    reader_arena_size = (gi.arena_bytes(reader_sh) if reader_sh.get("addressing")
+                         else (2 * layer + 2) * sh["pool"] * pb_r)
     if a.mode == "variant" and a.reader_arena == "fp8":
         reader_arena_size = (2 * layer + 2) * sh["pool"] * pb_w   # the fp8-declared arena
     results["reader_arena"] = {"size_bytes": reader_arena_size,
@@ -499,7 +505,8 @@ def main():
     if readers_run:
         # k/v as each reader views them (its own geometry), from the arena it is handed
         k_view, v_view = orcl.reader_planes(reader_arrays["arena"], sh["pool"], layer,
-                                            pb_r, reader_geoms["far"]["arena_elem"])
+                                            pb_r, reader_geoms["far"]["arena_elem"],
+                                            addressing=reader_sh.get("addressing"))
         results["reader_view"]["k_all_zero"] = bool(not k_view.any())
         results["reader_view"]["v_all_zero"] = bool(not v_view.any())
         # the reference is built on the bytes the readers' addressing names -- the
@@ -576,7 +583,8 @@ def main():
         results["stages"]["ts2_pert"] = rec_pt
         if rec_pt.get("rc") == 0:
             p_k, p_v = orcl.reader_planes(arena_p, sh["pool"], layer, pb_r,
-                                          reader_geoms["far"]["arena_elem"])
+                                          reader_geoms["far"]["arena_elem"],
+                                          addressing=reader_sh.get("addressing"))
             p_arrays2 = dict(r_arrays)
             p_arrays2["k_plane"], p_arrays2["v_plane"] = p_k, p_v
             exp_p = orcl.expectations(rsh, p_arrays2, kinds=("ts2",), chained=True)

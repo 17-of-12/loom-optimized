@@ -82,6 +82,235 @@ W_QK_THR = np.float32("22.627416610717773")    # %qk_thr
 W_INV_D = np.float32("0.0078125")              # %inv_D = 1/128
 
 
+# ---------------------------------------------------------- fp4 (f4e2m1) decode
+# The e2m1 -> e4m3fn widening is CERTIFIED; this table is COPIED FROM the certificate,
+# not re-derived here:
+#
+#   lean-kernel `tmp/lark/lean/Lark/NumericFormats.lean`
+#   sha256 a56d9871e5ca6f3720b468b0ccf8359a0427a3fdb3132990d6a0ebdc6222ae7c
+#     theorem widen_lut_range / widen_lut_is_exact (m : Nat) (h : m < 8)
+#     theorem widen_exact_range / widen_exact (c : Nat) (h : c < 16)
+#     theorem widen_pos_zero : widen 0 = 0x00      theorem widen_neg_zero : widen 8 = 0x80
+#     theorem zero_bytes_decode_to_zero            theorem widen_never_nan_range
+#
+# Its `widenLut` (that file's line 99) is `E2M1_WIDEN_LUT` below; the certificate's
+# `widen c` is `widenLut[c & 7] | ((c & 8) << 4)` (line 105-109: magnitude from the
+# LUT, sign transferred independently, so code 8 -- the e2m1 `-0` -- widens to `0x80`,
+# the e4m3fn `-0`, and no code ever widens to a NaN). Reading that byte with
+# `gen_inputs.fp8_e4m3_decode` -- the same e4m3fn table the fp8 arms are scored with --
+# is therefore the certified route, and it is the ONLY value route here: an fp4 value
+# and its fp8 widening cannot disagree in this harness, because they share one table.
+#
+# The same eight magnitudes appear twice in the certificate's own header as corroboration
+# (the deployed program's NVFP4 decode codebook, `llm.inkling-apu-pool64.loom:401`, which
+# enumerates 2x them, and the descriptor-table dequant LUT at `:63947-63948`), and the
+# in-repo probed decode `tools/c2/apu-ggu-lds-20261209/work/oracle.py:21` (`E2M1`) holds
+# the same 16 values, so `E2M1_VALUES` here is not a new claim either.
+#
+# WHAT THE CERTIFICATE DOES NOT SAY. It certifies `code -> value`; it says nothing about
+# which BYTE OF THE ARENA a code lives in. The layout is a property of the program and is
+# read from it (`gen_inputs.kv_addressing`): a position record is
+#   K half 528 B = 512 payload (1,024 nibbles, low nibble = the even element) + 8 e8m0
+#                  + 8 pad        [scale_group_elements 128 -> one scale per 128-dim head row]
+#   V half 576 B = 512 payload + 64 e8m0
+#                  [16 values per scale byte; the 64 B x 16 positions of a page are that
+#                   page's 1,024-channel V scale table]
+# addressed as (pair = plane/2, slot) with %position_bytes 1,104 and %kv_gap 528, so a
+# plane's own row is 552 B (528 for K, 576 for V) -- never 1,024 single-byte values, which
+# is why the pre-existing `KVH x D` plane model could not represent it.
+
+E2M1_WIDEN_LUT = (0x00, 0x30, 0x38, 0x3C, 0x40, 0x44, 0x48, 0x4C)
+E2M1_TO_E4M3FN = tuple(E2M1_WIDEN_LUT[c & 0x7] | ((c & 0x8) << 4) for c in range(16))
+E2M1_VALUES = np.array([0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0,
+                        -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0], np.float64)
+
+
+def e2m1_widen_bytes(codes):
+    """e2m1 codes (0..15) -> the certified e4m3fn bytes (the certificate's `widen`)."""
+    c = np.asarray(codes, np.uint8).ravel()
+    if c.size and not bool((c < 16).all()):
+        raise SystemExit("oracle: REFUSE e2m1 code %r outside 0..15"
+                         % int(c[c >= 16][0]))
+    return np.asarray(E2M1_TO_E4M3FN, np.uint8)[c]
+
+
+def e2m1_decode(codes):
+    """e2m1 codes -> values, through the certified widening (no second value table)."""
+    return gi.fp8_e4m3_decode(e2m1_widen_bytes(codes))
+
+
+def fp4_unpack(payload):
+    """Packed f4e2m1 payload bytes -> 2N values. Element 2i is the LOW nibble of byte i,
+    element 2i+1 the HIGH nibble (`gen_f4e2m1_pair_storage.py:12` `little_endian_nibbles`,
+    the same rule the probed decode in `apu-ggu-lds-20261209/work/oracle.py:232` uses)."""
+    p = np.frombuffer(bytes(bytearray(np.asarray(payload, np.uint8).ravel())), np.uint8)
+    codes = np.empty(p.size * 2, np.uint8)
+    codes[0::2] = p & 0x0F
+    codes[1::2] = (p >> 4) & 0x0F
+    return e2m1_decode(codes)
+
+
+def e8m0_to_float(b):
+    """An e8m0 scale byte -> its value (2^(b-127)). `0xFF` is the fp8e4m3fn NaN and has
+    no value, so it refuses rather than silently becoming 1.0 (the fp4q quantiser refuses
+    it too: `tools/c2/apu-kv-fp4q-20261208/work/fp4_quant.py:40-43`)."""
+    b = int(b)
+    if b == 0xFF:
+        raise SystemExit("oracle: REFUSE e8m0 scale byte 0xFF (NaN in fp8e4m3fn)")
+    return float(np.float32(2.0) ** np.float32(b - 127))
+
+
+def e8m0_for_scale(scale):
+    """The e8m0 byte for a block: exponent = ceil(log2(|scale|)) (the fp4q rule,
+    `fp4_quant.py:31-35` `e8m0_scale_bits_for_amax` -- round the exponent UP so no value
+    in the block saturates), +127 bias, 127 for a zero block."""
+    s = float(scale)
+    if not np.isfinite(s):
+        raise SystemExit("oracle: REFUSE non-finite scale %r" % s)
+    if s <= 0.0:
+        return 127
+    exponent = int(np.ceil(np.log2(s)))
+    if not -127 <= exponent <= 127:
+        raise SystemExit("oracle: REFUSE e8m0 exponent %d outside [-127,127]" % exponent)
+    return exponent + 127
+
+
+def e2m1_nearest(x):
+    """The e2m1 code whose value is nearest to `x` (ties to the even code) -- the encode
+    direction. `x` must already be divided by the block's e8m0 scale, so |x| <= 6."""
+    x = float(x)
+    if not np.isfinite(x):
+        raise SystemExit("oracle: REFUSE non-finite fp4 operand %r" % x)
+    d = np.abs(E2M1_VALUES - x)
+    best = float(d.min())
+    cands = np.flatnonzero(d <= best + 1e-12)
+    code = int(min(cands, key=lambda c: (c & 1, c))) if len(cands) > 1 else int(cands[0])
+    return code
+
+
+def fp4_group(values, group_elems):
+    """One fp4 block -> (e2m1 codes, scale_byte, decoded values). `values` has exactly
+    `group_elems` elements; the scale byte is chosen from the block's amax and then READ
+    BACK, so the values returned are the ones the record actually stores."""
+    v = np.asarray(values, np.float16).ravel()
+    if v.size != int(group_elems):
+        raise SystemExit("oracle: REFUSE block of %d values, the layout says %d"
+                         % (v.size, group_elems))
+    scale_byte = e8m0_for_scale(np.max(np.abs(v))) if v.size else 127
+    scale = np.float32(e8m0_to_float(scale_byte))
+    codes = np.asarray([e2m1_nearest(float(np.float32(x) / scale)) for x in v], np.uint8)
+    stored = (E2M1_VALUES[codes]).astype(np.float32) * scale
+    return codes, scale_byte, stored.astype(np.float16)
+
+
+def fp4_encode_row(values, group_elems):
+    """A K/V row (KVH x D values) -> (packed payload bytes, the row's e8m0 bytes, the
+    values the record stores). `group_elems` values share one scale byte, so
+    `len(values) % group_elems == 0` and the payload is `len(values) // 2` bytes."""
+    v = np.asarray(values, np.float16).ravel()
+    n, g = v.size, int(group_elems)
+    if g <= 0 or n % g:
+        raise SystemExit("oracle: REFUSE %d values not a multiple of group %d" % (n, g))
+    codes, scales = [], []
+    for i in range(n // g):
+        c, s, _ = fp4_group(v[i * g:(i + 1) * g], g)
+        codes.append(c)
+        scales.append(s)
+    codes = np.concatenate(codes) if codes else np.zeros(0, np.uint8)
+    payload = codes[0::2] | (codes[1::2] << 4)
+    return payload, np.asarray(scales, np.uint8)
+
+
+def fp4_decode_row(payload, scale_bytes, group_elems):
+    """The read side of `fp4_encode_row`: packed payload + the row's e8m0 bytes -> the
+    scaled values, vectorised. THIS is the host decode the fp4f lane was missing."""
+    v = fp4_unpack(payload)
+    s = np.asarray(np.asarray(scale_bytes, np.uint8).ravel(), np.uint8)
+    if int(s.size) * int(group_elems) != v.size:
+        raise SystemExit("oracle: REFUSE payload %d values vs %d scale bytes x %d elems"
+                         % (v.size, s.size, group_elems))
+    scales = np.asarray([e8m0_to_float(b) for b in s], np.float32)
+    return (v.astype(np.float32) * np.repeat(scales, int(group_elems))).astype(np.float16)
+
+
+# ---------------------------------------------------- the fp4 record (1,104 bytes)
+def fp4_record_bytes(k_values, v_values, addressing):
+    """(record_bytes, k_values_stored, v_values_stored) for one position record.
+
+    `addressing` is the program's own layout (`gen_inputs.kv_addressing` -- the shape
+    comes from the program, never from a constant here). The K half's payload and scales
+    are encoded from `k_values`, the V half's from `v_values`, and the two halves are
+    placed at `plane.k.off` / `plane.v.off`; the `e2m1_nearest` quantisation means
+    `k_values_stored` is what the record really holds (the fp8 carrier's round-trip
+    residual is reported by `compare`, never assumed away).
+    """
+    ad = addressing
+    k, v = ad["plane"]["k"], ad["plane"]["v"]
+    kp, ks = fp4_encode_row(k_values, k["group"])
+    vp, vs = fp4_encode_row(v_values, v["group"])
+    if kp.size != k["payload"] or vp.size != v["payload"]:
+        raise SystemExit("oracle: REFUSE payload sizes %d/%d, the layout says %d/%d"
+                         % (kp.size, vp.size, k["payload"], v["payload"]))
+    rec = np.zeros(ad["pos_bytes"], np.uint8)
+    rec[k["off"]:k["off"] + k["payload"]] = kp
+    # the scale table occupies only the first h["scale"] bytes of the non-payload
+    # region; the K half's remaining 8 B are pad (zero), never scales
+    rec[k["off"] + k["payload"]:k["off"] + k["payload"] + k["scale"]] = _padded(ks, k["scale"])
+    rec[v["off"]:v["off"] + v["payload"]] = vp
+    rec[v["off"] + v["payload"]:v["off"] + v["payload"] + v["scale"]] = _padded(vs, v["scale"])
+    return rec, fp4_decode_row(kp, ks, k["group"]), fp4_decode_row(vp, vs, v["group"])
+
+
+def _padded(scale_bytes, n):
+    """The scale table as `n` bytes: the encoding's own bytes when it has exactly n, else
+    zero-padded to n (the K half's alignment pad -- the layout's `k pad = 8`)."""
+    s = np.asarray(scale_bytes, np.uint8).ravel()
+    if s.size == n:
+        return s
+    if s.size > n:
+        raise SystemExit("oracle: REFUSE %d scale bytes, the layout has room for %d"
+                         % (s.size, n))
+    return np.concatenate([s, np.zeros(n - s.size, np.uint8)])
+
+
+def fp4_record_decode(record, addressing, plane=None):
+    """(k_row, v_row) as the fp4 layout says, from one position record.
+
+    With `plane` given, only that plane's half is decoded and returned as `(row, None)` --
+    a caller that knows which plane it asked for must not pay for the other one.
+    """
+    ad = addressing
+    r = np.frombuffer(bytes(bytearray(np.asarray(record, np.uint8).ravel())), np.uint8)
+    if r.size != ad["pos_bytes"]:
+        raise SystemExit("oracle: REFUSE record %d B, the layout says %d"
+                         % (r.size, ad["pos_bytes"]))
+
+    def half(name):
+        h = ad["plane"][name]
+        return fp4_decode_row(r[h["off"]:h["off"] + h["payload"]],
+                              r[h["off"] + h["payload"]:h["off"] + h["payload"] + h["scale"]],
+                              h["group"])
+
+    if plane is None:
+        return half("k"), half("v")
+    return half("k" if int(plane) % 2 == 0 else "v"), None
+
+
+def random_record(rng, addressing):
+    """A random but VALID position record (the fp4 sibling of the fp8 path's
+    `randint(0,255)` planes): random payload nibbles and random e8m0 scale bytes drawn
+    from 120..135, because `0xFF` has no value (see `e8m0_to_float`) and a fixture that
+    cannot be decoded would turn a scoring run into a refusal."""
+    k, v = addressing["plane"]["k"], addressing["plane"]["v"]
+    rec = np.zeros(addressing["pos_bytes"], np.uint8)
+    for h in (k, v):
+        rec[h["off"]:h["off"] + h["payload"]] = rng.integers(0, 256, h["payload"],
+                                                             dtype=np.uint8)
+        rec[h["off"] + h["payload"]:h["off"] + h["bytes"]] = \
+            rng.integers(120, 136, h["bytes"] - h["payload"], dtype=np.uint8)
+    return rec
+
+
 # ------------------------------------------------------- program predicate models
 # Faithful ports of the program's own inline helpers (arm_f_small.llm:51390-51530),
 # used to predict far_end from (info, tiles) without running anything.
@@ -373,15 +602,18 @@ def _map_origin(origins, row):
     return lo | (hi << 32)
 
 
-def writer_reference(k_in, v_in, info, origins, sh, pos_bytes=1024):
-    """What g_ink_kv_prep_store must have stored: {(plane, slot): (k_row, v_row)}.
+def writer_reference(k_in, v_in, info, origins, sh, pos_bytes=1024, addressing=None):
+    """What g_ink_kv_prep_store must have stored: {(plane, slot): row_bytes}.
 
     The port of arm_f_small.llm:23348-23400, in the kernel's own f32 terms:
       live   = info[tok, 2] != 0
       slot   = physical*16 + pos%16,  physical = page_map[pos//16]   (g_kv_offset8)
       k_row  = e4m3( k0 * min(qk_thr/(sqrt(sum k0^2) + eps), 1) )    per kv head
       v_row  = e4m3( v0 * rsqrt(sum v0^2 / 128 + eps) )
-    stored at plane 2*layer (K) and 2*layer+1 (V), 1024 B rows (8 heads x 128 dims).
+    stored at plane 2*layer (K) and 2*layer+1 (V), 1024 B rows (8 heads x 128 dims) --
+    and WHERE those rows go, plus how many bytes a plane's row is, is `carrier_row_for`
+    (the fp8 program stores the rows as the plane rows; an fp4 program stores the same
+    values through the record layout, which is where the mixed-element defect is named).
     The dot/reduce accumulation order inside the device (per-lane dot4 + subgroup tree)
     is not reproducible bit-exactly on the host; the f32 residual is ~1e-7 relative and
     the e4m3 quantisation absorbs it except at rounding boundaries -- the byte counts in
@@ -411,42 +643,198 @@ def writer_reference(k_in, v_in, info, origins, sh, pos_bytes=1024):
         vvr = (vtot.astype(np.float32) * W_INV_D) + W_EPS
         vir = np.float32(1.0) / np.sqrt(vvr.astype(np.float32), dtype=np.float32)
         v8 = gi.fp8_e4m3_encode_rne((v0 * vir[:, None]).astype(np.float32))
-        overlay[(2 * layer, slot)] = k8.reshape(KVH * D).astype(np.uint8)
-        overlay[(2 * layer + 1, slot)] = v8.reshape(KVH * D).astype(np.uint8)
+        overlay[(2 * layer, slot)] = carrier_row_for(k8, "k", sh, addressing)
+        overlay[(2 * layer + 1, slot)] = carrier_row_for(v8, "v", sh, addressing)
     return overlay
 
 
-def expected_arena(base, overlay, pool, pos_bytes):
-    """The full arena the writer must have left: the fixture base with the overlay placed."""
-    out = np.array(base, np.uint8).reshape(-1)
-    for (plane, slot), row in overlay.items():
-        off = (plane * pool + slot) * pos_bytes
-        out[off:off + pos_bytes] = row
+def half(ad, which):
+    """One half of a position record, named either way: 'k'/'v' or a plane number (even
+    planes are K, odd are V). A plane-major arena is described by the same table -- every
+    plane is its own row at off 0, `bytes` = pos_bytes -- which is what
+    `gen_inputs.kv_addressing` builds for the fp8/f16 programs, so both models have one
+    accessor and neither branch in this file re-derives a row size."""
+    if isinstance(which, str):
+        key = which.lower()
+        if key not in ("k", "v"):
+            raise SystemExit("oracle: REFUSE half %r (want 'k', 'v' or a plane number)"
+                             % which)
+        return ad["plane"][key]
+    return ad["plane"]["k" if int(which) % 2 == 0 else "v"]
+
+
+def plane_of(ad, plane):
+    """The half a plane number addresses -- `half` spelled the way `plane_addr` reads."""
+    return half(ad, plane)
+
+
+def plane_addr(ad, plane, slot):
+    """The byte offset of one (plane, slot) row, from the program's own addresser:
+      plane_major  (plane * pool + slot) * row_bytes          (the pre-fp4f rule, unchanged)
+      pair_record  (plane // 2 * pool + slot) * pos_bytes + half_off
+    which is verbatim `@g_kv_offset8`'s `%pair = index.div %plane, %c2` then
+    `%pair_slot = index.madd %pair, %pool, %slot`, `%bytes = index.scale %pair_slot,
+    %position_bytes` (+ `%kv_gap` for the V half)."""
+    if ad["model"] == "plane_major":
+        return (int(plane) * ad["pool"] + int(slot)) * ad["row_bytes"]
+    return ((int(plane) // 2) * ad["pool"] + int(slot)) * ad["pos_bytes"] \
+        + plane_of(ad, plane)["off"]
+
+
+def carrier_row_for(fp8_row, plane, sh, addressing=None):
+    """The bytes the store puts at one plane's address, from the fp8-encoded row.
+
+    plane_major (any fp8/f16 program, the reference at c8ab834b): the row IS the fp8
+    encoding and is `row_bytes` long -- byte-for-byte the pre-fp4f behaviour.
+
+    pair_record (the fp4 programs): the retyped store writes the SAME fp8 carrier through
+    a `view<8x32x4 x i8>` (1,024 B) at the fp4 plane address, because one view cannot
+    carry an fp4 payload and an e8m0 scale table at once -- the `both`-plane sites the
+    fp4b patcher defers. The layout's own bytes for that row are `fp4_record_bytes(...)`;
+    `arena_views` reports both answers instead of picking one silently.
+    """
+    row = np.asarray(fp8_row, np.uint8).ravel()
+    ad = addressing if addressing is not None else gi.addressing_of(sh=sh)
+    h = plane_of(ad, plane)
+    if ad["model"] == "plane_major" and row.size != h["bytes"]:
+        raise SystemExit("oracle: REFUSE plane row %d B, the addressing says %d"
+                         % (row.size, h["bytes"]))
+    if ad["model"] == "pair_record" and row.size > h["carrier"]:
+        raise SystemExit("oracle: REFUSE carrier row %d B > the program's widest view %d B"
+                         % (row.size, h["carrier"]))
+    return row                                   # what the program actually stores
+
+
+def arena_views(arena_raw, pool, layer, sh, addressing=None):
+    """Every host answer for one layer's K/V, keyed by the model that produced it.
+
+    The fp4f retype leaves an fp8 carrier sitting on fp4 addresses, so "what does this
+    arena hold" has two answers and a scored run must say which one it scored: `carrier`
+    is what the reader kernels load (their element type is what `reader_planes` decodes),
+    `fp4_record` is what the layout says those bytes mean. Only the first feeds the
+    attention references; the second is reported so the mixed-element cost is measured.
+    """
+    ad = addressing if addressing is not None else gi.addressing_of(sh=sh)
+    raw = (np.frombuffer(bytes(arena_raw), np.uint8)
+           if isinstance(arena_raw, (bytes, bytearray, memoryview))
+           else np.asarray(arena_raw, np.uint8)).reshape(-1)
+    if ad["model"] == "plane_major":
+        k, v = reader_planes(raw, pool, layer, ad["row_bytes"], ad["element"])
+        return {"carrier": {"k": k, "v": v}}
+    return {"fp4_record": {"k": _half_decode(raw, ad, 2 * int(layer)),
+                           "v": _half_decode(raw, ad, 2 * int(layer) + 1)},
+            "carrier": {"k": _carrier_half(raw, ad, 2 * int(layer), ad["element"]),
+                        "v": _carrier_half(raw, ad, 2 * int(layer) + 1, ad["element"])}}
+
+
+def _carrier_half(raw, ad, plane, elem, carrier=None):
+    """One plane as (pool, KVH, D) read through the program's widest view (the carrier):
+    the bytes the store wrote, decoded with the element type that view names. The width
+    is `half.carrier` -- the addressing's own number (pos_bytes for plane_major, the
+    1,024 B fp8 carrier for a pair-record plane) -- unless the caller passes one."""
+    h = half(ad, plane)
+    width = int(carrier) if carrier is not None else int(h["carrier"])
+    out = np.empty((ad["pool"], KVH, D), np.float16)
+    for slot in range(ad["pool"]):
+        base = plane_addr(ad, plane, slot)
+        if base + width > raw.size:
+            raise SystemExit("oracle: REFUSE arena %d B short of the carrier at %d (%d)"
+                             % (raw.size, base, width))
+        if elem in ("i8", "f8E4M3"):
+            if width != KVH * D:
+                raise SystemExit("oracle: REFUSE a %d-byte fp8 carrier, a plane holds "
+                                 "KVH x D = %d values" % (width, KVH * D))
+            out[slot] = gi.fp8_e4m3_decode(raw[base:base + width]).reshape(KVH, D)
+        elif elem == "f16":
+            out[slot] = np.frombuffer(raw[base:base + width].tobytes(),
+                                      np.float16).reshape(KVH, D)
+        else:
+            raise SystemExit("oracle: REFUSE carrier element %r" % elem)
     return out
 
 
-def reader_planes(arena_raw, pool, layer, pos_bytes, elem):
-    """(k, v) as the READER views them: planes 2*layer / 2*layer+1 decoded at the
-    reader's own pos_bytes and element type. For the fp8 kernels elem = f8E4M3
-    (1024 B planes); for the f16 variant's readers elem = f16 (2048 B planes)."""
+def _half_decode(raw, ad, plane):
+    """(pool, KVH, D) for one plane, every slot's half decoded through the fp4 layout --
+    the payload + scale table the layout puts there, not the kernel's widest view. For an
+    fp4 plane the two answers are 512 B of payload (1,024 elements) and a 1,024 B fp8
+    carrier at the same address, and which one a kernel touches is the mixed-element
+    question `arena_views` reports, not something this function may guess."""
+    h = plane_of(ad, plane)
+    out = np.empty((ad["pool"], KVH, D), np.float16)
+    for slot in range(ad["pool"]):
+        base = plane_addr(ad, plane, slot)
+        if base + h["bytes"] > raw.size:
+            raise SystemExit("oracle: REFUSE arena %d B short of the half at %d"
+                             % (raw.size, base))
+        out[slot] = fp4_decode_row(raw[base:base + h["payload"]],
+                                   raw[base + h["payload"]:base + h["payload"] + h["scale"]],
+                                   h["group"]).reshape(KVH, D)
+    return out
+
+def expected_arena(base, overlay, pool, pos_bytes, addressing=None):
+    """The full arena the writer must have left: the fixture base with the overlay placed.
+
+    `addressing` is the program's arena addressing (`gen_inputs.kv_addressing`); when the
+    caller has it it is authoritative, otherwise the legacy plane-major rule
+    ((plane * pool + slot) * pos_bytes) is used, which is what every pre-fp4 program's
+    addresser computes. A row is written at its own length, not at pos_bytes: for the
+    pair-record layout a plane's carrier (1,024 B) is longer than its half of the record
+    (528 B K / 576 B V), so the two are not the same number and only the row length is
+    right for both models. Entries are applied in ascending offset order so a later
+    write's bytes win over an earlier one's -- which for the pair layout reproduces
+    exactly the byte the hardware leaves (the V store is the second of the kernel's two
+    stores, and a neighbouring slot's K store overwrites the spill)."""
+    ad = addressing if addressing is not None else gi.addressing_of(pos_bytes=pos_bytes,
+                                                                      pool=pool)
+    out = np.array(base, np.uint8).reshape(-1)
+    rows = {}
+    for (plane, slot), row in overlay.items():
+        rows[plane_addr(ad, plane, slot)] = np.asarray(row, np.uint8).ravel()
+    for off in sorted(rows):
+        row = rows[off]
+        if off + row.size > out.size:
+            raise SystemExit("oracle: REFUSE row at %d + %d B past arena end %d"
+                             % (off, row.size, out.size))
+        out[off:off + row.size] = row
+    return out
+
+
+def reader_planes(arena_raw, pool, layer, pos_bytes, elem, addressing=None):
+    """(k, v) as the READER views them: the bytes the reader kernel at `layer` loads,
+    decoded with `elem` -- the element type the program's own views name (f8E4M3 for the
+    fp8 and fp4f kernels, f16 for the f16 variant; an `i8` carrier decodes as the e4m3
+    pattern the program's own `vector.bitcast vector<4xf8E4M3> to vector<4xi8>` declares).
+
+    For a pair-record (fp4) arena the row comes from `plane_addr` and its width from the
+    addressing, and the answer is the `carrier` view (`_carrier_half`) -- what the kernel
+    actually loads -- while the layout's own reading of those same bytes lives in
+    `arena_views()['fp4_record']`. The `else` branch keeps the pre-fp4f plane arithmetic
+    ((2*layer+1) planes of pos_bytes) byte-for-byte."""
     if isinstance(arena_raw, (bytes, bytearray, memoryview)):
         raw = np.frombuffer(bytes(arena_raw), np.uint8)
     else:
         raw = np.asarray(arena_raw, np.uint8)
     raw = raw.reshape(-1)
-    need = (2 * layer + 2) * pool * pos_bytes
+    ad = addressing if addressing is not None else gi.addressing_of(pos_bytes=pos_bytes,
+                                                                      pool=pool)
+    if ad["model"] == "pair_record":
+        return (_carrier_half(raw, ad, 2 * int(layer), elem),
+                _carrier_half(raw, ad, 2 * int(layer) + 1, elem))
+    need = (2 * int(layer) + 2) * int(pool) * int(pos_bytes)
     if raw.size < need:
         raise SystemExit("oracle: REFUSE arena %d bytes < reader's %d" % (raw.size, need))
     if elem == "f8E4M3":
-        k = gi.fp8_e4m3_decode(raw[2 * layer * pool * pos_bytes:
-                                    (2 * layer + 1) * pool * pos_bytes])
-        v = gi.fp8_e4m3_decode(raw[(2 * layer + 1) * pool * pos_bytes:
-                                    (2 * layer + 2) * pool * pos_bytes])
+        k = gi.fp8_e4m3_decode(raw[2 * int(layer) * int(pool) * int(pos_bytes):
+                                    (2 * int(layer) + 1) * int(pool) * int(pos_bytes)])
+        v = gi.fp8_e4m3_decode(raw[(2 * int(layer) + 1) * int(pool) * int(pos_bytes):
+                                    (2 * int(layer) + 2) * int(pool) * int(pos_bytes)])
     elif elem == "f16":
-        k = np.frombuffer(raw[2 * layer * pool * pos_bytes:
-                              (2 * layer + 1) * pool * pos_bytes].tobytes(), np.float16)
-        v = np.frombuffer(raw[(2 * layer + 1) * pool * pos_bytes:
-                              (2 * layer + 2) * pool * pos_bytes].tobytes(), np.float16)
+        k = np.frombuffer(raw[2 * int(layer) * int(pool) * int(pos_bytes):
+                              (2 * int(layer) + 1) * int(pool) * int(pos_bytes)].tobytes(),
+                          np.float16)
+        v = np.frombuffer(raw[(2 * int(layer) + 1) * int(pool) * int(pos_bytes):
+                              (2 * int(layer) + 2) * int(pool) * int(pos_bytes)].tobytes(),
+                          np.float16)
     else:
         raise SystemExit("oracle: REFUSE unknown arena element %r" % elem)
     return k.reshape(pool, KVH, D), v.reshape(pool, KVH, D)

@@ -100,8 +100,10 @@ NP_TYPE = {"f8E4M3": np.uint8, "f8E5M2": np.uint8, "f16": np.float16,
 # `command.def @llm_advance(%a0: index, ...)` / `template.def<@x> target(@rdna3)
 # @x_rdna3(%g0: index, ...)` / `kernel.def export("sym") @sym(...)`.
 RE_DEF = re.compile(
-    r"^(command|template|kernel|procedure)\.def\b"
-    r"(?:\s+public)?"                      # command.def public @x(...)
+    # `func.def` is a scope kind too -- and it is the one that holds `@g_kv_offset*`,
+    # so leaving it out meant parse_scopes never saw the arena addressers at all.
+    r"^(command|template|kernel|procedure|func)\.def\b"
+    r"(?:\s+(?:public|inline|private))?"   # command.def public / func.def inline
     r"\s*(?:<@([\w.]+)>)?"                     # template.def<@x> (no space)
 
     r"(?:\s+target\(@[\w]+\))?"            # target(@rdna3)
@@ -544,13 +546,263 @@ def all_sizes(scopes, seed=None, only=None):
     return out
 
 
+# ------------------------------------------------------------------ arena addressing
+# The KV arena's ROW MODEL is a property of the program's own addresser, not of a design
+# note. A program states it in `func.def inline @g_kv_offset[8|16]`; two spellings exist
+# in this fleet and they differ in one term:
+#
+#   %position_bytes = index.constant 1024 : offset        (fp8)   / 2048 (f16)
+#   %plane_slot     = index.madd %plane, %pool, %slot
+#   %bytes          = index.scale %plane_slot, %position_bytes
+#       -> PLANE-MAJOR. plane p, slot s lives at (p * pool + s) * pos_bytes and its row
+#          is pos_bytes long: one value per byte (f8E4M3/i8) or per two bytes (f16).
+#          `KVH x D = 8 x 128 = 1024` values per plane is TRUE here, and that is the only
+#          place the harness was ever entitled to say it.
+#
+#   %position_bytes = index.constant 1104 : offset
+#   %kv_gap         = index.constant 528  : offset
+#   %pair           = index.div %bounded_plane, %c2
+#   %pair_slot      = index.madd %pair, %pool, %slot
+#   %bytes_k        = index.scale %pair_slot, %position_bytes
+#   %bytes_v        = index.scale %isv, %kv_gap              (isv = plane % 2)
+#       -> PAIR-RECORD (fp4). ONE 1,104 B record holds TWO planes -- K's 528 B at +0 and
+#          V's 576 B at +528 -- so a plane's own row is 552 B (half the record), never
+#          pos_bytes, and the pool's 1,280 slots span 1,280 records for BOTH planes.
+#          The record is the fp4 layout (fp4_record_layout below), so its values are
+#          packed e2m1 pairs plus e8m0 scales -- which no fp8/f16 plane decode can read.
+#
+# Before this, gen_inputs modelled EVERY arena as `(layer*2+2) x pool x pos_bytes` rows
+# of `KVH x D` single-byte values (true only for plane_major; the reason the fp4 program
+# died with the bare `ARENA_ROW_MODEL` refusal), and bounds.py/oracle.py each re-derived
+# a row size from the program. `kv_addressing()` is now the single reader of the
+# addresser: shape_table puts its result in the table, and bounds.py, oracle.py,
+# chain3.py and authored_shape all take the row model from there.
+#
+# WHAT IS READ vs WHAT IS TABULATED. `model`, `pos_bytes`, `kv_gap`, `pair_half` and the
+# two half offsets come from the program's own constants -- if the program's addresser
+# has no `index.div %plane, 2` / `%kv_gap` pair, it is plane-major by construction. The
+# split INSIDE a half (512 payload + 8 e8m0 + 8 pad for K, 512 + 64 for V) is the fp4
+# layout, which the addresser names only as `kv_gap = 528`; it is tabulated once below,
+# copied from `tools/c2/apu-kv-fp4b-patch-20261208/work/gen_f4e2m1_pair_storage.py:58-60`
+# (`K_PAYLOAD, K_SCALE, K_PAD = 512, 8, 8` / `V_PAYLOAD, V_SCALE = 512, 64`), whose own
+# header cites docs/22 -- and `512 + 8 + 8 == 528 == kv_gap` is checked against the
+# program, so the table cannot silently disagree with the program that uses it.
+FP4_K_PAYLOAD, FP4_K_SCALE, FP4_K_PAD = 512, 8, 8
+FP4_V_PAYLOAD, FP4_V_SCALE = 512, 64
+
+def finite_fp8_bytes(rng, n):
+    """n random bytes that are all FINITE e4m3 patterns. 0x7F and 0xFF are the two e4m3fn
+    NaNs; they are remapped to 0x7E / 0xFE (the largest finite magnitudes). As an fp4
+    payload any nibble pair decodes, so this costs the fp4 reading nothing, but it is what
+    makes the SAME bytes readable through the program's fp8 carrier view without NaNs:
+    a fixture that put 0x7F in a K payload makes the retyped program's K row NaN, the
+    reader's output NaN, and the score a measurement of NaN rather than of the program."""
+    b = rng.integers(0, 256, n, dtype=np.uint8)
+    b = np.where(b == np.uint8(0x7F), np.uint8(0x7E), b)
+    return np.where(b == np.uint8(0xFF), np.uint8(0xFE), b)
+
+
+def fp4_random_record(rng, ad):
+    """One position record of random but DECODABLE fp4 content: random payload nibbles
+    (finite as fp8 too -- see `finite_fp8_bytes`), and scale bytes drawn from 120..135
+    (any e8m0 that has a value), so the record can always be read back through
+    `fp4_record_decode`. Random *bytes* for the scales would sometimes draw 0xFF -- the
+    fp8e4m3fn NaN, which has no value -- and turn a scoring run into a refusal for a
+    reason the program has nothing to do with."""
+    rec = np.zeros(ad["pos_bytes"], np.uint8)
+    for h in (ad["plane"]["k"], ad["plane"]["v"]):
+        rec[h["off"]:h["off"] + h["payload"]] = finite_fp8_bytes(rng, h["payload"])
+        nscale = h["bytes"] - h["payload"]
+        if nscale:
+            rec[h["off"] + h["payload"]:h["off"] + h["bytes"]] = \
+                rng.integers(120, 136, nscale, dtype=np.uint8)
+    return rec
+
+
+def fp4_random_arena(ad, rng, total_bytes):
+    """A whole pair-record arena: (layer+1) * pool records plus whatever bytes the
+    program's widest view reaches past the last record (see arena_bytes), filled with
+    `fp4_random_record`s. This is what lets arm B score a slot the writer never touched:
+    the staged bytes have a defined fp4 value, so the expectation is exact."""
+    n_rec, rem = divmod(int(total_bytes), ad["pos_bytes"])
+    rows = [fp4_random_record(rng, ad) for _ in range(n_rec)]
+    if rem:
+        rows.append(rng.integers(0, 256, rem, dtype=np.uint8))
+    return np.concatenate(rows)
+
+
+def _const(body, name):
+    """The value of `%name = index.constant N` (or `scalar.constant N`) in a body."""
+    for l in body:
+        m = re.search(r"%s\s*=\s*(?:index|scalar)\.constant\s+(\d+)" % re.escape(name), l)
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def _addresser(name, line, body):
+    """One `@g_kv_offset*` addresser, read out of its own body."""
+    pos_bytes = _const(body, "%position_bytes")
+    if pos_bytes is None:
+        return None
+    kv_gap = _const(body, "%kv_gap")
+    c2 = _const(body, "%c2")
+    div_plane = any(re.search(r"%\w*\s*=\s*index\.div\s+%\w*plane\w*,\s*%c2\b", l)
+                    or re.search(r"%\w*\s*=\s*index\.div\s+%\w*plane\w*,\s*2\b", l)
+                    for l in body)
+    madd_pair = any(re.search(r"%\w*\s*=\s*index\.madd\s+%\w*pair\w*,\s*%pool,\s*%\w+", l)
+                    for l in body)
+    madd_plane = any(re.search(r"%\w*\s*=\s*index\.madd\s+%plane\w*,\s*%pool,\s*%\w+", l)
+                     for l in body)
+    pair_record = kv_gap is not None and (div_plane or madd_pair) and not madd_plane
+    if not pair_record and not madd_plane:
+        return None                       # not an addresser we understand -- refused below
+    return {"name": name, "line": line, "pos_bytes": pos_bytes,
+            "model": "pair_record" if pair_record else "plane_major",
+            "kv_gap": kv_gap, "c2": c2,
+            "addressing": ("index.madd %plane, %pool, %slot" if madd_plane
+                           else "index.div %plane, %c2 then index.madd %pair, %pool, %slot")}
+
+
+def kv_addressing(program=None, lines=None, pool=0, pos_bytes=None, element=None,
+                  layer=0):
+    """The arena addressing for a program (see the block above for what it reads).
+
+    `pos_bytes` picks WHICH addresser when a program defines several (the fp4f program
+    carries both: `@g_kv_offset` at 2,048 and `@g_kv_offset8` at 1,104). With no
+    `pos_bytes` and several addressers, the call refuses -- guessing which plane model a
+    kernel means is exactly the bug this function exists to remove.
+    """
+    if lines is None:
+        with open(program or DEFAULT_PROGRAM) as f:
+            lines = f.read().split("\n")
+    addrs = []
+    for _key, sc in sorted(parse_scopes(lines).items()):
+        if "kv" not in sc.name.lower() or "offset" not in sc.name.lower():
+            continue
+        a = _addresser(sc.name, sc.line, sc.body)
+        if a:
+            addrs.append(a)
+    if pos_bytes is None:
+        want = sorted({a["pos_bytes"] for a in addrs})
+        if len(want) > 1:
+            die("ARENA_ADDRESSING: the program defines %d row sizes %s; pass pos_bytes"
+                % (len(want), want))
+        pos_bytes = want[0] if want else None
+    hit = [a for a in addrs if a["pos_bytes"] == pos_bytes]
+    if not hit:
+        die("ARENA_ADDRESSING: no @g_kv_offset* addresser with pos_bytes %s in %s (found %s)"
+            % (pos_bytes, program or DEFAULT_PROGRAM,
+               sorted({(a["name"], a["pos_bytes"]) for a in addrs})))
+    a = dict(hit[0])
+    a["pool"] = int(pool)
+    a["layer"] = int(layer)                 # the fixture's layer: the arena holds L+1 pairs
+    a["element"] = element
+    if a["model"] == "pair_record":
+        k_bytes = a["kv_gap"]
+        v_bytes = a["pos_bytes"] - a["kv_gap"]
+        if FP4_K_PAYLOAD + FP4_K_SCALE + FP4_K_PAD != k_bytes:
+            die("ARENA_ADDRESSING: %s says the K half is %d B but the fp4 layout table "
+                "says %d + %d + %d = %d (payload + e8m0 + pad)"
+                % (a["name"], k_bytes, FP4_K_PAYLOAD, FP4_K_SCALE, FP4_K_PAD,
+                   FP4_K_PAYLOAD + FP4_K_SCALE + FP4_K_PAD))
+        if FP4_V_PAYLOAD + FP4_V_SCALE != v_bytes:
+            die("ARENA_ADDRESSING: %s says the V half is %d B but the fp4 layout table "
+                "says %d + %d = %d (payload + e8m0)"
+                % (a["name"], v_bytes, FP4_V_PAYLOAD, FP4_V_SCALE,
+                   FP4_V_PAYLOAD + FP4_V_SCALE))
+        # `carrier` is how many bytes a store at that address actually writes: the fp8
+        # carrier the program has (one byte per value x 1,024 values = 1,024 B), which is
+        # MORE than the half the layout reserves (528 B K / 576 B V). That gap is the
+        # store-side mixed-element defect the campaign reports, and the reason the
+        # fixture's K half cannot be the only thing a reader finds there.
+        a["plane"] = {
+            "k": {"off": 0, "bytes": k_bytes, "payload": FP4_K_PAYLOAD,
+                  "scale": FP4_K_SCALE, "group": FP4_K_PAYLOAD * 2 // FP4_K_SCALE,
+                  "carrier": FP4_K_PAYLOAD * 2},
+            "v": {"off": a["kv_gap"], "bytes": v_bytes, "payload": FP4_V_PAYLOAD,
+                  "scale": FP4_V_SCALE, "group": FP4_V_PAYLOAD * 2 // FP4_V_SCALE,
+                  "carrier": FP4_V_PAYLOAD * 2},
+        }
+        a["row_bytes"] = a["pos_bytes"]          # a record; the halves are in a["plane"]
+    else:
+        if element is None:
+            die("ARENA_ADDRESSING: a plane-major row of %d B needs the arena element type "
+                "to know how many values it holds" % pos_bytes)
+        n_val = pos_bytes // ELEM_BYTES[element]
+        if n_val != KVH * D:
+            die("ARENA_ROW_MODEL: %s says a plane row is %d B of %s = %d values, not "
+                "KVH x D = %d x %d = %d"
+                % (a["name"], pos_bytes, element, n_val, KVH, D, KVH * D))
+        a["plane"] = {n: {"off": 0, "bytes": pos_bytes, "payload": pos_bytes,
+                          "scale": 0, "group": 1,
+                          "carrier": ELEM_BYTES[element] * (pos_bytes
+                                                            // ELEM_BYTES[element])}
+                      for n in ("k", "v")}
+        a["row_bytes"] = pos_bytes
+    return a
+
+
+def addressing_of(sh=None, program=None, pool=0, pos_bytes=None, element=None,
+                  layer=None):
+    """The addressing from a shape table (what every consumer has), or straight from a
+    program. `shape_table` caches it in `sh["addressing"]`; a table written before that
+    key existed is rebuilt from `sh`'s own program/pos_bytes/element, so the legacy
+    three-arg callers (oracle.reader_planes, oracle.expected_arena) keep working."""
+    if sh is not None and sh.get("addressing"):
+        return sh["addressing"]
+    if sh is not None:
+        return kv_addressing(sh.get("program"), pool=sh.get("pool", pool),
+                             pos_bytes=sh.get("arena_plane_bytes", pos_bytes),
+                             element=sh.get("arena_elem", element),
+                             layer=sh.get("layer", layer or 0))
+    if program is None and not os.path.exists(DEFAULT_PROGRAM):
+        die("addressing_of: no sh and no program, and the built-in default "
+            "%s does not exist -- pass program= or addressing=" % DEFAULT_PROGRAM)
+    return kv_addressing(program, pool=pool, pos_bytes=pos_bytes, element=element,
+                         layer=layer or 0)
+
+
+def arena_bytes(sh):
+    """The arena's size in bytes, from the addressing -- and for every plane-major
+    program this is EXACTLY the old `(layer*2+2) * pool * pos_bytes`, because there the
+    widest view equals the row size. For a pair-record arena the records are
+    (layer+1) * pool (K and V share one record) and the program's widest view at the
+    last V address (1,024 B, in a 576 B half) reaches 448 B past the last record, so the
+    arena is that much bigger than the record space -- which is the store-side half of
+    the mixed-element defect the campaign reports, not a sizing preference."""
+    ad = addressing_of(sh)
+    layer, pool = int(sh["layer"]), int(sh["pool"])
+    if ad["model"] == "plane_major":
+        return (layer * 2 + 2) * pool * ad["row_bytes"]
+    last = (layer * pool + pool - 1) * ad["pos_bytes"]
+    v = ad["plane"]["v"]
+    return last + v["off"] + max(v["bytes"], _widest_view(sh, "v"))
+
+
+def _widest_view(sh, which):
+    """How many bytes a store/load at ONE K/V address touches, for `which` ('k'/'v').
+
+    The answer is the addressing's `carrier` (the value the program's widest view at that
+    address covers: pos_bytes for a plane-major plane, the 1,024 B fp8 carrier for an fp4
+    pair-record plane whose own half is 528/576 B). It is NOT the size of the arena buffer
+    an argument points at -- a kernel's arena operand is the whole pool, so taking the
+    buffer size as a view width made the last V address reach 22 MiB past its record."""
+    ad = addressing_of(sh)
+    if ad.get("plane", {}).get(which, {}).get("carrier"):
+        return int(ad["plane"][which]["carrier"])
+    return int(sh.get("arena_view_bytes", 0))
+
+
 # ------------------------------------------------------------------ shape table
 
 # Buffers the caller passes in but whose size is a *layout* fact, spelled out from the
 # program's own numbers (see the module docstring) rather than from a declaration.
 CALLER_SIZED = {
-    "arena": lambda sh: sh.get("arena_bytes")
-    or (sh["layer"] * 2 + 2) * sh["pool"] * sh["arena_plane_bytes"],
+    # the arena's size is the addressing's, not a re-derived formula (see arena_bytes);
+    # an explicit `arena_bytes` override still wins -- that is how the bounds-refusal
+    # demo hands a small arena to a big layer.
+    "arena": lambda sh: sh.get("arena_bytes") or arena_bytes(sh),
     "origins": lambda sh: 40 + 4 * sh["blocks"],
 }
 CALLER_DTYPE = {"arena": "f8E4M3", "origins": "i32"}
@@ -561,7 +813,11 @@ def arena_elem(body):
     rule bounds.kernel_geometry uses (inlined here so gen_inputs does not import
     bounds, which imports gen_inputs). None when the kernel has no %arena view
     (far_zero). Added for the converted f16-geometry variant: the fixture's plane
-    decode must follow the program's own element type, not an assumed fp8 one."""
+    decode must follow the program's own element type, not an assumed fp8 one.
+
+    Returns `(elem, widest_bytes)`: the byte width is needed by the mixed-element rule
+    in `shape_table` and `bounds.kernel_geometry` already reports it per kernel.
+    """
     elem, widest = None, 0
     for line in body:
         mv = re.search(r"buffer\.view\s+%arena\[[^\]]*\]\s*:\s*buffer\s*->\s*view<([^>,]+)", line)
@@ -574,7 +830,7 @@ def arena_elem(body):
             n *= int(d) if d.isdigit() else 0
         if e in ELEM_BYTES and n * ELEM_BYTES[e] > widest:
             elem, widest = e, n * ELEM_BYTES[e]
-    return elem
+    return elem, widest
 
 
 def arena_plane(sc, env, body):
@@ -696,31 +952,52 @@ def shape_table(program=DEFAULT_PROGRAM, tokens=128, context=1280, pool=1280,
                 % (sym, plane, sh["arena_plane_bytes"]))
         if plane is not None:
             sh["arena_plane_bytes"] = plane
-        elem = arena_elem(ks.body)
-        parsed[kind] = (ks, params, env, grid, block, plane, elem)
+        elem, elem_bytes = arena_elem(ks.body)
+        parsed[kind] = (ks, params, env, grid, block, plane, elem, elem_bytes)
     if sh["arena_plane_bytes"] is None:
         die("no kernel defines the arena plane size (no %page_bytes, no fp8 view)")
     # The element type is a fact about the arena the SPEC'D kernels see -- a
     # mixed-geometry program (the quarantined split: f16 readers over an fp8 writer)
     # is described world-by-world: the writer stage's table is fp8, the readers'
-    # table is f16. So the consistency check runs over `kernels`, not over every
-    # kernel the layout pass reads (plane size keeps the program-wide rule above).
-    elems = {parsed[k][6] for k in kernels if k in parsed and parsed[k][6] is not None}
-    if len(elems) > 1:
-        die("arena element disagreement among the spec'd kernels %s: %s"
-            % (list(kernels), sorted(elems)))
-    sh["arena_elem"] = next(iter(elems)) if elems else None
-    if sh["arena_elem"] is None:
+    # table is f16. So the check runs over `kernels`, not over every kernel the layout
+    # pass reads (plane size keeps the program-wide rule above).
+    #
+    # apu-kv-fp4f-20261209 adds the third case: the spec'd kernels disagree because one
+    # of them views the arena through a NARROWER type than the pool's carrier. The fp4
+    # pair-interleaved program is exactly that -- `g_ink_attention_flash2_far` keeps
+    # eight `view<8xf8E4M3>` prologue reads, the `both`-plane sites the fp4b patcher
+    # defers because one view cannot carry both the per-token-128 K and the channel-32 V
+    # encoding (`retype_views.py`, `both_view_sites: 4`) -- while every writer stores the
+    # 128-byte `view<8x32x4xi8>` carrier. Refusing there costs the lane its L1
+    # measurement without naming a real defect, so the disagreement is RECORDING
+    # (`arena_elem_all`, `arena_elem_bytes`) and the fixture takes the widest view, the
+    # bytes the writers actually store. A one-element program is untouched: the mapping
+    # has a single entry, `arena_elem == arena_elem_all[0]`, and the existing baselines
+    # (deployed, rebase-fp8-honest, variant) resolve exactly as before.
+    widths = {}
+    for k in kernels:
+        if k in parsed and parsed[k][6] is not None:
+            e, w = parsed[k][6], parsed[k][7]
+            widths[e] = max(widths.get(e, 0), w)
+    if not widths:
         die("no spec'd kernel views %arena (no element type to decode the fixture planes with)")
+    sh["arena_elem_all"] = sorted(widths)
+    sh["arena_elem_bytes"] = widths
+    sh["arena_elem"] = max(widths, key=lambda e: widths[e])
     sh["arena_plane_bytes_derived"] = sh["arena_plane_bytes"]
     if arena_plane_bytes is not None and arena_plane_bytes != sh["arena_plane_bytes"]:
         die("--arena-plane-bytes %d disagrees with every kernel's derived %d" 
             % (arena_plane_bytes, sh["arena_plane_bytes"]))
+    # The addressing is recorded AFTER the override check so the table always carries the
+    # row model the fixture will actually be built with (see kv_addressing).
+    sh["addressing"] = kv_addressing(program, lines=lines, pool=pool,
+                                     pos_bytes=sh["arena_plane_bytes"],
+                                     element=sh["arena_elem"], layer=layer)
 
     for kind in kernels:
         if kind not in parsed:
             die("unknown kernel %r (known: %s)" % (kind, ",".join(KERNELS)))
-        ks, params, env, grid, block, plane, _elem = parsed[kind]
+        ks, params, env, grid, block, plane, _elem, _elem_bytes = parsed[kind]
         bound, via = caller_map(scopes, "kernel:%s" % ks.name, params, cmd_key, cmd)
         checks = assume_ranges(ks.body)
         kn = buffer_sizes(ks.body, env)
@@ -834,12 +1111,31 @@ def authored_shape(sh, name, dtype):
         return (10 + blocks,), np.int32
     if name == "far_end":
         return (t,), np.int32
+    if name in ("arena", "k_plane", "v_plane") and sh.get("addressing"):
+        ad = addressing_of(sh)
+        pb = sh.get("arena_plane_bytes")
+        # The sizes come from the addressing, not from a re-derived `(layer*2+2) x pool`
+        # formula -- see arena_bytes. plane_major keeps exactly that shape, so every
+        # pre-fp4 program's fixture is untouched. pair_record's arena is flat because
+        # one record holds two planes of different widths (528 B K, 576 B V) and the
+        # program's widest view at the last address reaches past the last record; a
+        # plane under pair_record is the decoded (pool, KVH, D) values, which is what
+        # the oracle and chain3 both consume it as.
+        if name == "arena":
+            n = sh.get("arena_bytes") or arena_bytes(sh)
+            if pb and n % pb == 0 and ad["model"] == "plane_major":
+                return (n // pb, pb), np.uint8
+            return (n,), np.uint8
+        if ad["model"] == "pair_record":
+            # a packed plane holds more values than the address space has bytes (512 B
+            # of payload = 1,024 e2m1 values), so the fixture is the decoded values.
+            h = ad["plane"]["k" if name == "k_plane" else "v"]
+            if h["payload"] * 2 > h["bytes"]:
+                return (pool_rows(sh), KVH, D), np.float16
+            return (pool_rows(sh), h["bytes"]), np.uint8
+        return (pool_rows(sh), pb), np.uint8
     if name in ("arena", "k_plane", "v_plane") and sh["arena_plane_bytes"]:
         pb = sh["arena_plane_bytes"]
-        # `arena`: (layer*2 + 2) planes of `pool` tokens x `pb` bytes; a single plane is
-        # `pool` x `pb` (8 KV heads x 128 dims, one byte per fp8 value). An explicit
-        # arena_bytes override (the bounds-refusal demo) names the row count directly;
-        # bounds.py is what decides whether that size is runnable.
         if name == "arena":
             rows = (sh["arena_bytes"] // pb) if sh.get("arena_bytes") \
                 else (sh["layer"] * 2 + 2) * pool_rows(sh)
@@ -881,7 +1177,27 @@ def make_arrays(sh, seed=0x5EED):
         elif name == "rel_bias":
             arr = rng.uniform(-1.0, 1.0, shape).astype(np.float32)
         elif name in ("arena", "k_plane", "v_plane"):
-            arr = fp8_e4m3_encode(rng.uniform(-1, 1, shape).astype(np.float32))
+            # The content follows the addressing. plane_major: random e4m3 bytes, one
+            # per value (the pre-fp4f rule, byte-identical for the reference arm).
+            # pair_record: random *fp4 records*, so that every way of reading a slot --
+            # the layout's fp4 view and the program's fp8 carrier view -- answers with
+            # something the harness can decode rather than accidentally refusing.
+            # The bytes come from `size_bytes` (what the program declares for THIS
+            # operand); `shape` is only the authored reshape, and a pair-record arena is
+            # flat, so the two only have to agree when the authored rule is 2-D.
+            ad = addressing_of(sh) if sh.get("addressing") else None
+            if ad is not None and ad["model"] == "pair_record" and name == "arena":
+                arr = fp4_random_arena(ad, rng, size_bytes)
+                if arr.size != size_bytes:
+                    die("arena: built %d bytes for a %d byte declaration"
+                        % (arr.size, size_bytes))
+            elif ad is not None and ad["model"] == "pair_record":
+                import oracle as orcl            # function-level: oracle imports us
+                arr = orcl.reader_planes(out["arena"], ad["pool"], sh["layer"],
+                                         ad["pos_bytes"], ad["element"])[
+                    0 if name == "k_plane" else 1]
+            else:
+                arr = fp8_e4m3_encode(rng.uniform(-1, 1, shape).astype(np.float32))
         elif name in ("k_in", "v_in"):
             # separate rng (rng_kv): see KIND_ORDER -- the main stream stays REPORT2's
             arr = rng_kv.standard_normal(shape).astype(np.float32)
@@ -938,40 +1254,20 @@ def make_arrays(sh, seed=0x5EED):
                     if a["type"] == "buffer" and a["name"] == key:
                         out[key] = build(key, a["dtype"], a["size_bytes"])
 
-    # the two arena planes, in the shape the oracle indexes them (one plane is `pool`
-    # tokens x `plane_bytes` bytes: 8 KV heads x 128 dims, fp8 -> one byte per value)
+    # The two arena planes, in the shape the oracle indexes them. The ONE place that
+    # answers "which bytes are plane 2*layer" is oracle.reader_planes (it asks the
+    # program's addressing); gen_inputs used to slice them out here with the plane-major
+    # arithmetic, which is kept for plane_major and now simply calls the same function so
+    # the fixture and the scorer cannot disagree about a plane's bytes.
     arena = out.get("arena")
-    if arena is not None:
-        arena = np.asarray(arena).ravel()          # planes are byte-contiguous
-        pool, layer, pb = sh["pool"], sh["layer"], sh["arena_plane_bytes"]
-        full = (layer * 2 + 2) * pool * pb
-        declared = sh.get("arena_bytes", full)
-        if arena.size != declared:
-            die("arena holds %d bytes, the layout says %d ((layer*2+2) * pool * "
-                "plane_bytes = (%d*2+2) * %d * %d; override %r)"
-                % (arena.size, full, layer, pool, pb, sh.get("arena_bytes")))
-        if arena.size == full:
-            # only a full-layout arena can be sliced into the reader's k/v planes; an
-            # override-sized arena (the bounds-refusal demo) has no k_plane/v_plane and
-            # is never scored as one. The decode is elem-aware (the converted f16
-            # variant's fixture): an fp8 program stores one byte per value; an f16-
-            # geometry program (2048 B planes) stores two, little-endian. f8E5M2 has
-            # no host decode here and no program in this fleet uses it -- refused.
-            elem = sh.get("arena_elem")
-            if elem == "f8E4M3":
-                decode = fp8_e4m3_decode
-            elif elem == "f16":
-                decode = lambda b: np.frombuffer(np.asarray(b, np.uint8).tobytes(),
-                                                 np.float16)
-            else:
-                die("make_arrays: arena elem %r has no host decode (f8E4M3/f16 only)"
-                    % (elem,))
-            out["k_plane"] = decode(
-                arena[layer * 2 * pool * pb:(layer * 2 + 1) * pool * pb]) \
-                .reshape(pool, KVH, D).astype(np.float16)
-            out["v_plane"] = decode(
-                arena[(layer * 2 + 1) * pool * pb:(layer * 2 + 2) * pool * pb]) \
-                .reshape(pool, KVH, D).astype(np.float16)
+    if arena is not None and sh.get("addressing"):
+        import oracle as orcl                    # function-level: oracle imports us
+        ad = addressing_of(sh)
+        k, v = orcl.reader_planes(arena, sh["pool"], sh["layer"], ad["pos_bytes"],
+                                  ad["element"], addressing=ad)
+        out["k_plane"], out["v_plane"] = k, v
+    # a table without an addressing cannot have an arena operand at all (authored_shape
+    # refuses it), so there is nothing else to do here.
     out["pos"] = pos.astype(np.int32)
     return out
 

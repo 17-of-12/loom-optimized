@@ -1,0 +1,32 @@
+PASS fp8.old_runs 
+PASS fp8.same_keys old-only=[] new-only=[]
+PASS fp8.fixtures_values_identical mismatched=[]
+PASS fp8.dtype_change_only_planes dtype_changed=['k_plane', 'v_plane'] byte_same=16/18
+PASS fp8.arena_shape ((20480, 1024),)
+PASS fp8.addressing_model plane_major
+PASS fp8.arena_bytes 20971520
+PASS fp4.builds 
+PASS fp4.addressing_model pair_record
+PASS fp4.pos_bytes 1104
+PASS fp4.arena_size 11305408
+PASS fp4.k_plane (1280, 8, 128)
+PASS fp4.v_plane (1280, 8, 128)
+PASS fp4.fp4_record_finite 
+PASS fp4.record_decode_finite size=1024
+PASS fp4.scale_bytes_valid [125, 126, 127, 127, 130, 122, 132, 131]
+PASS fp4.plane_addr_v kbase=9891840 vbase=9892368
+PASS fp4record.size 1104
+PASS fp4record.pad_zero [0, 0, 0, 0, 0, 0, 0, 0]
+PASS fp4record.decode_matches 
+PASS fp4record.quant_error err=3.9961 bound=4.0001
+PASS refuse.row_model_clean 'gen_inputs: REFUSE: ARENA_ROW_MODEL: g_kv_offset8 says a plane row is 1024 B of f16 = 512 values, not KVH x D = 8 x 128 = 1024'
+PASS refuse.unknown_posbytes_clean "gen_inputs: REFUSE: ARENA_ADDRESSING: no @g_kv_offset* addresser with pos_bytes 1024 in /home/open-terminal/projects/loom-optimized/tools/c2/apu-kv-fp4q-20261209/work/out/llm.fp4f-final.loom (found [('g_kv_offset', 2048), ('g_kv_offset8', 1104)])"
+PASS refuse.old_code_failed_on_fp4 "gen_inputs: REFUSE: arena element disagreement among the spec'd kernels ['kv_prep_store', 'far_zero', 'far', 'ts2']: ['f8E4M3', 'i8']"
+PASS e2m1.widen_matches_values [0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0]
+PASS e8m0.unit 
+PASS e8m0.nan_refused 'oracle: REFUSE e8m0 scale byte 0xFF (NaN in fp8e4m3fn)'
+PASS e2m1.range_refused 'oracle: REFUSE e2m1 code 16 outside 0..15'
+PASS fp4row.payload 512/8
+PASS fp4row.roundtrip max_err=4.0000 bound=4.0000 scales=[131, 131, 131, 131, 131, 131, 131, 131] x[362]=4.0
+
+RESULT: ALL PASS

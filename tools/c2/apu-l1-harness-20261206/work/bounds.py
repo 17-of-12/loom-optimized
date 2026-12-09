@@ -129,8 +129,16 @@ def kernel_geometry(program_path, symbol):
         raise BoundsRefusal("GEOMETRY_INCONSISTENT",
                             "%s: arena view %d B is wider than the %d B position row"
                             % (symbol, widest, pos_bytes))
+    # The addressing, from the same program (gen_inputs reads `@g_kv_offset*`): whether
+    # this program's arena is plane-major or the fp4 pair-record layout, plus the half
+    # offsets. bounds used to assume one row per (plane, slot) and scale it by
+    # %pos_bytes; that is the plane-major case, and the pair-record case has a different
+    # closed form (below). pool is a fixture fact, not a program fact, so the copy that
+    # names the pool comes from the shape table (stage_bound prefers it); this one is the
+    # program's answer on its own, and the two must agree on pos_bytes.
+    ad = gi.kv_addressing(program_path, lines=lines, pos_bytes=pos_bytes, element=elem)
     return {"pos_bytes": pos_bytes, "arena_elem": elem, "row_bytes": pos_bytes,
-            "view_bytes": widest}
+            "view_bytes": widest, "addressing": ad}
 
 
 # ------------------------------------------------------------ the bound itself
@@ -150,43 +158,85 @@ def page_span(pages, page_map, pool, what):
     return max_phys, max_slot, "map%s" % sorted(set(pages))
 
 
-def max_reachable_offset(kind, layer, pool, pos_bytes, max_slot):
+def max_reachable_offset(kind, layer, pool, pos_bytes, max_slot, addressing=None,
+                         view_bytes=None):
     """The fixture-pinned maximum byte offset `kind` can reach, evaluated twice.
 
-    Closed form: plane_hi = 2*layer+1 (the V plane of the layer -- the highest plane
-    all four chain kernels touch); the max byte is the last byte of that plane's
-    highest reached slot:  (plane_hi*pool + max_slot) * pos_bytes + (pos_bytes - 1).
+    `addressing` is the program's arena addressing (gen_inputs.kv_addressing). The two
+    models have different closed forms and the old code only knew one of them:
+
+      plane_major  plane_hi = 2*layer+1, the V plane of the layer; the max byte is the
+                   last byte of that plane's highest reached slot:
+                       (plane_hi*pool + max_slot) * pos_bytes + (row_bytes - 1)
+                   where row_bytes is the width the program's own view puts at that
+                   address (== pos_bytes for every fp8/f16 kernel, so the formula is
+                   byte-for-byte the one this module always published; a kernel that
+                   views more than the row is refused as GEOMETRY_INCONSISTENT above).
+
+      pair_record  ONE record holds the layer's K and V planes, so the highest address
+                   the kernel touches is the V half of the LAST slot of the layer's pair:
+                       (layer*pool + max_slot) * pos_bytes + v.off + access - 1
+                   with access = max(the half's own bytes, the kernel's widest view at
+                   that address). For the fp4f retype that is 1,104 B of record plus the
+                   1,024 B carrier view's 448 B overflow past the record -- the number
+                   the arena gate calls STRIDE_MISMATCH when the storage is sized
+                   1,104 B/plane and the program is handed 1,024 B/plane.
+
     Cross-check: the same expression built as the gate's own E interval tree over
     fixture-pinned leaves and evaluated through agc.Address.last_byte_at (the gate's
     convention: hi + access_bytes - 1). A disagreement is a refusal, not a choice."""
-    plane_hi = 2 * layer + 1
-    closed = (plane_hi * pool + max_slot) * pos_bytes + (pos_bytes - 1)
-    # the gate's interval arithmetic, leaves pinned from the fixture: physical is the
-    # map's max page (a point interval), within is the page's last slot, and the gate's
-    # own E.apply propagation (mul/add/madd/scale interval rules) computes the reach.
-    phys = agc.E.assume("%physical", max_slot // 16, max_slot // 16)
-    within = agc.E.assume("%within", 15, 15)
-    slot_e = agc.E.make("add",
-                        [agc.E.make("mul", [phys, agc.E.const(16)], None, None),
-                         within], None, None)
-    plane_slot = agc.E.make("madd", [agc.E.const(plane_hi, "plane"),
-                                     agc.E.const(pool, "pool"), slot_e], None, None)
-    bytes_e = agc.E.make("scale", [plane_slot, agc.E.const(pos_bytes, "position_bytes")],
-                         None, None)
+    ad = addressing
+    view = int(view_bytes) if view_bytes is not None else int(pos_bytes)
+    if ad is None or ad.get("model") == "plane_major":
+        plane_hi = 2 * int(layer) + 1
+        access = max(int(pos_bytes), view)
+        closed = (plane_hi * pool + max_slot) * int(pos_bytes) + (access - 1)
+        phys = agc.E.assume("%physical", max_slot // 16, max_slot // 16)
+        within = agc.E.assume("%within", 15, 15)
+        slot_e = agc.E.make("add",
+                            [agc.E.make("mul", [phys, agc.E.const(16)], None, None),
+                             within], None, None)
+        plane_slot = agc.E.make("madd", [agc.E.const(plane_hi, "plane"),
+                                         agc.E.const(pool, "pool"), slot_e], None, None)
+        bytes_e = agc.E.make("scale",
+                             [plane_slot, agc.E.const(pos_bytes, "position_bytes")],
+                             None, None)
+        expr = "scale(madd(%d, %d, %d), %d) + %d - 1" % (plane_hi, pool, max_slot,
+                                                         pos_bytes, access)
+        kplane = plane_hi
+    else:
+        v = ad["plane"]["v"]
+        kplane = int(layer)                     # the pair the layer's K and V share
+        access = max(int(v["bytes"]), view)
+        closed = (kplane * pool + max_slot) * int(pos_bytes) + int(v["off"]) + access - 1
+        phys = agc.E.assume("%physical", max_slot // 16, max_slot // 16)
+        within = agc.E.assume("%within", 15, 15)
+        slot_e = agc.E.make("add",
+                            [agc.E.make("mul", [phys, agc.E.const(16)], None, None),
+                             within], None, None)
+        pair_slot = agc.E.make("madd", [agc.E.const(kplane, "pair"),
+                                        agc.E.const(pool, "pool"), slot_e], None, None)
+        bytes_e = agc.E.make("scale",
+                             [pair_slot, agc.E.const(pos_bytes, "position_bytes")],
+                             None, None)
+        bytes_e = agc.E.make("add", [bytes_e, agc.E.const(int(v["off"]), "kv_gap")],
+                             None, None)
+        expr = "add(scale(madd(%d, %d, %d), %d), %d) + %d - 1" % (
+            kplane, pool, max_slot, pos_bytes, int(v["off"]), access)
     propagated = bytes_e.apply(agc.Caps())          # the gate's propagation, empty caps
     if propagated.hi is None:
         raise BoundsRefusal("BOUNDS_UNBOUNDED",
                             "gate interval propagation left the offset unbounded")
-    addr = agc.Address(pos_bytes, propagated, pos_bytes, "fixture-pinned",
+    addr = agc.Address(pos_bytes, propagated, access, "fixture-pinned",
                        "bounds.py", "write")
     via_gate = addr.last_byte_at(pool)
     if via_gate != closed:
         raise BoundsRefusal("BOUNDS_INCONSISTENT",
                             "closed form %d != gate Address.last_byte_at %s" % (closed, via_gate))
-    return {"max_offset": closed, "plane_hi": plane_hi, "max_slot": max_slot,
+    return {"max_offset": closed, "plane_hi": kplane, "max_slot": max_slot,
             "pos_bytes": pos_bytes,
-            "expr": "scale(madd(%d, %d, %d), %d) + %d - 1" % (plane_hi, pool, max_slot,
-                                                              pos_bytes, pos_bytes)}
+            "model": ad["model"] if ad else "plane_major",
+            "expr": expr}
 
 
 def stage_bound(kind, sh, origins, geom, far_max_f=None):
@@ -214,7 +264,15 @@ def stage_bound(kind, sh, origins, geom, far_max_f=None):
     else:
         raise BoundsRefusal("UNKNOWN_KERNEL", kind)
     max_phys, max_slot, map_expr = page_span(pages, page_map, pool, what)
-    rec = max_reachable_offset(kind, layer, pool, geom["pos_bytes"], max_slot)
+    # The addressing, and the widest view the kernel at `kind` puts at an address --
+    # both from the program (gen_inputs / kernel_geometry), never a constant here.
+    ad = sh.get("addressing") or geom.get("addressing")
+    if ad is not None and int(ad["pos_bytes"]) != int(geom["pos_bytes"]):
+        raise BoundsRefusal("GEOMETRY_INCONSISTENT",
+                            "%s: %d B position row but the program's addresser scales by %d"
+                            % (kind, geom["pos_bytes"], ad["pos_bytes"]))
+    rec = max_reachable_offset(kind, layer, pool, geom["pos_bytes"], max_slot,
+                               addressing=ad, view_bytes=geom["view_bytes"])
     rec.update({"kind": kind, "what": what, "max_physical": max_phys,
                 "map_pages": map_expr, "layer": layer, "arena_elem": geom["arena_elem"]})
     return rec
