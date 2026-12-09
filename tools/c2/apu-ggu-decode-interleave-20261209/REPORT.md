@@ -51,8 +51,7 @@ this service, by prior measurement).
 | dec32 (ms/tok) | 20.64 | 20.43 | −0.0020 | 6/12 | 0.0604 | INCONCLUSIVE |
 | dec132 (ms/tok) | 30.67 | 31.09 | −0.0248 | 4/12 faster | 0.0554 | INCONCLUSIVE |
 
-pf12 per-pair rel all negative: −0.0236 −0.0199 −0.0227 −0.0199 −0.0194 −0.0215
-−0.0214 −0.0220 −0.0178 −0.0206 −0.0226 −0.0184. Pooled sign test: P(24/24 | null) =
+pf12 per-pair rel all negative (−0.0178 … −0.0236). Pooled sign test: P(24/24 | null) =
 2⁻²⁴ ≈ 6e-8. Bars: base 0.025 (trap-21 MDE); A1 mad_ratio 0.0013/0.0006 (prefill much
 tighter than 2.5%); decode mad_ratio 0.0302/0.0277 triggered the raise-only rule.
 Pool peaks 44.97-47.66 GiB of 64 (abort 60, v3 — plateaued via slab reuse, never
@@ -66,9 +65,8 @@ unattributed (§Could not determine).
   38.757 s). Fix: salt leads the content; fail-closed guard aborts on `cached_tokens`
   > 1024.
 - v3 pool threshold: attempt 2 measured cold growth 23-26 KB/token (2-4× docs/50's
-  6-12 KB/token basis) — every block would have aborted inside round 4 (guaranteed
-  INCONCLUSIVE_SHORT). Abort 44 → 60 GiB; attempt 3 plateaued ~48 GiB, so the raise was
-  conservative headroom, not a lived risk.
+  basis) — every block would have aborted inside round 4 (guaranteed
+  INCONCLUSIVE_SHORT). Abort 44 → 60 GiB; attempt 3 plateaued ~48 GiB.
 
 ## What I conclude
 
@@ -79,8 +77,7 @@ unattributed (§Could not determine).
   consistent regression, not a win and not noise**. Decode rates: no effect.
 - **Why:** the gu family is LDS-bound at 37% occupancy (tier 6); the base's exposed
   decode was already cheap (prefetch hid the load latency) while the carry cost +121
-  static moves/iter. Moving ALU into a window that could not absorb it added issue
-  pressure instead of removing stalls.
+  static moves/iter — ALU moved into a window that could not absorb it.
 - **No deployment.** No shape PASSed; AGENTS §1 deployment conditions unmet and the
   evidence points the other way. Staged variant package (`Inkling-attnv2-pool64-gguil`,
   18 GB) + deck remain on strix-play, inert; deletion is an orchestrator decision.
@@ -92,13 +89,12 @@ unattributed (§Could not determine).
 
 - **Cause of the 24/24 decode-text divergence.** Variant is byte-identical on emulator
   fixtures; on the card, completions differ in every pair. The salt design leaves no
-  within-arm text control, so I cannot attribute it to (a) a real logit perturbation the
-  synthetic fixtures missed, (b) service nondeterminism at T=1.0, or (c) sampling chaos
-  amplifying a 1-ulp difference. A same-prompt A/B with a within-arm control would
-  settle it; this window cannot.
-- **Kernel-level attribution of the −1.8%** — the window measures end-to-end walls; no
-  per-kernel card timing (docs/45 stack needs a separate instrumented window). The
-  mov-pressure story is ISA-supported, not card-proved at kernel granularity.
+  within-arm text control: cannot attribute to (a) a real logit perturbation the fixtures
+  missed, (b) service nondeterminism at T=1.0, or (c) sampling chaos amplifying a 1-ulp
+  difference. A same-prompt A/B with a within-arm control would settle it.
+- **Kernel-level attribution of the −1.8%** — end-to-end walls only; no per-kernel card
+  timing (docs/45 stack needs a separate instrumented window). Mov-pressure story is
+  ISA-supported, not card-proved at kernel granularity.
 - **L2 content-level equivalence** — not attempted (not reproducible ≥8k here, by prior
   measurement).
 
