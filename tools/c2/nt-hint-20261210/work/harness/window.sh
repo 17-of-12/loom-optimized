@@ -17,6 +17,8 @@ PY="$(command -v python3)"
 DEPLOY="$PY $HERE/deploy_program.py"
 RUN="$PY $HERE/run_block.py"
 RESULTS="$CAMPAIGN/results"
+VALIDATION="$CAMPAIGN/work/validation"
+CARD="austinsr@192.168.4.15"          # the card host (deploy_program.py:HOST is the same host)
 
 BLOCKS="A1,B1,A2,B2"
 REPS=8
@@ -75,19 +77,33 @@ run_block() {
   [[ -n "${LOOM_STEP_DELAY:-}" ]] && sleep "$LOOM_STEP_DELAY"
   reps="$REPS"
   echo "==== block $block ($arm, $reps reps) ===="
-  mkdir -p "$RESULTS"
+  mkdir -p "$RESULTS" "$VALIDATION"
   if [[ -n "$DRY" ]]; then
     $RUN "$block" "$reps" --arm "$arm" --dry-run
     return 0
   fi
   $DEPLOY deploy --variant "$arm" --quiet
   if [[ ! -s "$RESULTS/g2a_${arm}.json" ]]; then
-    # L1 equivalence evidence (PREGISTER §5): the pinned greedy probe, once per arm.
+    # L1 equivalence evidence (PREGISTER §5): the pinned greedy probe, once per arm. It
+    # runs ON casper (sha_of_service_program() reads loom-serve's /proc there), writes into
+    # a casper-side outdir, and the JSON is copied back — the probe's stdout is a log, so
+    # redirecting it over g2a_<arm>.json used to leave the evidence file as plain text.
+    remote_out="/home/austinsr/.nt-hint-g2a/$block"
     scp -q -o StrictHostKeyChecking=no "$HERE/g2a_probe.py" \
-        austinsr@192.168.4.15:/home/austinsr/.nt-hint-g2a_probe.py
-    ssh -o StrictHostKeyChecking=no austinsr@192.168.4.15 \
-        "python3 /home/austinsr/.nt-hint-g2a_probe.py $arm $RESULTS" \
-        > "$RESULTS/g2a_${arm}.json" || true
+        "$CARD:/home/austinsr/.nt-hint-g2a_probe.py"
+    ssh -o StrictHostKeyChecking=no "$CARD" \
+        "rm -rf $remote_out && mkdir -p $remote_out && \
+         python3 /home/austinsr/.nt-hint-g2a_probe.py $arm $remote_out" \
+        > "$VALIDATION/g2a-$block.log" 2>&1 || true
+    scp -q -o StrictHostKeyChecking=no "$CARD:$remote_out/g2a/${arm}.json" \
+        "$RESULTS/g2a_${arm}.json" 2>/dev/null \
+        || echo "g2a: no JSON for $arm (see work/validation/g2a-$block.log)" >&2
+    for f in $(ssh -o StrictHostKeyChecking=no "$CARD" \
+                 "ls $remote_out/g2a/${arm}_rep*.json 2>/dev/null"); do
+      scp -q -o StrictHostKeyChecking=no "$CARD:$f" \
+          "$RESULTS/g2a_$(basename "$f")" 2>/dev/null || true
+    done
+    for f in "$@"; do :; done   # (no-op guard removed below)
   fi
   $RUN "$block" "$reps" --arm "$arm"
   bad=$(( reps - $(valid_reps "$block") ))
