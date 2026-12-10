@@ -1,0 +1,126 @@
+{
+ "T": 1,
+ "stages": {
+  "S1": {
+   "kernel": "g_ink_concat_rms",
+   "dispatch_id": 6,
+   "grid": [
+    256,
+    1,
+    1
+   ],
+   "workgroups": 1,
+   "waves_per_workgroup": 8,
+   "wave_instructions": 2672,
+   "wall_seconds_host_sim": 0.00613091,
+   "families": {
+    "scalar": 768,
+    "vector": 1024,
+    "matrix": 0,
+    "lds": 48,
+    "global": 148,
+    "control": 684,
+    "other": 0
+   },
+   "unique_mnemonics": 43,
+   "sgprs": 106,
+   "vgprs": 24
+  },
+  "S2": {
+   "kernel": "g_mv_bf16_k4608_r1",
+   "dispatch_id": 4,
+   "grid": [
+    160,
+    64,
+    1
+   ],
+   "workgroups": 64,
+   "waves_per_workgroup": 5,
+   "wave_instructions": 75456,
+   "wall_seconds_host_sim": 0.040171633,
+   "families": {
+    "scalar": 10240,
+    "vector": 42560,
+    "matrix": 0,
+    "lds": 640,
+    "global": 5184,
+    "control": 16832,
+    "other": 0
+   },
+   "unique_mnemonics": 42,
+   "sgprs": 106,
+   "vgprs": 96
+  },
+  "S3": {
+   "kernel": "g_ink_ctrl_apply",
+   "dispatch_id": 8,
+   "grid": [
+    64,
+    36,
+    1
+   ],
+   "workgroups": 36,
+   "waves_per_workgroup": 2,
+   "wave_instructions": 29880,
+   "wall_seconds_host_sim": 0.026199996,
+   "families": {
+    "scalar": 1080,
+    "vector": 21168,
+    "matrix": 0,
+    "lds": 0,
+    "global": 2880,
+    "control": 4752,
+    "other": 0
+   },
+   "unique_mnemonics": 31,
+   "sgprs": 106,
+   "vgprs": 144
+  },
+  "F1": {
+   "kernel": "g_ink_ctrl_fused",
+   "dispatch_id": 7,
+   "grid": [
+    256,
+    1,
+    1
+   ],
+   "workgroups": 1,
+   "waves_per_workgroup": 8,
+   "wave_instructions": 134050,
+   "wall_seconds_host_sim": 0.13487694,
+   "families": {
+    "scalar": 6890,
+    "vector": 97234,
+    "matrix": 0,
+    "lds": 3284,
+    "global": 2616,
+    "control": 24026,
+    "other": 0
+   },
+   "unique_mnemonics": 57,
+   "sgprs": 106,
+   "vgprs": 152
+  }
+ },
+ "gate": {
+  "byte_identical": true,
+  "detail": "diff_bytes=0/9216"
+ },
+ "negative_controls": {
+  "NC1_wdown_flip": {
+   "must_differ": true,
+   "detail": "diff_bytes=8213/9216"
+  },
+  "NC2_pairwise_combine": {
+   "must_differ": true,
+   "detail": "diff_bytes=827/9216"
+  },
+  "NC3_cur_zero_row0": {
+   "mutated_chain_vs_fused_identical": true,
+   "d1": "diff_bytes=0/9216",
+   "mutated_differs_from_original": true,
+   "d2": "diff_bytes=8671/9216"
+  }
+ },
+ "pass": true
+}

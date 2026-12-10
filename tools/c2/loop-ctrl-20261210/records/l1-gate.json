@@ -1,0 +1,56 @@
+{
+  "campaign": "loop-ctrl-20261210",
+  "task": "L3 - gate 2 (L1): byte-identical `out` of g_ink_ctrl_fused vs the staged base chain (S1 g_ink_concat_rms -> S2 g_mv_bf16_k4608_r1|t4_r1 -> S3 g_ink_ctrl_apply), t = 1 and t = 59",
+  "emulator": "rocjitsu-venus guest harness gfx1151 via lean-kernel loom-bridge (run_bridge.sh), single-dispatch bridge runs, one per stage",
+  "inputs": {
+    "kernel_source": "work/kernels/ctrl_full.loom sha256 63415e6d255f790ab5dbe45930e4b5d6bee61024ceab5fe137343617050fa097 (ctrl_chain.loom + ctrl_fused.kern.loom)",
+    "hsaco_base_gfx1151": "d76587b3b3d77254e96afba9f5467a3393a53cfa2d26372dc61cd20122527eca",
+    "hsaco_fused_gfx1151": "982fb72c2fe0f3ccdfdffeb77a3c50de36259e8e0ce2312e41fc4de2e02cf02c",
+    "hsaco_fresh_recompile_check": "recheck-fused-{gfx1151,gfx1201}.hsaco (2026-12-10) byte-identical to both above (gfx1151) / 6d78b1d4967c6be1234c29856c028bec22164d6c7e64a0ed98a414543cf2dd7b (gfx1201)",
+    "data_t1": {
+      "cur": "908591fba7bece97f5ebdb2de16a0c35039845c7e587d8ae1d84c15fb626f69c",
+      "msg": "2faf982fe351795e1502a7494dfcd0934c61ba4d28553001949cd9f7073f4978",
+      "w_down": "92e5d8f625eb448c32d41859fc3d0aebc9586001e5fc8c49702dadbf7a67c783",
+      "w_gain": "162af0f92dab34dc6a666c2e170c9ea5d5d6f2265e229e2987bd6dabecbb291d",
+      "w_forget": "1346dc22f07950c56e2e6e17f3744d6512e0b2f97da97698dd9d021f13c93e3e"
+    },
+    "data_t59": {
+      "cur": "5c497213fba69074ff7585e211f95a2a7af27c7f88053397cd84a21393401f23",
+      "msg": "a9baee107e16bd9da617c73a2a293a9de796879a02bde05ce0b2868b51ca0351",
+      "w_down": "73fc1e624cf24506914145743405c5b52d32f10bb84939b72c30ebbef50fcd71"
+    },
+    "data_note": "uniform random: cur ~ U(-2,2) f32, msg ~ U(-2,2) f32, w_* ~ U(-0.08,0.08) -> bf16 (truncated). rng = random.Random(20261210+T). No zeros, no adversarial magnitudes."
+  },
+  "results": {
+    "t1": {
+      "mv_variant_exercised": "g_mv_bf16_k4608_r1 (t == 1 branch)",
+      "out_ref_bytes": 9216,
+      "out_ref_sha256": "973de6931e132cc4172bacf58b482b61494edaa1ef21214c0ef0f3f3a3c87fa7",
+      "out_fused_sha256": "973de6931e132cc4172bacf58b482b61494edaa1ef21214c0ef0f3f3a3c87fa7",
+      "byte_identical": true,
+      "diff_bytes": "0/9216",
+      "negative_controls": {
+        "NC1_wdown_bit_flip": {"expect": "must differ", "observed": "8213/9216 bytes differ", "pass": true},
+        "NC2_pairwise_combine_order": {"expect": "must differ or be flagged", "observed": "827/9216 bytes differ (pairwise reduce of the 5 wave partials changes rounding)", "pass": true},
+        "NC3_cur_zero_row0": {"expect": "mutated chain and fused both change, identically (guard path)", "observed": "mutated_chain vs fused: 0/9216; mutated vs original: 8671/9216", "pass": true}
+      },
+      "artifacts": "work/chains/t1/{S1,S2,S3,F1}/, work/chains/t1/result.json, out_ref.raw, out_fused.raw"
+    },
+    "t59": {
+      "mv_variant_exercised": "g_mv_bf16_k4608_t4_r1 (1 < t < 64 branch)",
+      "out_ref_bytes": 543744,
+      "out_ref_sha256": "b2b3a3f92bc0ef6b7d71d09fd808ad8f8b69f803f4834899924e283fefc34b53",
+      "out_fused_sha256": "b2b3a3f92bc0ef6b7d71d09fd808ad8f8b69f803f4834899924e283fefc34b53",
+      "byte_identical": true,
+      "diff_bytes": "0/543744",
+      "negative_controls": {
+        "NC1_wdown_bit_flip": {"expect": "must differ", "observed": "495509/543744 bytes differ", "pass": true},
+        "NC2_pairwise_combine_order": {"expect": "must differ or be flagged", "observed": "52144/543744 bytes differ", "pass": true},
+        "NC3_cur_zero_row0": {"expect": "mutated chain and fused both change, identically (guard path)", "observed": "mutated_chain vs fused: 0/543744; mutated vs original: 511109/543744", "pass": true}
+      },
+      "artifacts": "work/chains/t59/{S1,S2,S3,F1}/, work/chains/t59/result.json, out_ref.raw, out_fused.raw"
+    }
+  },
+  "oracle": "byte equality (no tolerance): the fused kernel replicates the base per-element arithmetic verbatim (CONTRACT sec. 3); a tolerance oracle would hide a construction bug",
+  "pass": true
+}

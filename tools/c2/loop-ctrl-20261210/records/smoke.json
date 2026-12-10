@@ -1,0 +1,121 @@
+{
+  "campaign": "loop-ctrl-20261210",
+  "task": "L3 loop_ctrl: fuse what llama.cpp fuses; measured batch-size rule",
+  "smoke_completed_utc": "2026-12-10",
+  "program": {
+    "path": "/home/user/projects/inkling/tmp/reproduce/apu/llm.loom",
+    "sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "verified": {
+      "live_apu_sha": "MATCH (cat /dev/shm/serve.llm.loom | sha256sum, 2026-12-10)",
+      "index_header_sha": "MATCH (lean-kernel docs/51-DEPLOYED-KERNEL-INDEX-APU.md header sha256 c8ab834b...)",
+      "index_kernels": {
+        "g_ink_concat_rms": "37728 (match)",
+        "g_ink_mix3_concat_rms": "34879 (match)",
+        "g_mv_bf16_k4608_r1": "30837 (match)",
+        "g_mv_bf16_k4608_t4_r1": "30946 (match)",
+        "g_mv_bf16_k4608_t4": "30408 (match)",
+        "g_ink_ctrl_apply": "38051 in index / 37784 ACTUAL - STALE",
+        "g_ink_ctrl_apply_pre": "38206 in index / 37844 ACTUAL - STALE"
+      },
+      "rechecked": "grep -n 'kernel.def export' llm.loom (2026-12-10): 5 of 7 line numbers match the index; g_ink_ctrl_apply and g_ink_ctrl_apply_pre are 267/362 lines earlier than the index states. The index header sha matches this program, so the index lines for these two are stale. All work in this campaign uses the ACTUAL line numbers."
+    },
+    "sha256_note": "2026-12-10 corrected: the originally written value c8ab834bc27d976f5b4e9c77b68f82323e6f52e85a34f271c69f6a590f6a20f3 was a transcription error; sha256sum of the file and the lean-kernel index header both give c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3"
+  },
+  "upstream": {
+    "repo": "github.com/ggml-org/llama.cpp",
+    "commit": "39e0748e54b58e470a61048e0271683f3a3b9a29",
+    "fetched_utc": "2026-12-10",
+    "files": {
+      "ggml/src/ggml-cuda/inkling2.cuh": "work/upstream/inkling2.cuh",
+      "ggml/src/ggml-cuda/inkling2.cu": "work/upstream/inkling2.cu",
+      "src/models/inkling2.cpp": "work/upstream/inkling2.cpp",
+      "src/models/inkling2-loop.cpp": "work/upstream/inkling2-loop.cpp"
+    },
+    "loop_ctrl_signature": "static void ggml_cuda_op_loop_ctrl(ggml_backend_cuda_context & ctx, ggml_tensor * dst) { const ggml_tensor * s = dst->src[0]; const ggml_tensor * u = dst->src[1]; const ggml_tensor * b = dst->src[2]; GGML_ASSERT(s->ne[1] % n_ctx == 0); const int t = s->ne[0]; const int H = s->ne[2]; const int n_ctx = s->ne[1] / s->ne[0]; const int n_blocks = H / n_ctx; const int n_rms = s->ne[2] / (2 * n_ctx); if (t > 8) { ... unfused: ggml_cuda_op_concat / op_rms_norm / op_mul / op_mul_mv (down) / op_mul_mv (up) / op_tanh x2 / op_add / op_sub / op_mul / op_add ... } else { const float eps = 1e-6f; if (H == 2304) { ggml_cuda_kernel_c<256, 160, 160, 160, 160, 160, 160, 160, 160, 160>(ggml_cuda_kernel_loop_ctrl_down_f32, ...s, u, b, n_ctx, n_blocks, n_rms, eps, ...); ggml_cuda_kernel_c<160, 160>(ggml_cuda_kernel_loop_ctrl_up_f32, ...s, u, b, dst, n_ctx, n_blocks, n_rms, eps, ...); } else { ..._f16 variants... } } }",
+    "cuh_declarations": [
+      "GGML_CUDART_EXPORT void ggml_cuda_op_situ(const TSrc * s, const TSrc * u, const TSrc * b, TAccum * dst, const int n_ctx, const int n_blocks, const int n_rms, const float eps, const TSrc * w_down, const TSrc * w_gain, const TSrc * w_forget, curandStatePhilox4_32_10 * rngs, long long rng_seed, cudaStream_t stream);",
+      "GGML_CUDART_EXPORT void ggml_cuda_op_short_conv(const TSrc * x, const TSrc * q, TAccum * y, const int n_seq, const int H, const int W, const TSrc * c0, const TSrc * c1, cudaStream_t stream);",
+      "GGML_CUDART_EXPORT void ggml_cuda_op_depth_mix(const TSrc * b, const TSrc * cur, const TSrc * q, TAccum * y, const int n_seq, const int n_blk, const int H, const int n_rms, const float eps, const float scale, const float bias, cudaStream_t stream);",
+      "GGML_CUDART_EXPORT void ggml_cuda_op_loop_ctrl(const TSrc * s, const TSrc * u, const TSrc * b, TAccum * dst, const int n_ctx, const int n_blocks, const int n_rms, const float eps, const TSrc * w_down, const TSrc * w_gain, const TSrc * w_forget, cudaStream_t stream);",
+      "GGML_CUDART_EXPORT void ggml_cuda_op_rel_bias(const TAccum * x, const TAccum * b, const int n_seq, const int n_head, TAccum * dst, const float scale, cudaStream_t stream);"
+    ],
+    "one_block_extent_upstream": "down kernel: one 256-thread block per (token, n_ctx-block); each thread owns 2304/256=9 channels (for H=2304); per thread: 9 cur channels (ss_c += c^2, dd_c += c*W_down[r, c]), 9 msg channels (ss_m, dd_m), then 64-rank gate row r=2i,2i+1: g = rsqrt(ss_c/n_ctx+eps)*dd_c + rsqrt(ss_m/n_ctx+eps)*dd_m; __syncthreads x2; block-reduce 4 f32 partials. up kernel: one 160-thread block per (token, n_ctx-block); 64 rank rows; threads 0..63 do 32-wide dot products with W_gain/W_forget (one warp per row), tanh, y = g*m + (1-f)*c; threads 64..159 do the 4th block-row. Fallback t>8: 9 separate ops (concat, rms_norm, mul, mul_mv, mul_mv, tanh, tanh, add, sub, mul, add).",
+    "model_side": "inkling2.cpp:78-104: for each of 4 planes (q,k,v,f): down = sit + msg (2304) -> situ(sit, msg, W_down, W_gain, W_forget); gate = down @ W_down [64]; up = gate @ W_gain (2304); forget = tanh(gate @ W_forget); y = up*msg + (1-forget)*sit. inkling2-loop.cpp: per-loop-block graph; depth mix (short conv over depth + q@states) -> ffn message; loop_ctrl on 4 planes; KV write; attention; ffn; msg = ffn_out (4 planes), sit = mixed."
+  },
+  "ours": {
+    "kernels": {
+      "g_ink_concat_rms": {
+        "file_line": "llm.loom:37728",
+        "grid_block": "(tokens,1,1) x 256",
+        "arith": "per token: item i owns ch4-blocks {i, i+256} (576 blocks); dotf<4> f32 accum of x^2 (reassoc|contract); workgroup.reduce<addf> over 256; n = rsqrtf(ss*inv_H + 1e-6) (inv_H=1/2304); cat = [mulf(cur,n); mulf(msg,n)] f32 [T,1152,4] (2304 f32)"
+      },
+      "g_ink_mix3_concat_rms": {
+        "file_line": "llm.loom:34879",
+        "note": "ffn-plane variant: first half = mix over stacked states (slots+cur) dotted with query, NOT a plain rms of one buffer. Excluded from fusion (would fold in the depth-mix; upstream keeps it a separate op: ggml_cuda_op_depth_mix)."
+      },
+      "g_mv_bf16_k4608_r1": {
+        "file_line": "llm.loom:30837",
+        "grid_block": "(tokens, 64rows,1) x 160 (5 waves)",
+        "arith": "z[t,r] = w_down[r,:] . cat[t,:]; chunk g (144 x 32 f32) per workitem; wave w covers chunks 32w..32w+31 (k 1024w..1024w+1023, wave 4 only lanes 0..15 live); 32-wide dotf<reassoc|contract>; subgroup.reduce<addf> per wave; 5 partials combined SEQUENTIALLY (p0+p1+...+p4) by one workitem; f32 store"
+      },
+      "g_mv_bf16_k4608_t4_r1": {
+        "file_line": "llm.loom:30946",
+        "note": "tg=4: 4 tokens per workgroup; per-token accumulation IDENTICAL to r1 (same 5-wave chunks + sequential 5-partial combine). Per-token result bit-equal to r1."
+      },
+      "g_mv_bf16_k4608_t4": {
+        "file_line": "llm.loom:30408",
+        "note": "unreachable in APU program: its only sites sit in `scf.if %gemm` inside `scf.if !%gemm` (dead branch, static false)."
+      },
+      "g_ink_ctrl_apply": {
+        "file_line": "llm.loom:37784 (index says 38051 - stale)",
+        "grid_block": "(tokens, 36,1) x 64",
+        "arith": "per (token, 64-channel block): z = z_buf[t, 0..63] f32; per channel j: gain = tanhf<afn>(dot32(Wg[j,0:32],z[0:32]) then dot32(Wg[j,32:64],z[32:64], acc)); forget = tanhf<afn>(same with Wf); keep = 1-forget; out[t, blk*64+j] = fmaf(gain, msg, mulf(keep, cur)). Per-channel math is STRUCTURE-INDEPENDENT (no cross-lane combine)."
+      },
+      "g_ink_ctrl_apply_pre": {
+        "file_line": "llm.loom:37844 (index says 38206 - stale)",
+        "note": "gemm-branch (t>=128) variant: also writes cat f16 (x_f16) and z f16 (z_f16). Not a fusion target (gemm path unchanged)."
+      },
+      "g_ink_add": {
+        "file_line": "defined 37925",
+        "note": "0 launch sites in the APU program (grep -c 'kernel.launch @g_ink_add' = 0). The 'cur path add' from the task brief is a vestige of the casper program (casper-gpu0 269168e9 has 14 g_ink_add sites; casper-gpu1 47175985 none). Nothing to fuse."
+      }
+    },
+    "branch_structure_per_layer_qkv": {
+      "outer": "scf.if %gemm (t>=64) { apply_pre (z f16) / concat_rms (f16 cat) / g_ink_gemm_bf16_f16x4608_4n64_t1 } else { command.concurrent { concat_rms x3 }; command.concurrent { scf.if %single { mv_r1 } else { scf.if %gemm{mv_t4 DEAD} else { mv_t4_r1 } } x3 }; command.concurrent { scf.if %gemm { apply_lv DEAD } else { apply } x3 } }",
+      "boundaries": {
+        "single": "t == 1 (index.cmp eq, %t, %c1)",
+        "gemm": "t >= 64 (index.cmp uge, %t, %c64)",
+        "big": "t >= 128 (index.cmp uge, %t, %c128)",
+        "nRANK": 64,
+        "n2H": 2304,
+        "nCH4": 576,
+        "note": "the inner %gemm inside the outer else is statically dead (t>=64 and t<64) -> the live non-gemm path is: t==1 -> mv_r1; 1<t<64 -> mv_t4_r1. t>=128 selects f16 z/cat in apply_pre."
+      },
+      "plane_inputs": {
+        "qkv": "concat(cur=mix_out_plane, msg=msg_plane); mv(cur, w_down); apply(z, w_gain, w_forget, cur, msg) -> ctrl_out plane",
+        "ffn": "mix3_concat_rms(cur=mix_out_ffn, query=query_ffn, msg=msg_ffn, blocks, info) -> cat; mv; apply(z, w_gain, w_forget, cur=mix_out_q, msg=msg_attn) -> ctrl_out_ffn"
+      },
+      "per_layer_dispatch_count": {
+        "t_eq_1": 18,
+        "t_2_to_63": 18,
+        "t_64_to_127": 15,
+        "t_ge_128": 15
+      },
+      "total_sites_apu_program": {
+        "g_ink_concat_rms": 144,
+        "g_ink_mix3_concat_rms": 48,
+        "g_mv_bf16_k4608_r1": 144,
+        "g_mv_bf16_k4608_t4": 144,
+        "g_mv_bf16_k4608_t4_r1": 144,
+        "g_ink_ctrl_apply": 144,
+        "g_ink_ctrl_apply_lv": 96,
+        "g_ink_ctrl_apply_pre": 96
+      }
+    }
+  },
+  "verification": {
+    "upstream_fetch": "curl -sL raw.githubusercontent.com, 2026-12-10; sizes 3238/27884/13236/46763 B",
+    "master_commit": "39e0748e54b58e470a61048e0271683f3a3b9a29 (refs/heads/master at fetch time)",
+    "our_kernels": "read verbatim from llm.loom (sed line ranges); launch-site census via grep -c 'kernel.launch @<name>'"
+  }
+}

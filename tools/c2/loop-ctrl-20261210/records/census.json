@@ -1,0 +1,61 @@
+{
+  "campaign": "loop-ctrl-20261210",
+  "task": "L3 - gate 3: per-shape emulator census, base chain (3 dispatches) vs fused (1 dispatch), t in {1,2,3,4,8,16,32,48,59}; batch-size rule",
+  "emulator": "rocjitsu-venus guest harness gfx1151 via lean-kernel loom-bridge; per-dispatch bridge runs; tick span from tick-span plugin (real VM wall-ticks, lean-kernel.tick-span.v1); wave_instructions from counter extract",
+  "correctness_basis": "census compares the fused kernel against the base chain it replaces; byte-identity proven at t=1 and t=59 (records/l1-gate.json), so both sides compute the same function",
+  "sweep_artifact": "work/chains/sweep.json (per-T S1/S2/S3/F1 rows: grid, workgroups, simulated_ticks, wg_span_max, wave_instructions, families, vgprs)",
+  "tick_calibration": {
+    "note": "single WG (256 workitems, 8 waves), gfx1151 emulator, 2026-12-10; cost primitives of the VM's tick model as observed",
+    "artifacts": "work/chains/tickcal/{ladder,dotladder}.loom + run_*/",
+    "results": {
+      "bar1 (1 workgroup barrier)": "1 tick",
+      "bar64 (64 barriers)": "1 tick -> barriers free",
+      "ldsrt64 (64 LDS store+load round trips)": "1 tick -> LDS traffic free",
+      "red64 (64 x scalar.add + subgroup.reduce, loop-carried)": "1025 ticks = 16/iter",
+      "dot64 (64 x vector.dotf<32>, loop-carried scalar acc)": "3073 ticks = 48/iter",
+      "dotred64 (64 x vector.load + dotf<32> zero-start + subgroup.reduce)": "1025 ticks = 16/iter"
+    },
+    "fused_18433_decomposition": "18,433 measured (t<=48) is consistent with the calibrated primitives: 320 Phase-B dotf iterations (64 rows x 5 waves) at the 48-tick dotf latency (15,360) + 36 Phase-C dotf per workitem at 48 (1,728) + 1,345 Phase A/combine/overhead; the dominant term is Phase B"
+  },
+  "structural_caveat": "the base S2 grid is (T, 64): the 64 rank rows are spread over 64 workgroups (rows_per=1), so each base S2 WG does one (dotf + subgroup.reduce) per workitem and measures wg_span = 1 tick. The fused kernel's bit-identity constraint forces one WG per token to compute all 64 gate rows (Phase C consumes them in the same WG), so Phase B serializes 64 rows x 5 waves inside a single WG. The tick ratio therefore measures WG-parallelism loss, not per-element inefficiency; per-token wave-instruction count (which is parallelism-free) is also worse (see table), so the verdict does not rest on the tick metric alone",
+  "census_per_plane_per_token": {
+    "wave_instructions": {
+      "note": "per-token, per-plane; base t=2 anomaly: g_mv_bf16_k4608_t4_r1 pads T=2 up to 4 tokens (4x work for 2 tokens), inflating base per-token cost there",
+      "t1":   {"base": 108008, "fused": 134050, "ratio": 1.241},
+      "t2":   {"base": 142920, "fused": 134050, "ratio": 0.938},
+      "t3":   {"base": 103677, "fused": 134050, "ratio": 1.293},
+      "t4":   {"base": 84056,  "fused": 134050, "ratio": 1.595},
+      "t8":   {"base": 84056,  "fused": 134050, "ratio": 1.595},
+      "t16":  {"base": 84056,  "fused": 134050, "ratio": 1.595},
+      "t32":  {"base": 84056,  "fused": 134050, "ratio": 1.595},
+      "t48":  {"base": 84056,  "fused": 134050, "ratio": 1.595},
+      "t59":  {"base": 85054,  "fused": 134050, "ratio": 1.576}
+    },
+    "tick_span": {
+      "note": "chain tick span = sum of the 3 base dispatch spans vs the 1 fused dispatch span (per WG, dispatch-level; base dispatches overlap nothing in the per-dispatch runs)",
+      "t1":  {"base": 3,     "fused": 18433,  "ratio": 6144.3},
+      "t2":  {"base": 3,     "fused": 18433,  "ratio": 6144.3},
+      "t3":  {"base": 3,     "fused": 18433,  "ratio": 6144.3},
+      "t4":  {"base": 3,     "fused": 18433,  "ratio": 6144.3},
+      "t8":  {"base": 3,     "fused": 18433,  "ratio": 6144.3},
+      "t16": {"base": 5,     "fused": 18433,  "ratio": 3686.6},
+      "t32": {"base": 7,     "fused": 18433,  "ratio": 2633.3},
+      "t48": {"base": 9,     "fused": 18433,  "ratio": 2048.1},
+      "t59": {"base": 11,    "fused": 36866,  "ratio": 3351.5, "note": "59 WGs exceed the VM's concurrent-WG residency (about 48), so the fused dispatch takes two 18,433-tick waves"}
+    },
+    "global_bytes_analytic": {
+      "note": "analytic per-token per-plane traffic (contract sec. 3 byte model); the emulator families.global counter is an instruction count, not bytes",
+      "base_per_token": {"S1": "read 18,432 + write 18,432 (cat)", "S2": "read 18,432 (cat) + 589,824 (W_down) + write 256 (z)", "S3": "read 9,216+9,216 (cur/msg) + 256 (z) + 294,912+294,912 (W_gain/forget) + write 9,216 (out)", "total": 1263104},
+      "fused_per_token": {"read": "9,216+9,216 (cur/msg) + 589,824 (W_down) + 294,912+294,912 (W_gain/forget)", "write": "9,216 (out)", "total": 1207296},
+      "saved_per_token": 55808,
+      "contract_figure_note": "CONTRACT sec. 3 lists 55,648 B; first-principles sum of the same terms is 55,808 B (160 B off in the contract's arithmetic)"
+    }
+  },
+  "batch_size_rule": {
+    "definition": "smallest t at which fused per-token cost (wave-instr AND tick span, per dispatch chain) <= base-chain per-token cost",
+    "result": "no crossover anywhere in t in [1, 63]: fused is never <= base in BOTH metrics at the same t. Wave-instr: fused <= base only at t=2 (0.938, an artifact of the base t4_r1 kernel padding T=2 up to 4 tokens); at every other t the ratio is >= 1.241. Tick span: fused/base ranges 2048.1 (t=48) to 6144.3 (t=1-8); never <= 1. RULE: keep the base 3-dispatch chain for all t < 64; g_ink_ctrl_fused is not deployed in the variant's live path semantics",
+    "t1_decode_argument": "the t=1 dispatch-count saving (2 fewer launches per plane, 3 -> 1) is the fusion's only structural win; it does not offset the per-WG serialization (18,433-tick critical path) or the higher per-token instruction count (134,050 vs 108,008 at t=1)",
+    "classification": "failed fusion, reported as a measurement (contract sec. 4.3: 'a failed fusion is a measurement too')"
+  },
+  "verdict": "the bit-identical single-WG-per-token fusion is more expensive than the base chain on every measured axis (per-token wave instructions, tick span, and it saves only 55,808 B/token of global traffic which the base pays inside two already-parallel dispatches). The upstream llama.cpp two-kernel fused design (down 256-thr block + up 160-thr block, one block per (token, group)) keeps rank-row parallelism; our single-kernel bit-identity construction does not. If a future lane wants a win here, the lever is a parallel fused design (e.g. 64-row WG grid, gate in LDS via a second kernel or an atomic-free cross-WG scheme) at the cost of bit-identity or an extra dispatch."
+}

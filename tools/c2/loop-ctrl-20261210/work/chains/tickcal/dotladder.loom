@@ -1,0 +1,51 @@
+target.decl @device
+amdgpu.target<gfx11-generic> @rdna3
+amdgpu.target<gfx12-generic> @rdna4
+
+// D1: 64 x vector.dotf<32> (scalar acc), 256 items, no reduce
+kernel.def export("dot64") @dot64() {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%w: buffer, %out: buffer) {
+  %zero = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1l = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  %tid = kernel.workitem.id<x> : index
+  %wv = buffer.view %w[%zero] : buffer -> view<32xf32>
+  %ov = buffer.view %out[%zero] : buffer -> view<256xf32>
+  %zero_f = scalar.constant 0.0 : f32
+  %acc = scf.for %r = [%c0 to %c64 step %c1l](%a = %zero_f : f32) -> (f32) {
+    %v = vector.load %wv[%c0] : view<32xf32> -> vector<32xf32>
+    %d = vector.dotf<reassoc|contract> %v, %v, %a : vector<32xf32>, vector<32xf32>, f32
+    scf.yield %d : f32
+  }
+  view.store %acc, %ov[%tid] : f32, view<256xf32>
+  kernel.return
+}
+
+// D2: 64 x (vector.dotf<32> + subgroup.reduce), 256 items (the fused Phase B shape)
+kernel.def export("dotred64") @dotred64() {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%w: buffer, %out: buffer) {
+  %zero = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1l = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  %tid = kernel.workitem.id<x> : index
+  %wv = buffer.view %w[%zero] : buffer -> view<32xf32>
+  %ov = buffer.view %out[%zero] : buffer -> view<256xf32>
+  %zero_f = scalar.constant 0.0 : f32
+  %acc = scf.for %r = [%c0 to %c64 step %c1l](%a = %zero_f : f32) -> (f32) {
+    %v = vector.load %wv[%c0] : view<32xf32> -> vector<32xf32>
+    %d = vector.dotf<reassoc|contract> %v, %v, %zero_f : vector<32xf32>, vector<32xf32>, f32
+    %s = kernel.subgroup.reduce<addf> %d : f32
+    %n = scalar.addf %a, %s : f32
+    scf.yield %n : f32
+  }
+  view.store %acc, %ov[%tid] : f32, view<256xf32>
+  kernel.return
+}

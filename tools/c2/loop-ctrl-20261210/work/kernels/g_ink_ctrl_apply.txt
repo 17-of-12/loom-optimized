@@ -1,0 +1,60 @@
+kernel.def export("g_ink_ctrl_apply") @g_ink_ctrl_apply(%tokens: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  %cb = index.constant 36 : index
+  kernel.launch.config workgroups(%tokens, %cb, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%tokens_arg: index, %c_planes_arg: index, %c_idx_arg: index, %m_planes_arg: index, %m_idx_arg: index, %cur: buffer, %msg: buffer, %z: buffer, %w_gain: buffer, %w_forget: buffer, %out: buffer) {
+  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %cp = index.assume %c_planes_arg [range(%c_planes_arg, 1, 4)] : index
+  %ci = index.assume %c_idx_arg [range(%c_idx_arg, 0, 3), lt(%c_idx_arg, %cp)] : index
+  %mp = index.assume %m_planes_arg [range(%m_planes_arg, 1, 4)] : index
+  %mi = index.assume %m_idx_arg [range(%m_idx_arg, 0, 3), lt(%m_idx_arg, %mp)] : index
+  %tok_id = kernel.workgroup.id<x> : index
+  %tok = index.assume %tok_id [lt(%tok_id, %tokens)] : index
+  %blk = kernel.workgroup.id<y> : index
+  %tid = kernel.workitem.id<x> : index
+  %c64 = index.constant 64 : index
+  %cH = index.constant 2304 : index
+  %off_b = index.mul %blk, %c64 : index
+  %c_raw = index.add %off_b, %tid : index
+  %in = index.cmp ult, %c_raw, %cH : index
+  scf.if %in {
+    %ch = index.assume %c_raw [range(%c_raw, 0, 2303)] : index
+    %zero = index.constant 0 : offset
+    %zero_f = scalar.constant 0.0 : f32
+    %one_f = scalar.constant 1.0 : f32
+    %c0 = index.constant 0 : index
+    %c1 = index.constant 1 : index
+    %zv = buffer.view %z[%zero] : buffer -> view<[%tokens]x2x32xf32>
+    %wgv = buffer.view %w_gain[%zero] : buffer -> view<2304x2x32xbf16>
+    %wfv = buffer.view %w_forget[%zero] : buffer -> view<2304x2x32xbf16>
+    %cv = buffer.view %cur[%zero] : buffer -> view<[%cp]x[%tokens]x2304xf32>
+    %mv = buffer.view %msg[%zero] : buffer -> view<[%mp]x[%tokens]x2304xf32>
+    %ov = buffer.view %out[%zero] : buffer -> view<[%tokens]x2304xf32>
+    %z0 = vector.load %zv[%tok, %c0, %c0] : view<[%tokens]x2x32xf32> -> vector<32xf32>
+    %g0_bf = vector.load %wgv[%ch, %c0, %c0] : view<2304x2x32xbf16> -> vector<32xbf16>
+    %g0 = vector.extf %g0_bf : vector<32xbf16> to vector<32xf32>
+    %gd0 = vector.dotf<reassoc|contract> %g0, %z0, %zero_f : vector<32xf32>, vector<32xf32>, f32
+    %f0_bf = vector.load %wfv[%ch, %c0, %c0] : view<2304x2x32xbf16> -> vector<32xbf16>
+    %f0 = vector.extf %f0_bf : vector<32xbf16> to vector<32xf32>
+    %fd0 = vector.dotf<reassoc|contract> %f0, %z0, %zero_f : vector<32xf32>, vector<32xf32>, f32
+    %z1 = vector.load %zv[%tok, %c1, %c0] : view<[%tokens]x2x32xf32> -> vector<32xf32>
+    %g1_bf = vector.load %wgv[%ch, %c1, %c0] : view<2304x2x32xbf16> -> vector<32xbf16>
+    %g1 = vector.extf %g1_bf : vector<32xbf16> to vector<32xf32>
+    %gd = vector.dotf<reassoc|contract> %g1, %z1, %gd0 : vector<32xf32>, vector<32xf32>, f32
+    %f1_bf = vector.load %wfv[%ch, %c1, %c0] : view<2304x2x32xbf16> -> vector<32xbf16>
+    %f1 = vector.extf %f1_bf : vector<32xbf16> to vector<32xf32>
+    %fd = vector.dotf<reassoc|contract> %f1, %z1, %fd0 : vector<32xf32>, vector<32xf32>, f32
+    %gain = scalar.tanhf<afn> %gd : f32
+    %forget = scalar.tanhf<afn> %fd : f32
+    %keep = scalar.subf %one_f, %forget : f32
+    %xc = view.load %cv[%ci, %tok, %ch] : view<[%cp]x[%tokens]x2304xf32> -> f32
+    %xm = view.load %mv[%mi, %tok, %ch] : view<[%mp]x[%tokens]x2304xf32> -> f32
+    %p0 = scalar.mulf %keep, %xc : f32
+    %y = scalar.fmaf %gain, %xm, %p0 : f32
+    view.store %y, %ov[%tok, %ch] : f32, view<[%tokens]x2304xf32>
+  }
+  kernel.return
+}
+
+// Prefill 64x64 WMMA controller apply (channel-block fastest for L1 z-reuse + linear cur/msg streaming, vector.tanhf, no per-elem info loads!):

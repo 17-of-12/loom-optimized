@@ -1,0 +1,35 @@
+{
+  "campaign": "loop-ctrl-20261210",
+  "task": "L3 - compile base + variant kernels for gfx1151 (APU) and gfx1201 (card)",
+  "tool": "loom-compile (/home/austinsr/loom/.venv/bin/loom-compile, SDK pin of the APU serve venv)",
+  "inputs": {
+    "base_file": "work/kernels/ctrl_chain.loom (base 4 kernels + 2 helpers verbatim from llm.loom; ONLY deviation: concat_rms %ci/%mi gain range(0,3) lower-bound proof, no arithmetic change)",
+    "full_file": "work/kernels/ctrl_full.loom = base_file + g_ink_ctrl_fused"
+  },
+  "artifacts": {
+    "base-gfx1151.hsaco": "d76587b3b3d77254e96afba9f5467a3393a53cfa2d26372dc61cd20122527eca",
+    "base-gfx1201.hsaco": "c8c60f2f0c8037f709a1a14252d1e3801957b9363568d290653af977172bfaf7",
+    "fused-gfx1151.hsaco": "982fb72c2fe0f3ccdfdffeb77a3c50de36259e8e0ce2312e41fc4de2e02cf02c",
+    "fused-gfx1201.hsaco": "6d78b1d4967c6be1234c29856c028bec22164d6c7e64a0ed98a414543cf2dd7b",
+    "erratum": "2026-12-10: the originally recorded fused hashes (abc359c0.../84fcf3b3...) were from an earlier fused-kernel build (15:10-15:13). The kernel was revised and recompiled at 15:23; all L1/census runs used the 15:23 builds above. Fresh recompiles of work/kernels/ctrl_full.loom (sha256 63415e6d... kernel source) on both targets reproduce both hashes byte-identically (recheck-fused-*.hsaco, 2026-12-10)."
+  },
+  "compile_reports": "work/compile/{base,fused}-{gfx1151,gfx1201}.report.json (mode=details)",
+  "registers_and_occupancy": {
+    "note": "from compile report target_resources (occupancy model has NO bank-conflict or address-permutation term - docs/50 rows 63,65). Occupancy = resident_subgroups_per_simd / 16.",
+    "gfx1151": {
+      "g_ink_concat_rms":       {"sgpr": 21,  "vgpr": 17,  "occupancy": "100% (16/16)", "limiting": "max_waves"},
+      "g_mv_bf16_k4608_r1":     {"sgpr": 18,  "vgpr": 96,  "occupancy": "93% (15/16)",  "limiting": "workgroup_slots"},
+      "g_mv_bf16_k4608_t4_r1":  {"sgpr": 20,  "vgpr": 192, "occupancy": "50% (8/16)",   "limiting": "vgpr"},
+      "g_ink_ctrl_apply":       {"sgpr": 58,  "vgpr": 140, "occupancy": "62% (10/16)",  "limiting": "vgpr"},
+      "g_ink_ctrl_fused":       {"sgpr": 30,  "vgpr": 145, "occupancy": "37% (6/16)",   "limiting": "amdgpu.lds (38,464 B; LDS pool 131,072 B)"}
+    },
+    "gfx1201": {
+      "g_ink_concat_rms":       {"sgpr": 18,  "vgpr": 17,  "occupancy": "100% (16/16)", "limiting": "max_waves"},
+      "g_mv_bf16_k4608_r1":     {"sgpr": 18,  "vgpr": 96,  "occupancy": "93% (15/16)",  "limiting": "workgroup_slots"},
+      "g_mv_bf16_k4608_t4_r1":  {"sgpr": 20,  "vgpr": 192, "occupancy": "50% (8/16)",   "limiting": "vgpr"},
+      "g_ink_ctrl_apply":       {"sgpr": 58,  "vgpr": 140, "occupancy": "62% (10/16)",  "limiting": "vgpr"},
+      "g_ink_ctrl_fused":       {"sgpr": 26,  "vgpr": 140, "occupancy": "37% (6/16)",   "limiting": "amdgpu.lds (38,464 B)"}
+    }
+  },
+  "fused_kernel_lds_layout_bytes": {"cat": 18432, "cur4": 9216, "msg4": 9216, "pv_5x64": 1280, "gate": 256, "total_raw": 38400, "report_units": 38464, "rounded": 38912}
+}

@@ -1,0 +1,93 @@
+target.decl @device
+amdgpu.target<gfx11-generic> @rdna3
+amdgpu.target<gfx12-generic> @rdna4
+
+// L1: 256 WG + 1 barrier
+kernel.def export("bar1") @bar1() {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%out: buffer) {
+  %zero = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %tid = kernel.workitem.id<x> : index
+  %ov = buffer.view %out[%zero] : buffer -> view<256xf32>
+  %zero_f = scalar.constant 0.0 : f32
+  view.store %zero_f, %ov[%tid] : f32, view<256xf32>
+  kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+  kernel.return
+}
+
+// L2: 256 WG + 64 barriers
+kernel.def export("bar64") @bar64() {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%out: buffer) {
+  %zero = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1l = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  %tid = kernel.workitem.id<x> : index
+  %ov = buffer.view %out[%zero] : buffer -> view<256xf32>
+  %zero_f = scalar.constant 0.0 : f32
+  view.store %zero_f, %ov[%tid] : f32, view<256xf32>
+  scf.for %r = [%c0 to %c64 step %c1l] {
+    kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+  }
+  kernel.return
+}
+
+// L3: 256 WG + 64 subgroup.reduce
+kernel.def export("red64") @red64() {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%out: buffer) {
+  %zero = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1l = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  %one_f = scalar.constant 1.0 : f32
+  %tid = kernel.workitem.id<x> : index
+  %ov = buffer.view %out[%zero] : buffer -> view<256xf32>
+  %zero_f = scalar.constant 0.0 : f32
+  view.store %zero_f, %ov[%tid] : f32, view<256xf32>
+  %acc = scf.for %r = [%c0 to %c64 step %c1l](%a = %zero_f : f32) -> (f32) {
+    %v = scalar.addf %a, %one_f : f32
+    %s = kernel.subgroup.reduce<addf> %v : f32
+    %n = scalar.addf %a, %s : f32
+    scf.yield %n : f32
+  }
+  view.store %acc, %ov[%tid] : f32, view<256xf32>
+  kernel.return
+}
+
+// L4: 256 WG, 64 LDS store+load round trips (per workitem, no barrier inside loop)
+kernel.def export("ldsrt64") @ldsrt64() {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%out: buffer) {
+  %zero = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1l = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  %c1024 = index.constant 1024 : index
+  %tid = kernel.workitem.id<x> : index
+  %ov = buffer.view %out[%zero] : buffer -> view<256xf32>
+  %zero_f = scalar.constant 0.0 : f32
+  %bytes = index.constant 4096 : offset
+  %lds = buffer.alloca<workgroup> align(16) %bytes : buffer
+  %lv = buffer.view %lds[%zero] : buffer -> view<1024xf32>
+  %acc = scf.for %r = [%c0 to %c64 step %c1l](%a = %zero_f : f32) -> (f32) {
+    %i_v = index.add %tid, %r : index
+    %i = index.rem %i_v, %c1024 : index
+    view.store %a, %lv[%i] : f32, view<1024xf32>
+    %v = view.load %lv[%i] : view<1024xf32> -> f32
+    %n = scalar.addf %a, %v : f32
+    scf.yield %n : f32
+  }
+  view.store %acc, %ov[%tid] : f32, view<256xf32>
+  kernel.return
+}

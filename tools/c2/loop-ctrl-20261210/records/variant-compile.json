@@ -1,0 +1,36 @@
+{
+  "campaign": "loop-ctrl-20261210",
+  "task": "L3 - gate 4: variant program (48 loop layers, non-gemm branch swapped to the fused kernel) compiles and its command product matches base except for the intended swap",
+  "programs": {
+    "base": "/home/user/projects/inkling/tmp/reproduce/apu/llm.loom sha256 c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "variant": "work/llm_ctrl_fused.loom sha256 c5140886d0b453fcf463ecaf896c221f178073a5bc342da7acf8d777679bae37 (regenerated 2026-12-10 16:04 by work/make_ctrl_fused.py sha256 2c64960ec5d09fbff0274115cce75abd8d503fc60b1f9ac15074ebcc8544cdeb)",
+    "generator_semantics": "in every one of the 48 loop layers, the entire non-gemm branch (command.concurrent{concat_rms x3} + command.concurrent{scf.if %single { mv_r1 } else { scf.if %gemm { mv_t4 } else { mv_t4_r1 } } x3} + command.concurrent{scf.if %gemm { apply_lv } else { apply } x3}) is replaced by one command.concurrent{ g_ink_ctrl_fused x3 } (one launch per q/k/v plane). The %gemm (f16) branch and the FFN-plane ctrl (scf.if %gemm { apply_pre } else { apply }, 48 sites) are untouched",
+    "launch_site_census": {
+      "verified_by_grep_of_both_programs": {
+        "g_ink_concat_rms":          {"base": 144, "variant": 0,   "delta": -144},
+        "g_ink_ctrl_apply":          {"base": 192, "variant": 48,  "delta": -144, "note": "192 = 144 q/k/v non-gemm + 48 FFN-plane; the 48 FFN-plane sites (scf.if %gemm { apply_pre } else { apply }, lc_gn_*_ffn) remain"},
+        "g_ink_ctrl_apply_lv":       {"base": 72,  "variant": 0,   "delta": -72,  "note": "CONTRACT sec. 4.4 expected 96 removed; the base program actually contains 72 (40 c_idx=0 + 20 c_idx=1 sites; the non-gemm branch is plane-asymmetric for apply_lv). All 72 removed"},
+        "g_mv_bf16_k4608_r1":        {"base": 336, "variant": 192, "delta": -144, "note": "144 non-gemm sites removed; the 192 %gemm-branch sites (statically dead: inner scf.if %gemm is true there) remain"},
+        "g_mv_bf16_k4608_t4_r1":     {"base": 336, "variant": 192, "delta": -144},
+        "g_mv_bf16_k4608_t4":        {"base": 144, "variant": 0,   "delta": -144, "note": "only the non-gemm branch referenced mv_t4 (its inner %gemm arm); all dead-code anyway"},
+        "g_ink_ctrl_fused":          {"base": 0,   "variant": 144, "delta": +144, "note": "144 = 48 layers x 3 planes, one command.concurrent block of 3 per layer"}
+      },
+      "total": "792 launch sites removed, 144 added; every delta is exactly one per (layer, plane) on the non-gemm branch; no other part of either program changed (the remaining base-only kernels — apply_pre, apply_lv-arms, gemm-branch mv sites — are byte-identical in both)"
+    }
+  },
+  "compile_matrix": {
+    "tool": "work/compile_variant/variant_build (loom-c command-product build + full kernel compile of every published request; VARIANT_CONFIG = llm.tokens 1|64, spans 1, context 196608, pool 2097152, width 8, gated 1, epoch_spans 1, epoch_tokens 8, prep_blocks 1, prep_input 0, prep_split 0, prep_skip 0)",
+    "variant_gfx1151_t1": "work/compile/vf1151-t1.log: product OK 2 roots 51 requests; kernel compile 51/51; rc=0",
+    "variant_gfx1151_t64": "work/compile/vf1151-t64.log: product OK 2 roots 649 requests; kernel compile 649/649; rc=0",
+    "variant_gfx1201_t1": "work/compile/vf1201-t1.log: product OK 2 roots 51 requests; kernel compile 51/51; rc=0",
+    "variant_gfx1201_t64": "work/compile/vf1201-t64.log: product OK 2 roots 649 requests; kernel compile 0/649, rc=1 — PRE-EXISTING base failure, byte-for-byte the same diagnostic: g_ink_attention_flash2_far rejected (AMDGPU/021 vector.mma + AMDGPU/023 vector.fragment.load, matrix constraint processor_features not satisfied, source_bits=0 target_bits=128); base1201-t64.log shows the identical error at 0/649 rc=1. The fused kernel introduces no new failure on gfx1201",
+    "base_reference": "work/compile/base1201-t64.log (same pre-existing failure); base t1 products compile on both targets"
+  },
+  "request_set_equality": {
+    "method": "VARIANT_DUMP_REQUESTS dumps of every published kernel request (deterministic: two runs of the same program give 51/51 byte-identical blobs at t1). Blobs differ between base and variant only in 2-byte embedded module-handle bytes (0x06be vs 0x06af) where the kernel source text is identical; the comparison below uses the ASCII strings text of each blob, which is handle-free",
+    "artifacts": "work/{fbase-t1,fvar-t1,fbase-t64,fvar-t64}/req-*.bin (51 and 649 blobs each); work/sset_*.txt (per-blob strings-text sha256 multisets); work/compile/f-{b,v}{t1,t64}.art0 (cmd-assembly products)",
+    "t1": "exactly one multiset entry differs: base-only 8923219730c86c6c06bf34f557f1851b2e9ce9f08f9c8a09dd7d1c8e7a0485ee (= the g_ink_concat_rms request, work/fbase-t1/req-0023.bin) is removed; variant-only 084eab46b22e20a0aaf0a7b36e55ed6e4ffa5228d499ecbe324d72ad5af0ef6c (= the g_ink_ctrl_fused request, work/fvar-t1/req-0050.bin; its leading g_ strings are the Phase A/B/C source comments naming the verbatim base kernels) is added. All other 50 request sources are identical, including g_mv_bf16_k4608_r1 (work/{fbase,fvar}-t1/req-0005.bin byte-identical) and g_ink_ctrl_apply (FFN-plane use, source text identical)",
+    "t64": "strings-text multiset identical (diff rc=0): the t=64 product is unchanged by the variant, as the swap lives only in the non-gemm (t < 64) branch"
+  },
+  "pass": true
+}

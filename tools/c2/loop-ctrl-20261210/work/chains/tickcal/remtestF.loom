@@ -1,0 +1,24 @@
+target.decl @device
+amdgpu.target<gfx11-generic> @rdna3
+amdgpu.target<gfx12-generic> @rdna4
+
+kernel.def export("remteste") @remteste() {
+  %c1 = index.constant 1 : index
+  %c32 = index.constant 32 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c32, %c1, %c1) : index
+} launch(%out: buffer) {
+  %zero = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c64 = index.constant 64 : index
+  %c1l = index.constant 1 : index
+  %half = scalar.constant 0.5 : f32
+  %tid = kernel.workitem.id<x> : index
+  %ov = buffer.view %out[%zero] : buffer -> view<32xf32>
+  %zero_f = scalar.constant 0.0 : f32
+  %acc, %dummy = scf.for %r = [%c0 to %c64 step %c1l](%a = %zero_f : f32, %b = %zero_f : f32) -> (f32, f32) {
+    %n = scalar.addf %a, %half : f32
+    scf.yield %n, %b : f32, f32
+  }
+  view.store %acc, %ov[%tid] : f32, view<32xf32>
+  kernel.return
+}

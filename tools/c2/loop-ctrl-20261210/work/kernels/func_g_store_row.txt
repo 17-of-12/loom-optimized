@@ -1,0 +1,36 @@
+func.def inline @g_store_row(%y: buffer, %tokens: index, %n: index, %token: index, %row: index, %value: f32, %accumulate: i32) {
+  %zero = index.constant 0 : offset
+  %c0_i32 = scalar.constant 0 : i32
+  %bounded_token = index.assume %token [lt(%token, %tokens)] : index
+  %bounded_row = index.assume %row [lt(%row, %n)] : index
+  %y_view = buffer.view %y[%zero] : buffer -> view<[%tokens]x[%n]xf32>
+  %add = scalar.cmpi ne, %accumulate, %c0_i32 : i32
+  %result = scf.if %add -> (f32) {
+    %old = view.load %y_view[%bounded_token, %bounded_row] : view<[%tokens]x[%n]xf32> -> f32
+    %sum = scalar.addf %old, %value : f32
+    scf.yield %sum : f32
+  } else {
+    scf.yield %value : f32
+  }
+  view.store %result, %y_view[%bounded_token, %bounded_row] : f32, view<[%tokens]x[%n]xf32>
+  func.return
+}
+
+// Q8_0 block (34 bytes): F16 scale d, 32 int8 codes; value = d * q.
+func.def inline @g_q8_0_values(%w: buffer, %origin: offset, %group: index) -> (vector<32xf32>) {
+  %two = index.constant 2 : offset
+  %scale_view = buffer.view %w[%origin] : buffer -> view<1xf16>
+  %code_origin = index.add %origin, %two : offset
+  %code_view = buffer.view %w[%code_origin] : buffer -> view<32xi8>
+  %scale_half = view.load %scale_view[0] : view<1xf16> -> f16
+  %scale = scalar.extf %scale_half : f16 to f32
+  %codes = vector.load %code_view[0] : view<32xi8> -> vector<32xi8>
+  %values = vector.sitofp %codes : vector<32xi8> to vector<32xf32>
+  %scales = vector.splat %scale : vector<32xf32>
+  %scaled = vector.mulf %values, %scales : vector<32xf32>
+  func.return %scaled : vector<32xf32>
+}
+
+// Q5_K group as values (for heads/embeddings) is g_q5_k_values; Q4_K is g_q4_k_values.
+
+func.def inline @g_ue4m3_to_f32(%b: i8) -> (f32) {
