@@ -1,0 +1,77 @@
+{
+ "schema": "ts2-adjudication/1",
+ "lane": "apu-ts2-oracle-20261209",
+ "question": "the fp4v ts2.out 156.16: is the oracle wrong or the kernel wrong?",
+ "verdict": "THE ORACLE WAS WRONG. The inherited att_reference (rev-2) scores a different quantity than the chain computes: in exact arithmetic it is the same softmax, but in f16/f32 it rounds through a path the kernels do not implement (f16(q) then scale, natural-domain far scores, no staged far part). The device output matches a pipeline-exact model of the kernels' own arithmetic to 0.1396 over all 393,216 elements; the 156.16 is a reference artifact, concentrated at the 11 (t,qh) pairs whose far/ts2 top scores are close.",
+ "step1_expressions": {
+  "att_reference_rev2_allkeys": "ONE f64 natural-domain softmax over every key k in [0, pos_t]: s_k = f16(q) . K_k * (1/sqrt(128)) + b_k (b_k = r . rel_bias[pos_t - k] for 0 <= dist < 1024, else 0); mi = max(s, sink); l = exp(sink - mi) + sum exp(s_k - mi); o = sum exp(s_k - mi) . V_k; out = (o / l) . sigmoid(gate). The far keys [0, far_end) are scored with this SAME expression as the ts2 keys -- they are NOT the far kernel's staged outputs.",
+  "kernels_far_kernel_keys_0_F": "s2_k = f16(f32(q) * f32(0.12751743082459868)) . K_k   (log2 domain: q pre-scaled by log2(e)/sqrt(128) in f32, THEN the f16 round-trip); m = lazy ratchet over 32-key tiles (m0 = -3e38, m <- max(m, tmax) only when tmax > m + 8.0); p_k = exp2(s2_k - m); STAGED f32: far_m = f32(f32(m) * f32(ln2)), far_l = f32(sum p_k), out = f32(sum f16(p_k) . V_k).",
+  "kernels_ts2_kernel_keys_F_pos_incl": "s_k = f32( f16wmma(f16(q), K_k) ) * f32(0.08838834764831843) + f32(bias_k), bias_k = f16wmma(f16(rel_bias[dist]), f16(r)) for 0 <= dist <= 1023 and 0 otherwise (the bias row guard yields the zero row for dist >= 1024; keys with dist > 1023 are scored WITHOUT bias, not excluded -- in these runs the window mask is lifted: launch sliding = 0, so %winok = %inwin OR %ns is all-true). Keys [far_end, pos_t] INCLUSIVE of pos_t's own key (%causal: kpos <= qp, self in); no -3e38 mask. Merge: mi = max(far_m, sink, max s_k); l = far_l * exp(far_m - mi) + exp(sink - mi) + sum exp(s_k - mi); o = out * exp(far_m - mi) + sum f16(exp(s_k - mi)) . V_k; out = (o / l) . sigmoid(gate).",
+  "same_quantity_different_units": "In exact arithmetic YES: the score q.K/sqrt(128) is the linear reparametrization between the two domains (log2 = natural * log2(e)), and the staged merge (far_m, far_l, out) with the rescale exp(far_m - mi) is the exact online-softmax identity, so the staged pipeline computes the same softmax as the one-pass formula. In f16/f32 they are NOT the same value: (1) two different f16 roundings of q -- f16(q) vs f16(f32(q) * log2e/sqrt(128)) -- which disagree by ~2 f16 ulps of the pre-scaled q on the far keys (~ +-2.8 in score units at this draw's e8m0 scale-byte magnitudes); (2) the far part passes through the staged f32 buffers, which the oracle bypasses by re-scoring the far keys from raw K/V in natural domain.",
+  "why_156": "Where the far top and the ts2 top are far apart, the far block's weight exp(far_m - mi) is tiny and all of the above is invisible (fp8 draw: 8.4e-4). Where the two tops are within ~5 (the 11 pairs below), the far block's weight is O(1) and a +-2.8 score difference is a ~16x weight difference at exp: the output is dominated by WHICH value block (far V vs ts2 V) wins, hence 156.16 at (34, 2), 48.22 at (74, 0), 1.61 at (47, 4)."
+ },
+ "step2_fix": {
+  "oracle": "oracle.py rev-4 att_reference: the staged-pipeline quantity -- the far leg as the far kernel's own staged f32 outputs (far_staged_part: log2 domain, the f16 pre-scale, the lazy ratchet, the f32 staging), the ts2 leg as the ts2 kernel's own arithmetic (f16(q) f32-accum dot, f32 post-scale, f32 bias add with the zero-row guard), the exact staged merge. far_end is REQUIRED (a caller that omits it would silently get a different quantity, so it is refused). The rev-2 function is kept as att_reference_rev2_allkeys for delta reporting only.",
+  "oracle_sha256": "5a533f44f5036abf47e28c57a0b7d3282956da0c7408ec113f5fda4089317851",
+  "thresh_retuned": false,
+  "threshold_change_needed": "none: the calibration draw passes at the fp8-calibrated THRESH unchanged (below); the fp4v draw is out of calibration at THRESH and is refused by name instead of verdicted (a draw gate added to chain_metric, not a threshold change)"
+ },
+ "rescore": {
+  "script_sha256": "d3a71565f5bf8d5482380a750ef9ebb1696aaf6e9649c1523b43701c88341efa",
+  "fp8_calibration_draw": {
+   "record": "records/rescore-fp8.json",
+   "record_sha256": "9f202cbf6f396f89810838d1b11c5b9f127f325b1d26f5444285a5e864fbd267",
+   "run_record_sha256": "c8e35213f294c579e30d82d2df2cd4a7df02c2f1e9b29745eebab59d865fcf13",
+   "run": "rebase-fp8-honest-L7-identity (program c8ab834b, writeback f9bc4af6, L7, identity)",
+   "rows_fixed_oracle": {
+    "ts2.out": "max_abs 4.396e-4 (n_gt_1e-2 = 0) -- PASS at THRESH 5e-3; the recorded run's rev-2 row was 8.426e-4, so the fix moved the calibration draw CLOSER to the device, not away",
+    "far.out": "max_abs 1.466e-2 -- byte-identical to the recorded run's row (0.014659881591796875)",
+    "far.far_m": "max_abs 3.815e-6 -- identical to the recorded run",
+    "far.far_l": "max_abs 5.493e-4 -- identical to the recorded run",
+    "far.far_end": "128/128 exact -- identical to the recorded run",
+    "writer": "BYTE-EXACT (20971520/20971520)"
+   },
+   "verdict": "ACCEPT on all five THRESH rows; the fix did not move the calibration draw"
+  },
+  "fp4v_draw": {
+   "record": "records/rescore-fp4v.json",
+   "record_sha256": "86f1fe6399c4d548927fc6968ed54d714ff6874e000b7ac589abe1fedf8cac0c",
+   "run_record_sha256": "ee54c6e491f1deb92f19a6ed9981f06630dbeb741f39238b31e703ab208659e1",
+   "run": "fp4v-L7-identity (program 54d9c836, writeback 31c746bd, L7, identity) -- the re-run on the merged tree",
+   "rows_fixed_oracle": {
+    "ts2.out": "max_abs 0.13965 (n_gt_1e-2 = 53, n_le_8_f32ulp = 391877/393216) vs the rev-2 all-keys oracle's 156.1608 -- the reference artifact is gone; the residual is the documented not-emulated device rounding class (f32 wmma accumulation order, afn roundings, f32 ratchet state) at this draw's score magnitudes ~1e4",
+    "far.out": "max_abs 9.766e-4 (identical to the recorded run)",
+    "far.far_m": "max_abs 1.953e-3 (identical to the recorded run) -- above the fp8-calibrated far_m threshold 1.0e-3: one more facet of the out-of-calibration draw (the f32 ratchet state at log2 score magnitudes ~1e4), noted, not a kernel defect",
+    "far.far_l": "max_abs 2.117e-4 (identical to the recorded run)",
+    "far.far_end": "128/128 exact",
+    "writer": "BYTE-EXACT (11305408/11305408)"
+   },
+   "draw_gate": "REFUSE: CALIBRATION_DRAW_MISMATCH (program 54d9c836 / writeback 31c746bd != calibration c8ab834b / f9bc4af6): out of calibration, NO verdict at THRESH either way -- 'does the fp4v arm pass' is not answerable at fp8-calibrated thresholds, and retuning THRESH to make it pass is forbidden",
+   "verdict": "the 156.16 was the reference artifact; the device matches the pipeline-exact oracle to 0.1396; the draw itself is out of THRESH's calibration scope and is refused by name"
+  }
+ },
+ "degenerate_pairs_fp4v": [
+  {"t": 34, "qh": 2,  "gap_far_ts2": 1.729,  "err_rev2": 156.1608, "err_lane_model": 0.1492, "err_fixed_oracle": 0.139648},
+  {"t": 74, "qh": 0,  "gap_far_ts2": 2.762,  "err_rev2": 48.2213,  "err_lane_model": 0.0164, "err_fixed_oracle": 0.000061},
+  {"t": 47, "qh": 4,  "gap_far_ts2": 5.387,  "err_rev2": 1.6134,   "err_lane_model": 0.0040, "err_fixed_oracle": 0.000061},
+  {"t": 117, "qh": 2, "gap_far_ts2": 1059.58, "err_rev2": 0.1074,  "err_lane_model": 0.0514, "err_fixed_oracle": 0.000092},
+  {"t": 20, "qh": 20, "gap_far_ts2": 9.429,  "err_rev2": 0.0992,   "err_lane_model": 0.0001, "err_fixed_oracle": 0.000061},
+  {"t": 20, "qh": 5,  "gap_far_ts2": 9.794,  "err_rev2": 0.0266,   "err_lane_model": 0.0001, "err_fixed_oracle": 0.000061},
+  {"t": 71, "qh": 2,  "gap_far_ts2": 2658.41, "err_rev2": 0.0163,  "err_lane_model": 0.0140, "err_fixed_oracle": 0.014694},
+  {"t": 18, "qh": 17, "gap_far_ts2": 3296.42, "err_rev2": 0.0161,  "err_lane_model": 0.0263, "err_fixed_oracle": 0.000122},
+  {"t": 125, "qh": 4, "gap_far_ts2": 4384.47, "err_rev2": 0.0161,  "err_lane_model": 0.0101, "err_fixed_oracle": 0.000031},
+  {"t": 31, "qh": 9,  "gap_far_ts2": 3109.24, "err_rev2": 0.0054,  "err_lane_model": 0.0075, "err_fixed_oracle": 0.005737},
+  {"t": 42, "qh": 22, "gap_far_ts2": 2821.84, "err_rev2": 0.0033,  "err_lane_model": 0.0032, "err_fixed_oracle": 0.000061}
+ ],
+ "degenerate_pairs_note": "gap_far_ts2 = |far_m_model - ts2max| in natural-domain units from records/ts2-ref-degeneracy-repro.json (the lane's 11 pairs; err_ref / err_model as recorded there). err_fixed_oracle = max |rev-4 att_reference - device out| over the 128 dims of that (t, qh), recomputed in this lane. The three near-tie pairs (gap <= 5.4) carry the entire 156.16 (156.16 / 48.22 / 1.61) and it collapses under the fixed oracle (0.140 / 6e-5 / 6e-5); the remaining eight pairs have small errors under both oracles (device-rounding floor).",
+ "lane_model_finding": "analyze_ts2_ref.py's pipeline model has a latent key-domain bug: jc = np.arange(F, p) EXCLUDES pos_t's own key, but the ts2 kernel includes it (%causal: kpos <= qp, self in; verified in the IR and empirically: including the self key is essential on the fp8 draw -- lane-structure model without it: 3.1658 vs with it: 7.41e-4 -- and is a no-op on the fp4v draw because the self key's score is far from the top there). The lane's 0.1492 is therefore a slightly mis-specified model that happened to be right on fp4v; the rev-4 att_reference has the correct domain and is the tighter fit on both draws (fp8: 4.40e-4 vs rev-2's 8.43e-4; fp4v: 0.1396 vs the lane model's 0.1492).",
+ "smoke": {
+  "step0": "analyze_ts2_ref.py re-run on the copied run raws: max|model-device| = 0.14920970142827628, max|ref-device| = 156.1607666015625, 11 pairs -- reproduced (records/ts2-ref-degeneracy-repro.json, sha 2aa0589d3b30add89219cc6ac1f506efe75f8199ab18ae1e5c95c1762c555f8e). The copied run raws are byte-identical to the lane's original run (sha256 of ts2 out.raw 80ad6f91..., arena.raw 31c746bd..., and all other stage inputs compared).",
+  "oracle_unit_smoke": "rev-4 att_reference F=0 path is bit-exact against an independent all-f64 ts2-leg model on synthetic data; the no-far_end call and the non-32-multiple far_end call refuse by name"
+ },
+ "code": {
+  "oracle.py": "5a533f44f5036abf47e28c57a0b7d3282956da0c7408ec113f5fda4089317851",
+  "chain_metric.py": "1f20d18c74093799842f3808d97489c487cef7dd7c91d026d63b06816a8a0dff",
+  "rescore_fixed_oracle.py": "d3a71565f5bf8d5482380a750ef9ebb1696aaf6e9649c1523b43701c88341efa"
+ }
+}
