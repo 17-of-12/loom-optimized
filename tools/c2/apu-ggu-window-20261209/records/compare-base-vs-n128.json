@@ -1,0 +1,177 @@
+{
+ "campaign": "apu-ggu-tile2-20261209",
+ "comparison": "base (M=128, N=64, K=64) vs variant-n128 (M=128, N=128, K=64)",
+ "same_work_evidence": "144 workgroups x 8 waves vs 72 x 8, both covering rows 0-1023 x 1,152 cols of the same activation buffer; the matrix family is 1,327,104 in both arms (1,152 v_wmma per wave at N=64 and 2,304 at N=128) - exactly 2x the matmul work per workgroup, same total work per launch",
+ "wave_instructions": {
+  "base": 14459072,
+  "variant": 13629280,
+  "delta": -829792,
+  "delta_pct": -5.739,
+  "per_wave": {
+   "base": 12551.28,
+   "variant": 23661.94
+  },
+  "predicted": "~12.05 M total (range 11.4-12.9 M), -16.6 %",
+  "measured_in_predicted_band": false,
+  "note": "13,629,280 sits above the predicted band: the win is real but smaller than predicted"
+ },
+ "instructions_per_v_wmma": {
+  "base": 10.8952,
+  "variant": 10.2699,
+  "note": "exact, no model: total dispatched wave-instructions divided by the matrix family, which is 1:1 with vector.mma"
+ },
+ "in_loop": {
+  "method": "(wave_instructions / waves_per_dispatch) - out_of_loop_per_wave; out_of_loop per wave = 1,390 for the base (measured by the predecessor campaign) and 2,780 for the variant (PREDICTION.md epilogue model: 8 result-store blocks instead of 4)",
+  "base_slots_per_iteration": 310.0,
+  "variant_slots_per_iteration": 580.1,
+  "base_slots_per_v_wmma": 9.689,
+  "variant_slots_per_v_wmma": 9.063,
+  "predicted_variant_slots": 504,
+  "predicted_band": "470-540"
+ },
+ "verdict": {
+  "rule": "PREDICTION.md: <=560 in-loop slots means the lever works; >=624 means it is refuted; 561-623 means the gain is real but smaller than predicted and the vector-family scaling model is what was wrong; >=9.75 slots per v_wmma would refute it outright",
+  "measured": "580.1 slots / 9.063 per v_wmma",
+  "result": "the middle branch - the gain is real (7.7 % fewer in-loop slots per v_wmma, 5.7 % fewer dispatched instructions for the same math) but smaller than predicted; the families the model scaled rather than counted are what overshot"
+ },
+ "families": [
+  {
+   "family": "scalar",
+   "base": 1168128,
+   "variant": 1048320,
+   "base_per_wave": 1014.0,
+   "variant_per_wave": 1820.0,
+   "total_delta_pct": -10.26
+  },
+  {
+   "family": "vector",
+   "base": 7383328,
+   "variant": 6959328,
+   "base_per_wave": 6409.1,
+   "variant_per_wave": 12082.2,
+   "total_delta_pct": -5.74
+  },
+  {
+   "family": "matrix",
+   "base": 1327104,
+   "variant": 1327104,
+   "base_per_wave": 1152.0,
+   "variant_per_wave": 2304.0,
+   "total_delta_pct": 0.0
+  },
+  {
+   "family": "lds",
+   "base": 2343168,
+   "variant": 1918080,
+   "base_per_wave": 2034.0,
+   "variant_per_wave": 3330.0,
+   "total_delta_pct": -18.14
+  },
+  {
+   "family": "global",
+   "base": 383712,
+   "variant": 295584,
+   "base_per_wave": 333.1,
+   "variant_per_wave": 513.2,
+   "total_delta_pct": -22.97
+  },
+  {
+   "family": "control",
+   "base": 1853632,
+   "variant": 2080864,
+   "base_per_wave": 1609.1,
+   "variant_per_wave": 3612.6,
+   "total_delta_pct": 12.26
+  }
+ ],
+ "model_accuracy": [
+  {
+   "family": "matrix",
+   "basis": "counted 1:1 with vector.mma",
+   "predicted_in_loop": 64,
+   "measured_in_loop": 64,
+   "status": "exact"
+  },
+  {
+   "family": "lds",
+   "basis": "byte rule ceil(bytes/16) per LDS access",
+   "predicted_in_loop": 92,
+   "measured_in_loop": 92,
+   "status": "exact",
+   "derivation": "1,918,080 / 576 = 3,330 per wave = 92 x 36 in-loop + 18 out-of-loop; the base is 2,034 = 56 x 36 + 18 with the same 18 out-of-loop, because M did not change"
+  },
+  {
+   "family": "global",
+   "basis": "x 4 + dequant payload reads 2 + block-scale u8 reads 2",
+   "predicted_in_loop": 12,
+   "measured_in_loop": 12,
+   "status": "exact",
+   "derivation": "513.2 per wave = 12 x 36 = 432 in-loop + 81 out-of-loop (base 333.1 = 8 x 36 + 45); the extra 36 out-of-loop are the doubled y-side stores"
+  },
+  {
+   "family": "vector",
+   "basis": "scaled from construct counts (+/-25)",
+   "predicted_in_loop": 250,
+   "measured_in_loop": 272.7,
+   "status": "inside the band"
+  },
+  {
+   "family": "scalar",
+   "basis": "scaled (+4)",
+   "predicted_in_loop": 30,
+   "measured_in_loop": 46.2,
+   "derivation": "1,048,320 / 576 = 1,819.9 per wave; the base is 1,014.0 = 26 x 36 + 78 out-of-loop, doubled here to 156 (8 result-store blocks instead of 4) -> in-loop 1,663.9 / 36 = 46.2: each duplicated fp4 column group drags ~11 index ops, not the 4 predicted",
+   "status": "under-predicted by 54 %"
+  },
+  {
+   "family": "control",
+   "basis": "s_waitcnt ~1 per 2.7 memory accesses, branches/delay unchanged (+14)",
+   "predicted_in_loop": 56,
+   "measured_in_loop": 94.9,
+   "derivation": "2,080,864 / 576 = 3,612.6 per wave; the base is 1,609.1 = 42 x 36 + 97 out-of-loop, doubled here to 194 -> in-loop 3,418.6 / 36 = 94.9",
+   "status": "under-predicted by 70 %, and the cause is named in the object file (see compiled_shape)",
+   "measured_per_iter": {
+    "s_waitcnt": 40.32,
+    "s_delay_alu": 39.83,
+    "s_nop": 4.03,
+    "s_setpc_b64": 4.0,
+    "s_swappc_b64": 4.0,
+    "s_cbranch_scc0": 3.11,
+    "s_branch": 2.97,
+    "s_barrier": 2.03,
+    "s_endpgm": 0.03,
+    "s_waitcnt_vscnt": 0.03,
+    "total": 80.02
+   },
+   "base_per_iter": {
+    "s_waitcnt": 23.25,
+    "s_delay_alu": 12.31,
+    "s_cbranch_scc0": 3.11,
+    "s_branch": 2.97,
+    "s_barrier": 2.03,
+    "s_nop": 0.97,
+    "s_endpgm": 0.03,
+    "s_waitcnt_vscnt": 0.03,
+    "s_setpc_b64": 0.0,
+    "s_swappc_b64": 0.0,
+    "total": 44.7
+   },
+   "reading": "s_waitcnt landed at 40.32/iter against the ~37 the model allowed - near-exact, like the other counted families. The miss is the 8.0/iter of s_swappc_b64 + s_setpc_b64 (the dequant is an out-of-line call in this build) plus s_delay_alu 12.31 -> 39.83. This supersedes the first version of this record, which blamed the wait-scaling rule.",
+   "source": "tools/c2/apu-ggu-tile2-20261209/counter/base-vs-variant.mnemonics.json"
+  }
+ ],
+ "compiled_shape": {
+  "base_object": "compile/base.m128i.hsaco: one symbol, g_moe_ggu_nvfp4_fused_sc_f16o_k2304_m128i, 1,766 disassembly lines; the two `low.invoke @g_nvfp4_deq16_low` sites are inlined (24 v_perm_b32 sites inside the kernel, 0 s_swappc_b64)",
+  "variant_object": "compile/variant.n128.hsaco: two symbols - the kernel (3,056 lines, 64 v_wmma_f32_16x16x16_f16, no inlined v_perm_b32) and g_nvfp4_deq16_low (58 lines, 12 v_perm_b32). The four invocations share one out-of-line body: 4 s_swappc_b64 and 4 s_setpc_b64 per iteration (82,944 executions of each), which the prediction did not model.",
+  "consequence": "those 8 call/return slots per iteration, plus the +27.5 s_delay_alu, are the bulk of the 76-slot miss. The executed vector count is still what the model said (48 v_perm_b32 per iteration = 4 calls x the callee's 12 sites, predicted 48), so the sharing is a code-size decision by the compiler, not a change in the work done.",
+  "disassembly_tool": "ROCm 22.0.0git llvm-objdump (/home/austinsr/rocjitsu-venus/rocm-prefix/rocm/lib/llvm/bin/llvm-objdump) -d; re-running it on the base hsaco reproduces work/base.isa byte for byte, so both arms are read with the same tool",
+  "mnemonic_table": "tools/c2/apu-ggu-tile2-20261209/counter/base-vs-variant.mnemonics.json"
+ },
+ "register_pressure": {
+  "base_vgprs": 152,
+  "variant_vgprs": 232,
+  "base_sgprs": 106,
+  "variant_sgprs": 106,
+  "note": "VGPR 152 -> 232 (+80), which the prediction did not model. Under the gfx1151 limit of 255, so the emulator launches it, but it is the cost the instruction-count model does not see and the first thing that would constrain scheduling freedom on a real part."
+ }
+}

@@ -1,0 +1,224 @@
+== listing ==
+objdump lines 1766 -> repaired listing 1719 instruction slots; K-loop [ 0x1368, 0x1ba4 ] = 328 slots
+waves 1152 x iters 36 = 41472 wave-iterations (normaliser)
+
+== Q1 family split (of 14459072 executed wave-instructions) ==
+  vector      7383328   51.06%    178.03 instr/wave-iter
+  lds         2343168   16.21%     56.50 instr/wave-iter
+  control     1853632   12.82%     44.70 instr/wave-iter
+  matrix      1327104    9.18%     32.00 instr/wave-iter
+  scalar      1168128    8.08%     28.17 instr/wave-iter
+  global       383712    2.65%      9.25 instr/wave-iter
+  TOTAL      14459072  100.00%
+
+== Q1 top mnemonics, per wave-iteration, reconciled to the mix ==
+  mnemonic                       executions per-iter  sites sites*41472    resid
+  ds_load_b128                      1990656   48.000     48    1990656        0
+  v_wmma_f32_16x16x16_f16           1327104   32.000     32    1327104        0
+  v_mov_b32_e32                     1146240   27.639     25    1036800   109440
+  v_perm_b32                         995328   24.000     24     995328        0
+  s_waitcnt                          964256   23.251     23     953856    10400
+  v_and_b32_e32                      926208   22.333     22     912384    13824
+  v_cndmask_b32                      746528   18.001      0          0   746528
+  v_pk_mul_f16                       663552   16.000      0          0   663552
+  v_lshlrev_b32_e32                  551296   13.293     13     539136    12160
+  s_delay_alu                        510368   12.306     10     414720    95648
+  v_mul_f32_e32                      432000   10.417      0          0   432000
+  v_or_b32_e32                       414720   10.000     10     414720        0
+  s_add_u32                          392832    9.472      9     373248    19584
+  ds_store_b128                      334080    8.056      8     331776     2304
+  top-14 sum 11395168 = 78.81% of total; remainder 3063904 over 47 mnemonics
+
+== Q1 reconciliation: in-loop sites vs mix (only mnemonics with in-loop sites) ==
+  ds_load_b128                   sites  48  exec   1990656   48.000/iter  resid        0
+  .long                          sites  32  exec         0    0.000/iter  resid -1327104  <-- residual -32.00/iter
+  v_wmma_f32_16x16x16_f16        sites  32  exec   1327104   32.000/iter  resid        0
+  v_mov_b32_e32                  sites  25  exec   1146240   27.639/iter  resid   109440  <-- residual +2.64/iter
+  v_perm_b32                     sites  24  exec    995328   24.000/iter  resid        0
+  s_waitcnt                      sites  23  exec    964256   23.251/iter  resid    10400
+  v_and_b32_e32                  sites  22  exec    926208   22.333/iter  resid    13824
+  v_cndmask_b32_e64              sites  18  exec         0    0.000/iter  resid  -746496  <-- residual -18.00/iter
+  v_lshlrev_b32_e32              sites  13  exec    551296   13.293/iter  resid    12160
+  s_delay_alu                    sites  10  exec    510368   12.306/iter  resid    95648  <-- residual +2.31/iter
+  v_or_b32_e32                   sites  10  exec    414720   10.000/iter  resid        0
+  s_add_u32                      sites   9  exec    392832    9.472/iter  resid    19584
+  ds_store_b128                  sites   8  exec    334080    8.056/iter  resid     2304
+  v_mad_u32_u24                  sites   5  exec    210816    5.083/iter  resid     3456
+  v_lshrrev_b32_e32              sites   5  exec    216000    5.208/iter  resid     8640
+  s_mov_b32                      sites   5  exec    225792    5.444/iter  resid    18432
+  s_addc_u32                     sites   4  exec    176256    4.250/iter  resid    10368
+  global_load_b128               sites   4  exec    165888    4.000/iter  resid        0
+  s_cbranch_scc0                 sites   3  exec    129024    3.111/iter  resid     4608
+  s_mul_i32                      sites   3  exec    127872    3.083/iter  resid     3456
+  s_branch                       sites   3  exec    123264    2.972/iter  resid    -1152
+  v_cmp_eq_i32                   sites   2  exec     87552    2.111/iter  resid     4608
+  v_add_nc_u32_e32               sites   2  exec    120416    2.904/iter  resid    37472
+  v_mul_lo_u32                   sites   2  exec     86400    2.083/iter  resid     3456
+  v_lshl_add_u32                 sites   2  exec     84096    2.028/iter  resid     1152
+  s_barrier                      sites   2  exec     84096    2.028/iter  resid     1152
+  global_load_u8                 sites   2  exec     85248    2.056/iter  resid     2304
+  global_load_b64                sites   2  exec     85248    2.056/iter  resid     2304
+  s_cmp_lt_i32                   sites   1  exec     42624    1.028/iter  resid     1152
+  s_min_i32                      sites   1  exec     42624    1.028/iter  resid     1152
+  s_cmp_lt_u32                   sites   1  exec     41472    1.000/iter  resid        0
+  s_nop                          sites   1  exec     40320    0.972/iter  resid    -1152
+  v_cmp_lt_u32                   sites   1  exec     42624    1.028/iter  resid     1152
+  s_mov_b64                      sites   1  exec     48384    1.167/iter  resid     6912
+  s_and_b64                      sites   1  exec     41472    1.000/iter  resid        0
+  v_mul_u32_u24_e32              sites   1  exec     41472    1.000/iter  resid        0
+  in-loop site slots 328 ; mnemonics with |resid| >= 1/iter: 4
+
+== Q2 vaddr trace: every definition/use of the LDS address registers in the loop ==
+  v18: 8 def, 45 use in loop
+     DEF  0x014ec  v_and_b32_e32 v18, 0x80808080, v18
+     DEF  0x0156c  v_or_b32_e32 v18, v112, v18
+     DEF  0x015f8  v_perm_b32 v18, v24, v18, 0x30c020c
+     DEF  0x01764  v_mov_b32_e32 v18, s28
+     DEF  0x01778  v_lshl_add_u32 v18, v18, 6, v19
+     DEF  0x01784  v_lshlrev_b32_e32 v18, 1, v18
+     DEF  0x01898  v_lshlrev_b32_e32 v18, 1, v5
+     DEF  0x01b94  v_mov_b32_e32 v18, v14
+     use  0x013f0  v_and_b32_e32 v28, 0x7070707, v18
+     use  0x01408  v_lshlrev_b32_e32 v29, 4, v18
+     use  0x01450  v_lshrrev_b32_e32 v112, 4, v18
+     use  0x014ec  v_and_b32_e32 v18, 0x80808080, v18
+     use  0x0156c  v_or_b32_e32 v18, v112, v18
+     use  0x015ec  v_perm_b32 v113, v24, v18, 0x10c000c
+     ... 39 more uses
+  v19: 7 def, 26 use in loop
+     DEF  0x014f4  v_and_b32_e32 v19, 0x80808080, v19
+     DEF  0x01768  v_mad_u32_u24 v19, v12, 0x900, v11
+     DEF  0x0189c  v_and_b32_e32 v19, 31, v0
+     DEF  0x018b8  v_and_b32_e32 v19, 15, v19
+     DEF  0x018c4  v_mul_u32_u24_e32 v19, 0x90, v19
+     DEF  0x018d8  v_add_nc_u32_e32 v19, v20, v19
+     DEF  0x01b98  v_mov_b32_e32 v19, v15
+     use  0x0141c  v_and_b32_e32 v30, 0x7070707, v19
+     use  0x0143c  v_lshlrev_b32_e32 v31, 4, v19
+     use  0x014a0  v_lshrrev_b32_e32 v30, 4, v19
+     use  0x014f4  v_and_b32_e32 v19, 0x80808080, v19
+     use  0x01570  v_or_b32_e32 v3, v3, v19
+     use  0x01620  v_mov_b32_e32 v22, v19
+     ... 20 more uses
+  v20: 4 def, 12 use in loop
+     DEF  0x0137c  v_mov_b32_e32 v20, 0x66646260
+     DEF  0x01504  v_perm_b32 v20, v24, v21, 0x10c000c
+     DEF  0x01788  global_load_b128 v[20:23], v18, s[12:13] offset:128
+     DEF  0x018a0  v_mul_lo_u32 v20, v6, Lit, v128
+     use  0x01400  v_perm_b32 v21, v20, v3, v21
+     use  0x01414  v_perm_b32 v23, v20, v3, v23
+     use  0x01434  v_perm_b32 v28, v20, v3, v28
+     use  0x01448  v_perm_b32 v30, v20, v3, v30
+     use  0x01498  v_perm_b32 v26, v20, v3, v26
+     use  0x014b0  v_perm_b32 v27, v20, v3, v27
+     ... 6 more uses
+  v14: 9 def, 11 use in loop
+     DEF  0x01394  v_and_b32_e32 v14, 0x7f, v9
+     DEF  0x013c0  v_lshlrev_b32_e32 v14, 7, v14
+     DEF  0x013dc  v_cndmask_b32_e64 v14, v14, 0, s32
+     DEF  0x0142c  v_and_b32_e32 v14, 0xffff, v14
+     DEF  0x01500  v_or_b32_e32 v14, v14, v29
+     DEF  0x016b4  v_mad_u32_u24 v14, v1, 0x144, v15
+     DEF  0x016ec  v_lshlrev_b32_e32 v14, 2, v14
+     DEF  0x01758  global_load_b64 v[14:15], v14, s[38:39] offset:4095
+     DEF  0x01b9c  v_mov_b32_e32 v14, v9
+     use  0x01384  v_and_b32_e32 v15, 0x7f, v14
+     use  0x0138c  v_cmp_eq_i32 v30, v14, v9, v128
+     use  0x013c0  v_lshlrev_b32_e32 v14, 7, v14
+     use  0x013dc  v_cndmask_b32_e64 v14, v14, 0, s32
+     use  0x0142c  v_and_b32_e32 v14, 0xffff, v14
+     use  0x01494  v_lshlrev_b32_e32 v29, 16, v14
+     ... 5 more uses
+  v15: 7 def, 7 use in loop
+     DEF  0x01384  v_and_b32_e32 v15, 0x7f, v14
+     DEF  0x013b0  v_lshlrev_b32_e32 v15, 7, v15
+     DEF  0x013d0  v_cndmask_b32_e64 v15, v15, 0, s30
+     DEF  0x013f8  v_and_b32_e32 v15, 0xffff, v15
+     DEF  0x014fc  v_or_b32_e32 v15, v15, v28
+     DEF  0x01668  v_lshl_add_u32 v15, v10, 1, v16
+     DEF  0x01758  global_load_b64 v[14:15], v14, s[38:39] offset:4095
+     use  0x013b0  v_lshlrev_b32_e32 v15, 7, v15
+     use  0x013d0  v_cndmask_b32_e64 v15, v15, 0, s30
+     use  0x013f8  v_and_b32_e32 v15, 0xffff, v15
+     use  0x01490  v_lshlrev_b32_e32 v28, 16, v15
+     use  0x014fc  v_or_b32_e32 v15, v15, v28
+     use  0x016b4  v_mad_u32_u24 v14, v1, 0x144, v15
+     ... 1 more uses
+  v9: 8 def, 5 use in loop
+     DEF  0x013a4  v_mad_u32_u24 v9, v7, 0x48, v11
+     DEF  0x013ec  v_lshlrev_b32_e32 v9, 1, v9
+     DEF  0x0146c  ds_store_b128 v9, v[48:51]
+     DEF  0x01710  ds_store_b128 v9, v[52:55] offset:16
+     DEF  0x01720  ds_store_b128 v9, v[56:59] offset:32
+     DEF  0x01730  ds_store_b128 v9, v[60:63] offset:48
+     DEF  0x01740  global_load_u8 v9, v3, s[32:33]
+     DEF  0x01ba0  v_mov_b32_e32 v9, v3
+     use  0x0138c  v_cmp_eq_i32 v30, v14, v9, v128
+     use  0x01394  v_and_b32_e32 v14, 0x7f, v9
+     use  0x0139c  v_cmp_eq_i32 v32, v9, v9, v128
+     use  0x013ec  v_lshlrev_b32_e32 v9, 1, v9
+     use  0x01b9c  v_mov_b32_e32 v14, v9
+  v3: 7 def, 15 use in loop
+     DEF  0x01374  v_mov_b32_e32 v3, 0x5e5c5800
+     DEF  0x014e4  v_perm_b32 v3, v20, v3, v30
+     DEF  0x01570  v_or_b32_e32 v3, v3, v19
+     DEF  0x01610  v_perm_b32 v3, v24, v3, 0x30c020c
+     DEF  0x016a8  v_mad_u32_u24 v3, v26, 36, v10
+     DEF  0x016e0  v_mad_u32_u24 v3, v1, 0x510, v3
+     DEF  0x01748  global_load_u8 v3, v3, s[36:37] offset:4095
+     use  0x01400  v_perm_b32 v21, v20, v3, v21
+     use  0x01414  v_perm_b32 v23, v20, v3, v23
+     use  0x01434  v_perm_b32 v28, v20, v3, v28
+     use  0x01448  v_perm_b32 v30, v20, v3, v30
+     use  0x01498  v_perm_b32 v26, v20, v3, v26
+     use  0x014b0  v_perm_b32 v27, v20, v3, v27
+     ... 9 more uses
+  v5: 0 def, 1 use in loop
+     use  0x01898  v_lshlrev_b32_e32 v18, 1, v5
+  v6: 0 def, 1 use in loop
+     use  0x018a0  v_mul_lo_u32 v20, v6, Lit, v128
+  v0: 0 def, 1 use in loop
+     use  0x0189c  v_and_b32_e32 v19, 31, v0
+
+== reconciliation: in-loop sites x 41472, plus the out-of-loop residual ==
+  class                        sites executions  per-iter     in-loop resid/wave
+  ds_load_b128                    48    1990656    48.000     1990656      0.000
+  v_wmma_f32_16x16x16_f16         32    1327104    32.000     1327104      0.000
+  v_mov_b32_e32                   25    1146240    27.639     1036800     95.000
+  v_perm_b32                      24     995328    24.000      995328      0.000
+  s_waitcnt                       23     964256    23.251      953856      9.028
+  v_and_b32_e32                   22     926208    22.333      912384     12.000
+  v_cndmask_b32_e64               18     746528    18.001      746496      0.028
+  <16 VOPD pair slots>            16     663552    16.000      663552      0.000
+  v_lshlrev_b32_e32               13     551296    13.293      539136     10.556
+  s_delay_alu                     10     510368    12.306      414720     83.028
+  v_or_b32_e32                    10     414720    10.000      414720      0.000
+  s_add_u32                        9     392832     9.472      373248     17.000
+  ds_store_b128                    8     334080     8.056      331776      2.000
+  v_mad_u32_u24                    5     210816     5.083      207360      3.000
+  v_lshrrev_b32_e32                5     216000     5.208      207360      7.500
+  s_mov_b32                        5     225792     5.444      207360     16.000
+  s_addc_u32                       4     176256     4.250      165888      9.000
+  global_load_b128                 4     165888     4.000      165888      0.000
+  s_cbranch_scc0                   3     129024     3.111      124416      4.000
+  s_mul_i32                        3     127872     3.083      124416      3.000
+  s_branch                         3     123264     2.972      124416     -1.000
+  v_cmp_eq_i32                     2      87552     2.111       82944      4.000
+  v_add_nc_u32_e32                 2     120416     2.904       82944     32.528
+  v_mul_lo_u32                     2      86400     2.083       82944      3.000
+  v_lshl_add_u32                   2      84096     2.028       82944      1.000
+  s_barrier                        2      84096     2.028       82944      1.000
+  global_load_u8                   2      85248     2.056       82944      2.000
+  global_load_b64                  2      85248     2.056       82944      2.000
+  s_cmp_lt_i32                     1      42624     1.028       41472      1.000
+  s_min_i32                        1      42624     1.028       41472      1.000
+  s_cmp_lt_u32                     1      41472     1.000       41472      0.000
+  s_nop                            1      40320     0.972       41472     -1.000
+  v_cmp_lt_u32                     1      42624     1.028       41472      1.000
+  s_mov_b64                        1      48384     1.167       41472      6.000
+  s_and_b64                        1      41472     1.000       41472      0.000
+  v_mul_u32_u24_e32                1      41472     1.000       41472      0.000
+  in-loop  312 slots -> 12939264 executions = 312.0000 x 41472  (89.49 %)
+  out-loop 1519808 executions (10.51 %), executed 0-95x per wave outside the K-loop
+  sum      14459072   == wave_instructions 14459072   delta 0
+  exact closure on every in-loop class with a named static site except: s_waitcnt, s_delay_alu, v_cndmask_b32 (each +32 executions dispatch-wide, = 4 of 144 workgroups taking one extra epilogue pass) and v_lshlrev/v_lshrrev/v_add_nc_u32 (guarded paths, fractional per wave).

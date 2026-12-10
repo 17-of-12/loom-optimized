@@ -1,0 +1,111 @@
+{
+ "campaign": "apu-ggu-tile2-20261209",
+ "arm": "variant-n128",
+ "shape": "M=128, N=128, K=64 (the deployed kernel is M=128, N=64, K=64)",
+ "lds_bytes": 55296,
+ "kernel": "g_moe_ggu_nvfp4_fused_sc_f16o_k2304_m128i",
+ "program": "tools/c2/apu-ggu-tile2-20261209/work/variant-kernel.loom",
+ "program_sha256": "f76bba8311c3e57f258ec92b7ed965c040a812f29d1ee5cc747118aecc2f5b28",
+ "full_program": "tools/c2/apu-ggu-tile2-20261209/work/variant.loom",
+ "full_program_sha256": "af5879799945bba56c095008220d93261e9a50a10a8e005c35518240b4792ba9",
+ "generator": {
+  "script": "tools/c2/apu-ggu-tile2-20261209/work/gen_variant_n128.py",
+  "sha256": "af6cec1cc4c6a054f1f56ec1ded0b298e11dbed5c6f437447a7688899be910de",
+  "derivation": "mechanical edit of the deployed kernel, enumerated in the script docstring: %tn 64->128, %w_bytes 9216->18432, weight views 64x72->128x72, %w_per_row 4->2, %w_seg_width 16->32, %wave_cols 32->64, a second fp4 column group per gemm (4 dequant invocations per iteration), the mma body regenerated to 16 v_wmma per k-step / 64 per iteration with 16 accumulators, 8 epilogue store blocks. The script refuses to write unless (a) its templates reproduce the deployed k-step-0 mma block and the deployed %oc00 epilogue block verbatim, (b) every class-1 op count matches PREDICTION.md for BOTH arms, (c) the staging views sum to 55,296 B (base 36,864 B)."
+ },
+ "hsaco": "tools/c2/apu-ggu-tile2-20261209/compile/variant.n128.hsaco",
+ "hsaco_sha256": "e447c14c22178a1910490a8de597c0bb2188da246e3a77fe8d838ad4a268a2d6",
+ "compile": "loom-compile (loom 0.3.0 venv) --target=amdgpu:gfx1151 --format=amdgpu-hsaco --root=@g_moe_ggu_nvfp4_fused_sc_f16o_k2304_m128i (exit 0, no diagnostics)",
+ "harness": "/home/austinsr/rocjitsu-venus/guest/harness-gfx1151 (reached through qual/guest/harness-gfx1151)",
+ "preset": "gfx1151",
+ "run_dir": "runs-v",
+ "spec": "runs-v/spec.json",
+ "grid": [
+  9,
+  8,
+  1
+ ],
+ "block": [
+  256,
+  1,
+  1
+ ],
+ "inputs": "rowmap.raw, h16.raw, m_gu.raw, s_h.raw, dns.raw, tile_info.raw hard-linked from runs-base; act16.raw and s_rows.raw copied from runs-base so the bytes the base arm wrote are still on disk to be compared against",
+ "correctness_gate": {
+  "rule": "PREDICTION.md: the variant keeps the base tile at K=64 and its accumulation order per output element, so act16.raw must be byte-identical to the base run over the rows its grid touches (rows 0-1023 x 1,152 cols = 2,359,296 B)",
+  "base_prefix_sha256": "a33f631a87f2eb0118516bf5556ce42b7d325e476bb379c880d289083e93621b",
+  "variant_prefix_sha256": "a33f631a87f2eb0118516bf5556ce42b7d325e476bb379c880d289083e93621b",
+  "stronger": "the full 40,108,032 B files are byte-identical (one sha256), which is more than the gate asks for: every byte the base arm wrote is reproduced, and the run only rewrote the region both grids cover",
+  "pass": true
+ },
+ "runs": [
+  {
+   "started_utc": "2026-12-09T15:40:12Z",
+   "finished_utc": "2026-12-09T15:40:31Z",
+   "bridge_log": "runs-v/bridge.log",
+   "rc": 0,
+   "counters": {
+    "kernel": "g_moe_ggu_nvfp4_fused_sc_f16o_k2304_m128i",
+    "dispatch_id": 9,
+    "grid": [
+     2304,
+     8,
+     1
+    ],
+    "workgroups": 72,
+    "waves_per_workgroup": 8,
+    "wave_instructions": 13629280,
+    "wall_seconds_host_sim": 17.8444003,
+    "families": {
+     "scalar": 1048320,
+     "vector": 6959328,
+     "matrix": 1327104,
+     "lds": 1918080,
+     "global": 295584,
+     "control": 2080864,
+     "other": 0
+    },
+    "unique_mnemonics": 64,
+    "sgprs": 106,
+    "vgprs": 232
+   },
+   "act16_sha256": "d04665fe86d78bc3d4a8204cb1c4210ef2dda262d398fda5e1fd1ae013ff8430",
+   "plugin_out": "tools/c2/apu-ggu-tile2-20261209/counter/plugin-out-variant"
+  },
+  {
+   "started_utc": "2026-12-09T15:44:03Z",
+   "finished_utc": "2026-12-09T15:44:20Z",
+   "bridge_log": "runs-v/bridge2.log",
+   "rc": 0,
+   "counters": {
+    "kernel": "g_moe_ggu_nvfp4_fused_sc_f16o_k2304_m128i",
+    "dispatch_id": 9,
+    "grid": [
+     2304,
+     8,
+     1
+    ],
+    "workgroups": 72,
+    "waves_per_workgroup": 8,
+    "wave_instructions": 13629280,
+    "wall_seconds_host_sim": 17.1530161,
+    "families": {
+     "scalar": 1048320,
+     "vector": 6959328,
+     "matrix": 1327104,
+     "lds": 1918080,
+     "global": 295584,
+     "control": 2080864,
+     "other": 0
+    },
+    "unique_mnemonics": 64,
+    "sgprs": 106,
+    "vgprs": 232
+   },
+   "act16_sha256": "d04665fe86d78bc3d4a8204cb1c4210ef2dda262d398fda5e1fd1ae013ff8430",
+   "plugin_out": "tools/c2/apu-ggu-tile2-20261209/counter/plugin-out-variant2",
+   "determinism": "counters byte-identical to run 1 apart from wall_seconds_host_sim (17.8444003 -> 17.1530161); act16.raw byte-identical to run 1 and to the base arm"
+  }
+ ],
+ "history": "the generator was revised before this build (its docstring now proves the mma body and the epilogue block it emits, and the correctness gate below is the external check); earlier drafts of the variant were overwritten in place and are not hashed here, so the only build this record attests is the one whose hashes appear above."
+}
