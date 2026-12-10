@@ -49,7 +49,18 @@ its source, `draft_depth 7` in its deck — and came up in 36 s with full pool r
 **program** failed with `unsupported max_draft_len 8`. The old arm B (`d1`,
 `deploy/deck-inkling-apu-pool64-d1-rebased.json`, `04a40f2c…`) measured **19.87 D32 / 14.42 D132**
 (`docs/dspark-draft8-verdict.md:105`, `evidence: measured`) and was rejected as a promotion candidate on
-2026-12-08. **Arm B is therefore d7**, the maximum legal width, and the d1 document is left as written —
+2026-12-08. **[Corrected 2026-12-10, docs/50 row 83, L5 record-accuracy sweep: that citation does not
+support the numbers. `docs/dspark-draft8-verdict.md:105` reads "bytes 0)."; "19.87" and "14.42" occur
+nowhere in that file (the only numbers it carries are `preparation_duration_ns 367156497` = 0.367 s and
+`error.code 3`), and the file records a *failed* registration — `"failed"`, `parameters.primary.phase =
+"failed"`, all pool bytes 0 — so it is not a throughput record and cannot be the source of a D32/D132
+decode pair. The same paragraph's "came up in 36 s with full pool residency" reads the same 0.367 s
+field as 36 s and the zero pool bytes as full residency. The deck `deploy/deck-inkling-apu-pool64-d1-rebased.json`
+(`04a40f2c…`) exists in no directory of `deploy/` and in no document of `docs/` (the d1 decks that do exist are
+`deploy/inkling-apu-d2.json` and, on strix-play, `/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json`).
+The d1 datapoint is unsourced — trap 44's class: a number quoted with a line number whose content disagrees.
+Arm B = d7 is unaffected: it follows from the two shipped `max_draft_len 7` builders cited above, not from
+the d1 measurement.]** **Arm B is therefore d7**, the maximum legal width, and the d1 document is left as written —
 its supersession note is filing a new document's job (§9b applies to documents, not only to numbers).
 
 **What was deliberately not done:** `scripts/docs-index.py` was not run. The `docs/` tree on this NFS

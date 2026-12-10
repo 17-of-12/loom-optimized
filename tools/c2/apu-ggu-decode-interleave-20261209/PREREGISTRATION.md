@@ -125,6 +125,26 @@ have pool-aborted inside round 4**, yielding 6 pairs per shape against the pre-r
 whose verdict could not be reached by construction. That is a design defect in the
 threshold, found from the run's own recorded numbers before any analysis.
 
+> **Corrected 2026-12-10 (docs/50 row 81; L5 record-accuracy sweep).** "every block would
+> have pool-aborted inside round 4" is what attempt 2's three observed rounds projected, and
+> the recorded attempt-3 rounds contradict it. Max `committed_gib` per block and round, from
+> the 96 records of `results/rounds.jsonl`:
+>
+> | block | r1 | r2 | r3 | r4 | r5 | r6 | first round over 44.0 |
+> |---|---|---|---|---|---|---|---|
+> | A1 | 28.597061 | 35.034561 | 39.972061 | 42.097061 | **45.534561** | 47.659561 | **round 5** |
+> | A2 | 28.597061 | 35.034561 | 39.972061 | 42.097061 | **45.534561** | 47.659561 | **round 5** |
+> | B1 | 28.597061 | 34.847061 | 39.784561 | 41.909561 | 42.847061 | **44.972061** | **round 6** |
+> | B2 | 28.597061 | 35.034561 | 39.972061 | 42.097061 | **45.534561** | 47.659561 | **round 5** |
+>
+> No block's round 4 exceeds 44.0 (the highest round-4 reading is 42.097061), so a 44 GiB
+> abort would have fired in round 5 for A1/A2/B2 and in round 6 for B1 — not in round 4, and
+> it would not have "yielded 6 pairs per shape" for every block: A1/A2/B2 lose rounds 5-6 and
+> B1 loses only round 6. The projection also over-shot the end state (57-61 GiB projected at
+> the end of r6, 47.659561 recorded) because the elastic pool reuses slabs instead of growing
+> linearly. The amendment's decision (44 → 60 GiB) stands on the measured 47.66 GiB plateau;
+> the round-4 claim does not. docs/50 row 61 still carries the same stale round-4 figure.
+
 **Amendment**: `POOL_ABORT_GIB` 44 → **60 GiB** committed (weights+KV; the pool limit is
 64 GiB, leaving 4 GiB). The abort remains fail-closed and per-request; a request that
 fails near the cap (503/refusal) is an invalid pair, not a pass. The regime is single

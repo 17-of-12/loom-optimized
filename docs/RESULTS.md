@@ -1,4 +1,19 @@
 # RESULTS.md — kernel-autotune findings
+>
+> **Scope (added 2026-12-10 by docs/50 row 82, L5 record-accuracy sweep).** This file and
+> `inkling:kernel-autotune/RESULTS.md` share a title and run together, identical, from §1 to §50
+> (first differing line: 305, where this copy says `[gpu-host]` and inkling's says `casper`). From
+> line 3,917 they diverge into two **different** §-sequences: this copy's §51 is *The dsv3-mix8k
+> correction* and ends the file at its §52 *APU BD composite deployment window
+> (apu-bd-deploy-20261204, [strix-play])* — see `docs/UPSTREAM-RECONCILIATION-20261206.md`;
+> inkling's §51 is *`g_ink_attn_split` 4-token pipelined unroll (attnfast-20261202)*, its §52 is
+> *`span_l1` KV staged through LDS (spanl1-lds)*, and it continues to §53 (the rebase-batch
+> window, source of composite 1.2797) and §54 (the fp4 e2m1 KV pre-screen). A bare `RESULTS.md §52`
+> or `§53` citation therefore resolves differently per tree, and §53 resolves only in inkling.
+> **`inkling:kernel-autotune/RESULTS.md` is canonical** — its directory *is* `kernel-autotune/`,
+> which the header names and the lean-kernel AGENTS §6 routing table designates for measurement
+> results; this file is `docs/` content of the loom-optimized publication tree. A section here is
+> labelled §52 with 54 headers in 3,961 lines — a section was merged or renumbered without a header.
 
 ## 1. Behaviour probes on the live R9700 (before it was freed)
 
