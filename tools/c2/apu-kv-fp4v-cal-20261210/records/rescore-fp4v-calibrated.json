@@ -1,0 +1,267 @@
+{
+ "schema": "fp4v-calibrated-rescore/1",
+ "lane": "apu-kv-fp4v-cal-20261210",
+ "arm": "fp4v",
+ "supersedes": "tools/c2/apu-ts2-oracle-20261209/records/rescore-fp4v.json (draw_gate REFUSE, verdicts_at_thresh {}) -- the fp8 THRESH does not cover a format-changing arm; this record calibrates the fp4v draw by the derived rule below",
+ "run_dir": "/home/austinsr/wt/fp4cal/tools/c2/apu-kv-fp4v-cal-20261210/work/l1/runs/chain3/fp4v-L7-identity",
+ "run_record": "/home/austinsr/wt/fp4cal/tools/c2/apu-kv-fp4v-cal-20261210/work/l1/runs/chain3/fp4v-L7-identity/chain3_results.json",
+ "run_record_sha256": "b1b98abe0d2badc8f1fb5753727acedd1ec1fc2fec4a1fa2dcbaa516bcda5a7c",
+ "kernel_map": "/home/austinsr/wt/fp4cal/tools/c2/apu-kv-fp4v-cal-20261210/work/kernel-map.fp4v-own.json",
+ "program_sha256": "54d9c8366011fa5fb7d8ac8691222bb16f2466cf83eab8bf3b96aaab858b4ec3",
+ "writeback_sha256": "31c746bdc5fe7816169989d8384f7441c7e9f36acfdd42efc50f643fe6340d9c",
+ "oracle": "oracle.py rev-4 att_reference (staged pipeline), imported verbatim from /home/austinsr/wt/fp4cal/tools/c2/apu-ts2-oracle-20261209/work/l1, sha256 5a533f44f5036abf47e28c57a0b7d3282956da0c7408ec113f5fda4089317851 (unmodified)",
+ "derivation": {
+  "rule": "per-format tolerance = ONE quantization step of the format at the observed magnitude, in the units the oracle compares in. The fp8 THRESH does not transfer to a format-changing arm (its margins were measured on the fp8 draw at e4m3 granularity; this draw's e8m0 scales put scores at ~1.8e4 and the format granularity is ~512 in arena value units).",
+  "formula": "step(plane) = 2^(b-127) * delta(|v_obs| / 2^(b-127)); b = the e8m0 byte of the block holding the plane's observed max |v_obs| (read from the run's own writeback arena); delta = the gap to the adjacent magnitude in the certified e2m1 table {0, 1/2, 1, 3/2, 2, 3, 4, 6} (oracle.E2M1_VALUES, the Lean-certified widen table).",
+  "inputs": {
+   "arena_raw_sha256": "31c746bdc5fe7816169989d8384f7441c7e9f36acfdd42efc50f643fe6340d9c",
+   "writeback_sha256": "31c746bdc5fe7816169989d8384f7441c7e9f36acfdd42efc50f643fe6340d9c",
+   "addressing": {
+    "name": "g_kv_offset8",
+    "line": 37,
+    "pos_bytes": 1104,
+    "model": "pair_record",
+    "kv_gap": 528,
+    "c2": 2,
+    "addressing": "index.div %plane, %c2 then index.madd %pair, %pool, %slot",
+    "pool": 1280,
+    "layer": 7,
+    "element": "i8",
+    "plane": {
+     "k": {
+      "off": 0,
+      "bytes": 528,
+      "payload": 512,
+      "scale": 8,
+      "group": 128,
+      "carrier": 1024
+     },
+     "v": {
+      "off": 528,
+      "bytes": 576,
+      "payload": 512,
+      "scale": 64,
+      "group": 16,
+      "carrier": 1024
+     }
+    },
+    "row_bytes": 1104
+   },
+   "planes": {
+    "k": 14,
+    "v": 15
+   },
+   "e2m1_table": [
+    0.5,
+    1.0,
+    1.5,
+    2.0,
+    3.0,
+    4.0,
+    6.0
+   ],
+   "f16_q_max_abs": 31.140625,
+   "f16_q_pre_scaled_far_max_abs": 3.97265625,
+   "ts2_SCALE32": 0.0883883461356163
+  },
+  "per_plane": {
+   "k": {
+    "rows_decoded": 1280,
+    "scale_byte_hist": {
+     "120": 550,
+     "121": 567,
+     "122": 573,
+     "123": 609,
+     "124": 554,
+     "125": 571,
+     "126": 577,
+     "127": 608,
+     "128": 574,
+     "129": 1535,
+     "130": 608,
+     "131": 583,
+     "132": 602,
+     "133": 551,
+     "134": 603,
+     "135": 575
+    },
+    "scale_byte_max": 135,
+    "scale_max": 256.0,
+    "max_abs_value": 1536.0,
+    "max_abs_value_at": {
+     "slot": 3,
+     "group": 0,
+     "scale_byte": 135
+    },
+    "normalized_y": 6.0,
+    "e2m1_delta_at_y": 2.0,
+    "step": 512.0
+   },
+   "v": {
+    "rows_decoded": 1280,
+    "scale_byte_hist": {
+     "120": 4574,
+     "121": 4635,
+     "122": 4692,
+     "123": 4484,
+     "124": 4727,
+     "125": 4611,
+     "126": 4634,
+     "127": 4717,
+     "128": 8407,
+     "129": 8828,
+     "130": 4536,
+     "131": 4627,
+     "132": 4642,
+     "133": 4647,
+     "134": 4563,
+     "135": 4596
+    },
+    "scale_byte_max": 135,
+    "scale_max": 256.0,
+    "max_abs_value": 1536.0,
+    "max_abs_value_at": {
+     "slot": 0,
+     "group": 29,
+     "scale_byte": 135
+    },
+    "normalized_y": 6.0,
+    "e2m1_delta_at_y": 2.0,
+    "step": 512.0
+   }
+  },
+  "step_score_units": {
+   "far_m": 1409.2637907862663,
+   "derivation": "step_K * max|f16(q)| * ts2_SCALE32 -- the score change caused by a one-K-step change at the largest fixture q element, at the ts2 kernel's own post-scale"
+  },
+  "units_note": "ts2.out = (sigmoid-gated) weighted average of V -> V units, so step_V is directly its comparison unit (observed max|out| 1471.25 <= max|V| 1536). far.out = unnormalized weighted sum of V -> V units. far_m -> score units (step_score above). far_l -> normalizer units: NO format step is defined there (a sum of exp weights); it is checked against the f32 accumulation-order class of its staged format instead (all elements <= 4096 f32 ulps -- the diagnostic's existing class, not a tuned number; observed max 0.000211716 = 56 f32 ulps at the observed magnitude 36.854). far_end -> integral key domain, exact. writer -> bytes, byte-exact (the one leg where bit-equality IS the metric).",
+  "observed": {
+   "max_abs_out": 1471.2545166015625,
+   "far_m_max_abs_observed": 17922.134765625,
+   "far_l_max_abs_observed": 36.854007720947266
+  }
+ },
+ "thresholds_derived": {
+  "ts2.out": {
+   "max_abs": 512.0
+  },
+  "far.out": {
+   "max_abs": 512.0
+  },
+  "far.far_m": {
+   "max_abs": 1409.2637907862663
+  },
+  "far.far_l": {
+   "ulp_class": 4096
+  },
+  "far.far_end": {
+   "exact": true
+  }
+ },
+ "raw_numbers": {
+  "far.out": {
+   "max_abs": 0.0009765625,
+   "mean_abs": 2.008026440167431e-06,
+   "n_over_1e-3": 0,
+   "n_over_1e-2": 0,
+   "n_exact": 262393,
+   "n": 393216,
+   "n_expected_nan": 0,
+   "n_got_nan_where_expected_number": 0,
+   "n_got_number_where_expected_nan": 0,
+   "n_le_4096_f32ulp": 392736,
+   "n_gt_1e-2": 0,
+   "n_gt_1e-1": 0,
+   "n_gt_1": 0
+  },
+  "far.far_m": {
+   "max_abs": 0.001953125,
+   "mean_abs": 0.00010208288828531901,
+   "n_over_1e-3": 1,
+   "n_over_1e-2": 0,
+   "n_exact": 2506,
+   "n": 3072,
+   "n_expected_nan": 0,
+   "n_got_nan_where_expected_number": 0,
+   "n_got_number_where_expected_nan": 0,
+   "n_le_4096_f32ulp": 3072,
+   "n_gt_1e-2": 0,
+   "n_gt_1e-1": 0,
+   "n_gt_1": 0
+  },
+  "far.far_l": {
+   "max_abs": 0.0002117156982421875,
+   "mean_abs": 7.768782476584117e-08,
+   "n_over_1e-3": 0,
+   "n_over_1e-2": 0,
+   "n_exact": 3068,
+   "n": 3072,
+   "n_expected_nan": 0,
+   "n_got_nan_where_expected_number": 0,
+   "n_got_number_where_expected_nan": 0,
+   "n_le_4096_f32ulp": 3072,
+   "n_gt_1e-2": 0,
+   "n_gt_1e-1": 0,
+   "n_gt_1": 0
+  },
+  "far.far_end": {
+   "max_abs": 0.0,
+   "mean_abs": 0.0,
+   "n_over_1e-3": 0,
+   "n_over_1e-2": 0,
+   "n_exact": 128,
+   "n": 128,
+   "n_expected_nan": 0,
+   "n_got_nan_where_expected_number": 0,
+   "n_got_number_where_expected_nan": 0,
+   "n_le_4096_f32ulp": 128,
+   "n_gt_1e-2": 0,
+   "n_gt_1e-1": 0,
+   "n_gt_1": 0
+  },
+  "ts2.out": {
+   "max_abs": 0.1396484375,
+   "mean_abs": 7.3794010348570925e-06,
+   "n_over_1e-3": 135,
+   "n_over_1e-2": 53,
+   "n_exact": 196765,
+   "n": 393216,
+   "n_expected_nan": 0,
+   "n_got_nan_where_expected_number": 0,
+   "n_got_number_where_expected_nan": 0,
+   "n_le_4096_f32ulp": 392430,
+   "n_gt_1e-2": 53,
+   "n_gt_1e-1": 2,
+   "n_gt_1": 0
+  }
+ },
+ "step_fractions": {
+  "ts2.out_max_abs_over_step_V": 0.0002727508544921875,
+  "far.out_max_abs_over_step_V": 1.9073486328125e-06,
+  "far.far_m_max_abs_over_step_score": 1.38591867098941e-06
+ },
+ "verdicts_at_derived_thresh": {
+  "ts2.out": "ACCEPT",
+  "far.out": "ACCEPT",
+  "far.far_m": "ACCEPT",
+  "far.far_l": "ACCEPT",
+  "far.far_end": "ACCEPT"
+ },
+ "leg_verdicts": {
+  "writer": "BYTE-EXACT",
+  "far": "PASS",
+  "ts2": "ACCEPT"
+ },
+ "writer_verdict": "BYTE-EXACT",
+ "draw": {
+  "name": "fp4v",
+  "program_sha256": "54d9c8366011fa5fb7d8ac8691222bb16f2466cf83eab8bf3b96aaab858b4ec3",
+  "writeback_sha256": "31c746bdc5fe7816169989d8384f7441c7e9f36acfdd42efc50f643fe6340d9c",
+  "layer": 7,
+  "tokens": 128,
+  "context": 1280,
+  "pool": 1280
+ },
+ "draw_gate_fp8_calib": "REFUSE: CALIBRATION_DRAW_MISMATCH: record is draw fp4v but THRESH is calibrated on rebase-fp8-honest-L7-identity (fp8 draw); out of calibration, no verdict at THRESH. Mismatched: program_sha256='54d9c8366011fa5fb7d8ac8691222bb16f2466cf83eab8bf3b96aaab858b4ec3' (calibration: 'c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3'); writeback_sha256='31c746bdc5fe7816169989d8384f7441c7e9f36acfdd42efc50f643fe6340d9c' (calibration: 'f9bc4af6221a581d220089d6182fef8fc573bff283a026aea095ef389551878a')",
+ "note": "draw_gate_fp8_calib is the UNCHANGED fp8 calibration-draw gate (chain_metric.draw_check): it must refuse this record by name (the record is the fp4v draw, not the fp8 draw) -- that refusal is correct and is why this record carries its own derived calibration instead of an fp8-THRESH verdict."
+}
