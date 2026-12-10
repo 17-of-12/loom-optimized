@@ -1,0 +1,19 @@
+apu-kv-fp4-deck-20261209 — analysis
+verdict: PASS
+rule applied: median fill rate arm B 16492.0 B/token <= arm A 24044.0 B/token x (1 - 0.050) = 22841.8: the KV halving shows up in committed at 4x192K
+MDE: {"base": 0.05, "cap": 0.1, "trigger": 0.02, "mad_ratio": 0.0, "mde": 0.05, "raised": false, "note": "A1 within-fill scatter mad_ratio 0.0000 <= 0.0200 -> base MDE stands"}
+
+per block (fill_rate = (final-baseline) / total served tokens, B/token):
+  A1 admissible=True fill=24044.0 B/token tokens=785800 baseline=19.700 GiB final=37.296 GiB
+      per-round marginal B/token: 24044.0, 24044.0, 24044.0, 24044.0
+  A2 admissible=True fill=24044.0 B/token tokens=785800 baseline=19.700 GiB final=37.296 GiB
+      per-round marginal B/token: 24044.0, 24044.0, 24044.0, 24044.0
+  B1 admissible=True fill=16492.0 B/token tokens=785800 baseline=19.700 GiB final=31.769 GiB
+      per-round marginal B/token: 16492.0, 16492.0, 16492.0, 16492.0
+  B2 admissible=True fill=16492.0 B/token tokens=785800 baseline=19.700 GiB final=31.769 GiB
+      per-round marginal B/token: 16492.0, 16492.0, 16492.0, 16492.0
+
+abort margin: limit 64.0 GiB, abort 60.0 GiB, headroom to limit 4.0 GiB
+  basis: 60.0 GiB is the corrected threshold the recorded cold trajectories justify (interleave v3 amendment: 44 GiB was sized from a wrong growth basis and would have aborted inside round 4; docs/52 §4: 'the corrected 60 GiB threshold is the operative guard'; the recorded plateau ceiling is 44.97-47.66 GiB, never near 60).
+  vs fp8 pessimistic projection: the fp8 cold-rate projection for the same fill is ~50.0 GiB (docs/52 §4, registered input); the abort sits 10.0 GiB above it. A block that aborts at 60 GiB means that arm grew > 20 % above the pessimistic registered model — itself a reported finding, with the trajectory pasted.
+  vs fp8 optimistic reading: the optimistic fp8 reading of the same fill (cold-fit 24,044 B/token x 786,000 + ~19.7 GiB baseline ≈ 37.3 GiB, derived from registered inputs, not measured) sits 22.7 GiB below the abort.
