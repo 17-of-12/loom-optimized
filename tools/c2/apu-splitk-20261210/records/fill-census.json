@@ -1,0 +1,116 @@
+{
+  "campaign": "apu-splitk-20261210",
+  "question": "Is decode MoE (g_ink_moe_gu/dn *_r4) occupancy-starved at deck decode shapes, and does a K-slice/split-K decomposition fill the machine? (research B item 3: 'small-M/large-K regime; M16 bounded tile shapes, not K-splitting')",
+  "program": {
+    "path": "/home/user/projects/inkling/tmp/reproduce/apu/llm.loom",
+    "sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "kernels": {
+      "gu": {
+        "name": "g_ink_moe_gu_nvfp4_w1_q8o_k2304_r4",
+        "launch_config": "workgroups(%tokens, 1152/32=36, 1), workgroup_size 256",
+        "grid": "(ta, 36, 1) @256",
+        "rows_per_pair": 1152,
+        "k": 2304,
+        "expert_bytes": 2985984,
+        "weight_views_in_program": 48
+      },
+      "dn": {
+        "name": "g_ink_moe_dn_nvfp4_w1_k1152_r4",
+        "launch_config": "workgroups(%tokens, 2304/4=576, 1), workgroup_size 32",
+        "grid": "(ta, 576, 1) @32",
+        "rows_per_pair": 2304,
+        "k": 1152,
+        "expert_bytes": 1492992,
+        "weight_views_in_program": 48
+      }
+    },
+    "ta_definition": "ta = tokens*8 (cKU=8 live (token,slot) pairs, topk=8, no dead slots); 48 MoE layer-visits per token step (24 layers, loop x3)"
+  },
+  "hardware": {
+    "apu_silicon": {
+      "name": "Radeon 8060S (Strix Halo, Ryzen AI MAX+ 395)",
+      "arch": "gfx1151",
+      "cu": 40,
+      "wave_slots_per_cu": 32,
+      "machine_round_slots": 1280,
+      "source": "docs/STRIX-HALO-BALTHASAR.md KFD node 1 (device_id 5510, gfx_target_version 110501, 40 CUs, wave32)"
+    },
+    "task_stated": "64 CUs -- that is the R9700 card (gfx1201), not the APU; fills computed for both 40 and 64 CU",
+    "emulator": {
+      "qual": "/home/austinsr/rocjitsu-venus",
+      "preset": "gfx1151",
+      "harness": "guest/harness-gfx1151",
+      "device_banner": "name=AMD Radeon Graphics arch=gfx1151 cus=16 wave=32 lds_kb=64 global_mem_gi=51.5",
+      "caveat": "tick model is work-proportional quantum, not cycles; 16-CU device is not silicon-true (lean-kernel docs/19 section 4). Wave COUNTS are shape facts independent of the emulator."
+    }
+  },
+  "compile_smoke": {
+    "command": "loom-compile PROGRAM --target=amdgpu:gfx1151 --format=amdgpu-hsaco --root=@<kernel> --output=k.hsaco --compile-report=details --compile-report-output=k.report.json",
+    "rc": [0, 0],
+    "gu": {"sgpr": 28, "vgpr": 88, "occupancy_percent": 100, "limiting_resource": "max_waves", "workgroup": 256, "waves_per_wg": 8, "max_subgroups_per_simd": 16, "resident_subgroups_per_simd": 16},
+    "dn": {"sgpr": 22, "vgpr": 51, "occupancy_percent": 100, "limiting_resource": "max_waves", "workgroup": 32, "waves_per_wg": 1, "max_subgroups_per_simd": 16, "resident_subgroups_per_simd": 16}
+  },
+  "emulator_runs": {
+    "bridge": "QUAL=/home/austinsr/rocjitsu-venus PRESET=gfx1151 HARNESS=$QUAL/guest/harness-gfx1151 run_bridge.sh <workdir> <spec.json>",
+    "all_rc": 0,
+    "tick_model": "span == ceil(waves/1024) * wg_span, EXACT for all 10 shapes; wg_span constant gu=2049 dn=1025 ticks, wg_span_min==wg_span_max==wg_span_mean at every shape (zero contention, zero tail skew); batches of 1024 waves (64/CU on the 16-CU model)",
+    "shapes": [
+      {"shape": "gu-t1",  "t_sessions": 1,  "ta": 8,   "wgs": 288,   "waves": 2304,  "instr_per_wave": 2956.0, "tick_span": 6147,  "batches": 3.0,  "wg_span": 2049},
+      {"shape": "gu-t2",  "t_sessions": 2,  "ta": 16,  "wgs": 576,   "waves": 4608,  "instr_per_wave": 2956.0, "tick_span": 10245, "batches": 5.0,  "wg_span": 2049},
+      {"shape": "gu-t4",  "t_sessions": 4,  "ta": 32,  "wgs": 1152,  "waves": 9216,  "instr_per_wave": 2956.0, "tick_span": 18441, "batches": 9.0,  "wg_span": 2049},
+      {"shape": "gu-t8",  "t_sessions": 8,  "ta": 64,  "wgs": 2304,  "waves": 18432, "instr_per_wave": 2956.0, "tick_span": 36882, "batches": 18.0, "wg_span": 2049},
+      {"shape": "gu-t16", "t_sessions": 16, "ta": 128, "wgs": 4608,  "waves": 36864, "instr_per_wave": 2956.0, "tick_span": 73764, "batches": 36.0, "wg_span": 2049},
+      {"shape": "dn-t1",  "t_sessions": 1,  "ta": 8,   "wgs": 4608,  "waves": 4608,  "instr_per_wave": 1048.0, "tick_span": 5125,  "batches": 5.0,  "wg_span": 1025},
+      {"shape": "dn-t2",  "t_sessions": 2,  "ta": 16,  "wgs": 9216,  "waves": 9216,  "instr_per_wave": 1048.0, "tick_span": 9225,  "batches": 9.0,  "wg_span": 1025},
+      {"shape": "dn-t4",  "t_sessions": 4,  "ta": 32,  "wgs": 18432, "waves": 18432, "instr_per_wave": 1048.0, "tick_span": 18450, "batches": 18.0, "wg_span": 1025},
+      {"shape": "dn-t8",  "t_sessions": 8,  "ta": 64,  "wgs": 36864, "waves": 36864, "instr_per_wave": 1048.0, "tick_span": 36900, "batches": 36.0, "wg_span": 1025},
+      {"shape": "dn-t16", "t_sessions": 16, "ta": 128, "wgs": 73728, "waves": 73728, "instr_per_wave": 1048.0, "tick_span": 73800, "batches": 72.0, "wg_span": 1025}
+    ],
+    "family_per_wave": {
+      "gu": {"vector": 2409.0, "scalar": 241.4, "control": 206.1, "global": 95.4, "lds": 4.1, "matrix": 0, "unique_mnemonics": 74},
+      "dn": {"vector": 747.0, "scalar": 158.0, "control": 106.0, "global": 37.0, "lds": 0, "matrix": 0, "unique_mnemonics": 48}
+    }
+  },
+  "fill_table": {
+    "note": "machine rounds = waves / (cu*32). Waves per pair: gu 288 (36 WGs x 8), dn 576 (576 WGs x 1).",
+    "gu": [
+      {"t": 1, "waves": 2304,  "waves_per_cu_40": 57.6,  "rounds_40cu": 1.80, "rounds_64cu": 1.125},
+      {"t": 2, "waves": 4608,  "waves_per_cu_40": 115.2, "rounds_40cu": 3.60, "rounds_64cu": 2.25},
+      {"t": 4, "waves": 9216,  "waves_per_cu_40": 230.4, "rounds_40cu": 7.20, "rounds_64cu": 4.50},
+      {"t": 8, "waves": 18432, "waves_per_cu_40": 460.8, "rounds_40cu": 14.40, "rounds_64cu": 9.00},
+      {"t": 16, "waves": 36864, "waves_per_cu_40": 921.6, "rounds_40cu": 28.80, "rounds_64cu": 18.00}
+    ],
+    "dn": [
+      {"t": 1, "waves": 4608,  "waves_per_cu_40": 115.2, "rounds_40cu": 3.60, "rounds_64cu": 2.25},
+      {"t": 2, "waves": 9216,  "waves_per_cu_40": 230.4, "rounds_40cu": 7.20, "rounds_64cu": 4.50},
+      {"t": 4, "waves": 18432, "waves_per_cu_40": 460.8, "rounds_40cu": 14.40, "rounds_64cu": 9.00},
+      {"t": 8, "waves": 36864, "waves_per_cu_40": 921.6, "rounds_40cu": 28.80, "rounds_64cu": 18.00},
+      {"t": 16, "waves": 73728, "waves_per_cu_40": 1843.2, "rounds_40cu": 57.60, "rounds_64cu": 36.00}
+    ]
+  },
+  "splitk_regime_math": {
+    "queue_model": "span = ceil(Q) * T with Q = waves/1024 quanta, T constant per kernel (measured). s-slice split-K: span_s = ceil(sQ) * (W/s + L) where T = W + L (work + latency floor).",
+    "ratio": "span_s/span ~= (W + sL)/(W + L) for Q >> 1: >= 1 always; == 1 iff L = 0 (pure work, neutral); > 1 iff L > 0 (loses, plus partials traffic).",
+    "win_condition": "requires Q < 1 (less than one quantum of work) AND L-dominated T. Measured Q >= 2.25 at every shape. No shape can win.",
+    "partials_overhead_s2_gu": "1152 rows * 4 B * 2 slices * 2 (store+load) * ta pairs = 1.18 MB at t=4, vs 95.5 MB dispatch weight traffic"
+  },
+  "weight_traffic_floor": {
+    "bytes_per_pair_per_visit": {"gu": 2985984, "dn": 1492992, "total": 4478976},
+    "per_token_step_worst_case_t4": "48 visits * 32 pairs * 4478976 B = 6.88 GB (no expert sharing)",
+    "roof_228GBs_worst_case_ms": 30.2,
+    "measured_moe_share": "charter: moe 41.6% of decode step (24.15 ms @ 41.4 tok/s) = 10.05 ms/step; per-dispatch mean 18.8->32.0 us at 4 rows (L4)",
+    "implied": "a gu dispatch at t=4 moves 95.5 MB of expert weights in ~25 us = 3.8 TB/s -> ~94% of per-dispatch weight traffic is served from L2 (16 MiB), DRAM supplies the expert misses; split-K cannot reduce expert bytes"
+  },
+  "verdict": {
+    "occupancy_starved": false,
+    "evidence": [
+      "min fill = 57.6 waves/CU (gu, t=1, 40 CU) = 38.4x the 1.5 waves/CU gate; deck shape t=4 = 230.4/460.8 waves/CU (gu/dn) = 7.2/14.4 full machine rounds",
+      "tick span exactly linear in waves across 10 measured shapes; per-WG span constant at min==max==mean at every grid size (no contention, no tail)",
+      "split-K is neutral-to-negative in the measured queue-linear regime: span_s/span >= 1 for all s, plus partials traffic; the only win regime (Q<1, latency-bound) does not occur at any decode shape",
+      "weight-traffic dominance: 4.48 MB of expert weights per pair per visit; dispatch time tracks expert bytes, which split-K cannot reduce (on-card M16-neutral result is consistent: gu/dn not wave-issue-bound)"
+    ],
+    "gate": "build iff fill < 1.5 waves/CU and chain issue-limited -> NOT met",
+    "build_splitk": false,
+    "supports_research_b_item_3": true
+  }
+}
