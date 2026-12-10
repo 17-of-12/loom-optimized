@@ -77,6 +77,22 @@ def ssh(cmd, timeout=120):
         return 124, "%s: %s" % (type(e).__name__, e)
 
 
+def scp(src, dst, timeout=600):
+    """Byte-exact copy to/from casper (`ssh cat` with text=True loses the trailing newline,
+    which produced a backup whose sha did not match the file it claimed to be)."""
+    p = subprocess.run(["scp", "-q", "-o", "StrictHostKeyChecking=no", "-o", "BatchMode=yes",
+                        src, dst], capture_output=True, text=True, timeout=timeout)
+    return p.returncode, ((p.stdout or "") + (p.stderr or "")).strip()
+
+
+def stage(local_path, staged):
+    """Upload a program file to a staging path on casper and publish it atomically."""
+    rc, out = scp(local_path, "%s:%s.part" % (HOST, staged))
+    if rc != 0:
+        return rc, out
+    return ssh("mv -f %s.part %s" % (shlex.quote(staged), shlex.quote(staged)))
+
+
 def log(event):
     event["ts"] = now()
     with open(DEPLOY_LOG, "a") as fh:
@@ -101,23 +117,43 @@ def backup_live():
     if os.path.exists(BACKUP_FILE):
         raise SystemExit("REFUSE: %s exists without %s — refusing to guess provenance"
                          % (BACKUP_FILE, BACKUP_META))
-    rc, out = ssh("cat %s" % shlex.quote(LIVE), timeout=300)
-    if rc != 0:
-        raise SystemExit("REFUSE: cannot read %s on %s: %s" % (LIVE, HOST, out[:200]))
-    sha = hashlib.sha256(out.encode()).hexdigest()
+    # Fetch byte-exact (scp): a text-mode `ssh cat` capture loses the trailing newline and
+    # produced a backup whose sha did not match the file it claimed to be.
+    live_sha, _ = read_live_sha()
+    tmp = BACKUP_FILE + ".part"
     os.makedirs(os.path.dirname(BACKUP_FILE), exist_ok=True)
-    with open(BACKUP_FILE, "w") as fh:
-        fh.write(out)
+    p = subprocess.run(["scp", "-q", "-o", "StrictHostKeyChecking=no", "-o", "BatchMode=yes",
+                        "%s:%s" % (HOST, LIVE), tmp], capture_output=True, text=True,
+                       timeout=600)
+    if p.returncode != 0:
+        raise SystemExit("REFUSE: cannot back up %s: %s"
+                         % (LIVE, (p.stderr or p.stdout)[:200]))
+    sha = sha256_file(tmp)
+    if live_sha is not None and sha != live_sha:
+        os.unlink(tmp)
+        raise SystemExit("REFUSE: backup sha %s != live sha %s (truncated fetch)"
+                         % (sha, live_sha))
+    os.replace(tmp, BACKUP_FILE)
     meta = {"sha256": sha, "path": LIVE, "host": HOST, "saved_utc": now(),
-            "bytes": len(out.encode())}
+            "bytes": os.path.getsize(BACKUP_FILE),
+            "matches_registered_base": sha == VARIANTS["base"][1]}
     json.dump(meta, open(BACKUP_META, "w"), indent=1)
     return meta
 
 
 def acquire_lock(variant):
+    """Take the campaign-wide deploy lock.
+
+    Only a `deploying <variant> <pid>` lock means a deployment is in flight: that is the
+    signature of a deploy that died halfway (or of a second window racing this one), and it
+    must be cleared by a human after restoring. The lock used to be *left behind* as
+    `deployed <variant>` on success, which made every later block of the same window refuse
+    with "deployment in flight" — release_lock now removes it (the durable record is
+    deploys.jsonl).
+    """
     if os.path.exists(LOCK):
         cur = open(LOCK).read().strip()
-        if cur.startswith("deploying ") or cur.startswith("deployed "):
+        if cur.split(" ")[0] == "deploying":
             raise SystemExit("REFUSE: deployment in flight (%s) — remove %s after "
                              "restoring" % (cur, LOCK))
     with open(LOCK, "w") as fh:
@@ -125,8 +161,11 @@ def acquire_lock(variant):
 
 
 def release_lock(state, variant):
-    with open(LOCK, "w") as fh:
-        fh.write("%s %s\n" % (state, variant))
+    """End the critical section. `state` goes to deploys.jsonl; the lock file itself only
+    exists while a deploy is in flight, so it is removed here."""
+    log({"event": "lock", "state": state, "variant": variant})
+    if os.path.exists(LOCK):
+        os.unlink(LOCK)
 
 
 def http_json(url, body=None, timeout=60):
@@ -211,14 +250,11 @@ def deploy(variant, quiet=False):
     acquire_lock(variant)
     before, _ = read_live_sha()
     staged = "/home/austinsr/.loom-program-staging/%s.%s" % (variant, have[:12])
-    with open(path, "rb") as fh:
-        data = fh.read()
-    p = subprocess.run(["ssh", "-o", "StrictHostKeyChecking=no", "-o", "BatchMode=yes",
-                        HOST, "mkdir -p %s && cat > %s" % (os.path.dirname(staged), staged)],
-                       input=data, capture_output=True, text=True, timeout=600)
-    if p.returncode != 0:
+    ssh("mkdir -p %s" % shlex.quote(os.path.dirname(staged)))
+    rc, out = stage(path, staged)
+    if rc != 0:
         release_lock("failed", variant)
-        raise SystemExit("REFUSE: staging failed: %s" % (p.stderr or p.stdout)[:300])
+        raise SystemExit("REFUSE: staging failed: %s" % out[:300])
     rc, out = ssh("install -m 0644 %s %s && rm -f %s"
                   % (shlex.quote(staged), shlex.quote(LIVE), shlex.quote(staged)))
     if rc != 0:
@@ -252,13 +288,10 @@ def restore(quiet=False):
         raise SystemExit("REFUSE: saved backup %s != pre-registered production sha %s"
                          % (meta["sha256"], VARIANTS["base"][1]))
     staging = "/home/austinsr/.loom-program-staging/restore.%s" % meta["sha256"][:12]
-    data = open(BACKUP_FILE, "rb").read()
-    p = subprocess.run(["ssh", "-o", "StrictHostKeyChecking=no", "-o", "BatchMode=yes",
-                        HOST, "mkdir -p %s && cat > %s"
-                        % (os.path.dirname(staging), staging)],
-                       input=data, capture_output=True, text=True, timeout=600)
-    if p.returncode != 0:
-        raise SystemExit("REFUSE: restore staging failed: %s" % (p.stderr or p.stdout)[:300])
+    ssh("mkdir -p %s" % shlex.quote(os.path.dirname(staging)))
+    rc, out = stage(BACKUP_FILE, staging)
+    if rc != 0:
+        raise SystemExit("REFUSE: restore staging failed: %s" % out[:300])
     rc, out = ssh("install -m 0644 %s %s && rm -f %s"
                   % (shlex.quote(staging), shlex.quote(LIVE), shlex.quote(staging)))
     if rc != 0:

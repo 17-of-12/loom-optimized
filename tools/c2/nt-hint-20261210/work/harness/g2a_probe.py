@@ -88,6 +88,7 @@ def main(arm, runsd):
         sys.exit("REFUSE: arm must be a non-empty name (e.g. base|nt|ctrl|var)")
     gdir = os.path.join(runsd, "g2a")
     os.makedirs(gdir, exist_ok=True)
+    resolve_model()          # the served id, not the stale default (404 otherwise)
     prog_path, prog_sha = sha_of_service_program()
     reps = []
     for i in range(1, REPS + 1):
