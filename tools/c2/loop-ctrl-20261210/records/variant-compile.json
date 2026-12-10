@@ -13,7 +13,7 @@
         "g_mv_bf16_k4608_r1":        {"base": 336, "variant": 192, "delta": -144, "note": "144 non-gemm sites removed; the 192 %gemm-branch sites (statically dead: inner scf.if %gemm is true there) remain"},
         "g_mv_bf16_k4608_t4_r1":     {"base": 336, "variant": 192, "delta": -144},
         "g_mv_bf16_k4608_t4":        {"base": 144, "variant": 0,   "delta": -144, "note": "only the non-gemm branch referenced mv_t4 (its inner %gemm arm); all dead-code anyway"},
-        "g_ink_ctrl_fused":          {"base": 0,   "variant": 144, "delta": +144, "note": "144 = 48 layers x 3 planes, one command.concurrent block of 3 per layer"}
+        "g_ink_ctrl_fused":          {"base": 0,   "variant": 144, "delta": 144,  "note": "144 = 48 layers x 3 planes, one command.concurrent block of 3 per layer"}
       },
       "total": "792 launch sites removed, 144 added; every delta is exactly one per (layer, plane) on the non-gemm branch; no other part of either program changed (the remaining base-only kernels — apply_pre, apply_lv-arms, gemm-branch mv sites — are byte-identical in both)"
     }
