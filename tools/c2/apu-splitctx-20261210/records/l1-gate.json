@@ -1,0 +1,48 @@
+{
+  "gate": "L1: base vs variant outputs byte-identical on every (tok,hd,sp) the combine can read (sp < C_eff); dead region [C_eff,256) may differ (explicit identity vs unwritten 0x5A fill)",
+  "comparator": "work/compare_region.py",
+  "shapes": {
+    "l1-full4 (C_eff=256)": {
+      "spans": [
+        [
+          1,
+          4095,
+          0,
+          0
+        ],
+        [
+          1,
+          8191,
+          0,
+          1
+        ],
+        [
+          1,
+          12287,
+          0,
+          2
+        ],
+        [
+          1,
+          16383,
+          0,
+          3
+        ]
+      ],
+      "verdict": "PASS: entire buffer byte-identical (diff of sha files empty)",
+      "base_po": "34c009b619a8d59bad20289802e5a2bc2a1d8e4f90aa23f5815a135080ef059c",
+      "var_po": "34c009b619a8d59bad20289802e5a2bc2a1d8e4f90aa23f5815a135080ef059c"
+    },
+    "l1-ctx256 (C_eff=32)": {
+      "verdict": "PASS: live region sp<32 byte-identical (3072 entries per buffer, pm/pl/po); dead region sp>=32: 21504 entries/buffer differ as designed",
+      "base_po": "96710a9886a7d54df434d1bd5abf4bfa341d1feb8638d98469011df5f90901e9",
+      "var_po": "9047667c2a4add4f07fbe41586fd534540c3546b19073879b21a424b12fb0ef3",
+      "spot_check": "base dead pm = -3.4028234663852886e+38 (0xff7fffff, the kernel's neg_inf constant), pl = 0.0, po = 0.0 (explicit identity); variant dead po = 5a5a5a5a (unwritten init fill); live pm[0,0,5] = 134.03768920898438 on both arms"
+    },
+    "l1-mixed128 (C_eff=128)": {
+      "verdict": "PASS: live region sp<128 byte-identical (12288 entries per buffer); dead region sp>=128: 12288 entries/buffer differ (short spans' [32,128) region is equal: both arms write identity there)",
+      "base_po": "2aa1b8e0b647728acf71448e8e3d0cc6afe97238e3c59c7a75313f035e7e770b",
+      "var_po": "a7a265dccb1fe9c214f38ab8f5641b6e33fee0a920e470caca5c41e7ecb813b9"
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "gate": "L2: per-workgroup tick spans, same 4 shapes, base vs variant",
+  "note": "wg record counts include the runtime copy/fill kernels' single wgs? no - filtered to kernel_name == g_ink_attn_split_span_l1 only; ctx196608 runs carry 8192 l1 wg records (8242 total wg records in the log include copyBuffer/fill dispatches)",
+  "shapes": {
+    "ctx256": {
+      "base": {
+        "workgroups": 8192,
+        "sum_ticks": 2121712,
+        "avg_ticks_per_wg": 259.0,
+        "max_ticks": 2049
+      },
+      "variant": {
+        "workgroups": 1024,
+        "sum_ticks": 2098176,
+        "avg_ticks_per_wg": 2049.0,
+        "max_ticks": 2049
+      }
+    },
+    "ctx1024": {
+      "base": {
+        "workgroups": 8192,
+        "sum_ticks": 8495008,
+        "avg_ticks_per_wg": 1036.99,
+        "max_ticks": 2049
+      },
+      "variant": {
+        "workgroups": 4096,
+        "sum_ticks": 8392704,
+        "avg_ticks_per_wg": 2049.0,
+        "max_ticks": 2049
+      }
+    },
+    "ctx8192": {
+      "base": {
+        "workgroups": 8192,
+        "sum_ticks": 52874780,
+        "avg_ticks_per_wg": 6454.44,
+        "max_ticks": 9216
+      },
+      "variant": {
+        "workgroups": 8192,
+        "sum_ticks": 52874780,
+        "avg_ticks_per_wg": 6454.44,
+        "max_ticks": 9216
+      }
+    },
+    "ctx196608": {
+      "base": {
+        "workgroups": 8192,
+        "sum_ticks": 1176641536,
+        "avg_ticks_per_wg": 143633.0,
+        "max_ticks": 195585
+      },
+      "variant": {
+        "workgroups": 8192,
+        "sum_ticks": 1176641536,
+        "avg_ticks_per_wg": 143633.0,
+        "max_ticks": 195585
+      }
+    }
+  },
+  "derived": "dead split cost in the tick model: ctx256: 2121712 - 2098176 = 23536 ticks over 7168 dead wgs = 3.28 ticks/wg vs 2049.0 ticks/wg live; ctx1024: 102304 ticks over 4096 dead wgs = 25.0 ticks/wg vs 2049.0 live. The variant removes ~1.1-1.2% of total ticks at short context and exactly 0 ticks at >=8192 (all 256 splits live)."
+}

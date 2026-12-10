@@ -1,0 +1,13 @@
+{
+  "what": "L4: prefix_splits(ctx, splits) = grid z from constant 256 to min(ceil(context/8), 256)",
+  "base_def": "kernel.def export(\"g_ink_attn_split_span_l1\") @g_ink_attn_split_span_l1(%spans: index) {\n  %c1 = index.constant 1 : index\n  %cKH = index.constant 8 : index\n  %cS = index.constant 256 : index\n  %lanes = index.constant 96 : index\n  kernel.launch.config workgroups(%spans, %cKH, %cS) workgroup_size(%lanes, %c1, %c1) : index\n}",
+  "variant_def": "kernel.def export(\"g_ink_attn_split_span_l1\") @g_ink_attn_split_span_l1(%spans: index, %context: index) {\n  %c1 = index.constant 1 : index\n  %c7 = index.constant 7 : index\n  %c8 = index.constant 8 : index\n  %cKH = index.constant 8 : index\n  %cS = index.constant 256 : index\n  %lanes = index.constant 96 : index\n  %ctx = index.assume %context [range(%context, 16, 1048576)] : index\n  %ctx8 = index.add %ctx, %c7 : index\n  %s_need = index.div %ctx8, %c8 : index\n  %splits = index.min %s_need, %cS : index\n  kernel.launch.config workgroups(%spans, %cKH, %splits) workgroup_size(%lanes, %c1, %c1) : index\n}",
+  "context_source": "in @llm_advance and @llm_verify bodies: %context = config.get @llm.context : index (the deck's llm.context, card value 196,608); the same value is already index.assume [range(..., 16, 1048576)]'d in the card's internal kernels (patched_a.llm line 25220 and 6 sibling sites)",
+  "launch_sites": "16 sites = 8 fslots (5,11,17,23,29,35,41,47) x 2 roots; each gains %context in the grid list and one type entry in the trailing formal list",
+  "syntax_rules_discovered": [
+    "the trailing formal-type list on a kernel.launch must carry one type per def formal: (%spans: index, %context: index) needs ': [index, index](...)'; one type entry for two formals is a parse error even in a minimal program",
+    "a grid dimension derived in kernel.def must rest on an index.assume range or the topology check rejects it; the SSA values do not leak between the def body and the launch body (only the formals do)"
+  ],
+  "fail_closed": "work/make_variant.py asserts 1 def match, 16 launch sites, 2 lines per fslot, 0 pre-existing variant text; it aborts on any deviation",
+  "empty_span_policy": "n_keys=0 -> s_eff = max(ceil(0/8), 1) = 1: one identity-writing split launches (conservative, never drops a live entry)"
+}

@@ -1,0 +1,40 @@
+{
+  "base_llm": {
+    "path": "tools/c2/apu-spanl1-lds-20261203/patched_a.llm",
+    "sha256": "bbd1589a3001d31d9e8b5ca325a654cffe7ec1ae2846270e9fcc9ad69e59d426"
+  },
+  "variant_llm": {
+    "path": "variant/llm-splitctx.llm",
+    "sha256": "af0b0bb6d3a6bebd213950854fd208a2ac0fcd949bd2e2343a373fa297ffdd32",
+    "generated_by": "work/make_variant.py (exact-text, fail-closed counts)"
+  },
+  "span_kernel_hsaco": {
+    "base": "bb12903e51b9bb9e3cbc2bbfadb1f6416386f11080ae4b66cc882f71a8fbf73a",
+    "variant": "bb12903e51b9bb9e3cbc2bbfadb1f6416386f11080ae4b66cc882f71a8fbf73a",
+    "note": "byte-identical: the change is launch-config-only (grid z derived), kernel body untouched; launch config is not baked into hsaco"
+  },
+  "full_program": {
+    "tool": "loom-link (product build; loom-compile refuses command roots: 'command-program roots require loomc_cmd_program_product_build')",
+    "roots": [
+      "@llm_prep_q8_0_q4_0",
+      "@llm_advance",
+      "@llm_verify",
+      "@llm_dflash_warm",
+      "@llm_dflash_propose"
+    ],
+    "base_loombc": {
+      "sha256": "956700052148ac78ee4cb97f0c7d66600c9aaa10527f781a437ad45e8636ece3",
+      "entries_disassembled": 162
+    },
+    "variant_loombc": {
+      "sha256": "d0f65b7c20acdab8301aa43be8650f6d6079173c3b1656d9c5f8982c7dd59f28",
+      "entries_disassembled": 162
+    },
+    "disasm_diff": {
+      "changed_lines": 79,
+      "hunks": 19,
+      "content": "exactly the l1 kernel.def (signature + 4 SSA instructions + workgroups config line) and the 16 launch sites (16 lines base, 16 lines variant); every other entry identical"
+    },
+    "boundary": "venus toolchain cannot codegen command programs; full-program verification here = link + disasm diff + per-root kernel hsaco"
+  }
+}

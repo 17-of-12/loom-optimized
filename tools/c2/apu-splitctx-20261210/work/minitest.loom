@@ -1,0 +1,32 @@
+config.def @k.ctx = 1024 : index
+
+kernel.def export("g_test") @g_test(%a: index, %b: index) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c7 = index.constant 7 : index
+  %c8 = index.constant 8 : index
+  %cS = index.constant 256 : index
+  %lanes = index.constant 32 : index
+  %b8 = index.add %b, %c7 : index
+  %need = index.div %b8, %c8 : index
+  %s = index.min %need, %cS : index
+  kernel.launch.config workgroups(%a, %c1, %s) workgroup_size(%lanes, %c1, %c1) : index
+} launch(%a_arg: index, %b_arg: index, %x: buffer) {
+  %a = index.assume %a_arg [range(%a_arg, 1, 8)] : index
+  %b = index.assume %b_arg [range(%b_arg, 1, 1048576)] : index
+  %zero = index.constant 0 : offset
+  %xv = buffer.view %x[%zero] : buffer -> view<[%a]x4xi32>
+  %r = kernel.workgroup.id<x> : index
+  %r_a = index.assume %r [lt(%r, %a)] : index
+  %c0b = index.constant 0 : index
+  %c1b = index.constant 1 : index
+  %v = view.load %xv[%r_a, %c0b] : view<[%a]x4xi32> -> i32
+  view.store %v, %xv[%r_a, %c1b] : i32, view<[%a]x4xi32>
+  kernel.return
+}
+
+command.def public target(@device) @root() launch(%x: buffer) {
+  %a = index.constant 4 : index
+  %b = config.get @k.ctx : index
+  kernel.launch @g_test[%a, %b](%a, %b, %x) : [index, index](index, index, buffer)
+}
