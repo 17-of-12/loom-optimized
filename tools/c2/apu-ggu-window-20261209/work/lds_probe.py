@@ -81,5 +81,5 @@ if __name__ == '__main__':
     out = os.path.join(LANE, 'probe')
     rows = [compile_size(t, out) for t in targets]
     txt = '\n'.join(json.dumps(r) for r in rows)
-    open(os.path.join(out, 'probe-results.json'), 'w').write(txt + '\n')
+    open(os.path.join(out, 'probe-results.jsonl'), 'w').write(txt + '\n')
     print(txt)

@@ -15,13 +15,29 @@ import sys
 
 
 def tracked():
-    out = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout
+    """Every tracked path the manifest can and must describe.
+
+    Symlinks are excluded, and for the same reason in both directions:
+    `sha256sum` cannot hash a symlink to a directory (eleven `results/LATEST`
+    pointers are), and it follows a symlink to a file, so a manifest line for a
+    link would either fail to verify or describe the target under the link's
+    name. `git ls-files -s` reports mode 120000 for a link; the target is an
+    ordinary tracked file hashed under its own name, and the link's content --
+    its target string -- is already pinned by the object id. The generator
+    (tools/make-manifest.sh) applies the same rule, so coverage and
+    verification cannot disagree about the set. Added 2026-12-09 after the
+    first publish of 328 commits went red on exactly these 17 entries.
+    """
+    out = subprocess.run(["git", "ls-files", "-s"], capture_output=True, text=True, check=True).stdout
     skip = ("SHA256SUMS",)
     files = []
     for line in out.splitlines():
-        if line in skip or "__pycache__/" in line or line.startswith(".pytest_cache/"):
+        meta, _, path = line.partition("\t")
+        if meta.split(" ", 1)[0] == "120000":      # symlink
             continue
-        files.append(line)
+        if path in skip or "__pycache__/" in path or path.startswith(".pytest_cache/"):
+            continue
+        files.append(path)
     return files
 
 
