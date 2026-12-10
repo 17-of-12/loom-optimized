@@ -1,0 +1,74 @@
+{
+  "campaign": "apu-kv-fp4-l2-20261210",
+  "step": "SMOKE (task step 1)",
+  "outcome": "REFUSAL: kl-patch-seq.py refuses on the APU package; lane stopped per the pre-registered stop condition",
+  "stop_rule": "task step 1: 'If the patcher refuses on this package, STOP and paste the refusal -- that is the result.' Also: 'SMOKE (<= 20 min, abort on red)'",
+  "recorded_utc": "2026-12-10T14:58:55Z",
+  "patcher": {
+    "path": "/home/user/projects/inkling/bin/kl-patch-seq.py",
+    "sha256": "0057f48b3f1b3fa31d05e4231d3067d465b51a73ac3082153663c84fe7d552d4",
+    "last_commit": "ffd0f0e6e51198e332352897a8be6e9a95d7d797 (2026-11-25, 'KL harness: kl-arm mode ...')",
+    "inkling_repo_head": "6706a2b9d465eddbadd5e200153eb3b28b24c9e8 (2026-12-06)",
+    "built_against": "Inkling-2-Mini-fp8kv (draft-0) program set, per its commit and the spangard-20261130 card scripts that pin it"
+  },
+  "package": {
+    "remote": "/home/austinsr/models/Inkling-attnv2-pool64 (strix-play, 192.168.6.143)",
+    "local_copy": "work/pkg-fp8 (full rsync; 18 GB weights/ copied; 'parameter' source is a symlink to Inkling-2-Mini-fp8kv/parameter (17.6 GB + 0.4 GB) which model.json's 'source' program set does not reference -- represented locally as an empty directory)",
+    "program_shas_local_equal_remote_readback": {
+      "llm.loom": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3 (8,017,381 B; matches task-given sha)",
+      "storage.loom": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f (re-read in full; task prefix 5133094f7abd220a confirmed)",
+      "control.loom": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd (256,225 B; local == remote readback, so the refusal is not a copy artifact)",
+      "prepare.loom": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+      "service.loom": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db",
+      "model.json": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411"
+    }
+  },
+  "invocation": "python3 /home/user/projects/inkling/bin/kl-patch-seq.py $PWD/pkg-fp8 $PWD/arm-fp8 (workdir work/; exit 1)",
+  "refusal_verbatim": "patching programs\n  patched .../work/arm-fp8/program/llm.loom (3 hunks)\n  patched .../work/arm-fp8/program/storage.loom (2 hunks)\n  patched .../work/arm-fp8/program/prepare.loom (5 hunks)\n/home/austinsr/wt/fp4l2/tools/c2/apu-kv-fp4-l2-20261210/work/arm-fp8/program/control.loom: hunk 3 anchor occurs 0x (want 1)",
+  "note_on_first_invocation": "the first run crashed earlier, inside copy_package (IsADirectoryError on pkg-fp8/parameter/parameter), because an interrupted rsync -aL of the parameter symlink had left a half-copied subdirectory; after removing that artifact and re-running, the tool reached its anchor audit and produced the genuine refusal above. The crash was harness hygiene, not the tool's verdict.",
+  "anchor_audit_all_hunks": {
+    "program/llm.loom": "3/3 anchors occur exactly once",
+    "program/storage.loom": "2/2 anchors occur exactly once",
+    "program/prepare.loom": "5/5 anchors occur exactly once",
+    "program/control.loom": "4/5 anchors occur exactly once; hunk 3 (0-based) occurs 0x",
+    "program/service.loom": "1/1 anchor occurs exactly once"
+  },
+  "failing_anchor": {
+    "file": "program/control.loom",
+    "hunk_index_0based": 3,
+    "role": "insertion point for the new @prepare_request func.def (sequence service ABI) immediately before @bind_request; the hunk's trailing text is the comment line preceding @bind_request",
+    "expected_by_patcher": "// Sampling records follow the 640-byte control header, one per resident row.",
+    "actual_in_apu_package": "// Sampling + draft_depth records follow the 640-byte control header, one per resident row. (line 387, immediately before func.def public @bind_request at line 388)",
+    "cause": "one-line comment drift: the patcher (2026-11-25) was written against the draft-0 Inkling-2-Mini-fp8kv program; the APU package is the draft-capable Inkling-attnv2 set (deck inkling-apu-pool64-d3-rebased runs draft_depth 3) whose control.loom renames that comment to cover the draft_depth records"
+  },
+  "fix_path_characterized_but_not_applied": {
+    "change": "one-line anchor adaptation: h4_old's comment to 'Sampling + draft_depth records ...' (and keep that comment in h4_new's replacement)",
+    "verified_prerequisites": "all 10 other anchors unique (above); the inserted @prepare_request's only call target, @request_options, is defined at control.loom line 298 in the APU package; the service.loom @sequence_request_options_v1 anchor (the second missing sequence role) is present",
+    "why_not_applied": "adapting the anchor changes the patch text -- the object of the instrument-identity pre-registration that kl_build.sh verifies ('identical patch text both arms'). The task pre-registers the refusal as the completed result and the addendum requires stopping rather than improvising a redesign. An authorized follow-up lane should ship the one-line patcher fix and re-run this lane."
+  },
+  "partial_artifact": "work/arm-fp8 exists in a half-patched state (llm/storage/prepare patched, control/service/model.json not) -- scratch only, not a package; a rebuild attempt refuses on the existing dst (fail-closed).",
+  "bench_service_state": {
+    "host": "strix-play (192.168.6.143)",
+    "unit": "loom-serve-apu",
+    "changed_during_lane": false,
+    "state_at_record": "active",
+    "dropin_dir": "/etc/systemd/system/loom-serve-apu.service.d -- empty (nothing added or removed; the lane performed only reads on the host)",
+    "program_sha_reread": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "v1_models_8402": "non-empty (inkling-apu-pool64-d3-rebased)",
+    "port_8405": "not responding (no arm was ever deployed)",
+    "restore_obligation": "satisfied trivially: nothing was changed on the host"
+  },
+  "corpus": {
+    "file": "tools/c2/kl-capture-corpus/kl-entropy.txt",
+    "local_sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3 (matches task-given sha; 567,210 B)",
+    "staged_on_strix_play": false,
+    "reason": "staging is setup for the card-smoke probe (step 5); the lane stopped at step 1"
+  },
+  "steps_not_reached": [
+    "step 2 pkg-fp4 build (not needed: the fp4 program+storage pair's static-gate passage is already established by the committed record tools/c2/apu-kv-fp4-deck-20261209/records/gate-fp4v-own-vs-pair-storage.json -- program 54d9c836... + storage 697d1256..., deck rows 4 / context 196,608 / pool 4,194,304, verdict pass)",
+    "step 3 capture arms (both) -- impossible without the patcher applying",
+    "step 4 loom-compile of the arms",
+    "step 5 card smoke (nothing served; preflight gate 'must accept before anything is served' never triggered because nothing was served)",
+    "step 6 stop -- already stopped at step 1"
+  ]
+}
