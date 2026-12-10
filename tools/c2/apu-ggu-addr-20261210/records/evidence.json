@@ -1,0 +1,103 @@
+{
+  "lane": "apu-ggu-addr-20261210",
+  "utc": "2026-12-10T20:30:00Z",
+  "program": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "program_local": "/home/user/projects/inkling/tmp/reproduce/apu/llm.loom",
+  "toolchain": {
+    "loom_compile": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile",
+    "target": "amdgpu:gfx1151",
+    "emulator": "rocjitsu-venus bridge (PRESET=gfx1151, harness-gfx1151)",
+    "objdump": "/home/austinsr/rocjitsu-venus/rocm-prefix/rocm/lib/llvm/bin/llvm-objdump --mcpu=gfx1151"
+  },
+  "L1_hoist": {
+    "claim": "the K-loop LDS address recomputation is loop-invariant (x and w vaddr) and the IR-level hoist of the 48 %wr* definitions is a no-op at the binary level and harmless at the chain level",
+    "instr_lane_prior": "apu-ggu-instr-20261209 FINDINGS.md sec2/sec3/sec4: both vaddrs loop-invariant; recomputation is compiler-level; IR hoist byte-identical (tested)",
+    "compile": {
+      "base_hsaco_sha256": "0453f54053981038dbc725bd4f0007daa4c5919e297facc031655a88dc282bfe",
+      "hoist_hsaco_sha256": "0453f54053981038dbc725bd4f0007daa4c5919e297facc031655a88dc282bfe",
+      "byte_identical": true,
+      "compile_report_base": {"vgpr": 152, "sgpr": 40, "occupancy_percent": 37, "limiting": "amdgpu.lds", "local_bytes": 36864, "current_tier": 6},
+      "compile_report_hoist": {"vgpr": 152, "sgpr": 40, "occupancy_percent": 37, "limiting": "amdgpu.lds", "local_bytes": 36864, "current_tier": 6},
+      "report_diff_note": "only target_insertions.rows / source_low.rows differ (source-line metadata of the patched program); all target resources identical"
+    },
+    "chain": {
+      "harness": "moe_chain.py (6-stage MoE chain vs independent oracle), copy in work/l1/",
+      "compile_dirs": {
+        "base": "work/l1/compile-base (6 hsaco, sha in work/l1/compile-base.sha)",
+        "hoist": "work/l1/compile-hoist (identical set; S2 = hoist-wr hsaco = base sha 0453f540...)"
+      },
+      "base_arm": {"F1": "ACCEPT", "F2": "ACCEPT"},
+      "hoist_arm": {"F1": "ACCEPT", "F2": "ACCEPT"},
+      "record": "work/records/chain-record.json (2026-12-10T20:08:55Z)",
+      "byte_compare": "158/158 raw stage-output files byte-identical base vs hoist (F1: S0-S5, F2: S0,S1,S3,S5; S2/S4 absent in F2 for both arms)"
+    },
+    "emulator": {
+      "spec": "staged F1/S2 spec + inputs (lds lane), hoist-wr hsaco",
+      "base": {"wave_instructions": 14459072, "workgroups": 144, "waves_per_workgroup": 8, "unique_mnemonics": 61, "vgprs": 152, "sgprs": 106},
+      "hoist": {"wave_instructions": 14459072, "workgroups": 144, "waves_per_workgroup": 8, "unique_mnemonics": 61, "vgprs": 152, "sgprs": 106},
+      "delta": "0 across every device counter; only wall_seconds_host_sim (host sim time) differs",
+      "counters": ["counter/smoke.counters.json (base arm)", "counter/gu-hoist.counters.json (hoist arm)"]
+    },
+    "verdict": "CONFIRMED no-op, harmless: the hoist variant compiles to the byte-identical binary (the compiler already CSEs the loop-invariant address arithmetic), runs the full chain bit-identically (158/158) and passes both oracle gates; the emulator instruction stream is identical. The hoist has no effect to measure on any axis; it cannot be a lever."
+  },
+  "L2_row64": {
+    "kernels": {
+      "g_gemm_bf16_store_m128_n64": {"range": "llm.loom:779-1031", "lds_base": 27648, "tiles": "x 128x72xf16 (18432 B) + w 64x72xf16 (9216 B)"},
+      "g_moe_gdn_nvfp4_sc_f16o_k1152_m128i": {"range": "llm.loom:3251-3709", "lds_base": 36864, "tiles": "x 128x72xf16 (18432 B) + w 128x72xf16 (18432 B)"}
+    },
+    "padding": "same +8 f16/row (16 B) as gu; columns 64-71 never accessed in either kernel (stores write cols 0-63 only; loads read fk..fk+15, fk in {0,16,32,48}); removing it is addressing-only (verified: emulator outputs byte-identical, below)",
+    "isa_verified_loops": {
+      "gemm": {"loop": "[0x1300,0x17a4)", "per_iter": "32 ds_load_b128 + 6 ds_store_b128 + 16 v_wmma + 2 s_barrier", "row_stride_imm": "0x90 (144 B = 36 words) at 0x15D0"},
+      "gdn": {"loop": "[0x129c,0x19f8)", "per_iter": "48 ds_load_b128 + 8 ds_store_b128 + 32 v_wmma + 2 s_barrier", "row_stride_imm": "0x90 at 0x172C"}
+    },
+    "access_classes": "ISA-verified, identical structure to the gu calibrated model: load16 (16 rows x 1 4-word block per instruction; all tile loads: gemm 16 x-frag + 16 w; gdn 16 x-frag + 32 w), xstore (128 rows x {j, j+4}; gemm 4/iter x-stores; gdn 4 x + 4 w stores - gdn w store has the xstore structure: rows wi/2, blocks {j, j+4}), wstore (64 rows x {h, h+2, h+4, h+6}; gemm 2 w-stores/iter only)",
+    "bank_model": {
+      "model": "work/row64/bank_model64.py (calibrated model from apu-ggu-lds-20261209: gu W=72 -> 1.00x measured conflict-free, W=64 -> 8.00x measured -50.6% refutation)",
+      "W64": {"load16": 8.0, "xstore": 4.0, "wstore": 2.0, "worst_both_kernels": 8.0},
+      "W66": {"load16": 2.0, "xstore": 1.0, "wstore": 1.0, "worst_both_kernels": 2.0},
+      "W68": {"load16": 1.0, "xstore": 1.0, "wstore": 1.0, "worst_both_kernels": 1.0},
+      "W70": {"load16": 1.5, "xstore": 1.0, "wstore": 1.0, "worst_both_kernels": 1.5},
+      "W72_base": {"load16": 1.0, "xstore": 1.0, "wstore": 1.0, "worst_both_kernels": 1.0}
+    },
+    "compile": {
+      "gemm": {
+        "base": {"vgpr": 112, "sgpr": 20, "lds_bytes": 27680, "occupancy_percent": 50, "resident_subgroups": "8/16", "tier": 8, "limiting": "amdgpu.lds"},
+        "w64": {"vgpr": 104, "sgpr": 20, "lds_bytes": 24608, "occupancy_percent": 62, "resident_subgroups": "10/16", "tier": 10, "limiting": "amdgpu.lds", "to_next_tier": 3104}
+      },
+      "gdn": {
+        "base": {"vgpr": 152, "sgpr": 30, "lds_bytes": 36864, "occupancy_percent": 37, "resident_subgroups": "6/16", "tier": 6, "limiting": "amdgpu.lds"},
+        "w64": {"vgpr": 152, "sgpr": 30, "lds_bytes": 32768, "occupancy_percent": 50, "resident_subgroups": "8/16", "tier": 8, "limiting": "amdgpu.lds", "to_next_tier": 7168, "note": "32,768 B is exactly the tier-8 cliff (next_worse cliff_units = 32,769)"}
+      },
+      "variant_isa_stride": "0x90 multiply gone in both variants; x-row base via fused v_lshl_add_u32 ..., 7, ... (= x128 + base), same shape as the lds lane variant A receipt"
+    },
+    "emulator": {
+      "gemm": {
+        "spec": "work/row64/gemm_spec.py (seed 20261210; rows=256 n=64 k=128; grid 2x1; block 256; input shas in work/row64/gemm-input-sha.txt)",
+        "base": {"wave_instructions": 8904, "workgroups": 2, "waves_per_workgroup": 8, "unique_mnemonics": 57, "vgprs": 112},
+        "w64": {"wave_instructions": 8728, "workgroups": 2, "waves_per_workgroup": 8, "unique_mnemonics": 54, "vgprs": 104},
+        "delta": "-1.98% wave_instructions (fusion bonus, same direction as gu's -2.3%); loop body 197 -> 184 instrs: v_swap -4, v_mad -2, v_mul_u32_u24 -1, v_lshl_add +1",
+        "y_output": "BYTE-IDENTICAL base vs w64 (work/row64/gemm-y-base.raw vs gemm-w64/y.raw)"
+      },
+      "gdn": {
+        "spec": "chain S4 stage (F1): work/l1/chain-base/F1/S4/spec.json, grid 18x8, block 256",
+        "base": {"wave_instructions": 6523776, "workgroups": 144, "waves_per_workgroup": 8, "unique_mnemonics": 50, "vgprs": 152},
+        "w64": {"wave_instructions": 6895872, "workgroups": 144, "waves_per_workgroup": 8, "unique_mnemonics": 49, "vgprs": 152},
+        "delta": "+5.70% wave_instructions (+17.94/wave-iteration; loop body 291 -> 308: v_mov_b32_e32 +16, v_lshlrev +2, v_lshl_add +2, v_mul_u32_u24 -1); the +16 moves are the address-permutation register cost the compile model has no term for (docs/50 row 65)",
+        "outputs": "ys_sorted.raw and s_rowsm.raw BYTE-IDENTICAL base vs w64"
+      }
+    },
+    "verdict": "The 72-wide padding is load-bearing in the same sense as gu's: the calibrated bank model (fit to gu's measured -50.6% refutation at 8x per-bank concentration) gives 8x worst-case on the dominant access class (all tile loads: 32/iter gemm, 48/iter gdn) at W=64, and 4x on the x-stores. W=72 is the only width in [64,72] that is both conflict-free AND the deployed one; W=68 is conflict-free but saves only 2,048 B (no tier change for either kernel). The emulator cannot measure bank conflicts (no cycles, no bank counter) and the compile occupancy model has no bank-conflict term, so this is a static prediction, not a measurement: the row-64 padding window is predicted to refute in the same 45-55% class as gu if the padding is load-bearing, and the model says it is. Settling it (and the tier-8 occupancy gain, gdn 37%->50% / gemm 50%->62%) requires the card.",
+    "caveats": [
+      "the W=64 instruction-mix deltas (gemm -1.98%, gdn +5.70%) are codegen consequences of the addressing change itself (stride 144 B -> 128 B changes how the compiler forms the row addresses), not semantic changes: all outputs byte-identical",
+      "the bank model was calibrated on one kernel (gu) and two measured points (W=72 conflict-free, W=64 -50.6%); the row-64 access maps were ISA-verified but the transfer of the 8x -> -50.6% magnitude to these two kernels is a model assumption",
+      "gdn W=64 pays +17 loop instructions/iteration in address-permutation moves - the compile report's occupancy gain (37%->50%) does not see this cost either; on the card it competes with the predicted contention, unlike in gu where the same change earned a -2.3% instruction bonus"
+    ]
+  },
+  "friction": [
+    "moe_chain.py CLI is positional (workdir, F1|F2, --controls) but its docstring and the lane record imply flags; running it with an unrecognized first arg makes workdir that string (relative!) and it overwrites the lds lane's committed records/chain-record.json (hard-coded HERE/../records). The first attempt clobbered the committed record; restored via git checkout. Recommend: env override for the record path + fail on unknown argv[1].",
+    "the base chain compile dir is /home/austinsr/tmp/moe-chain/compile1151 (not /home/user/tmp/...); the path in my notes was wrong and the first chain arms pointed at a non-existent dir (F1/F2 REFUSE in 3 s).",
+    "the bridge (run_bridge.sh) requires rw output files to pre-exist in the workdir (error=input_file_missing file=y.raw, rc=4).",
+    "llvm-objdump gfx1151 listings: addresses are 12 hex digits, and the space before '//' is dropped when operands reach column 80 - a strict line parser silently loses the v_wmma sites (count 0 in a first loop scan); the instr lane's tools/isa-decode.py repair is the right long-term fix.",
+    "compile reports (schema_version 0): register counts are target_resources.{scalar,vector}.final.register_count (ints, not the vgpr_count/sgpr_count dict the task brief described); tier info is target_resources.residency.current_tier. The gu-lane extraction snippet in the brief is from an older schema."
+  ]
+}
