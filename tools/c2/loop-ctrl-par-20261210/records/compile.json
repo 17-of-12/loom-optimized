@@ -1,0 +1,295 @@
+{
+ "campaign": "loop-ctrl-par-20261210",
+ "task": "L2 - compile all six kernels for gfx1151 (the Inkling card) and gfx1201 (dev); resource table for the census",
+ "llm_sha256": "c8ab834b41125a8426988235f99b6c0d0e8a28070b3636e89b746f29e05b20a9",
+ "llm_sha256_check": "matches the pinned program sha from the lane task and loop-ctrl-20261210 records/compile.json inputs",
+ "compiler": "/home/austinsr/loom/.venv/bin/loom-compile (APU serve venv SDK pin; host-side codegen, no device contention; rocm-smi shows the gfx1151 card in use by other work at the time)",
+ "kernel_sources": {
+  "g_ink_concat_rms": {
+   "module": "kernels/ctrl_chain.loom",
+   "sha256": "c98d27c5b50fcbd67a33cb226f8ca95d4273a8040b4b1e79079be4e37c2b66e2",
+   "provenance": "loop-ctrl-20261210 work/kernels/ctrl_chain.loom verbatim (copied, shas match)"
+  },
+  "g_mv_bf16_k4608_r1": {
+   "module": "kernels/ctrl_chain.loom",
+   "provenance": "verbatim"
+  },
+  "g_mv_bf16_k4608_t4_r1": {
+   "module": "kernels/ctrl_chain.loom",
+   "provenance": "verbatim"
+  },
+  "g_ink_ctrl_apply": {
+   "module": "kernels/ctrl_chain.loom",
+   "provenance": "verbatim; K2 (= P2, the parallel arm's second dispatch) is this kernel, not a reimplementation"
+  },
+  "g_ink_ctrl_fused": {
+   "module": "kernels/ctrl_full.loom",
+   "sha256": "780a8f3e6e6ac4e5756fff4781c0761632b815f6cdf0badf9b684a210e98f58d",
+   "provenance": "loop-ctrl-20261210 verbatim (L3 bit-identical arm; the fused kernel file ctrl_fused.kern.loom also copied byte-identical)"
+  },
+  "g_ink_ctrl_par": {
+   "module": "kernels/ctrl_par.loom",
+   "sha256": "25c4cc82cadd8dafb3c4042db2c158875b98915206e15d445bf5b2d38a43149a",
+   "provenance": "this campaign. One WG (256 items) per token: phase A = g_ink_concat_rms loop verbatim, cat to LDS (18,432 B) instead of global; barrier; phase B = 160 items x 36 loop-carried vector.dotf<reassoc|contract> <32xf32> chunks (4 items/row, chunk g = j + 4k) with g_bf16_values dequant; 4-way sequential row combine; barrier; 64 items store z to global. No subgroup.reduce, no cross-WG sync. LDS 19,456 B (cat 18,432 + pvv 1,024). Divergence: only the row-dot grouping (see records/l1-gate.json)."
+  },
+  "g_ink_ctrl_par_cat": {
+   "module": "kernels/ctrl_par.loom",
+   "provenance": "G1 witness: g_ink_concat_rms body verbatim renamed into the par module, writing cat to global; the L1 gate G1 compares its output against base g_ink_concat_rms on the same inputs (byte-identity of the unchanged rms arithmetic in the par module's compile context)"
+  }
+ },
+ "modules": {
+  "base": {
+   "source": "kernels/ctrl_chain.loom (4 kernels: S1, S2-r1, S2-t4_r1, S3)",
+   "sha256": "c98d27c5b50fcbd67a33cb226f8ca95d4273a8040b4b1e79079be4e37c2b66e2",
+   "note": "same file loop-ctrl-20261210 compiled as its base module"
+  },
+  "fused": {
+   "source": "kernels/ctrl_full.loom (base 4 + g_ink_ctrl_fused)",
+   "sha256": "780a8f3e6e6ac4e5756fff4781c0761632b815f6cdf0badf9b684a210e98f58d",
+   "ctrl_full_sha256_l3": "780a8f3e6e6ac4e5756fff4781c0761632b815f6cdf0badf9b684a210e98f58d"
+  },
+  "par": {
+   "source": "kernels/ctrl_par.loom (g_ink_ctrl_apply + g_ink_ctrl_par + g_ink_ctrl_par_cat)",
+   "sha256": "25c4cc82cadd8dafb3c4042db2c158875b98915206e15d445bf5b2d38a43149a",
+   "assembled": "target header + g_bf16_values helper + S3 from ctrl_chain.loom + work/kernels/ctrl_par.kern.loom"
+  }
+ },
+ "hsaco_sha256": {
+  "base-gfx1151": "d76587b3b3d77254e96afba9f5467a3393a53cfa2d26372dc61cd20122527eca",
+  "base-gfx1201": "c8c60f2f0c8037f709a1a14252d1e3801957b9363568d290653af977172bfaf7",
+  "fused-gfx1151": "982fb72c2fe0f3ccdfdffeb77a3c50de36259e8e0ce2312e41fc4de2e02cf02c",
+  "fused-gfx1201": "6d78b1d4967c6be1234c29856c028bec22164d6c7e64a0ed98a414543cf2dd7b",
+  "par-gfx1151": "23bc4450bcb0414d6d8664bdd6eb6fdff0502eed926d2829ea5c142da7fb5d55",
+  "par-gfx1201": "2a1f41e12c3f2aa8993f9f923c8201cbec26f9d5bc69bd2b625a32c0ef4d0743"
+ },
+ "hsaco_check_vs_l3": {
+  "base-gfx1151": {
+   "l3_recorded_sha256": "d76587b3b3d77254e96afba9f5467a3393a53cfa2d26372dc61cd20122527eca",
+   "match": true
+  },
+  "base-gfx1201": {
+   "l3_recorded_sha256": "c8c60f2f0c8037f709a1a14252d1e3801957b9363568d290653af977172bfaf7",
+   "match": true
+  },
+  "fused-gfx1151": {
+   "l3_recorded_sha256": "982fb72c2fe0f3ccdfdffeb77a3c50de36259e8e0ce2312e41fc4de2e02cf02c",
+   "match": true
+  },
+  "fused-gfx1201": {
+   "l3_recorded_sha256": "6d78b1d4967c6be1234c29856c028bec22164d6c7e64a0ed98a414543cf2dd7b",
+   "match": true
+  }
+ },
+ "resources": {
+  "g_ink_concat_rms": {
+   "gfx1151": {
+    "sgpr": 20,
+    "vgpr": 17,
+    "vgpr_peak_live": 18,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 16,
+    "occupancy_percent": 100,
+    "limiting_resource": "max_waves",
+    "local_memory_bytes": 64,
+    "schedule_node_count": 218,
+    "code_byte_count": 1264,
+    "instruction_count": 231,
+    "body_instruction_count": 231
+   },
+   "gfx1201": {
+    "sgpr": 18,
+    "vgpr": 17,
+    "vgpr_peak_live": 18,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 16,
+    "occupancy_percent": 100,
+    "limiting_resource": "max_waves",
+    "local_memory_bytes": 64,
+    "schedule_node_count": 220,
+    "code_byte_count": 1320,
+    "instruction_count": 239,
+    "body_instruction_count": 239
+   }
+  },
+  "g_mv_bf16_k4608_r1": {
+   "gfx1151": {
+    "sgpr": 18,
+    "vgpr": 96,
+    "vgpr_peak_live": 99,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 15,
+    "occupancy_percent": 93,
+    "limiting_resource": "amdgpu.workgroup_slots",
+    "local_memory_bytes": 20,
+    "schedule_node_count": 439,
+    "code_byte_count": 2176,
+    "instruction_count": 430,
+    "body_instruction_count": 430
+   },
+   "gfx1201": {
+    "sgpr": 18,
+    "vgpr": 96,
+    "vgpr_peak_live": 99,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 15,
+    "occupancy_percent": 93,
+    "limiting_resource": "amdgpu.workgroup_slots",
+    "local_memory_bytes": 20,
+    "schedule_node_count": 441,
+    "code_byte_count": 2288,
+    "instruction_count": 443,
+    "body_instruction_count": 443
+   }
+  },
+  "g_mv_bf16_k4608_t4_r1": {
+   "gfx1151": {
+    "sgpr": 20,
+    "vgpr": 192,
+    "vgpr_peak_live": 194,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 8,
+    "occupancy_percent": 50,
+    "limiting_resource": "amdgpu.vgpr",
+    "local_memory_bytes": 80,
+    "schedule_node_count": 987,
+    "code_byte_count": 5332,
+    "instruction_count": 1071,
+    "body_instruction_count": 1071
+   },
+   "gfx1201": {
+    "sgpr": 20,
+    "vgpr": 192,
+    "vgpr_peak_live": 194,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 8,
+    "occupancy_percent": 50,
+    "limiting_resource": "amdgpu.vgpr",
+    "local_memory_bytes": 80,
+    "schedule_node_count": 983,
+    "code_byte_count": 5504,
+    "instruction_count": 1078,
+    "body_instruction_count": 1078
+   }
+  },
+  "g_ink_ctrl_apply": {
+   "gfx1151": {
+    "sgpr": 52,
+    "vgpr": 140,
+    "vgpr_peak_live": 142,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 10,
+    "occupancy_percent": 62,
+    "limiting_resource": "amdgpu.vgpr",
+    "local_memory_bytes": 0,
+    "schedule_node_count": 545,
+    "code_byte_count": 2300,
+    "instruction_count": 415,
+    "body_instruction_count": 415
+   },
+   "gfx1201": {
+    "sgpr": 52,
+    "vgpr": 140,
+    "vgpr_peak_live": 142,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 10,
+    "occupancy_percent": 62,
+    "limiting_resource": "amdgpu.vgpr",
+    "local_memory_bytes": 0,
+    "schedule_node_count": 546,
+    "code_byte_count": 2392,
+    "instruction_count": 418,
+    "body_instruction_count": 418
+   }
+  },
+  "g_ink_ctrl_fused": {
+   "gfx1151": {
+    "sgpr": 30,
+    "vgpr": 145,
+    "vgpr_peak_live": 205,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 6,
+    "occupancy_percent": 37,
+    "limiting_resource": "amdgpu.lds",
+    "local_memory_bytes": 38464,
+    "schedule_node_count": 1043,
+    "code_byte_count": 5196,
+    "instruction_count": 965,
+    "body_instruction_count": 965
+   },
+   "gfx1201": {
+    "sgpr": 26,
+    "vgpr": 140,
+    "vgpr_peak_live": 205,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 6,
+    "occupancy_percent": 37,
+    "limiting_resource": "amdgpu.lds",
+    "local_memory_bytes": 38464,
+    "schedule_node_count": 1050,
+    "code_byte_count": 5392,
+    "instruction_count": 988,
+    "body_instruction_count": 988
+   }
+  },
+  "g_ink_ctrl_par": {
+   "gfx1151": {
+    "sgpr": 24,
+    "vgpr": 56,
+    "vgpr_peak_live": 59,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 12,
+    "occupancy_percent": 75,
+    "limiting_resource": "amdgpu.lds",
+    "local_memory_bytes": 19520,
+    "schedule_node_count": 375,
+    "code_byte_count": 2012,
+    "instruction_count": 379,
+    "body_instruction_count": 379
+   },
+   "gfx1201": {
+    "sgpr": 20,
+    "vgpr": 56,
+    "vgpr_peak_live": 59,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 12,
+    "occupancy_percent": 75,
+    "limiting_resource": "amdgpu.lds",
+    "local_memory_bytes": 19520,
+    "schedule_node_count": 381,
+    "code_byte_count": 2096,
+    "instruction_count": 390,
+    "body_instruction_count": 390
+   }
+  },
+  "g_ink_ctrl_par_cat": {
+   "gfx1151": {
+    "sgpr": 20,
+    "vgpr": 17,
+    "vgpr_peak_live": 18,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 16,
+    "occupancy_percent": 100,
+    "limiting_resource": "max_waves",
+    "local_memory_bytes": 64,
+    "schedule_node_count": 218,
+    "code_byte_count": 1264,
+    "instruction_count": 231,
+    "body_instruction_count": 231
+   },
+   "gfx1201": {
+    "sgpr": 18,
+    "vgpr": 17,
+    "vgpr_peak_live": 18,
+    "subgroup_size": 32,
+    "resident_subgroups_per_simd": 16,
+    "occupancy_percent": 100,
+    "limiting_resource": "max_waves",
+    "local_memory_bytes": 64,
+    "schedule_node_count": 220,
+    "code_byte_count": 1320,
+    "instruction_count": 239,
+    "body_instruction_count": 239
+   }
+  }
+ }
+}

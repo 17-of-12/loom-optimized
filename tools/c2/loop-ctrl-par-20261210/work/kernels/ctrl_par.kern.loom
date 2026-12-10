@@ -1,0 +1,200 @@
+// g_ink_ctrl_par: the parallel fusion (L2 lane), one workgroup per token (256
+// workitems, 8 waves), replacing the S1+S2 part of the q/k/v ctrl chain
+//   S1 g_ink_concat_rms + S2 g_mv_bf16_k4608_r1|t4_r1
+// for the non-gemm branch (t < 64). The gate z is exchanged to a second
+// dispatch (g_ink_ctrl_apply, verbatim below) through the global z buffer --
+// the same cross-WG exchange the base chain uses between S2 and S3, one fewer
+// launch and one fewer cat round-trip (36,864 B/token/plane).
+//
+// DIVERGENCE STATEMENT (what differs numerically from the base chain, and why):
+//   Phase A (rms) is g_ink_concat_rms arithmetic VERBATIM: same 256-item
+//     loops, same vector.dotf<4, reassoc|contract> accumulators, same
+//     workgroup.reduce<addf> tree, same mulf(inv_H)/addf(eps)/rsqrtf, same
+//     mulf scaling. cat is byte-identical to the base's cat (gate G1).
+//   Phase B (down row dot) CHANGES ACCUMULATION GROUPING, by construction:
+//     base S2 = one 160-item WG per row, chunks g = 32*wave+lane, per-wave
+//     32-lane subgroup.reduce, then a 5-way SEQUENTIAL partial combine.
+//     Here = 4 workitems per row, each doing 36 chunks
+//     (g = j + 4k, j = item-within-row, k = 0..35) with a loop-carried scalar
+//     dotf<32> accumulator, then a 4-way SEQUENTIAL partial combine (zero
+//     start, slot order). The bit-identical 160-item/5-wave structure would
+//     require one WG per row, which forces 64x redundant rms work per token
+//     (each row WG recomputes cat) -- that is the term the failed bit-
+//     identical fusion's serialization was trading against, and it is the
+//     term this design removes. The price is ulp-level grouping difference
+//     in z (and hence out): the L1 gate is tolerance on z/out (pre-declared
+//     max|d| <= 1e-5), oracle = the staged base chain on the same emulator.
+//   Phase C (combine) is structurally like the base's combine (zero start,
+//     sequential addf in partial order, trailing addf 0.0), 4 partials.
+// LDS (19,456 B): cat[144x32] f32 @0 (18,432) | pvv[256] f32 @18,432 (1,024).
+
+kernel.def export("g_ink_ctrl_par") @g_ink_ctrl_par(%tokens: index) {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%tokens, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%tokens_arg: index, %c_planes_arg: index, %c_idx_arg: index, %m_planes_arg: index, %m_idx_arg: index, %cur: buffer, %msg: buffer, %w_down: buffer, %z: buffer) {
+  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %cp = index.assume %c_planes_arg [range(%c_planes_arg, 1, 4)] : index
+  %ci = index.assume %c_idx_arg [range(%c_idx_arg, 0, 3), lt(%c_idx_arg, %cp)] : index
+  %mp = index.assume %m_planes_arg [range(%m_planes_arg, 1, 4)] : index
+  %mi = index.assume %m_idx_arg [range(%m_idx_arg, 0, 3), lt(%m_idx_arg, %mp)] : index
+  %tok_id = kernel.workgroup.id<x> : index
+  %tok = index.assume %tok_id [lt(%tok_id, %tokens)] : index
+  %tid_raw = kernel.workitem.id<x> : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c4 = index.constant 4 : index
+  %c36 = index.constant 36 : index
+  %c64 = index.constant 64 : index
+  %c256 = index.constant 256 : index
+  %cH4 = index.constant 576 : index
+  %zero = index.constant 0 : offset
+  %zero_f = scalar.constant 0.0 : f32
+  %eps = scalar.constant 9.999999974752427e-07 : f32
+  %inv_H = scalar.constant 0.00043402777777777775 : f32
+  %row_bytes = index.constant 9216 : offset
+  %block_bytes = index.constant 64 : offset
+  %lds_bytes = index.constant 19456 : offset
+  %o_pv = index.constant 18432 : offset
+
+  %lds = buffer.alloca<workgroup> align(16) %lds_bytes : buffer
+  %catv144 = buffer.view %lds[%zero] : buffer -> view<144x32xf32>
+  %catv1152 = buffer.view %lds[%zero] : buffer -> view<1152x4xf32>
+  %pvv = buffer.view %lds[%o_pv] : buffer -> view<256xf32>
+
+  // ---- Phase A: rms (g_ink_concat_rms verbatim; cat lands in LDS) ----
+  %cv = buffer.view %cur[%zero] : buffer -> view<[%cp]x[%tokens]x576x4xf32>
+  %mv = buffer.view %msg[%zero] : buffer -> view<[%mp]x[%tokens]x576x4xf32>
+  %sq_c, %sq_m = scf.for %i = [%tid to %cH4 step %c256](%ac = %zero_f : f32, %am = %zero_f : f32) -> (f32, f32) {
+    %ch = index.assume %i [range(%i, 0, 575)] : index
+    %xc = vector.load %cv[%ci, %tok, %ch, %c0] : view<[%cp]x[%tokens]x576x4xf32> -> vector<4xf32>
+    %xm = vector.load %mv[%mi, %tok, %ch, %c0] : view<[%mp]x[%tokens]x576x4xf32> -> vector<4xf32>
+    %nc = vector.dotf<reassoc|contract> %xc, %xc, %ac : vector<4xf32>, vector<4xf32>, f32
+    %nm = vector.dotf<reassoc|contract> %xm, %xm, %am : vector<4xf32>, vector<4xf32>, f32
+    scf.yield %nc, %nm : f32, f32
+  }
+  %tot_c = kernel.workgroup.reduce<addf> %sq_c : f32
+  %tot_m = kernel.workgroup.reduce<addf> %sq_m : f32
+  %mc = scalar.mulf %tot_c, %inv_H : f32
+  %mm = scalar.mulf %tot_m, %inv_H : f32
+  %vc = scalar.addf %mc, %eps : f32
+  %vm = scalar.addf %mm, %eps : f32
+  %irc = scalar.rsqrtf %vc : f32
+  %irm = scalar.rsqrtf %vm : f32
+  %irc4 = vector.splat %irc : vector<4xf32>
+  %irm4 = vector.splat %irm : vector<4xf32>
+  scf.for %i = [%tid to %cH4 step %c256] {
+    %ch = index.assume %i [range(%i, 0, 575)] : index
+    %ch2_v = index.add %ch, %cH4 : index
+    %ch2 = index.assume %ch2_v [range(%ch2_v, 576, 1151)] : index
+    %xc = vector.load %cv[%ci, %tok, %ch, %c0] : view<[%cp]x[%tokens]x576x4xf32> -> vector<4xf32>
+    %xm = vector.load %mv[%mi, %tok, %ch, %c0] : view<[%mp]x[%tokens]x576x4xf32> -> vector<4xf32>
+    %yc = vector.mulf %xc, %irc4 : vector<4xf32>
+    %ym = vector.mulf %xm, %irm4 : vector<4xf32>
+    vector.store %yc, %catv1152[%ch, %c0] : vector<4xf32>, view<1152x4xf32>
+    vector.store %ym, %catv1152[%ch2, %c0] : vector<4xf32>, view<1152x4xf32>
+  }
+  kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+  // ---- Phase B: z[t, r] = W_down[r, :] . cat[t, :] ----
+  // item i owns row r = i/4, slot j = i%4, chunks g = j + 4k (k = 0..35):
+  // 4 workitems x 36 chunks = 144 chunks per row, 32 f32 each.
+  %r_v = index.div %tid, %c4 : index
+  %row = index.assume %r_v [range(%r_v, 0, 63)] : index
+  %j_v = index.rem %tid, %c4 : index
+  %j = index.assume %j_v [range(%j_v, 0, 3)] : index
+  %ro = index.scale %row, %row_bytes : index, offset -> offset
+  %acc = scf.for %k = [%c0 to %c36 step %c1](%a = %zero_f : f32) -> (f32) {
+    %g4_v = index.mul %k, %c4 : index
+    %g_v = index.add %j, %g4_v : index
+    %g = index.assume %g_v [range(%g_v, 0, 143)] : index
+    %ba = index.scale %g, %block_bytes : index, offset -> offset
+    %o = index.add %ro, %ba : offset
+    %wv = func.call @g_bf16_values(%w_down, %o, %c0) : (buffer, offset, index) -> (vector<32xf32>)
+    %xv = vector.load %catv144[%g, %c0] : view<144x32xf32> -> vector<32xf32>
+    %na = vector.dotf<reassoc|contract> %wv, %xv, %a : vector<32xf32>, vector<32xf32>, f32
+    scf.yield %na : f32
+  }
+  view.store %acc, %pvv[%tid] : f32, view<256xf32>
+  kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+  // ---- Phase C: 4-way sequential combine per row (zero start, slot order) ----
+  // items 0..63 combine rows 0..63: partials pvv[4r .. 4r+3], z -> global.
+  %combine = index.cmp ult, %tid, %c64 : index
+  scf.if %combine {
+    %base4_v = index.mul %tid, %c4 : index
+    %base4 = index.assume %base4_v [range(%base4_v, 0, 252)] : index
+    %zacc = scf.for %ww = [%c0 to %c4 step %c1](%a = %zero_f : f32) -> (f32) {
+      %ix_v = index.add %base4, %ww : index
+      %ix = index.assume %ix_v [range(%ix_v, 0, 255)] : index
+      %p = view.load %pvv[%ix] : view<256xf32> -> f32
+      %nx = scalar.addf %a, %p : f32
+      scf.yield %nx : f32
+    }
+    %value = scalar.addf %zacc, %zero_f : f32
+    %zv = buffer.view %z[%zero] : buffer -> view<[%tokens]x64xf32>
+    view.store %value, %zv[%tok, %tid] : f32, view<[%tokens]x64xf32>
+  }
+  kernel.return
+}
+
+// g_ink_ctrl_par_cat: g_ink_concat_rms body verbatim (renamed), in this
+// module: the L1 gate G1 compares its cat output against the base
+// g_ink_concat_rms on the same inputs (byte-identity of the unchanged rms
+// arithmetic in the parallel design's module context).
+kernel.def export("g_ink_ctrl_par_cat") @g_ink_ctrl_par_cat(%tokens: index) {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%tokens, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%tokens_arg: index, %c_planes_arg: index, %c_idx_arg: index, %m_planes_arg: index, %m_idx_arg: index, %cur: buffer, %msg: buffer, %out: buffer) {
+  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %cp = index.assume %c_planes_arg [range(%c_planes_arg, 1, 4)] : index
+  %ci = index.assume %c_idx_arg [range(%c_idx_arg, 0, 3), lt(%c_idx_arg, %cp)] : index
+  %mp = index.assume %m_planes_arg [range(%m_planes_arg, 1, 4)] : index
+  %mi = index.assume %m_idx_arg [range(%m_idx_arg, 0, 3), lt(%m_idx_arg, %mp)] : index
+  %tok_id = kernel.workgroup.id<x> : index
+  %tok = index.assume %tok_id [lt(%tok_id, %tokens)] : index
+  %tid_raw = kernel.workitem.id<x> : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+  %c0 = index.constant 0 : index
+  %c256 = index.constant 256 : index
+  %cH4 = index.constant 576 : index
+  %zero = index.constant 0 : offset
+  %zero_f = scalar.constant 0.0 : f32
+  %eps = scalar.constant 9.999999974752427e-07 : f32
+  %inv_H = scalar.constant 0.00043402777777777775 : f32
+  %cv = buffer.view %cur[%zero] : buffer -> view<[%cp]x[%tokens]x576x4xf32>
+  %mv = buffer.view %msg[%zero] : buffer -> view<[%mp]x[%tokens]x576x4xf32>
+  %ov = buffer.view %out[%zero] : buffer -> view<[%tokens]x1152x4xf32>
+  %sq_c, %sq_m = scf.for %i = [%tid to %cH4 step %c256](%ac = %zero_f : f32, %am = %zero_f : f32) -> (f32, f32) {
+    %ch = index.assume %i [range(%i, 0, 575)] : index
+    %xc = vector.load %cv[%ci, %tok, %ch, %c0] : view<[%cp]x[%tokens]x576x4xf32> -> vector<4xf32>
+    %xm = vector.load %mv[%mi, %tok, %ch, %c0] : view<[%mp]x[%tokens]x576x4xf32> -> vector<4xf32>
+    %nc = vector.dotf<reassoc|contract> %xc, %xc, %ac : vector<4xf32>, vector<4xf32>, f32
+    %nm = vector.dotf<reassoc|contract> %xm, %xm, %am : vector<4xf32>, vector<4xf32>, f32
+    scf.yield %nc, %nm : f32, f32
+  }
+  %tot_c = kernel.workgroup.reduce<addf> %sq_c : f32
+  %tot_m = kernel.workgroup.reduce<addf> %sq_m : f32
+  %mc = scalar.mulf %tot_c, %inv_H : f32
+  %mm = scalar.mulf %tot_m, %inv_H : f32
+  %vc = scalar.addf %mc, %eps : f32
+  %vm = scalar.addf %mm, %eps : f32
+  %irc = scalar.rsqrtf %vc : f32
+  %irm = scalar.rsqrtf %vm : f32
+  %irc4 = vector.splat %irc : vector<4xf32>
+  %irm4 = vector.splat %irm : vector<4xf32>
+  scf.for %i = [%tid to %cH4 step %c256] {
+    %ch = index.assume %i [range(%i, 0, 575)] : index
+    %ch2_v = index.add %ch, %cH4 : index
+    %ch2 = index.assume %ch2_v [range(%ch2_v, 576, 1151)] : index
+    %xc = vector.load %cv[%ci, %tok, %ch, %c0] : view<[%cp]x[%tokens]x576x4xf32> -> vector<4xf32>
+    %xm = vector.load %mv[%mi, %tok, %ch, %c0] : view<[%mp]x[%tokens]x576x4xf32> -> vector<4xf32>
+    %yc = vector.mulf %xc, %irc4 : vector<4xf32>
+    %ym = vector.mulf %xm, %irm4 : vector<4xf32>
+    vector.store %yc, %ov[%tok, %ch, %c0] : vector<4xf32>, view<[%tokens]x1152x4xf32>
+    vector.store %ym, %ov[%tok, %ch2, %c0] : vector<4xf32>, view<[%tokens]x1152x4xf32>
+  }
+  kernel.return
+}

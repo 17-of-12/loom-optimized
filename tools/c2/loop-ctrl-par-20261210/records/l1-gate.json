@@ -1,0 +1,152 @@
+{
+ "campaign": "loop-ctrl-par-20261210",
+ "task": "L2 - L1 gate (project L1 class): byte-identical where arithmetic is unchanged, tolerance where it is changed",
+ "emulator": "rocjitsu-venus guest harness gfx1151 via lean-kernel loom-bridge, same runs as records/census.json",
+ "oracle": "tolerance: staged base chain on the same emulator; pre-declared max|d| <= 1e-5 on z and out (= ~84 ulp at |x|~1, ~100x the expected f32 regrouping noise ~1-2 ulp, ~1000x smaller than any construction bug). Byte-identity sub-gates on the unchanged arithmetic.",
+ "divergence": "only the down-row dot grouping changes (4 workitems x 36 loop-carried dotf<32> chunks + 4-way sequential combine per row, vs base 5 waves x 32 chunks + 5-way sequential combine); the rms phase is g_ink_concat_rms verbatim (cat byte-identical, gate G1) and the apply is g_ink_ctrl_apply verbatim (gate G2)",
+ "tolerance": 1e-05,
+ "results": {
+  "t1": {
+   "mv_variant_exercised": "g_mv_bf16_k4608_r1",
+   "G1_cat_byte_identical": {
+    "diff_bytes": 0,
+    "n_bytes": 18432
+   },
+   "G2_apply_byte_identical": {
+    "diff_bytes": 0,
+    "n_bytes": 9216
+   },
+   "G3_z_tolerance": {
+    "exact": 3,
+    "n": 64,
+    "max_abs_diff": 4.291534423828125e-06,
+    "mean_abs_diff": 1.314561814069748e-06
+   },
+   "G3_out_tolerance": {
+    "exact": 326,
+    "n": 2304,
+    "max_abs_diff": 3.159046173095703e-06,
+    "mean_abs_diff": 4.540754364117877e-07
+   },
+   "fused_crosscheck_byte_identical": {
+    "diff_bytes": 0,
+    "n_bytes": 9216
+   },
+   "inputs": {
+    "cur": "674d2cbda19a9edf528beddb3f669797f58c6ba84b37f13d3a94b6c8f6cf7576",
+    "msg": "5dc43d3522ce41d72a307a22a1721e9e12a4cec52c06e7ef141cb694d4bba85e",
+    "w_down": "c6df0dfd80cb2e2e84ec9890124b3497ea902cd7da4832595e32c22222c763ec",
+    "w_gain": "8ce59f1b09be86e13893ef7b38c97a12a6506bf88be6ab555cc391b8c4b1da75",
+    "w_forget": "b78bc3093e35143690b89234a956dd51ee3f2cbe2c5a6549a79c8cea046ce47a"
+   },
+   "outputs": {
+    "cat_ref": "0b5d2765420f64586b85c2f00266050aa1f09155dd96e614837080b60cabc85e",
+    "z_ref": "2b4253dbdb13cb000e1f1dab3f5f3f72767dcf6a5175364f2ed35d4f918cbddd",
+    "out_ref": "973de6931e132cc4172bacf58b482b61494edaa1ef21214c0ef0f3f3a3c87fa7",
+    "z_par": "b0b4eca13030760bf3f997fc7b4403c3d2975a3219927f489627672b26e908fd",
+    "out_par": "0d85453c0ede18ae95fbb97a6f561ac56299f52ee9ac738b24097d1a88a9973f",
+    "out_p2zr": "973de6931e132cc4172bacf58b482b61494edaa1ef21214c0ef0f3f3a3c87fa7",
+    "cat_par": "0b5d2765420f64586b85c2f00266050aa1f09155dd96e614837080b60cabc85e"
+   },
+   "pass": true
+  },
+  "t16": {
+   "mv_variant_exercised": "g_mv_bf16_k4608_t4_r1",
+   "G1_cat_byte_identical": {
+    "diff_bytes": 0,
+    "n_bytes": 294912
+   },
+   "G2_apply_byte_identical": {
+    "diff_bytes": 0,
+    "n_bytes": 147456
+   },
+   "G3_z_tolerance": {
+    "exact": 49,
+    "n": 1024,
+    "max_abs_diff": 8.106231689453125e-06,
+    "mean_abs_diff": 1.5360928955487907e-06
+   },
+   "G3_out_tolerance": {
+    "exact": 4665,
+    "n": 36864,
+    "max_abs_diff": 6.198883056640625e-06,
+    "mean_abs_diff": 5.308973288641205e-07
+   },
+   "fused_crosscheck_byte_identical": {
+    "diff_bytes": 0,
+    "n_bytes": 147456
+   },
+   "inputs": {
+    "cur": "87d9b07120abb10b8d4ae15f2c1955ab2f94b5b1501897ba3e27bdfb7c0d57da",
+    "msg": "87c31a35327c602505ac0cefd8dd4640cf5d55a59e5054d4b82725f8fc0b19a0",
+    "w_down": "32c3916b76dc0b2629c3af8a374d91447cbc608d6baff4fd5dfab3ce943a2d9a",
+    "w_gain": "a548c19a09aead79e4fa5cac4f0b8b787d610c996ddcd47f8568a19882c6580e",
+    "w_forget": "4dace9b5b60b344f269802e2c395c6c01f0279fc4fcff36f389c64e7342d00b3"
+   },
+   "outputs": {
+    "cat_ref": "d991b82f3fe3f204bbf511b00f314e59f8c5bba3ae253d94b0b4373e72bd3a32",
+    "z_ref": "f382c328956a341e1f1e7d1bb2333d4e7741b4b178463c07ead44a9e155f8c2b",
+    "out_ref": "850eed9b8abeda6916b12fb5219d762553f246468ef8288002af5d46a57550d0",
+    "z_par": "6ccaf4d549fba21a20f6fc0484ddfbd1b8a9a0bd365b5514a1a90923a84835de",
+    "out_par": "be811caff1526e082b15bd2cabe8467bbc540394d8d2f83276fa97cc41e93976",
+    "out_p2zr": "850eed9b8abeda6916b12fb5219d762553f246468ef8288002af5d46a57550d0",
+    "cat_par": "d991b82f3fe3f204bbf511b00f314e59f8c5bba3ae253d94b0b4373e72bd3a32"
+   },
+   "pass": true
+  }
+ },
+ "negative_controls_t1": {
+  "NC1_wdown_byte_12345_flip": {
+   "flip": "byte 12345 of w_down 0x3d -> 0x7d: the HIGH byte of bf16 element (row 1, elem 1564) - an exponent-bit flip, weight 0.07763671875 -> 2.6418406416225203e+37 (same byte as loop-ctrl-20261210 NC1)",
+   "teeth_z_base": {
+    "exact": 63,
+    "n": 64,
+    "max_abs_diff": 1.4077534995714737e+37,
+    "mean_abs_diff": 2.1996148430804277e+35
+   },
+   "teeth_out_base": {
+    "exact": 0,
+    "n": 2304,
+    "max_abs_diff": 6.923691034317017,
+    "mean_abs_diff": 1.586272311206004
+   },
+   "par_vs_base_z_on_flipped": {
+    "exact": 4,
+    "n": 64,
+    "max_abs_diff": 4.291534423828125e-06,
+    "mean_abs_diff": 1.2735836207866669e-06
+   },
+   "par_vs_base_out_on_flipped": {
+    "exact": 2304,
+    "n": 2304,
+    "max_abs_diff": 0.0,
+    "mean_abs_diff": 0.0
+   },
+   "note": "flipped row: z row 1 = -1.4077534995714737e+37, bit-identical in base and parallel arms (below the ulp at that magnitude); tanh saturation makes the ulp-level z difference invisible in out (2304/2304 exact). f64 reference dot: -1.4077535144267542e+37; f32 sequential: -1.4077534995714737e+37 - the emulator is computing correctly",
+   "pass": true
+  },
+  "NC2_pure_cur_no_zeroed_block": {
+   "mutation": "cur without the zeroed 4-block (eps-guard path reversed vs the main inputs)",
+   "teeth_out_base": {
+    "exact": 0,
+    "n": 2304,
+    "max_abs_diff": 8.492172718048096,
+    "mean_abs_diff": 1.8221993684382798
+   },
+   "par_vs_base_out": {
+    "exact": 249,
+    "n": 2304,
+    "max_abs_diff": 4.291534423828125e-06,
+    "mean_abs_diff": 5.956752475968743e-07
+   },
+   "par_vs_base_z": {
+    "exact": 5,
+    "n": 64,
+    "max_abs_diff": 7.62939453125e-06,
+    "mean_abs_diff": 1.6557751223444939e-06
+   },
+   "pass": true
+  }
+ },
+ "pass": true
+}
