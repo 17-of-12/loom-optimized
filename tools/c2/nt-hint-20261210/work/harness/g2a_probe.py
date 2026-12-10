@@ -43,6 +43,43 @@ RETRY_REPS = 1  # one retry per rep on transport failure only (a completed
                 # decode is never re-run: it is data, not noise)
 
 
+def _loom_paths(obj):
+    """Every `path` string in a loom model.json, wherever the schema puts it."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k == "path" and isinstance(v, str):
+                yield v
+            else:
+                yield from _loom_paths(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from _loom_paths(v)
+
+
+def resolve_program(model_json_path):
+    """The program file a model.json resolves to.
+
+    `mj["program"]` is how older packages spelled it; current ones (schema_version 1)
+    list programs under presets/services/variants, e.g. presets.chat.programs[0] ->
+    programs.source.inputs[0].path = "program/llm.loom", relative to the model.json.
+    Prefer llm.loom (the file deployments swap), else the first .loom path found.
+    """
+    try:
+        mj = json.load(open(model_json_path))
+        base = os.path.dirname(os.path.abspath(model_json_path))
+        direct = mj.get("program") if isinstance(mj.get("program"), str) else None
+        cands = [direct] if direct else list(_loom_paths(mj))
+        cands = [c for c in cands if isinstance(c, str) and c.endswith(".loom")]
+        cands.sort(key=lambda c: (os.path.basename(c) != "llm.loom", len(c)))
+        for c in cands:
+            p = c if os.path.isabs(c) else os.path.join(base, c)
+            if os.path.exists(p):
+                return p
+    except Exception:
+        pass
+    return None
+
+
 def sha_of_service_program():
     """Provenance: which program file the service's model package points at.
 
@@ -58,10 +95,12 @@ def sha_of_service_program():
         for a in cmd:
             if a.startswith("--model="):
                 doc = json.load(open(a[len("--model="):]))
-                mp = doc["model"]["path"]
-                mj = json.load(open(mp))
-                prog = mj.get("program") or (mj.get("programs") or [None])[0]
-                if isinstance(prog, str) and os.path.exists(prog):
+                mp = doc["model"] if isinstance(doc.get("model"), str) else \
+                    (doc.get("model") or {}).get("path")
+                if not mp:
+                    continue
+                prog = resolve_program(mp)
+                if prog:
                     h = __import__("hashlib").sha256()
                     with open(prog, "rb") as f:
                         for c in iter(lambda: f.read(1 << 20), b""):
