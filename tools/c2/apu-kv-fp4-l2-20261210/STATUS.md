@@ -1,96 +1,98 @@
-# apu-kv-fp4-l2-20261210 — fp4 KV served package + KL capture arms — STATUS (stopped at SMOKE)
+# apu-kv-fp4-l2-20261210 — fp4 KV served package + KL capture arms — STATUS (stopped at step 5: fp4 card-smoke registration hang)
 
-**2026-12-10.** Dispatched to build a SERVED fp4 KV package and both KL capture arms and prove
-them with a reduced-shape card smoke (with the 184k arm explicitly out of scope). The lane
-stopped at step 1 on the pre-registered stop condition.
+**2026-12-10.** Two dispatches on this campaign, same day:
 
-## Result: named refusal at SMOKE — the lane's completed result
+1. **Original dispatch — stopped at step 1** (patcher refusal, `records/smoke-refusal.json`).
+2. **Resumed dispatch (patcher fixed at inkling `ca28c2b`) — stopped at step 5**: both arms
+   built, identity and compile gates passed, the fp8 control card smoke **passed**, and the
+   fp4 card smoke **failed on a serve-time registration hang** — the pre-registered stop
+   condition ("The smoke is 3 min bounded; a failure is a stop — a compile failure, a
+   registration failure, a hang — paste it"). The 184k KL arm was not run, per the task.
 
-`inkling/bin/kl-patch-seq.py` (sha `0057f48b`, last touched 2026-11-25) **refuses the APU bench
-package**:
+## Phase 1 — the refusal (kept for the record)
 
-```
-patching programs
-  patched .../arm-fp8/program/llm.loom (3 hunks)
-  patched .../arm-fp8/program/storage.loom (2 hunks)
-  patched .../arm-fp8/program/prepare.loom (5 hunks)
-.../arm-fp8/program/control.loom: hunk 3 anchor occurs 0x (want 1)
-```
+`inkling/bin/kl-patch-seq.py` (sha `0057f48b`, 2026-11-25) refused the APU bench package on
+one anchor comment (`control.loom`, hunk 3: `// Sampling records follow...` vs the
+December draft-3 program's `// Sampling + draft_depth records...`); all 14 other anchors
+unique. Stopped per step 1. The inkling `ca28c2b` fix (copy_package symlink handling + the
+anchor adaptation) landed before the resumed dispatch; its selftest passed on the real
+package. Details: `records/smoke-refusal.json` and the git log of `inkling/bin/kl-patch-seq.py`.
 
-Task step 1: *"If the patcher refuses on this package, STOP and paste the refusal -- that is the
-result."* Stopped. Full evidence and characterization in `records/smoke-refusal.json`.
+## Phase 2 — resumed lane, results by step
 
-## The refusal, in one line
-
-The patcher's `@prepare_request` insertion anchor expects the comment
-`// Sampling records follow the 640-byte control header, one per resident row.` before
-`@bind_request`; the APU package (draft-capable Inkling-attnv2 set, deck runs draft_depth 3) has
-`// Sampling + draft_depth records follow ...` instead. One comment line of drift between a
-2026-11-25 tool and a December draft-3 program. Everything else is green:
-
-| file | anchors | |
+| step | result | record |
 |---|---|---|
-| program/llm.loom | 3/3 | OK |
-| program/storage.loom | 2/2 | OK |
-| program/prepare.loom | 5/5 | OK |
-| program/control.loom | 4/5 | hunk 3 (0-based) fails |
-| program/service.loom | 1/1 | OK |
+| 1 SMOKE: selftest + fresh fetch + both patcher builds | PASS (selftest hermetic PASS; rsync -a preserves the `parameter` symlink; both arms built; staged-sha readbacks match) | this file, §smoke |
+| 2 preflight bounds (4 programs × L1 geometry at 196,608 / pool 4,194,304) | PASS — no geometry change from the capture patch | `records/preflight-bounds.json` |
+| 3 instrument identity (capture patch byte-identical across arms; pair-diff invariant) | PASS | `records/instrument-identity.json` |
+| 4 compile, both arms, gfx1151 | PASS (arm-vs-source equivalence: 193/193 shared roots identical verdicts, 0 regressions; five files full-module verify; new `g_logits_capture` root-only TARGET/005 documented as tooling artifact) | `records/compile-fp8.md`, `records/compile-fp4.md` |
+| 5 card smoke, control arm (fp8) | **PASS** — full window 28 s; registration 12 s; 16-token generate rc=0; production restored + verified; dmesg delta 0 | `records/smoke-fp8.md` |
+| 5 card smoke, fp4 arm | **FAIL — registration hang** (stop) | `records/smoke-fp4.md` |
 
-The copy is not the cause (control.loom sha `ce213311...` local == remote readback). The fix
-path is a one-line anchor adaptation; its prerequisites were verified (all 10 other anchors
-unique; the inserted function's call target `@request_options` exists at control.loom:298; the
-service.loom anchor exists). It was **not applied**: the patch text is the object of the
-instrument-identity pre-registration (kl_build.sh verifies "identical patch text both arms"), and
-the task pre-registers refusal as the completed outcome.
+## The stop, in one line
+
+The fp4 arm's serve-time registration burns ~82 CPU-s (module compile/link) and then
+**blocks at zero CPU** with the server up and `/health` reporting 503
+`No model is ready for HTTP inference. See /v1/status.` — deterministically, in two
+independent bounded windows (300 s smoke + 600 s diagnostic), while the identical
+procedure registers the fp8 control arm in 12 s and production re-registers cleanly
+between the fp4 windows. Stale cache/lock ruled out (`~/.cache/loom` untouched since
+Dec 3, 24 K). Full verbatim evidence: `records/smoke-fp4.md`.
 
 ## State of the world at stop
 
-- **Nothing was served, compiled, deployed, or staged.** No drop-in was created on strix-play
-  (its `.d` dir is empty); the bench unit `loom-serve-apu` is `active` with program sha
-  `c8ab834b...` re-read, `/v1/models` non-empty on :8402, :8405 not responding. The restore
-  obligation is satisfied trivially: the host was read-only.
-- No 184k corpus run (corpus not staged; local sha `030644e7...` verified against the pinned
-  corpus). No deck change. No casper/R9700 involvement.
-- Scratch: `work/pkg-fp8` (full package copy, 18 GB weights included), `work/arm-fp8` (half-
-  patched artifact of the refused run — scratch only, rebuild attempts fail-closed on it).
+- **Production APU serve fully restored and verified** (after each window):
+  `loom-serve-apu` active (MainPID 1219275, NRestarts=0), `loom-pool-guard-apu` active,
+  `/health` ok, 16-token generate rc=0 on `inkling-apu-pool64-d3-rebased`, no gpu/amdgpu/kfd
+  dmesg lines, no loose `loom-serve` process. Program sha `c8ab834b…` serving.
+- Staged on the APU (kept for follow-up): `/home/austinsr/models/Inkling-apu-smoke-arm-fp8/`,
+  `/home/austinsr/models/Inkling-apu-smoke-arm-fp4/` (with `smoke-serve.log`,
+  `diag-arm-fp4.log`), `/home/austinsr/loom-decks/inkling-apu-smoke-arm-fp{8,4}.json`
+  (smoke decks = production deck with only name + model.path changed).
+- Scratch (worktree, gitignored): `work/pkg-fp8`, `work/pkg-fp4`, `work/arm-fp8`,
+  `work/arm-fp4` (each 18 G incl. weights), `work/compile-fp{8,4}` (sweep verdicts + hsaco).
+- No 184k corpus run. No production deck/unit change at any point (smoke decks are
+  separate files, never referenced by any unit).
 
-## For the follow-up lane
+## For the follow-up lane (investigating the fp4 registration hang)
 
-1. Land the one-line patcher fix in inkling (anchor comment → `Sampling + draft_depth records`,
-   kept in the replacement text) and re-pin it here with a sha.
-2. Re-run this lane unchanged; every later step (pkg-fp4, preflight, arms, identity, compile,
-   card smoke) was pre-validated for this package:
-   - fp4 program+storage pair's static gate: `tools/c2/apu-kv-fp4-deck-20261209/records/gate-fp4v-own-vs-pair-storage.json`
-     (program `54d9c836...`, storage `697d1256...`, deck rows 4 / 196,608 / pool 4,194,304 → **pass**).
-   - fp4 arena arithmetic for the record: 1104 B/record = 528 B K half + 576 B V half; 8
-     pair-records/position (one per layer) vs fp8's 16 planes × 1024 B = 16,384 B/position;
-     the deck's 4 rows × 196,608 positions need 4 × 196,608 × 8,832 = 6,945,767,424 B
-     (6.46875 GiB) in fp4 vs 4 × 196,608 × 16,384 = 12,884,901,888 B (exactly 12 GiB) in fp8;
-     the pool arena at 64 GiB (pool = 68,719,476,736 / 16,384 = 4,194,304 positions, which is
-     what fills the 64 GiB in fp8 — the "pool64" of the package name) is 4,194,304 × 8 × 1104 =
-     37,044,092,928 B (exactly 34.5 GiB) in fp4, declared by `storage.f4e2m1-pair.loom`.
-   - fp4 program compiled for gfx1151 under SDK 0.3.0: `tools/c2/apu-kv-fp4v-20261209/records/compile-fp4v.md`.
-   - capture row size 800,256 B = 200,064 f32 logits (VOCAB 200,058 + 6 padding written -inf),
-     from the patcher's own constants — the row the step-5 probe must return.
+1. **`/v1/status` during registration** — the 503 body points there; it was not sampled in
+   either window (the diagnostic polled `/health` only). One bounded window with
+   `/v1/status` sampling every ~10 s will name the registration stage that blocks.
+2. The 82-CPU-s burst is consistent with module compilation finishing early; the block is
+   after that — candidate stages: device-side storage/arena init for the fp4 geometry,
+   pool allocation, or weight preparation. The fp4v lane never ran this program through a
+   serve registration (4 kernels root-only + static L1 gates), so this is the program's
+   first serve-time exercise.
+3. The exact deck geometry (rows 4 × context 196,608, 64 GiB elastic, pool kv=4,194,304)
+   statically passes: `tools/c2/apu-kv-fp4-deck-20261209/records/gate-fp4v-own-vs-pair-storage.json`.
+4. Harness note for any re-run: the smoke script must treat the in-registration **503**
+   as "still preparing" (the 0.3.0 server logs `ready` at bind, before registration
+   completes; `curl -f` counts 503 as failure — the fp8 arm's 12 s registration hid this).
 
 ## Friction
 
-- `kl-patch-seq.py`'s hunk indices in its refusal message are 0-based while the failure is in a
-  hunk named `h4` in source — the first read-back of "hunk 3" pointed at the wrong anchor until
-  the list order was checked. Refusal messages should name the hunk's role.
-- The patcher crashes in `copy_package` (IsADirectoryError) on a `parameter` entry that is a
-  directory-within-a-directory rather than refusing cleanly; a symlink-to-dir in the source
-  package is unsupported by `copy_package` in either direction (dangling symlink →
-  FileNotFoundError on `getsize`).
-- The APU package's `parameter` symlink targets an 18 GB directory that model.json does not
-  reference — copying the "package" faithfully means copying 36 GB for a 1 KB of card-relevant
-  content.
-
-## Pre-existing findings
-
-- The 2026-11-25 capture patcher predates the December attnv2/d3 program line; any future
-  capture lane on a draft-capable APU package hits the same one-line anchor refusal. The Qwen
-  port (KL-CAPTURE-NOTES.md) has the same class of tooling drift risk on program renames.
-- `work/arm-fp8` (half-patched) is left in scratch by the fail-closed refusal; the patcher gives
-  no guidance that the dst of a refused build is to be removed before re-running (it will refuse
-  on the existing dst).
+- **loom-serve 0.3.0 health semantics**: `{"event":"ready","models":1}` is written at
+  listener bind, *before* registration finishes; `/health` returns 503
+  `loom_route_error` ("No model is ready… See /v1/status") during registration. Any
+  health-polling harness must branch on the status code, not on `curl -f`. The first fp4
+  smoke's 300 s of "no health" was 300 s of this 503, which my script misread as failure
+  and stopped on — before the diagnostic window revealed the zero-CPU block.
+- **APU unit control needs sudo** from the austinsr ssh session (polkit):
+  `systemctl stop loom-serve-apu` fails with "Access denied… interactive authentication"
+  unless prefixed with `sudo`. Passwordless sudo is available. The first smoke run lost
+  its phase-1 stop to this.
+- **Root-only `loom-compile` is not a faithful compile gate for this program** — the live
+  production baseline's own `g_ink_concat_rms` fails root-only (SUBRANGE/009) while
+  serving daily; command-program roots are refused (`loomc_cmd_program_product_build`).
+  The step-4 "compile with loom-compile" requirement was met with a full-module
+  text→bytecode verify plus a per-root arm-vs-source equivalence sweep; the true
+  serve-time compile verdict can only come from a serve window (the smoke).
+- `loom-format --check` is a canonical-**formatting** check (all production program files
+  are non-canonical, rc=1); module verification is the text→bytecode conversion
+  ("the complete module is verified before output is written").
+- Pre-registration sha discipline: three sha values carried from the pre-registration
+  into draft records were wrong (fp4 source program `73d197a9…` → actual
+  `54d9c836…`, confirmed by the committed fp4v lane records; both arm-fp8 values →
+  actual `905e2742…`/`5ca4b9c6…`). Machine-generated records (sweep JSON, preflight
+  JSON) were correct throughout. Shas belong in records only after a read-back.
