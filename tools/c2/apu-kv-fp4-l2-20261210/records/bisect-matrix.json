@@ -1,0 +1,108 @@
+{
+  "lane": "apu-kv-fp4-l2-20261210",
+  "record": "bisect-program-vs-storage",
+  "date": "2026-12-10",
+  "host": "strix-play (192.168.6.143), apu, iGPU 0000:c5:00.0",
+  "served_by": "loose loom-serve --listen=0.0.0.0:8402 (unit stopped, one instance, drop-in 0 bytes, pool-guard inert)",
+  "caps": "160s serve / 150s generate / 40min card / 5s status poll / 2+ CPU samples",
+  "cpu_ticks_unit": "100 Hz, utime+stime of loom-serve process (pgrep -x loom-serve)",
+  "cells": {
+    "a": {
+      "arm": "/home/austinsr/models/Inkling-apu-smoke-arm-fp8",
+      "pair": "fp8 program + fp8 storage",
+      "llm_sha256": "905e27429a250470a479c2818203e1f69efe24be2b0edaa2874e456acde91819",
+      "storage_sha256": "5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793",
+      "station_reached": "reg=ready at t=13s (run 2); 16-token generate rc=0",
+      "cpu_delta_ticks": "0 -> 8259 by ready (82.6 CPU-s in 13-14s wall)",
+      "gpu_fault": false,
+      "verdict": "baseline healthy"
+    },
+    "b": {
+      "arm": "/home/austinsr/models/Inkling-apu-smoke-arm-fp4",
+      "pair": "fp4 program + fp4 storage",
+      "llm_sha256": "e13ed2b8fed77bdd0b9f452d001b132c308a151be450f5dcd50eddaaf3fad235",
+      "storage_sha256": "a12a4001ae3dc72a5f46593a69cde903df3ff7f3f0a881dd67fcf032ec1117a5",
+      "station_reached": "reg=FAILED at t=14s (compilation.errors=886, all TARGET/059 pool_arg rejections)",
+      "status_progression": "t=4 preparing -> t=14 failed; /health 503 for full 160s window",
+      "cpu_delta_ticks": "0 -> 2245 (t=4) -> 6847 (t=14) -> 6849 (t=155); flat 68.5s->68.5s over last 141s",
+      "error_first": {
+        "location": "llm.loom:42549:3",
+        "code": "TARGET/059",
+        "message": "target 'amdgpu-rdna3-5' export 'g_ink_sconv1_dyn_kv_prep_store' config 'amdgpu.rdna3_5.core' rejected 'index.assume' in '@g_ink_sconv1_dyn_kv_prep_store': predicate 'range' on 'pool_arg' requires range [16, 4194304] but known facts prove range [5315552, 5315552]"
+      },
+      "rejections": {
+        "count": 886,
+        "kernels_named": [
+          "g_ink_sconv1_dyn_kv_prep_store (42549)",
+          "g_ink_kv_prep_store (44556)",
+          "g_ink_attn_split_span_q1 (45811)",
+          "g_ink_attn_split_span_q2 (46495)",
+          "g_ink_attn_split_span_q4 (47594)"
+        ],
+        "required_range": "[16, 4194304] or [1, 4194304]",
+        "proven_range": "[5315552, 5315552]"
+      },
+      "hang_capture": {
+        "threads": 13,
+        "states": "12x S/futex_do_wait (idle pool); 1x S/kfd_wait_on_events (IREE device poll)",
+        "d_state": 0,
+        "gpu_journal_lines": 0,
+        "artifact": "work/bisect/cell-b/hang/"
+      },
+      "gpu_fault": false,
+      "verdict": "deterministic registration REJECTION at serve-time config materialization; server parks in failed state (no hang)"
+    },
+    "c": {
+      "arm": "/home/austinsr/models/Inkling-apu-bisect-c-fp4prog-fp8stor",
+      "pair": "fp4 program + fp8 storage",
+      "llm_sha256": "e13ed2b8fed77bdd0b9f452d001b132c308a151be450f5dcd50eddaaf3fad235",
+      "storage_sha256": "5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793",
+      "deck": "/home/austinsr/loom-decks/inkling-apu-bisect-c.json (d8a7dcd941195266b833738f203c13f1a6a722249757044364f2990831003c69)",
+      "station_reached": "reg=ready at t=13s; first 16-token generate -> server closed (rc=52) -> GPU wedge",
+      "cpu_delta_ticks": "0 -> 2278 (t=3) -> 9106 (t=13)",
+      "gpu_fault": {
+        "at": "2026-12-10 12:16:17 -05:00",
+        "iree": "driver_failure status=DATA_LOSS(15) message=\"gpu.event_wait\"",
+        "kernel": "sq_intr error (x7) -> GPU reset succeeded -> device wedged, but recovered through reset -> *ERROR* Failed to initialize parser -125",
+        "after_reset": "0 amdgpu lines in journal/dmesg since; production re-registered 12:16:30, verify generate rc=0 at 12:16:32 and again 12:24:49"
+      },
+      "verdict": "fp4 program REGISTERS against fp8 storage (pool_arg materialized 4194304, in range); mismatched pair wedges iGPU on first inference"
+    },
+    "d": {
+      "arm": "/home/austinsr/models/Inkling-apu-bisect-d-fp8prog-fp4stor",
+      "pair": "fp8 program + fp4 storage",
+      "llm_sha256": "905e27429a250470a479c2818203e1f69efe24be2b0edaa2874e456acde91819",
+      "storage_sha256": "a12a4001ae3dc72a5f46593a69cde903df3ff7f3f0a881dd67fcf032ec1117a5",
+      "deck": "/home/austinsr/loom-decks/inkling-apu-bisect-d.json (4c23b4ef694f462b2f5c3f895c98428c66a46b65769d3c380f9d1948988b50b9)",
+      "station_reached": "NOT RUN — GPU-fault boundary (trap 46 / task: stop if GPU errors in dmesg) fired after cell c",
+      "predicted_from_b_c": "same TARGET/059 reg=failed at t~14s: cell c proves the fp4 program's range [16,4194304] is satisfied by fp8 storage (materialized 4194304), so 5315552 is derived from the fp4 storage geometry; the production fp8 program carries the same pool assume at 8 sites"
+    }
+  },
+  "production_baseline": {
+    "model": "inkling-apu-pool64-d3-rebased",
+    "llm_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "health_ok_before": true,
+    "restore_verified": "P6 after every cell: drop-in 0 bytes, unit+guard active, health ok, sha, /v1/models, 16-token generate rc=0",
+    "final_state": "active, health ok, second verify generate rc=0 (12:24:49), GPU stable (0 amdgpu error lines after 12:16:18)"
+  },
+  "card_time": {
+    "serve_seconds_total": "a:14 + a2:14 + b:160 + c:~99 = ~287s",
+    "cap_seconds": 2400,
+    "status_polls_b": 31,
+    "status_polls_c": 3
+  },
+  "key_numbers": {
+    "deck_pool": 4194304,
+    "program_pool_assume": "[16, 4194304] (kv_prep_store kernels) / [1, 4194304] (split_span kernels); 8+ sites in both arms' llm.loom and in production llm.loom",
+    "materialized_pool_arg_fp8_storage": 4194304,
+    "materialized_pool_arg_fp4_storage": 5315552,
+    "fp4_pos_bytes": 1104,
+    "fp4_arena_bytes_declared": 37044092928,
+    "fp4_arena_bytes_as_records": "37044092928 / 8832 B/record = 4194304 records (storage header: 'one record per position', 8 regions)",
+    "5315552_records_x_8832B": 46946955264,
+    "arena_inconsistency": "materialized pool 5315552 would need 46.95 GB > 37.04 GB declared arena (by 9.90 GB)",
+    "5315552_derivation": "NOT FOUND in repo, not a literal in llm.loom or storage.loom, not in hrx-loom 0.3.0 python package (compiler DSL only); produced by native serve-time materializer (loom-serve/libloomc.so); ratio to deck pool 5315552/4194304 = 166111/131072"
+  },
+  "artifacts": "work/bisect/cell-{a,b,c}/ (poll.tsv, status/, progress.*, serve.log, journal-gpu.txt, cell.log, hang/ for b), work/bisect/run_cell.sh, work/bisect/remote-*.sh",
+  "run_cell_sha256": "8290217179bb00a407a633ba0d74af339c3405e7a859f454a8a31e55f1058cdc"
+}
