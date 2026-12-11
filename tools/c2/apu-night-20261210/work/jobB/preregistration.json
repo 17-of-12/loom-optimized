@@ -1,0 +1,101 @@
+{
+ "analysis": {
+  "computes": [
+   "per-round paired ratio (primary metric, mean of 4 rows) and every row-level ratio",
+   "median/quartiles/min/max of the paired ratios",
+   "sign counts + exact two-sided binomial p",
+   "within-arm spread",
+   "dropped-pair reasons (sha mismatch, unequal completion_tokens, failed arm)"
+  ],
+  "script": "apu-night-20261210/work/jobB/analyze_paired.py",
+  "script_sha": "a044ba315081ca41f8244409c2fe02daf57049d47b0daff4b2e560ac3fa30d15"
+ },
+ "baseline": {
+  "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+  "guard_unit": "loom-pool-guard-apu",
+  "listen": ":8402",
+  "memory_bytes": "64gib",
+  "package": "/home/austinsr/models/Inkling-attnv2-pool64",
+  "program_sha": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "served_model_id": "inkling-apu-pool64-d3-rebased",
+  "storage_sha": "5133094f (paired, unmodified \u2014 the variant is a program-only edit of c8ab834b, so the pair cannot go mismatched under trap 46)",
+  "unit": "loom-serve-apu"
+ },
+ "campaign": "tools/c2/apu-night-20261210",
+ "date_utc": "2026-12-11T02:57:35+00:00",
+ "decision_rule": {
+  "floor": 0.025,
+  "floor_source": "trap 21: within-session repeatability ~2.5 % (the task fixes the floor at 2.5 %)",
+  "keep_min_paired_improvement": 0.02,
+  "sign_agreement_min_pairs": 12,
+  "text": "paired median improvement >= +2 % AND >= 12/16 rounds in the same direction (exact two-sided binomial p reported) -> KEEP; |median| <= floor -> INCONCLUSIVE; otherwise the sign is reported with its p. A null is a result, not a re-run."
+ },
+ "job": "B \u2014 measure the parallel loop_ctrl fusion (loop-ctrl-par-20261210) on the card",
+ "job_a_cross_reference": {
+  "records": "apu-night-20261210/work/jobA",
+  "summary": "Job A (the fp4 pool_arg divisor fix) ran first in this session: work/jobA/fp4-arm-night (registration ready at t=16 s, one real completion on the arm, restore verified). It is a different package and does not share a card with this window's arms beyond the same host."
+ },
+ "metric": {
+  "primary": "decode ms/token per row = (wall_s - ttft_s) / completion_tokens, one value per row; the pair statistic is the mean over the 4 rows, and all row-level paired ratios are also reported",
+  "secondary": "aggregate tok/s for the whole 4-row window (total completion tokens / window_s)",
+  "why": "wall_s alone lets prefill move the verdict (the apu-bench-20261210 partB lesson), so decode-only is derived from the streamed ttft"
+ },
+ "protocol": {
+  "card_time_limit_min": 60,
+  "order": "alternated: odd rounds base-first, even rounds variant-first (order is recorded per round so the analyzer can show any order effect)",
+  "pairing": "adjacent \u2014 the two arms are measured back-to-back inside one round",
+  "pairs_per_variant": 16,
+  "per_switch_verify": "every cycle re-reads the package program sha, the unit state, the health latency and the guard unit state before probing, and refuses to touch an unregistered program",
+  "remote_stage": "/home/austinsr/loom-night-20261210",
+  "rounds_file_local": "rounds.jsonl",
+  "rounds_file_remote": "/home/austinsr/loom-night-20261210/jobB-window/rounds.jsonl"
+ },
+ "self_sha": "a5bc6cedac08a146975b234bc65360f4f033c7be483ff68eb3a129714ddfb1c2",
+ "variant": {
+  "compile": {
+   "hsaco": "compile/ctrlpar-gfx1151.hsaco",
+   "hsaco_sha": "a5990b8fd628544e3b86d1eba0e3275ada09569c73e09b6a496eb41644e337be",
+   "sdk": "hrx_loom 0.3.0 (/home/austinsr/loom-0.3.0/.venv/bin/loom-compile)",
+   "status": "OK (0 errors) \u2014 the whole program parses and the changed kernel compiles; the serve itself is the end-to-end registration proof",
+   "target": "amdgpu:gfx1151"
+  },
+  "derived_by": {
+   "from_program_sha": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "generator": "apu-night-20261210/work/jobB/make_ctrl_par.py",
+   "generator_sha": "9282876f38b745692b2c2f5ad2aa97c973a04d664a4632c5b88414fe8f0df5ad",
+   "kernel_source": "../../../loop-ctrl-par-20261210/work/kernels/ctrl_par.kern.loom",
+   "kernel_source_sha": "d01823342822dbbaae6db108713f2c65e6d4468544621c2378d6d287ccb8c9d2",
+   "rewrite": "48 non-gemm branches: S1 concat_rms x3 + S2 mv x3 -> g_ink_ctrl_par x3; S3 apply/apply_lv kept verbatim (144 par launches, 144+72 apply sites untouched, 144+144+144 concat/mv sites removed)"
+  },
+  "l1": {
+   "identity": "the g_ink_ctrl_par block in this program is byte-identical to the source that record measured (the generator verifies it and prints the block sha); a fresh bridge re-run was traded against card-window time \u2014 see NOTES.md",
+   "measured": {
+    "apply_byte_identical": true,
+    "cat_byte_identical": true,
+    "negative_controls": "NC1 (w_down byte flip) and NC2 (pure cur, no zeroed block) both bit in the record",
+    "t16_max_abs_delta_z": 8.1097412109375e-06,
+    "t1_max_abs_delta_out": 3.159046173095703e-06,
+    "t1_max_abs_delta_z": 4.291534423828125e-06
+   },
+   "record": "loop-ctrl-par-20261210/records/l1-gate.json",
+   "tolerance": 1e-05
+  },
+  "name": "ctrlpar",
+  "program_file": "apu-night-20261210/work/jobB/llm_ctrl_par.loom",
+  "program_sha": "a9f221916bb8161cd4b99e108c98229874e365ee645adfafc31d2ad7ecbb211b"
+ },
+ "workload": {
+  "budget_check": "32 tokens x 4 rows = 128 tokens per measurement; a full window (16 pairs x 2 arms) is ~32 serve cycles + 32 probes inside the 60-minute card limit (measured cycle cost in Job A: stop 1 s, start+health 12-16 s)",
+  "depth_tokens_per_row": 32,
+  "prompt": "Name four things a kernel author checks before publishing a measured number, in one short numbered list.",
+  "prompt_sha": "e78c729f5e7fa6eb8ab190c0873aff1d7fb30b635d68947180538d947162ee84",
+  "rows": 4,
+  "seed_base": 20261211,
+  "shape": "4 concurrent streaming requests released together behind a thread barrier \u2014 the deck's own shape (max_sessions 4, draft_depth 3); the row prompts differ by a [rN] prefix so no row is served from another row's prefix cache",
+  "temperature": 0.0
+ },
+ "worktree": {
+  "branch": "bench2/apu-night-20261210",
+  "path": "/home/austinsr/wt/bench2"
+ }
+}
