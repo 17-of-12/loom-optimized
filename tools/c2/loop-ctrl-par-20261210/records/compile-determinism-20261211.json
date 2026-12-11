@@ -1,0 +1,56 @@
+{
+ "campaign": "loop-ctrl-par-20261210",
+ "task": "L5 (investigation 2a4b5ccb-9f17-4430-8529-24516d312ada): prove max_subgroups_per_simd is deterministic and give the record a ground-truth path that carries it",
+ "date": "2026-12-11",
+ "root_cause": "record extraction, not the SDK. The record's `resources` block was hand-transcribed from raw `--compile-report=details` reports that were never committed, and the transcription dropped the max_subgroups_per_simd line, so it read null. The field is populated by loom-compile in target_resources of BOTH summary and details reports, with no extra flag or env var, in the pinned 0.2.0 compiler and in 0.3.0, on host-side codegen only (no serve, no device): it is derived at compile time, not serve time. Commit 1dabaff had already repopulated the value (16) in the record; this record binds the raw reports and a fail-closed extractor so the field cannot silently drop again.",
+ "compiler": "/home/austinsr/loom/.venv/bin/loom-compile (hrx-loom 0.2.0, the pin named in records/compile.json)",
+ "command": "loom-compile <module>.loom --target=amdgpu:<gfx1151|gfx1201> --format=amdgpu-hsaco --output=<mod>-<tgt>.hsaco --compile-report=details --compile-report-output=<mod>-<tgt>.report.json   (full module, no --root; the exact command of records/compile.json)",
+ "sources": {
+  "base": "work/kernels/ctrl_chain.loom (4 kernels)",
+  "fused": "work/kernels/ctrl_full.loom (5 kernels)",
+  "par": "work/kernels/ctrl_par.loom (3 kernels: apply, par, par_cat)"
+ },
+ "determinism_proof": {
+  "method": "two full recompiles (3 modules x 2 targets each) a minute apart, same command, same sources; then per-field comparison of all 24 report entries",
+  "run1_first_artifact_utc_offset": "2026-12-11 02:34:01 -0500",
+  "run2_first_artifact_utc_offset": "2026-12-11 02:35:02 -0500 (61 s later)",
+  "hsaco_sha256": {
+   "note": "all six identical in run1 and run2, and equal to records/compile.json hsaco_sha256",
+   "base-gfx1151": "d76587b3b3d77254e96afba9f5467a3393a53cfa2d26372dc61cd20122527eca",
+   "base-gfx1201": "c8c60f2f0c8037f709a1a14252d1e3801957b9363568d290653af977172bfaf7",
+   "fused-gfx1151": "982fb72c2fe0f3ccdfdffeb77a3c50de36259e8e0ce2312e41fc4de2e02cf02c",
+   "fused-gfx1201": "6d78b1d4967c6be1234c29856c028bec22164d6c7e64a0ed98a414543cf2dd7b",
+   "par-gfx1151": "23bc4450bcb0414d6d8664bdd6eb6fdff0502eed926d2829ea5c142da7fb5d55",
+   "par-gfx1201": "2a1f41e12c3f2aa8993f9f923c8201cbec26f9d5bc69bd2b625a32c0ef4d0743"
+  },
+  "report_json_sha256": {
+   "note": "run1 and run2 reports are byte-identical (same sha per artifact); the run-1 files are the committed ground truth under records/compile-reports/",
+   "base-gfx1151": "9211656d4dd123af487edf53804227578eccf8ea273e9f82a9e10ad6ec89666d",
+   "base-gfx1201": "b8a1bf4420897214975fe8c4732b65301ec98a195fdb5a2b22b7b95cba64c0a4",
+   "fused-gfx1151": "6d0d99e4b8c5708dae1d0c58a865f1235481c58734da0d0aed15f141a1ff764f",
+   "fused-gfx1201": "335e71cb91407f78eac788119a82b3c4321a0705f08f0cf83384a2be031a63e7",
+   "par-gfx1151": "bf4b24cb24e5a067eb09d149c88adb579f156129499de06174a5e8a748716ee5",
+   "par-gfx1201": "b3765faa016ad650edb46df136dd331d0813bf03cdd1faca85491ab67528a77a"
+  },
+  "field_comparison": {
+   "fields_per_entry": 12,
+   "entries": 24,
+   "run1_vs_run2_differences": 0,
+   "null_values_in_either_run": 0,
+   "record_vs_run1_differences": 0,
+   "distinct_max_subgroups_per_simd_values": [16]
+  }
+ },
+ "sdk_behaviour_probes": {
+  "0.2.0_details": "field present, =16 (records/compile-reports/)",
+  "0.2.0_summary": "field present in target_resources of the summary report (=16) -- not gated on details mode",
+  "0.3.0_details": "field present, =16; HSACO byte-identical to the 0.2.0 artifact (same sha256)",
+  "no_report_flag": "no report file is emitted at all; there is no mode where the report exists and the field is null",
+  "extra_flags_or_env": "none required; the probes used exactly the record's command"
+ },
+ "record_path": {
+  "raw_reports": "records/compile-reports/*.report.json (+ matching .hsaco, shas above)",
+  "extractor": "work/extract_resources.py -- derives records/compile.json `resources` from the raw reports with a fixed 13-field key list, fail-closed on any missing/null field; `--check` exits 1 on drift",
+  "record_update": "records/compile.json gains `resources_source`; all 14 existing resource blocks are byte-unchanged (values verified equal to the raw reports)"
+ }
+}
