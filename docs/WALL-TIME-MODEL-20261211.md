@@ -1,153 +1,84 @@
-# WALL-TIME-MODEL-20261211 — what predicts wall time on gfx1151 (L6 synthesis)
+# WALL-TIME-MODEL-20261211 — why cutting instructions did not cut time (L5 synthesis)
 
-Read-only synthesis of the five closed directions and the two wins. No new measurement, no card, no service:
-every figure is read back from a committed record (§0). Where the dispatch brief's table and the record
-disagree, the record wins and the difference is named. Two of the seven directions were measured on
-gfx1201/casper; those rows are labelled, because part transferability is itself part of the answer (§5.3).
+Read-only: no card, no service, no kernel change, one document. Every figure is read back from a committed record (§0); where the dispatch brief and a record disagree the record wins and the gap is named. Two rows are gfx1201/casper measurements and are labelled — part transferability is part of the answer (§7.3). This revision supersedes the 2026-12-11 02:26 draft: it adds the C1 prediction (§6) and corrects that draft's S52 instruction pair ("1,406 → 1,761", unbacked) to the committed reports (1,068 → 1,385, `tools/c2/apu-spanl1-lds-20261203/{base,patched_a}.report.json`).
 
 ## 0. Records used (key → path → part)
 
-- **GGM** `tools/c2/apu-ggu-window-20261209/` (`RESULT.md`, `records/instr-mix.json`, `results/decision.json`, `compile/base.m128i.report.json`) — gfx1151
-- **M16** `inkling:kernel-autotune/RESULTS.md` §46 + `tools/c2/moe16-win-20261127/evidence/results.json` — gfx1201
-- **LCP** `tools/c2/apu-night-20261210/records/jobB-card-window.json`; `tools/c2/loop-ctrl-par-20261210/records/{census,compile,ERRATUM-20261211}` — gfx1151
-- **NTH** `tools/c2/nt-hint-20261210/records/RESULT.md` (+ `results/verdict.json`) — gfx1201 · **SPL** `tools/c2/apu-splitctx-20261210/` (`FINDINGS.md`, `records/{emulator-table,tick-span}.json`) — gfx1151 preset
-- **S52** `tools/c2/apu-spanl1-lds-20261203/` (`REPORT.md`, `data/bar-decision.json`, `base.report.json`, `patched_a.report.json`) — gfx1151 · **S53** `tools/c2/apu-rebase-batch-20261206/` (`REPORT.md`, `analyze.py`, `onbox/results/20261207T012038Z/runs.jsonl`) — gfx1151
-- **AT** `docs/APU-TIMING-20261202.md` (launch census, µs/launch microbench, §5 fusion arithmetic, §5 V2) — gfx1151 · **AP** `tools/c2/apu-profile-20261202/reports/REPORT-20261201.md` (§3 latency model, §5 register table) — gfx1151
-- **SC** `tools/c2/apu-scaling-20261203/REPORT.md` (§8 M-curve, §9) — gfx1151 · **E45** `inkling:kernel-autotune/RESULTS.md` §45 (+ `docs/DECODE-ATTN-BOTTLENECK.md:58`, 640 GB/s peak) — gfx1201
-- **BA** `tools/c2/byte-accounting/` (`account.py`, `verify_program.py`) · **RL** `bench/roofline-inkling-strix-halo.json` · **PS** `docs/PROFILE-STATIC.md` · **MT** `docs/MCP-TOOLING-AUDIT.md` · **HC** `docs/HANDOFF-CURRENT.md` (counter families) · **C2R** `tools/c2/c2-route-20261210/REPORT.md` · **O50** `lean-kernel:docs/50-OPEN-ITEMS.md` rows 96–97
+**GGM** `loom-optimized:tools/c2/apu-ggu-window-20261209/` (`RESULT.md`, `records/instr-mix.json`, `results/decision.json`, `PREDICTION.md`, `PREREGISTRATION.md:215`) — gfx1151. The brief cites "`inkling:kernel-autotune/RESULTS.md` rows 96-97": rows 96-97 exist in `lean-kernel:docs/50-OPEN-ITEMS.md` (96 = tile2's `−1.06 %`, no committed record; 97 = a shape brief whose whole axis was retired) and they point at this window; inkling RESULTS has no rows 96/97 for this axis.
 
-## 1. Evidence table — the axis moved, and what the wall did
+**M16** inkling §46 + `tools/c2/moe16-win-20261127/evidence/results.json` — gfx1201. **E45** inkling §45 + `docs/DECODE-ATTN-BOTTLENECK.md:58` (640 GB/s peak) — gfx1201. **LCP** `tools/c2/apu-night-20261210/records/jobB-card-window.json` + `REPORT.md` + `tools/c2/loop-ctrl-par-20261210/records/{census.json,ERRATUM-20261211.md}` — gfx1151. **NTH** `tools/c2/nt-hint-20261210/records/RESULT.md` (+ `results/verdict.json`) — gfx1201. **SPL** `tools/c2/apu-splitctx-20261210/FINDINGS.md` (+ `records/{emulator-table,tick-span}.json`) — gfx1151 preset.
 
-| direction | axis it moved (measured) | wall Δ (record statistic) | attribution in one line |
+**S52** inkling §52 + `tools/c2/apu-spanl1-lds-20261203/` (`REPORT.md:17-18`, `data/bar-decision.json`, `base.report.json`, `patched_a.report.json`). **S53** inkling §53 + `tools/c2/apu-rebase-batch-20261206/` (`REPORT.md`, `onbox/results/20261207T012038Z/runs.jsonl`). **C1** `tools/c2/c1-relbias-20261210/` (`NOTES.md`, `records/{emulator-cost,abi-wiring,l1-matrix,pre-registration}-20261211.json`) + `tools/c2/apu-windows-20261211/REPORT.md` — gfx1151.
+
+Instruments: **AT** `docs/APU-TIMING-20261202.md` (launch census, µs/launch microbench, §0 correction, §5) · **AP** `tools/c2/apu-profile-20261202/reports/REPORT-20261201.md` (§3 latency model :45-53, §5 :69) · **RL** `bench/roofline-inkling-strix-halo.json` · **BA** `tools/c2/byte-accounting/` · **PS** `docs/PROFILE-STATIC.md` · **SC** `tools/c2/apu-scaling-20261203/REPORT.md` §8 · **HC** `docs/HANDOFF-CURRENT.md:36` · **MT** `docs/MCP-TOOLING-AUDIT.md` · **C2R** `tools/c2/c2-route-20261210/REPORT.md` · **O50** `lean-kernel:docs/50-OPEN-ITEMS.md`.
+
+## 1. The model, stated before the evidence
+
+For one step, `wall ≈ Σ_kernels max(bytes_k / BW(k), issue_k / ISSUE) + F_k`, where `bytes_k` is what that kernel must move and `BW(k)` is the rate the **serving tier can deliver to that kernel** — capped by in-flight bytes per CU ÷ latency (`AP` §3: 10 subgroups × ~2 cache lines ≈ 2.5 KB → 30-90 GB/s against the 228 GB/s ceiling `RL` uses) and by residency (`max/resident_subgroups_per_simd`, compile report); `issue_k` is what *that* kernel must issue (1 instr/cycle/SIMD); `F_k` is per-dispatch device service (~3 µs, `AT` §2) plus per-tile fixed cost. **An instruction cut reaches the wall only if it changes `bytes_k`, or if the kernel already runs at its deliverable rate so the issue pole binds (`E45`), or if it removes a dispatch.** Everything else is latency-hidden. All five closures, both wins and the one priced ALU case fit that single line.
+
+## 2. Evidence table — the axis moved; here is what the wall did
+
+| direction | measured axis (record) | wall Δ (record statistic) | attribution |
 |---|---|---|---|
-| **ggu prefill instr axis** (GGM) | dispatched instr **−18.074 %** (14,459,072 → 11,845,696); waves 1,152 → 576; `global_load_b128` 165,888 → 82,944; LDS 36,864 → 55,296 B, VGPR 152 → 232 | pooled prefill 24 pairs **−0.03 %** (bar 2.5 %, 10+/13−, INCONCLUSIVE); pf12 −0.01 %, pf78 −0.06 %, dec32 −0.10 %, dec132 −2.26 % | work removed was off the binding pole; the record retires instruction models of this kernel outright |
-| **MoE M=16 tile** (M16) | chain wave work ×0.74 (−26 %); per kernel gu ×0.79, dn ×0.65 | chain −2.010 % mean paired, 6/6 slots negative but controls gate FAILS (NEUTRAL vs the −5 % WIN bar); **the touched gu kernel moved +0.26 % (t64) / −0.48 % (t256)** | the cleanest null in the programme: the changed kernel's own device time, not a wall that hides it |
-| **`loop_ctrl` parallel fusion** (LCP) | wave-instr ratio par/base **0.7605 at t≥4** (−24 % at the shipped shape; the 0.592 headline was the t=1 branch — `ERRATUM-20261211` §1); bytes/token/plane 1,263,104 → 1,226,240 (−2.9 %); launches 3 → 2; per-WG span 18,433 → 4,097; occupancy **37 % → 75 %** | **−0.43 %** paired median, 6/16 favour variant, p = 0.4545, INCONCLUSIVE; record states a 1:1 reading of 0.761 predicted ≈ +31 % | neither the instruction cut nor the occupancy raise nor the removed dispatch reached the wall |
-| **NT cache hints** (NTH) | `th:TH_LOAD_NT` on the dn kernel, **identical opcode histogram → zero instruction change**; L2-eviction thesis | **−5.783 %** paired median, 2/16 favour NT, one-sided p = 0.99974, ROLLBACK (2.3× the 2.5 % floor, wrong direction) | a pure cache-path change moved the wall 190× more than the −18 % instruction cut did |
-| **`prefix_splits`** (SPL) | at the deployed ctx 196,608: identical 8,192 workgroups, identical 3,254,564,352 wave-instructions, identical 1,176,641,536 ticks — **axis moved 0** | 0 (no card window run; the record states the lever buys nothing at the production shape) | the only direction where the offline prediction and the outcome agree trivially |
-| **`span_l1` LDS staging** (S52) — WINNER | instructions **+25.2 %** (1,406 → 1,761), LDS 0 → 4,096 B, residency tier unchanged (16 subgroups/SIMD both arms); 3 duplicate KV fetches → 1 | decode 4×192K **189.294 → 143.398 ms/tok per row, −24.2 %**, 16/16 paired, p = 1.5e-5, shipped | more instructions, less time: falsifies "fewer instructions ⇒ faster" on its own |
-| **rebase-fp8 composite** (S53) — WINNER | weight family: `output.weight` 492,106,752 → 259,275,168 B; program 5,909,119 → 8,017,381 B | composite **×1.2797** (prefill 12K ×1.4492 / 78K ×1.3391; decode 32K ×1.2096 / 132K ×1.1424; MDE composite 0.035), SHIP | bytes-per-token axis; the record warns program and weight family changed together, so the two effects are not separated |
+| ggu prefill instr axis (**GGM**) | dispatched instr **−18.074 %** (14,459,072 → 11,845,696), waves 1,152 → 576, `global_load_b128` 165,888 → 82,944, LDS 36,864 → 55,296 B, VGPR 152 → 232 | pooled prefill 24 pairs **−0.03 %** (bar 2.5 %, 10+/13−, INCONCLUSIVE); pf12 −0.01 %, pf78 −0.06 %, dec32 −0.10 %, dec132 −2.26 % | work removed sat off the binding pole; the record retires instruction models of this kernel outright (`RESULT.md:126-128`) |
+| MoE M=16 tile (**M16**, gfx1201) | chain wave work ×0.74; per kernel gu ×0.79, dn ×0.65 | chain −2.010 % mean paired, 6/6 slots negative but **controls gate FAILS** → NEUTRAL vs the −5 % WIN bar; **the touched gu kernel itself +0.26 % (t64) / −0.48 % (t256)** vs ×0.79 predicted | the cleanest null on the board: the changed kernel's own device time, not a wall that could hide it |
+| `loop_ctrl` parallel fusion (**LCP**) | wave-instr par/base **0.7605 at t≥4** (−24 % at the shipped shape; the 0.5919 headline was the t=1 branch — `ERRATUM §1`); bytes/token/plane 1,263,104 → 1,226,240 (−2.9 %); launches 3 → 2; per-WG span 18,433 → 4,097; **occupancy 37 % → 75 %** | **−0.43 %** paired median, 6/16 favour the variant, exact p = 0.4545, INCONCLUSIVE; the record states a 1:1 reading of 0.761 would predict ≈ +31 % | neither the instruction cut, nor the doubled occupancy, nor the removed dispatch reached the wall |
+| NT cache hints (**NTH**, gfx1201) | `th:TH_LOAD_NT` on the dn kernel, **identical opcode histogram → zero instruction change**; the L2-eviction thesis | **−5.783 %** paired median, 2/16 favour NT, one-sided p = 0.99974, ROLLBACK (2.3× the 2.5 % floor, wrong direction) | a pure cache-path change moved the wall ~190× further than the −18 % instruction cut did |
+| `prefix_splits` (**SPL**) | at the deployed ctx 196,608: identical 8,192 workgroups, identical 3,254,564,352 wave-instructions, identical 1,176,641,536 ticks — **the axis moved 0** | 0 (no card window; the record states the lever buys nothing at the production shape) | the one direction where the offline prediction and the outcome agree trivially |
+| **`span_l1` LDS staging (S52) — WIN** | instructions **+29.7 %** (descriptors 1,068 → 1,385), VGPR 75 → 96, **LDS 0 → 4,096 B**, resident subgroups/SIMD unchanged at 16 both arms; 3 duplicate KV fetches → 1 | decode 4×192K **189.294 → 143.398 ms/token per row (−24.2 %)**, 16/16 paired, p = 1.5e-5, shipped (gate KEEP) | more instructions, less time: falsifies "fewer instructions ⇒ faster" on its own — the bytes tier moved |
+| **rebase-fp8 composite (S53) — WIN** | weight family: `output.weight` 492,106,752 → 259,275,168 B (program 5,909,119 → 8,017,381 B) | composite **×1.2797** (P12 ×1.4492, P78 ×1.3391, D32 ×1.2096, D132 ×1.1424; MDE 0.035), SHIP by the pre-registered rule | bytes/token; the record itself forbids spending it as a patch claim — program and weight family moved together |
+| E1 dot4 per-key ALU (**E45**, gfx1201) | inner-loop ALU −20 % class; static mix 350 → 330 vector ALU + 6 `v_dot4`; **achieved DRAM 541 → 621 GB/s** (84 % → 97 % of the 640 GB/s peak) | **−12.9 %** on the identity cell (2.79 → 2.43 ms); −5.1 % on the paged cell | the only measured case where instructions *were* priced — and only because the kernel sat at its deliverable rate, so the removed ALU had been competing with loads for the issue slot |
 
-The two rows that decide the question are **GGM vs S52**: −18 % instructions bought −0.03 %, **+25 %** instructions bought −24.2 %. Wall time on this part is not priced in instructions.
+**GGM vs S52 is the experiment that answers the title question:** −18 % instructions bought −0.03 %, **+29.7 %** instructions bought −24.2 %. Wall time on this part is not priced in instructions.
 
-## 2. Testing the four explanations, per direction
+## 3. The four competing explanations, tested per direction
 
 (a) memory-bound, instructions free · (b) dispatch/launch path dominates · (c) occupancy already sufficient, removed work latency-hidden · (d) the emulator's axis is not the card's.
 
-**GGM** — (a) **supported**, in the record's sharper form: "prefill on this kernel is hypersensitive to LDS
-residency/contention and nearly insensitive to dispatched instruction count". (c) **supported**: the arm left
-the LDS pool worse (36,864 → 55,296 B; `compile/base.m128i.report.json` names `amdgpu.lds` `limiting: True`)
-and the wall did not move, so the removed work was latency-hidden, not competing for an issue slot.
-(b) **refuted for prefill**: a pf78 block wall is 42.66–42.83 s while the total removable per-launch cost on
-this part is ≈6.8 ms/step at 1K, ≈1.7 ms at 10K (`AT` §5), and the record isolates a 0.1–0.2 % arm-independent
-block-position effect larger than the arm effect. (d) **strongly supported**: the only instruction→wall factor
-ever fitted here (0.185×, tile2) predicted −3.3 % and −2.4 % at two later points against −0.03 % measured, and
-the fit is retired; the −1.06 % figure it was keyed to has no committed record (`O50` row 96, `GGM` Friction).
+- **GGM** — (a) **supported**, in the record's words: this kernel is "hypersensitive to LDS residency/contention and nearly insensitive to dispatched instruction count". (c) **supported**: the arm left LDS worse (36,864 → 55,296 B) and the wall held, so the removed work was latency-hidden. (b) **refuted** for prefill: a pf78 block wall is 42.66-42.83 s while `AT` §5 prices *all* removable launch cost at ≈6.8 ms/step at 1K and ≈1.7 ms at 10K, and the record isolates an arm-independent block-position effect (0.1-0.2 %, later block slower) larger than the arm effect. (d) **strongly supported**: the only instruction→wall constant ever fitted here (0.185×, tile2) predicted −3.3 % here and −2.4 % at the next point against −0.03 % measured, and is retired (`RESULT.md:126`).
+- **M16** — (a) **supported** verbatim ("the card's gu/dn are not wave-issue-bound … the per-tile fixed cost … dominates"), and the decisive evidence is per-kernel: gu is 63.1-63.2 % of chain time and moved **+0.26 % / −0.48 %** against ×0.79; dn −4.32 % / −4.57 % against ×0.65. (c) **supported** for gu. (b) **refuted**: all four chain members were measured (−1,840 / −820 / −2,600 / −17,667 ns), none is a launch path. (d) **supported in the form that matters**: the t=512 diagnostic confirmed the emulator's *tile count* on the card to within 1 % (1.316 vs 1.331 predicted) while its time call missed by ~21 points — it counts correctly and prices wrongly.
+- **LCP** — the direct test of (c), and it **refutes occupancy as a lever here**: the parallel design removed exactly the term that killed the bit-identical fusion (per-WG span 18,433 → 4,097, occupancy 37 % → 75 %) and the kernel still did not move. (a) and (d) **supported**: a 1:1 reading of 0.7605 prices ≈ +31 % against −0.43 % measured, and `ERRATUM §3` kills the tick instrument arithmetically (base reports 1 tick for 2,672 → 5.4M instructions; par holds 4,097 while instructions grow 64× across t — both under the model's own ≥16-ticks/op floor). (b) **partly supported and still negative** — it also removed one dispatch of three, worth up to the ~5 % at 10K that `AT` §5 prices, and none of it appeared.
+- **NTH** — (a) **refuted in its strong form**: a change with an *identical opcode histogram* moved the wall −5.78 % while −18 % of instructions moved −0.03 %, so "instructions are free" and "memory is the pole" cannot be one answer — the priced quantity is the **cache path**, not the count. (d) n/a (the record makes no emulator claim); the L2-eviction thesis fell to the wall alone because nothing measures L2 for Loom here (`HC:36`: `profile.c:633 UNIMPLEMENTED; unsupported GPU profiling data families 0x400`; `MT` lists `memory.l2_hit_rate` only as a metric of a tool unusable on this box). Disclosed caveat: the two base blocks agree to 0.2 %, the two NT blocks differ 4.4 %, and the window ran as two harness invocations after a deploy-lock defect.
+- **SPL** — all four are vacuous (the axis moved 0), but the record supplies the mechanism under (d): a dead workgroup costs **3.28 ticks at ctx 256 and 25.0 at ctx 1,024 vs 2,049 for a live one**, so "over-splitting is nearly free in the tick model" — the emulator prices launch slots as free, the same thing `AT` §2 measures at ~3 µs and that GGM/M16/LCP failed to price.
+- **S52 / S53** — (a) is the only explanation that survives on the winners: S52 moved the bytes the step fetches (3 duplicate KV fetches → 1) at an unchanged residency tier and `AT` §5 shows the kernel delta passing through in full (−48.6 % kernel at 127K, e2e = 8 × 1.697 ms, +35.7 %); S53 moved the weight family's bytes (492,106,752 → 259,275,168 B; `RL` prices that bucket's floor at 228 GB/s = 2.158 → 1.137 ms/token) and its own report forbids using it to price either factor alone.
+- **E45** — the control case: instructions **were** priced (−12.9 %) exactly when the kernel sat at 84 % of its DRAM peak, because per-key VALU and per-key loads share one issue slot; the paged cell, whose memory pole carries a latency/transaction component ALU removal cannot reach, gained only −5.1 %. "Instructions free" is true only **off** the binding pole — which is every gfx1151 row above.
 
-**M16** — (a) **supported**, verbatim: "the card's gu/dn are not wave-issue-bound — the dead-row MMA and
-w-staging wave savings are absorbed by memory/latency limits, and the per-tile fixed cost … dominates". The
-decisive evidence is per-kernel: gu is 63.1–63.2 % of chain time and moved +0.26 %/−0.48 % against a predicted
-−21 %; dn −4.32 %/−4.57 % against ×0.65. (c) **supported** for gu. (d) **supported in the form that matters**:
-the t=512 diagnostic confirmed the emulator's *tile count* on the card to within 1 % (1.316 vs 1.331 predicted)
-while its time prediction missed by ~21 points — it counts correctly and prices wrongly. (b) **refuted**: the
-chain is bucket+gu+rs+dn, all four measured (−1,840/−820/−2,600/−17,667 ns), none of them a launch path.
+## 4. Ranked predictors, and the instrument that measures each without a card window
 
-**LCP** — the direct experiment on (c), and it **refutes occupancy as a lever here**: the parallel design is
-what removed the term that killed the bit-identical fusion (per-WG span 18,433 → 4,097, occupancy 37 % → 75 %)
-and the kernel still did not move (`ERRATUM-20261211` §2). (a) and (d) **supported**: the record prices a 1:1
-reading of 0.7605 at ≈ +31 % against −0.43 % measured, and §3 of the erratum kills the tick instrument
-arithmetically (base reports 1 tick for 2,672 → 5.4M instructions, par holds 4,097 while instructions grow 64×
-across t, both under the model's own ≥16-ticks/op floor). (b) **partly supported and still negative** — the arm
-also removed one dispatch of three, worth up to the ~5 % at 10K that `AT` §5 prices, and none of it appeared.
+1. **Bytes the step must fetch, and the tier that serves them** (LDS vs L1/L2 vs LPDDR5X), capped by in-flight bytes per CU ÷ latency. First because it moved in both wins, in the one regression (NTH), and in the only closed-form agreement in the programme (`E45`: 1.508 GB × (1/541 − 1/621) GB⁻¹ = 0.36 ms = the measured 0.36 ms delta). *Instruments:* `BA` (`account.py` + `verify_program.py`; card row −0.6 % off the measured anchor, 571.5 modelled vs 575 GB/s), `RL` (per-bucket `floor_ms`), `AT` §1 (per-kernel µs/step, so bytes are attributed to the kernel that moves them).
+2. **The device time of the kernel you actually touch** — the ceiling on any win. *Instrument:* the HAL dispatch-events / IRPF per-dispatch table (`AT` §1: 1,338.8 launches/step with µs/launch per kernel; `HC`: host wall agrees within 3-5 %). Every null in §2 is invisible at whole-step granularity and unmistakable per kernel (M16's gu row).
+3. **Occupancy and its limiting resource** (`max/resident_subgroups_per_simd`, VGPR, LDS — all from the compile report; `PS`: LDS-bound on 30 of 34 roots). Predicts the winners' mechanism; capped in *effect* by LCP (37 % → 75 % bought −0.43 %) and by `AP` §5 ("All decode hot kernels are at or near max occupancy — the problem is in-flight bytes + per-token critical path, not occupancy").
+4. **Dispatches per step.** *Instrument:* the launch census (`AT` §1; `C2R` `work/def-launch-census.json`). Priced and bounded: ≈6.8 ms/step at 1K (11 %), ≈1.7 ms at 10K (5 %); per-launch *host* cost is structurally zero (one command buffer, one `iree_hal_queue_execute` per step — `AT` §0).
+5. **Dispatched / wave instructions (emulator).** Measured in five closures: priced once, on gfx1201 at its DRAM ceiling (`E45`), never on gfx1151; the one fitted conversion factor (0.185×) failed to reproduce and was retired (GGM). Keep as a **guard**, never a target — `C2R`'s merged route kernel raises wave_instructions ~2.1× while removing a dispatch, so an instruction-only screen rejects a candidate on the wrong axis.
+6. **Emulator tick span.** Refuted as a cost measure: 1 tick for up to 5.4M instructions, under the model's own ≥16-ticks/op floor (`LCP ERRATUM §3`), and 3.28 ticks for a dead workgroup versus 2,049 for a live one (`SPL`).
+7. **L2 hit rate.** No usable instrument on this part (`HC:36`, `MT`); one datum (NTH) and it is negative.
 
-**NTH** — (a) **refuted in its strong form**: a change with an *identical opcode histogram* moved the wall
-−5.78 %, while −18 % of instructions moved −0.03 %; so "instructions are free" and "memory is the pole" cannot
-be one explanation — the priced quantity is the cache path. (d) n/a (no emulator claim in the record); the
-L2-eviction *theory* was falsified by the wall alone because nothing measures L2 hit rate for Loom here (`HC`:
-`profile.c:633 UNIMPLEMENTED, unsupported GPU profiling data families 0x400` → `--profile-data=counter-ranges`;
-`MT` lines 16/19/29 for the never-installed `memory.l2_hit_rate`). Caveat the record discloses: base blocks
-agree to 0.2 %, the two NT blocks differ 4.4 %, and the window ran as two harness invocations after a
-deploy-lock defect.
+## 5. Levers that act on the winning quantity
 
-**SPL** — all four hypotheses are vacuous (the axis moved 0), but the record supplies the mechanism behind (d):
-dead workgroups cost **3.28 ticks/WG at ctx 256 and 25.0 at ctx 1,024 vs 2,049 for a live one**, so
-"over-splitting is nearly free in the tick model" — the emulator prices launch slots as free, the same axis
-GGM/M16/LCP failed to price.
+1. **Finish the read-path program — stage the remaining attention kernels into LDS.** `g_ink_attn_split_swa` and `sconv1_swa_kv_prep` (40.2 launches/step each, `AT` §1; 4,314 µs/step and 107.4 µs/launch, `AP`:34) are the un-staged siblings of the shipped `span_l1` kernel: S52 is the transfer evidence (−24.2 %, 16/16, shipped) and `AT` §5 the arithmetic (−48.6 % kernel → e2e 8 × 1.697 ms, +35.7 %).
+2. **Weight bytes per token.** S53 is the second winner and it is a bytes lever; the isolating experiment is named and un-run (`S53`): `llm.rebase-fp8.loom` vs `llm.rebase-fp8.honest.loom` inside one package, one weight policy. Until it runs, ×1.2797 cannot be spent as a patch claim.
+3. **Residency without an instruction story** — cut VGPR to raise resident subgroups/SIMD, which is what raises the deliverable rate in §1's formula (`AP` §3 converts it: 10 subgroups × ~2 lines ≈ 2.5 KB → 30-90 GB/s vs 44 GB/s measured). C1 buys this by accident; see §6.
+4. **Launch fusion, capped and priced at 5-11 %** (`AT` §5): `C2R` exists with L1 5/5 and a pre-registered window; its price comes from the census, not from the emulator.
+5. **Do not fund:** further instruction-axis work on m128i ("the axis is now closed at its ceiling" — GGM) or cache hints (NTH, refuted at 2.3× the floor in the wrong direction). The prior on an instruction-only candidate is one priced case in five, and that one is on the other part.
 
-**S52 / S53** — (a) is the only explanation that survives on the winners: S52 moved the bytes the step fetches
-(3 duplicate KV fetches → 1 staged copy) at an unchanged residency tier, and `AT` §5 shows the kernel delta passing
-through to wall in full (−48.6 % kernel, e2e = 8 × 1.697 ms); S53 moved the weight family's bytes (`S53`
-REPORT:95-103 — `output.weight` 492,106,752 → 259,275,168 B; `RL` prices that bucket's floor at 228 GB/s =
-2.158 → 1.137 ms/token) and its own record forbids using it to price either factor alone.
+## 6. The C1 prediction (stated so the window can falsify the model, not the lever)
 
-## 3. Ranked predictors and the instrument that measures each without a card window
+What C1's records cost (`tools/c2/c1-relbias-20261210/records/`): `g_ink_attn_split_span` at span-4tok 504,096 → 438,312 wave-ins (**−13.05 %**, emulator wall −20.72 %) and at span-far 22,255,500 → 21,078,012 (**−5.29 %**, emulator wall −18.4 %), producer +9,120 / +154,944 → net **−11.2 % / −4.6 %**; L1 EXACT at 12/12 shapes; VGPR `split_span` 144 → 72, `swa_span` 144 → 68, `split_swa` 56 → 24 (qN ±1-4), subgroups/SIMD **10 → 16** on the span pair. The window is 4 × 192K decode, 16 adjacent pairs; PASS iff median(d)/median(A) ≥ 2.5 % and ≥ 13/16 pairs positive.
 
-1. **Bytes the step must fetch, and which tier serves them** (LDS vs L1/L2 vs LPDDR5X), capped by in-flight
-   bytes per CU ÷ latency. Ranked first because it moved in both winners *and* in the one regression (NTH), and
-   it is the only quantity in the programme with closed-form agreement — `E45`: 1.508 GB × (1/541 − 1/621)
-   GB⁻¹ = 0.36 ms equals the measured 0.36 ms delta, "all of the identity gain is captured as additional DRAM
-   throughput". *Instruments:* `BA` (`account.py` + `verify_program.py`; card row −0.6 % off the measured
-   anchor, 571.5 modelled vs 575 GB/s), `RL` (per-bucket `floor_ms`), and for the in-flight side the compile
-   report (`PS`, `AP` §5 — `AP` §3 converts it: 10 waves × ~2 lines ≈ 2.5 KB → 30–90 GB/s vs 44 measured).
-2. **The device time of the kernel you touch** — the ceiling on any win. *Instrument:* the HAL dispatch-events
-   dump / IRPF per-dispatch timings (`AT` §1: 1,338.8 launches/step with µs/step per kernel; `HC`: host wall
-   agrees within 3–5 %). Every null in §1 is invisible at whole-step granularity and obvious per kernel (M16's gu row).
-3. **Occupancy and its limiting resource** (modelled, never measured here — `HC`). Predicts the winners'
-   mechanism; capped by LCP (37 % → 75 % bought −0.43 %), by `PS` (LDS-bound on 30 of 34 roots) and by `AP` §5
-   ("All decode hot kernels are at or near max occupancy — the problem is in-flight bytes + per-token critical
-   path, not occupancy", `AP` §5 line 69).
-4. **Dispatches per step.** *Instrument:* launch census (`AT` §1; `C2R` `work/def-launch-census.json`). Priced
-   and bounded: ≈6.8 ms/step at 1K (11 %), ≈1.7 ms at 10K (5 %); `AT` §0 shows per-launch *host* cost is
-   structurally zero (one command buffer, one `iree_hal_queue_execute`, one host wait per step).
-5. **Dispatched / wave instructions (emulator).** Measured in four closures, found not to price the wall; the
-   one fitted conversion factor failed to reproduce (GGM). Keep as a *guard*, never a target — `C2R`'s merged
-   route kernel raises wave_instructions ~2.1× while removing a dispatch, so an instruction-only screen rejects
-   a candidate on the wrong axis.
-6. **Emulator tick span.** Refuted as a cost measure by `LCP ERRATUM-20261211` §3 (1 tick for up to 5.4M
-   instructions, under the model's own ≥16-ticks/op floor).
-7. **L2 hit rate.** No instrument for Loom on this part (`HC`; `MT`); one datum (NTH), and it is negative.
+**Predicted verdict: FAIL.** `median(d)/median(A) = +0.4 %`, interval −0.7 % … +1.6 %, ~9/16 pairs positive (k = 13 needed); P(PASS) ≈ 0.15, P(INSUFFICIENT via the suspect-round exclusion) ≈ 0.10. Why: (i) every instruction-only arm measured at this shape returned |Δ| ≤ 2.3 % (GGM dec32 −0.10 %, dec132 −2.26 %; LCP −0.43 %; M16 −2.0 % with a control-gated null), and the retired 0.185× factor would price the −4.6 % net at ≈ +0.8 % anyway; (ii) the costed −13.05 % belongs to `g_ink_attn_split_span`, which `abi-wiring-20261211.json` lists with **0 launch sites** in the deployed program — the launched family's (`_split_swa` 80 sites, `_swa_span` 80, qN 64) instruction delta was never costed, so the arm's real axis at the measured shape is unmeasured; (iii) the `E45` condition for pricing instructions (kernel at its deliverable rate) is not met at 192K on gfx1151 — `AP` §3 measures 44 GB/s against a 30-90 GB/s modelled band under a 228 GB/s ceiling, so the latency pole binds and freed issue slots buy nothing; (iv) the 96 extra producer dispatches cost ≈240 µs on a ≈190 ms step (`AT` §1/§5, ~2.5 µs per small launch) — negligible in both directions. The small positive, rather than GGM's flat zero, is the residency route: 10 → 16 subgroups/SIMD is a real lever on §1's formula, and LCP measured a comparable occupancy doubling worth −0.43 %.
 
-## 4. Levers to fund, from the winning quantity
+Falsification, pre-committed: a **PASS with ≥ 13/16** falsifies §4's ordering in a named way — instructions *on the softmax recurrence* are priced on gfx1151 too (the E45 issue-slot rule transfers to dependent-load removal), which promotes predictor 5 above predictor 3; because C1 moves instructions and residency together, a PASS obliges one attribution run (a qN-only arm: 1-4 VGPR ⇒ pure instruction cut at fixed occupancy). **|Δ| ≤ 0.5 %** is the cleanest confirmation available — the instruction axis and the occupancy hypothesis die in the same window, as LCP began and `AP` §5 already asserts.
 
-1. **Finish the read-path program: stage the remaining attention kernels into LDS.** `g_ink_attn_split_swa`
-   and `sconv1_swa_kv_prep` (`AP`:34 — 4,314 µs/step and 107.4 µs/launch, 4.1 % of the 127K step; `AT` §1: 40.2
-   launches/step each) are the un-staged siblings of the shipped `span_l1` kernel. Transfer evidence: S52
-   (−24.2 % decode, 16/16, shipped) and `AT` §5 (−48.6 % kernel, e2e delta = 8 × 1.697 ms) — the same class of
-   change, on the sibling.
-2. **Weight bytes per token.** S53 is the second winner and it is a bytes lever; the isolating experiment is
-   named and un-run (`S53`): `llm.rebase-fp8.loom` vs `llm.rebase-fp8.honest.loom` in one package, one weight
-   policy. Until it runs, ×1.2797 cannot be spent as a patch claim.
-3. **Launch fusion, capped and priced** (5–11 %): `C2R` exists with L1 5/5 and a pre-registered window; its
-   price comes from the census (`AT` §5), not from the emulator.
-4. **Do not fund:** further instruction-axis work on m128i ("the axis is now closed at its ceiling" — GGM) or
-   NT hints (refuted). The 0/3 record on instruction-only candidates plus the LCP occupancy null is the prior.
+## 7. What the model does not explain
 
-## 5. What this model does not explain
+1. **GGM moved bytes too and still did nothing** (`global_load_b128` 165,888 → 82,944, wall −0.03 %): a byte model ranks candidates only for kernels already at their achievable rate; read per kernel it says "unchanged rate", which is what the wall agreed with — but it did not *predict* the indifference.
+2. **Most of gfx1151 decode is unexplained by any bandwidth model.** `SC` §8: one 191,996-token row moves 68.52 GB/s of KV and 126.66 GB/s of step — 0.49× the 256 GB/s ceiling, inside the 205-230 GB/s achievable band — and rows add no rate (21.783 / 18.967 / 18.927 / 20.756 tok/s at M = 1/2/3/4); `AP` §3 attributes 78 % of the step to non-bandwidth causes. The model gives the ceiling, not a kernel's distance from it, and that gap is the bulk of the step.
+3. **Part transferability.** E45's arithmetic, M16 and NTH are gfx1201/casper; coefficients do not move to gfx1151. GGM's retired 0.185× proves a fitted instruction-to-wall constant is part-specific, and by extension so is any bytes-to-wall constant.
+4. **S53's confound** — program and weight family changed together, so ×1.2797 prices neither separately.
+5. **Absolute wall is known only to ~±2×** — `AP` records a 2.1× per-arm swing for the same fp8 package at 127K (18.23 vs 12.48 tok/s) with uncollected sclk/mclk, and `AT` never got a quiet window; only within-session ABBA pairs are usable, which is why every §2 number is a paired statistic.
+6. **Sampling chaos at T = 1.0** — 24/24 decode text-hash mismatches in GGM's pairs (12/12 and 11/11 in the byte-identical lds pairs) and M16's real, unexplained, excluded 12.68-12.77 % arm-B-faster control drift at t64: decode arms cannot be checked for equivalence from output text.
+7. **Unbacked numbers still in circulation** — the tile2 −1.06 % prefill figure (`O50` row 96, open) and the superseded draft's S52 instruction pair (corrected in the header from the committed reports).
 
-1. **GGM moved bytes too and still did nothing**: `global_load_b128` halved (165,888 → 82,944) with the −18 %
-   instructions and the wall held. A byte model cannot rank candidates by total bytes; it only prices a kernel
-   that is at its achievable rate, so it has to be read per kernel.
-2. **Most of gfx1151 decode is not explained by any bandwidth model.** `SC` §8 line 256: one 191,996-token row
-   moves 68.52 GB/s of KV and 126.66 GB/s of step — 0.49× the 256 GB/s ceiling, inside the 205–230 GB/s
-   achievable band — and rows add no rate (21.783 / 18.967 / 18.927 / 20.756 tok/s for M = 1/2/3/4); `AP` §3
-   attributes 78 % of the step to non-bandwidth causes. The model gives the ceiling, not a kernel's distance
-   from it — and that gap is the bulk of the step.
-3. **Part transferability.** E45's arithmetic and M16/NTH are gfx1201/casper; coefficients do not move to
-   gfx1151. GGM's retired 0.185× factor proves a fitted instruction-to-wall constant is part-specific, and by
-   extension so is any bytes-to-wall constant.
-4. **S53's confound**: program and weight family changed together, so ×1.2797 prices neither separately.
-5. **Absolute wall is known only to ~±2×**: `AP` records a 2.1× per-arm swing for the *same* fp8 package at
-   127K (18.23 vs 12.48 tok/s) with uncollected sclk/mclk, and `AT` never got a quiet window. Only
-   within-session ABBA pairs are usable — hence every §1 number is a paired statistic.
-6. **Sampling chaos at T = 1.0**: 24/24 decode text-hash mismatches in GGM's pairs (23/24 in the lds window with
-   byte-identical kernels) — decode arms cannot be checked for equivalence from output text; `M16` adds a real,
-   unexplained, excluded 12.68–12.77 % arm-B-faster control drift at t64.
-7. **Unbacked numbers still in circulation**: the tile2 −1.06 % prefill figure (`O50` row 96, open) and, per
-   `O50` row 97, a shape brief whose whole axis was retired before it was measured.
+## 8. The answer, in one line
 
-## 6. The answer in one line
-
-Wall time on this part is predicted by the bytes the step must fetch and the tier they are served from —
-measured per kernel with the compile report + `account.py` + the HAL dispatch table — and not by dispatched
-instructions, which the programme has falsified three times and once inverted. Fund read-path bytes (LDS
-staging, weight bytes); stop buying card windows for instruction-count candidates.
+Wall time on this part is priced in **bytes and the tier that delivers them** — then in the device time of the specific kernel, then in residency and dispatch count — and not in dispatched instructions, which the programme has now falsified four times and once inverted; buy read-path bytes, stop buying card windows for instruction-count candidates, and let tonight's C1 window settle whether the 10 → 16 subgroups/SIMD route is worth anything on its own.
