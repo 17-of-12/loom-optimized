@@ -1,0 +1,17 @@
+deck            deck-inkling-apu-pool64-d3-rebased.json
+  name          inkling-apu-pool64-d3-rebased
+  rows 4  context_capacity 196608  prefill_capacity 4096  draft_depth 3
+  memory_bytes  64gib = 68719476736 bytes  (64 gib = 64 x 1024^3)
+program         /home/austinsr/wt/bench2/tools/c2/apu-kv-fp4b-patch-20261208/work/llm.base.loom
+kernel          g_ink_sconv1_dyn_kv_prep_store (line 42289)
+  constants     pos_bytes/position_bytes=1024 page_bytes=None block_bytes=None
+  pool_arg assumes in this kernel: [16,4194304]
+  plane_bytes   1024 x 16 planes = 16384  (%page_bytes=None, %block_bytes=None; page_bytes=None is ? positions while the pool is indexed per position over 16 planes)
+  draft         4096 bytes (the deck's draft cache, draft_depth 3)
+  DIVISOR       bytes_per_pool_index = plane_bytes + draft_plane_bytes = 16384 + 4096 = 20480
+  POOL          floor(68719476736 / 20480) = 3355443  (pool x divisor = 68719472640 = budget - 4096)
+  SDK-PROVEN    3355440  (3355440 x 20480 = 68719411200 = budget - 65536; the materializer keeps that residual, so the pool it materializes is 3 below the naive floor — Part A records this residual as upstream's rounding)
+program-wide assume histogram: [1,4194304]x4, [1,16777216]x3, [16,4194304]x9
+  [1,4194304] x4: covers (ok)
+  [1,16777216] x3: covers (ok)
+  [16,4194304] x9: covers (ok)

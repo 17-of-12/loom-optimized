@@ -1,0 +1,17 @@
+deck            deck-inkling-apu-smoke-arm-fp4.json
+  name          inkling-apu-smoke-arm-fp4
+  rows 4  context_capacity 196608  prefill_capacity 4096  draft_depth 3
+  memory_bytes  64gib = 68719476736 bytes  (64 gib = 64 x 1024^3)
+program         /home/austinsr/wt/bench2/tools/c2/apu-kv-fp4b-patch-20261208/work/llm.f4e2m1-pair-kv.loom
+kernel          g_ink_sconv1_dyn_kv_prep_store (line 42303)
+  constants     pos_bytes/position_bytes=1104 page_bytes=None block_bytes=None
+  pool_arg assumes in this kernel: [16,5315552]
+  plane_bytes   1104 x 8 planes = 8832  (%page_bytes=None, %block_bytes=None; page_bytes=None is ? positions while the pool is indexed per position over 8 planes)
+  draft         4096 bytes (the deck's draft cache, draft_depth 3)
+  DIVISOR       bytes_per_pool_index = plane_bytes + draft_plane_bytes = 8832 + 4096 = 12928
+  POOL          floor(68719476736 / 12928) = 5315553  (pool x divisor = 68719469184 = budget - 7552)
+  SDK-PROVEN    5315552  (5315552 x 12928 = 68719456256 = budget - 20480; the materializer keeps that residual, so the pool it materializes is 1 below the naive floor — Part A records this residual as upstream's rounding)
+program-wide assume histogram: [1,5315552]x4, [1,16777216]x3, [16,5315552]x9
+  [1,5315552] x4: covers (ok)
+  [1,16777216] x3: covers (ok)
+  [16,5315552] x9: covers (ok)
