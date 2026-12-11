@@ -1,0 +1,38 @@
+{
+ "record": "model-20261211 — numeric prediction for the LDS-staging lever (docs/WALL-TIME-MODEL-20261211.md §5 lever #1), from the model's own arithmetic",
+ "date": "2026-12-11",
+ "lever": "Stage the remaining attention kernels into LDS: g_ink_attn_split_swa (40 SWA layers) and sconv1_swa_kv_prep — the un-staged siblings of the shipped span_l1 kernel (model §5.1). The bench lane is building exactly this.",
+ "mechanism_per_model": "§1: LDS staging acts on bytes_k (S52's mechanism: 3 duplicate KV fetches -> 1) and raises the deliverable rate BW(k) by serving re-reads from LDS instead of the 30-90 GB/s tier; instructions rise (S52: +29.7%) but the issue pole does not bind because the E45 deliverable-rate condition is unmet at these rates. Predictor 1 (bytes + tier) is the priced axis.",
+ "inputs": {
+  "split_swa_us_per_step_127k": {"value": 4314.0, "unit": "µs/step", "source": "tools/c2/apu-profile-20261202/reports/REPORT-20261201.md §2 table row g_ink_attn_split_swa (40 launches/step, 107.4 µs/launch, 4.1% of the 105.8 ms CU-sum/step)"},
+  "sconv_prep_launches_per_step": {"value": 40.2, "source": "docs/APU-TIMING-20261202.md §1 census (attn_split_swa + sconv1_swa_kv_prep 40.2 each)"},
+  "sconv_prep_us_per_launch_class": {"value": [4, 25], "source": "AP REPORT-20261201.md §2 last row: small elementwise class 4-25 µs/launch -> sconv1_swa_kv_prep total 160.8-1005.0 µs/step"},
+  "v2_class_kernel_cut": {"value": 0.486, "source": "docs/APU-TIMING-20261202.md §5: g_ink_attn_split V2 LDS staging measured -48.6% kernel time at 127K (3495 -> 1798 µs/launch; per-pair ratios 0.514/0.517/0.513)"},
+  "passthrough": {"value": 1.0, "interval": [0.9, 1.15], "source": "AT §5: kernel delta 8 × 1.697 = 13.576 ms -> e2e delta 14.6 ms ('matches'; ratio 1.075)"},
+  "wall_base_127k_ms_per_step": {"value": [54.855, 80.128], "source": "AP REPORT-20261201.md §1: 18.23 tok/s (fast arm) and 12.48 tok/s (slow arm) at 127K — the §7.5 2.1x swing"},
+  "wall_base_192k_ms_per_tok": {"value": [143.398, 189.294], "source": "tools/c2/apu-spanl1-lds-20261203/REPORT.md §1 + data/bar-decision.json: S52 window shape 4×192K, arm B median 143.398, arm A median 189.294 ms/tok"}
+ },
+ "arithmetic": {
+  "split_swa_kernel_delta_us": "4314.0 × 0.486 = 2096.6 µs/step (V2-class cut on the sibling global kernel)",
+  "sconv_prep_bound_us": "160.8 - 1005.0 µs/step (the whole prep kernel cut; staging its KV output path is part of the same lever)",
+  "combined_kernel_delta_us": "2096.6 - 3101.6 µs/step",
+  "wall_effect_127k_pct": "2096.6/80128 = 2.62% (conservative: split_swa only, slow arm) to 3101.6/54855 = 5.65% (aggressive: both kernels fully cut, fast arm)",
+  "wall_effect_192k_pct": "2096.6/189294 = 1.11% to 3101.6/143398 = 2.16% (split_swa is window-bounded: its absolute cost is unchanged at 192K, but the 192K step is larger)",
+  "point_127k_pct": -3.11,
+  "point_192k_pct": -1.26,
+  "point_basis": "split_swa only, V2-class cut, pass-through 1.0, mid wall arm of each shape's pair"
+ },
+ "prediction": {
+  "point": "−3.1% wall at 127K-class decode; −1.3% wall at 192K-class decode (the S52 window shape)",
+  "interval": "−1.1% to −5.7% across the two anchor shapes; the ends are named: lower = 192K slow arm with split_swa only, upper = 127K fast arm with both kernels fully cut",
+  "bar_consequence": "at the 2.5% bar every shipped window uses (S52 bar 0.05, C1 bar 0.025, LCP bar 0.02), a 192K-shape window does NOT pass on this arithmetic (max −2.16% with the sconv bound); a 127K-shape window passes only with the fast wall arm and the full V2-class cut. The bench lane should measure at 127K-class shapes or pre-register a lower bar, or the lever reads as a null at 192K by arithmetic alone.",
+  "claim_vocabulary": "unsupported until the bench window runs — this is a prediction from the model's own arithmetic, not a measurement"
+ },
+ "falsifiers": {
+  "F1_transfer_fails": "if the bench window's paired median at either anchor shape is |Δ| ≤ 1% — the null class of the instruction-axis lanes — the S52/V2 transfer does not extend to the window-bounded sibling, lever #1 has no measured support left, and it ranks below the fusion lever (#4, census-priced 5-11%, C2R pre-registered with L1 5/5).",
+  "F2_mechanism_fails": "if split_swa's per-kernel device time (HAL dispatch-events table) moves less than −20% while the wall moves ≥2.5%, the bytes-tier mechanism did not fire at this kernel's rate and predictor 1's attribution is wrong even if the lever wins; LDS staging then needs the E45 deliverable-rate precondition too, not just instruction pricing.",
+  "F3_interval_fails": "if the paired median lands outside [−5.7%, −1.1%] at the measured shape (faster than −5.7%, slower than −1.1%, or wrong sign), the arithmetic is wrong — most likely the kernel-cut transfer (−48.6% is a global-kernel number) or the pass-through.",
+  "F4_ranking_falsified": "the §5 ranking is falsified if the staging lever lands below the 2.5% bar at the shipped shape while the fusion lever lands at or above its census-priced bound — that inverts ranks 1 and 4 on this part."
+ },
+ "not_softened": "stated before the bench window runs; an interval that misses stays a miss. The prediction does not claim the lever wins — it claims the size, with the bar consequence named."
+}

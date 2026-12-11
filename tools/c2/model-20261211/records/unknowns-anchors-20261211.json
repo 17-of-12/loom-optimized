@@ -1,0 +1,79 @@
+{
+ "record": "model-20261211 — docs/WALL-TIME-MODEL-20261211.md §7 unknowns, each item bound to the tree anchors that keep it accurate",
+ "date": "2026-12-11",
+ "purpose": "unknowns_check.py asserts every §7 item against these anchors. An item whose anchor disappears is STALE and must be revised; a new campaign directory touching an anchor's subject re-checks the item by name. The completeness leg asserts the model doc has absorbed the C1 window outcome (DEPLOY-FAILED) that §7/§8 predate.",
+ "items": [
+  {
+   "id": 1,
+   "claim": "GGM moved bytes too and still did nothing (global_load_b128 165,888 -> 82,944, wall -0.03%): the byte model did not predict the indifference",
+   "anchors": [
+    {"kind": "recompute", "path": "tools/c2/apu-ggu-window-20261209/records/instr-mix.json", "field": "mnemonics.base.global_load_b128", "equals": 165888},
+    {"kind": "recompute", "path": "tools/c2/apu-ggu-window-20261209/records/instr-mix.json", "field": "mnemonics.n128_inline.global_load_b128", "equals": 82944},
+    {"kind": "contains", "path": "tools/c2/apu-ggu-window-20261209/RESULT.md", "text": "INCONCLUSIVE on every metric"}
+   ]
+  },
+  {
+   "id": 2,
+   "claim": "Most of gfx1151 decode is unexplained by any bandwidth model (SC §8: 68.52 GB/s KV, 126.66 GB/s step, 0.49x ceiling, rows add no rate; AP §3: 78% non-bandwidth)",
+   "anchors": [
+    {"kind": "contains", "path": "tools/c2/apu-scaling-20261203/REPORT.md", "text": "68.52"},
+    {"kind": "contains", "path": "tools/c2/apu-scaling-20261203/REPORT.md", "text": "126.66"},
+    {"kind": "contains", "path": "tools/c2/apu-scaling-20261203/REPORT.md", "text": "21.783"},
+    {"kind": "contains", "path": "tools/c2/apu-scaling-20261203/REPORT.md", "text": "20.756"},
+    {"kind": "contains", "path": "tools/c2/apu-profile-20261202/reports/REPORT-20261201.md", "text": "78% is non-bandwidth"}
+   ]
+  },
+  {
+   "id": 3,
+   "claim": "Part transferability: E45's arithmetic, M16 and NTH are gfx1201/casper; coefficients do not move to gfx1151",
+   "anchors": [
+    {"kind": "contains", "path": "docs/DECODE-ATTN-BOTTLENECK.md", "text": "640 GB/s peak"},
+    {"kind": "contains", "path": "tools/c2/nt-hint-20261210/records/RESULT.md", "text": "R9700"},
+    {"kind": "contains", "path": "/home/user/projects/inkling/kernel-autotune/RESULTS.md", "text": "moe16-win-20261127, casper"}
+   ]
+  },
+  {
+   "id": 4,
+   "claim": "S53's confound: program and weight family changed together, so x1.2797 prices neither separately; the isolating experiment (llm.rebase-fp8.loom vs llm.rebase-fp8.honest.loom in one package) is named and un-run",
+   "anchors": [
+    {"kind": "contains", "path": "tools/c2/apu-rebase-batch-20261206/REPORT.md", "text": "llm.rebase-fp8.loom` vs `llm.rebase-fp8.honest.loom"},
+    {"kind": "campaign_subset", "pattern": "rebase-fp8.honest", "allowed_dirs": ["tools/c2/apu-rebase-batch-20261206", "tools/c2/apu-rebase-20261206", "tools/c2/apu-kv-fp4b3-20261209", "tools/c2/apu-kv-fp4q-20261209", "tools/c2/apu-kv-fp4v-20261209", "tools/c2/apu-kv-fp4v-cal-20261210", "tools/c2/apu-l1-harness-20261206", "tools/c2/apu-ts2-oracle-20261209", "tools/c2/model-20261211"], "note": "a new campaign directory referencing the honest program re-checks this item by name; the nine listed were re-checked 2026-12-11 — every reference is an L1 identity run or a rescore record, none is a card-window A/B of llm.rebase-fp8.loom vs llm.rebase-fp8.honest.loom in one package"}
+   ]
+  },
+  {
+   "id": 5,
+   "claim": "Absolute wall is known only to ~±2x: AP records a 2.1x per-arm swing for the same fp8 package at 127K (18.23 vs 12.48 tok/s)",
+   "anchors": [
+    {"kind": "contains", "path": "tools/c2/apu-profile-20261202/reports/REPORT-20261201.md", "text": "2.1× per-arm swing"},
+    {"kind": "contains", "path": "tools/c2/apu-profile-20261202/reports/REPORT-20261201.md", "text": "18.23 vs 12.48"}
+   ]
+  },
+  {
+   "id": 6,
+   "claim": "Sampling chaos at T=1.0: 24/24 decode text-hash mismatches in GGM's pairs and M16's excluded 12.68-12.77% arm-B-faster control drift at t64",
+   "anchors": [
+    {"kind": "contains", "path": "tools/c2/apu-ggu-window-20261209/RESULT.md", "text": "24/24 cross-check mismatches"},
+    {"kind": "recompute", "path": "tools/c2/moe16-win-20261127/evidence/results.json", "field": "slots.0.per_kernel.cmb.delta_pct", "equals": -12.773722627737227},
+    {"kind": "recompute", "path": "tools/c2/moe16-win-20261127/evidence/results.json", "field": "slots.1.per_kernel.cmb.delta_pct", "equals": -12.681159420289855}
+   ]
+  },
+  {
+   "id": 7,
+   "claim": "Unbacked numbers still in circulation: the tile2 -1.06% prefill figure (O50 row 96, open) and the superseded draft's S52 instruction pair (corrected in the model doc header to 1,068 -> 1,385)",
+   "anchors": [
+    {"kind": "contains", "path": "/home/user/projects/lean-kernel/docs/50-OPEN-ITEMS.md", "text": "| 96 | the tile2 window's decision file is not committed"},
+    {"kind": "contains", "path": "/home/user/projects/lean-kernel/docs/50-OPEN-ITEMS.md", "text": "open: either the record is produced from the window's own raw, or the figure is withdrawn"},
+    {"kind": "contains", "path": "docs/WALL-TIME-MODEL-20261211.md", "text": "1,068 → 1,385"}
+   ]
+  }
+ ],
+ "completeness": {
+  "note": "facts in the tree that §7/§8 predate and the model doc must absorb",
+  "c1_window": {
+   "path": "tools/c2/apu-c1-20261211/REPORT.md",
+   "must_contain": ["FAIL — arm B never served", "DEPLOY-FAILED", "DATA_LOSS", "wedged"],
+   "model_doc_must_then_contain": ["## Status", "DEPLOY-FAILED", "UNTESTED"],
+   "stale_sentence": "let tonight's C1 window settle whether the 10 → 16 subgroups/SIMD route is worth anything on its own"
+  }
+ }
+}
