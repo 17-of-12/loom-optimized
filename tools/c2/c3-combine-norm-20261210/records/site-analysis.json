@@ -1,0 +1,14 @@
+{
+  "campaign": "c3-combine-norm-20261210",
+  "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "question": "which launch is 'the norm immediately following the MoE combine on the residual path', and how many such sites execute per step",
+  "findings": {
+    "moe_sublayers_per_step": "48 (slot_0..slot_47; weights through blk.47 / %m_rt_b_47; one combine launch per sublayer) -> the lever's '48 visits/step' is the sublayer count",
+    "combine_sites": "g_ink_moe_combine_sconv_span_add_c2304: 48 launch sites in the program (one per sublayer, non-gemm branch); gemm-mode twin g_ink_moe_combine_sconv_add_tiled: 96 sites",
+    "norm_site": "at sublayer k the launch immediately after the MoE GEMMs and combine is the mixN_norm family under scf.if %gemm { ..._f16_lv } else { ..._q8f }; the live q8 path is g_ink_mix{2,3,4,5}_norm_q8f. Mix variants per slot range over N=2..5 sources (slots 0-4 mix2, 5-11 mix3, 11-16 mix4, 17-40 concat_rms loop family, 41-46 mix4/5_norm, 47 mix5).",
+    "residual_chain": "combine_k writes %x (the ffn residual); at some slots the next sublayer's prologue is g_ink_sconv1_stat_add_c2304 which reads %x + the attn output %y and writes %ffn_inp, and the mixN_norm then reads %ffn_inp (the slot_0..slot_4 pattern, and others); at other slots (e.g. slot_6) the mix reads %x directly and the prologue uses sconv1_stat (no add). %x has no consumers other than these prologue/mix sites (all 62 non-def uses are kernel.launch arguments).",
+    "ffn_inp_write_stays": "the fused kernel must still write ffn_inp where the next combine takes it as res_in (launch arg 12); only the x materialisation (write+read) and the mix's ffn_inp read disappear",
+    "x_consumer_check": "awk over the step block: every %x use is inside a kernel.launch argument list; distinct readers are the sconv1 family and the mixN family"
+  },
+  "scope_correction": "the quartet pattern (combine + sconv1_stat_add + mixN_norm) is not uniform across all 48 slots; a builder must re-derive, per slot, which mix variant runs and which of %x / %ffn_inp it reads. slot_0 (mix2_norm_q8f, the pair smoke-tested here) is the cleanest instance."
+}

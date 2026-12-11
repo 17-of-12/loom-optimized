@@ -1,0 +1,29 @@
+{
+  "campaign": "c3-combine-norm-20261210",
+  "task": "C3 smoke: compile g_ink_moe_combine_sconv_span_add_c2304 + g_ink_mix2_norm_q8f at gfx1151, per-kernel resources",
+  "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "module": "work/combine_norm.loom (extracted from the APU program; both kernels + g_gdn_span/g_gdn_slots helpers, verbatim)",
+  "compile_cmd": "loom-compile work/combine_norm.loom --target=amdgpu:gfx1151 --format=amdgpu-hsaco --output=work/combine_norm-gfx1151.hsaco --compile-report=details",
+  "hsaco": "work/combine_norm-gfx1151.hsaco",
+  "hsaco_sha256": "ee2bf5454af5ee6c21bfb8b9405e1217f1453b38563c278978468f78cd0d8390",
+  "hsaco_bytes": 17512,
+  "compile_note": "first attempt exit 2: %off_fp (chan_off, constant 52224 at all 48 sites) had no bound outside the program context; added an explicit assume in the standalone module to match the loop-ctrl lane's pattern. Second attempt rc=0.",
+  "resources_gfx1151": {
+    "g_ink_moe_combine_sconv_span_add_c2304": {
+      "sgpr": 32, "sgpr_peak": 35, "vgpr": 32, "vgpr_peak": 32,
+      "local_memory_bytes": 0, "private_memory_bytes": 0,
+      "subgroup_size": 32, "resident_subgroups_per_simd": 16,
+      "occupancy_percent": 100, "limiting_resource": "max_waves", "launchable": true
+    },
+    "g_ink_mix2_norm_q8f": {
+      "sgpr": 24, "sgpr_peak": 29, "vgpr": 45, "vgpr_peak": 62,
+      "local_memory_bytes": 160, "private_memory_bytes": 0,
+      "subgroup_size": 32, "resident_subgroups_per_simd": 16,
+      "occupancy_percent": 100, "limiting_resource": "max_waves", "launchable": true
+    }
+  },
+  "tile_shapes": {
+    "g_ink_moe_combine_sconv_span_add_c2304": "grid (spans, 9, 1), block (256,1,1); one channel per thread; 256 of the 2304 channels per workgroup; sconv recurrence serial over span tokens",
+    "g_ink_mix2_norm_q8f": "grid (tokens, 1, 1), block (256,1,1); one full 2304-channel row per workgroup (576 vector<4xf32> units over 256 lanes); RMSNorm reduction over the whole row, cross-lane via 160 B LDS"
+  }
+}

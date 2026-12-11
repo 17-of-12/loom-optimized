@@ -1,0 +1,19 @@
+{
+  "campaign": "c3-combine-norm-20261210",
+  "decision": "STOP before build, per task step 2 stop clause",
+  "stop_clause": "Say explicitly whether the norm's reduction runs over the same tile the combine already holds (if it does not, the fold is not free -- say so and stop).",
+  "tile_analysis": {
+    "combine_tile": "grid (spans, 9, 1) x block 256; each workgroup holds 256 of the 2304 channels of a token row; one channel per thread; the sconv recurrence runs serially over span tokens inside each WG",
+    "norm_reduction_tile": "the RMSNorm in g_ink_mix{2..5}_norm_* reduces over the full 2304-channel row per token; it runs on the (tokens, 1, 1) x block 256 tile -- one WG per whole row (576 vector<4xf32> units per lane-group, cross-lane reduce through 160 B LDS)",
+    "verdict": "the norm's reduction does NOT run over the tile the combine already holds. Folding the norm into the combine's existing tile would require a cross-workgroup reduction across the 9 channel-block WGs (global atomics or a grid synchronisation) -- the fold is not free."
+  },
+  "retile_alternative_rejected_here": "the vLLM-style retile (one WG per token, 256 lanes x 9 channels, both sconv recurrences in-thread since decode spans are length 1, norm reduce as today) makes the reduction intra-WG, but it is a new kernel tile, not a fold of the existing one, and carries: (a) decode-only coverage -- prefill spans are long and the sconv recurrence is serial across them, so the staged chain must be kept for prefill and the component kernels do not disappear (audit §5-5 criterion: a merge that leaves the twins is a loss); (b) the 32-channel q8 block no longer aligns with 9-channels-per-thread ownership (today one q8 block = 8 consecutive lanes' H4 units, a clean 8-lane amax reduce), so the quant needs cross-lane fraction handling or an LDS round-trip between phases; (c) ~100+ VGPR/thread without LDS staging (combine alone: 32 VGPR; mix alone: 45), occupancy dropping from 16 to ~4 waves/SIMD unless row intermediates (<=27,648 B) are staged in LDS (64 KB available).",
+  "economics": {
+    "bytes_saved_per_token_quartet": 27648,
+    "dispatches_saved_per_visit": 2,
+    "audit_bound": "the audit bounds C3 at 'one dispatch + one 9,216 B/token round-trip'; the measured quartet bound is 2 dispatches + 27,648 B/token (3 rows: x write+read, ffn_inp read)",
+    "precedent": "the closed bit-identical loop_ctrl fusion (loom-optimized 4ecaba3; audit I4) found this fold class 'never cheaper, one WG per token' -- a bit-identical fold that removes a dispatch usually loses the bytes it saves. The 27,648 B/token saving is ~8 % of the 353,128 B/token staged quartet traffic, against a kernel whose per-dispatch instruction cost the loop_ctrl lane measured at +18,433 ticks/WG for the comparable retile."
+  },
+  "voided_steps": ["3 (build)", "4 (L1 byte-identity)", "5 (before/after census)", "6 (card-window pre-registration)"],
+  "handoff": "NOTES.md section 'Handoff to a builder who disagrees with the stop'"
+}

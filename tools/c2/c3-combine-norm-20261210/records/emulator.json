@@ -1,0 +1,167 @@
+{
+  "campaign": "c3-combine-norm-20261210",
+  "task": "C3 smoke: per-dispatch emulator census of the two kernels at t in {1,4} (spans=t, 1 token/span; decode shape)",
+  "emulator": "rocjitsu-venus guest harness gfx1151 via lean-kernel loom-bridge (run_bridge.sh + extract_counters.py); plugin sink wiped per run, counters extracted immediately after each",
+  "inputs": "work/gen_inputs.py, seed 20261210+t; deterministic; start32=100000+s (non-fresh arena path); info[t][2]=1 (live flag at record index 2)",
+  "correctness_check": "t=1 outputs verified against a Python f64 oracle: combine out max rel diff 1.4e-5 (f32 reassociation noise; abs 2.5e-7), arena state commit rows 0/1 bit-identical shifts, row 2 = f32 ma; mix h max rel diff 3.3e-5 (f32 rsqrt/expf afn vs f64 oracle). The emulator runs executed the real code paths.",
+  "runs": {
+    "t1": {
+      "combine": {
+        "workgroups": 9,
+        "waves_per_workgroup": 8,
+        "wave_instructions": 19728,
+        "families": {
+          "scalar": 5976,
+          "vector": 6336,
+          "matrix": 0,
+          "lds": 0,
+          "global": 3024,
+          "control": 4392,
+          "other": 0
+        },
+        "unique_mnemonics": 41,
+        "sgprs": 106,
+        "vgprs": 32,
+        "reads": {
+          "ys_8x2304_f32": 73728,
+          "wts_8_f32": 32,
+          "fpconv_taps_4x2304_f32": 36864,
+          "res_in_f32": 9216,
+          "arena_state_3x2304_f32": 27648,
+          "info_i32_span0": 4
+        },
+        "writes": {
+          "out_x_f32": 9216,
+          "arena_state_commit_3x2304_f32": 27648
+        },
+        "reads_total": 147492,
+        "writes_total": 36864,
+        "dispatch_reads": 147492,
+        "dispatch_writes": 36864
+      },
+      "mix2_norm_q8f": {
+        "workgroups": 1,
+        "waves_per_workgroup": 8,
+        "wave_instructions": 9098,
+        "families": {
+          "scalar": 870,
+          "vector": 5344,
+          "matrix": 0,
+          "lds": 120,
+          "global": 166,
+          "control": 2598,
+          "other": 0
+        },
+        "unique_mnemonics": 69,
+        "sgprs": 106,
+        "vgprs": 48,
+        "reads": {
+          "s0_blk_bank_2304_f32": 9216,
+          "s1_cur_2304_f32": 9216,
+          "query_2304_f32": 9216,
+          "attn_norm_2304_f32": 9216,
+          "info_i32": 4
+        },
+        "writes": {
+          "h_2304_f32": 9216,
+          "q8_72x8_i32": 2304,
+          "q8_meta_72x2_f32": 576
+        },
+        "reads_total": 36868,
+        "writes_total": 12096,
+        "dispatch_reads": 36868,
+        "dispatch_writes": 12096
+      }
+    },
+    "t4": {
+      "combine": {
+        "workgroups": 36,
+        "waves_per_workgroup": 8,
+        "wave_instructions": 77832,
+        "families": {
+          "scalar": 23472,
+          "vector": 25344,
+          "matrix": 0,
+          "lds": 0,
+          "global": 12096,
+          "control": 16920,
+          "other": 0
+        },
+        "unique_mnemonics": 41,
+        "sgprs": 106,
+        "vgprs": 32,
+        "reads": {
+          "ys_8x2304_f32": 73728,
+          "wts_8_f32": 32,
+          "fpconv_taps_4x2304_f32": 36864,
+          "res_in_f32": 9216,
+          "arena_state_3x2304_f32": 27648,
+          "info_i32_span0": 4
+        },
+        "writes": {
+          "out_x_f32": 9216,
+          "arena_state_commit_3x2304_f32": 27648
+        },
+        "reads_total": 147492,
+        "writes_total": 36864,
+        "dispatch_reads": 589968,
+        "dispatch_writes": 147456
+      },
+      "mix2_norm_q8f": {
+        "workgroups": 4,
+        "waves_per_workgroup": 8,
+        "wave_instructions": 36392,
+        "families": {
+          "scalar": 3480,
+          "vector": 21376,
+          "matrix": 0,
+          "lds": 480,
+          "global": 664,
+          "control": 10392,
+          "other": 0
+        },
+        "unique_mnemonics": 69,
+        "sgprs": 106,
+        "vgprs": 48,
+        "reads": {
+          "s0_blk_bank_2304_f32": 9216,
+          "s1_cur_2304_f32": 9216,
+          "query_2304_f32": 9216,
+          "attn_norm_2304_f32": 9216,
+          "info_i32": 4
+        },
+        "writes": {
+          "h_2304_f32": 9216,
+          "q8_72x8_i32": 2304,
+          "q8_meta_72x2_f32": 576
+        },
+        "reads_total": 36868,
+        "writes_total": 12096,
+        "dispatch_reads": 147472,
+        "dispatch_writes": 48384
+      }
+    }
+  },
+  "quartet_byte_model_per_token": {
+    "note": "staged = combine + sconv1_stat_add + mix2_norm_q8f (the three launches at one quartet site); fused = one kernel, same tile as mix (1 WG/token, decode); sconv1 reads y+x+state+taps, writes ffn_inp+state; fused avoids the x write, the x read, and the ffn_inp read (ffn_inp write stays: the next combine's res_in)",
+    "staged": {
+      "reads": 267304,
+      "writes": 85824,
+      "total": 353128,
+      "dispatches": 3
+    },
+    "fused": {
+      "reads": 248872,
+      "writes": 76608,
+      "total": 325480,
+      "dispatches": 1
+    },
+    "bytes_saved_per_token": 27648,
+    "dispatches_saved": 2,
+    "saved_items": {
+      "x_write_avoided": 9216,
+      "x_read_avoided": 9216,
+      "ffn_inp_read_avoided": 9216
+    }
+  }
+}
