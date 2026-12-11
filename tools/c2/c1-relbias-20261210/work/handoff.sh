@@ -53,7 +53,10 @@ timeout -k 600 43200 ssh -o BatchMode=yes -o ConnectTimeout=15 "$SSH_TARGET" \
 echo "window rc=$rc"
 
 echo "=== [3/3] pull records + gate back into the repo"
-scp -q -r "$SSH_TARGET":$HOME/apu-c1-relbias-20261210/data "$D/results-window"
+# Absolute remote path on purpose: scp (OpenSSH >= 9 sftp backend) does not run a
+# remote shell, so $HOME there would be local-shell-expanded (a silent dependency
+# on both users being named austinsr) or literal (broken).
+scp -q -r "$SSH_TARGET":/home/austinsr/apu-c1-relbias-20261210/data "$D/results-window"
 echo "--- GATE.txt ---"
 cat "$D/results-window/GATE.txt" 2>/dev/null || echo "(no GATE.txt pulled)"
 exit $rc

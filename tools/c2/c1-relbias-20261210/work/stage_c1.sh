@@ -13,8 +13,13 @@
 set -euo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"          # work/
 SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 austinsr@192.168.6.143"
-HOSTDIR="\$HOME/apu-c1-relbias-20261210"
-SRC=\$HOME/apu-spanl1-lds-20261203
+# Absolute remote home: since OpenSSH >= 9, scp uses the sftp backend and runs NO
+# remote shell, so $HOME in an scp target is passed to sftp verbatim and fails
+# ("remote mkdir \"$HOME/...\": No such file or directory"). ssh lines may keep
+# \$HOME (the remote shell expands it); scp targets must be absolute (or ~).
+REMOTE_HOME=/home/austinsr
+HOSTDIR="$REMOTE_HOME/apu-c1-relbias-20261210"
+SRC="$REMOTE_HOME/apu-spanl1-lds-20261203"
 
 PLAN_B_SHA=bbdd8e01a19758937ef5c3e0a7997913032a347f2bea40c97b17ae4a0f9e09ab
 PROD_SHA=c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3
@@ -40,7 +45,7 @@ if [ -d \$HOME/models/Inkling-attnv2-pool64-c1relbias ]; then
 fi
 cp -a \$HOME/models/Inkling-attnv2-pool64 \$HOME/models/Inkling-attnv2-pool64-c1relbias
 "
-scp -q "$D/../programs/variant.loom" austinsr@192.168.6.143:\$HOME/models/Inkling-attnv2-pool64-c1relbias/program/llm.loom
+scp -q "$D/../programs/variant.loom" austinsr@192.168.6.143:$REMOTE_HOME/models/Inkling-attnv2-pool64-c1relbias/program/llm.loom
 B_SHA=$($SSH "sha256sum \$HOME/models/Inkling-attnv2-pool64-c1relbias/program/llm.loom | cut -d' ' -f1")
 echo "arm-B program on box: $B_SHA"
 [ "$B_SHA" = "$PLAN_B_SHA" ] || { echo "FATAL: arm-B program sha != pre-registered $PLAN_B_SHA"; exit 1; }
