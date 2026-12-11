@@ -1,0 +1,92 @@
+{
+ "campaign": "tools/c2/apu-bench-20261210",
+ "part": "A — row 104, name the pool-derivation divisor",
+ "date": "2026-12-10",
+ "device": "strix-play 192.168.6.143, amdgpu://id/000000e200000080ae8bb2b429a187f4 (gfx1151), SDK 0.3.0 (/home/austinsr/loom03)",
+ "method": {
+  "why_a_probe_was_needed": "The published rule (elastic addressability = pool budget / declared bytes per cache page) is only *observable* through a TARGET/059, and TARGET/059 is only emitted when the materialized pool falls OUTSIDE the range the program declares for %pool_arg. The shipped fp8 program declares [16, 4194304] so at 64gib it compiles and never prints the number. work/derive.py therefore tightens every `index.assume %pool_arg [range(%pool_arg, lo, hi)]` in the program to [lo, lo]: no materialized pool can satisfy it, so the compile fails at every budget and each message carries 'known facts prove range [N, N]' — the materializer's pool count for that (package, --memory_bytes).",
+  "cell_protocol": "work/partA/cell.sh (remote, runs as austinsr): P0 preflight (unit active + /health ok + drop-in snapshot) -> P1 stop loom-serve-apu -> P1b back up the package's program/llm.loom and install the probe (rm + cp, never write through a hardlink) -> P2 timeout-wrapped serve with the deck's own flags -> P3 poll /v1/status every 5 s until registration is failed/ready (/health is 503 for every pre-ready state and says nothing about why; /v1/status is the only source of the TARGET/059 text) -> P4 NO generate: a pair that never registers never executes a kernel, which is what makes the four attempts safe under AGENTS trap 46 (the mismatched program/storage pair that wedged the iGPU on 2026-12-10) -> P5 restore the program from the backup and restart the unit -> P6 verify (program sha read back from the package, unit active, guard active, v1/models lists the production id, one real 16-token completion, gpu/amdgpu/kfd journal lines since t0). P5/P6 run on every exit path via an EXIT/INT/TERM trap. Artifacts are copied back to work/partA/<cell>/ — nothing lives only on the GPU host.",
+  "restore_evidence": "every cell logged 'P6 program sha read back from the package: <arm sha>' plus unit=active, guard=active, v1/models containing inkling-apu-pool64-d3-rebased, a real completion with rc=0 and 0 gpu/amdgpu/kfd journal lines since t0 (see work/partA/<cell>/cell.log)."
+ },
+ "cells": [
+  {
+   "cell": "p8-64",
+   "package": "Inkling-attnv2-pool64 (production, program c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3, storage 5133094f...)",
+   "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json (rows 4, context 196608, draft_depth 3)",
+   "memory_bytes": "64gib",
+   "probe_program_sha": "67218473a348bed8754993a8f837d4adedcc8ca50d895a1e602ba7b19e387383",
+   "registration": "failed",
+   "diagnostic_codes": {"TARGET/059": 8, "total_compile_errors": 984},
+   "proven_pool_arg": 3355440,
+   "artifact": "work/partA/p8-64/, work/partA/p8-64.summary.json"
+  },
+  {
+   "cell": "pf8-64",
+   "package": "Inkling-apu-smoke-arm-fp8 (program 905e27429a250470a479c2818203e1f69efe24be2b0edaa2874e456acde91819, storage 5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793, declares %block_bytes 16384)",
+   "deck": "/home/austinsr/loom-decks/inkling-apu-smoke-arm-fp8.json",
+   "memory_bytes": "64gib",
+   "probe_program_sha": "1b7735139073e2dac6dcba224e6a73ef2e6d5211cf39dccbe77fde9e1ac4aa32",
+   "registration": "failed",
+   "diagnostic_codes": {"TARGET/059": 8, "total_compile_errors": 984},
+   "proven_pool_arg": 3355440,
+   "artifact": "work/partA/pf8-64/, work/partA/pf8-64.summary.json"
+  },
+  {
+   "cell": "pf8-32",
+   "package": "Inkling-apu-smoke-arm-fp8 (as above)",
+   "deck": "/home/austinsr/loom-decks/inkling-apu-smoke-arm-fp8.json",
+   "memory_bytes": "32gib",
+   "probe_program_sha": "1b7735139073e2dac6dcba224e6a73ef2e6d5211cf39dccbe77fde9e1ac4aa32",
+   "registration": "failed",
+   "diagnostic_codes": {"TARGET/059": 8, "total_compile_errors": 984},
+   "proven_pool_arg": 1677712,
+   "artifact": "work/partA/pf8-32/, work/partA/pf8-32.summary.json"
+  },
+  {
+   "cell": "pf4-64",
+   "package": "Inkling-apu-smoke-arm-fp4 (program e13ed2b8fed77bdd0b9f452d001b132c308a151be450f5dcd50eddaaf3fad235, storage a12a4001ae3dc72a5f46593a69cde903df3ff7f3f0a881dd67fcf032ec1117a5, declares %block_bytes 17664 = 1,104 x 16 and token 8,832 = 1,104 x 8)",
+   "deck": "/home/austinsr/loom-decks/inkling-apu-smoke-arm-fp4.json",
+   "memory_bytes": "64gib",
+   "probe_program_sha": "928b3a311b47d2d57272b77769e4de2440fe5526c2617a369664c47a9a6a9a0f",
+   "registration": "failed",
+   "diagnostic_codes": {"TARGET/059": 8, "total_compile_errors": 984},
+   "proven_pool_arg": 5315552,
+   "artifact": "work/partA/pf4-64/, work/partA/pf4-64.summary.json",
+   "cross_check": "equals the value apu-kv-fp4-l2-20261210 recorded from the real rejection (cell-b/status/s10.json: 'requires range [16, 4194304] but known facts prove range [5315552, 5315552]') — the probe reads back the same number the SDK itself published, so the probe does not perturb the value."
+  },
+  {
+   "cell": "pf4-32",
+   "package": "Inkling-apu-smoke-arm-fp4 (as above)",
+   "deck": "/home/austinsr/loom-decks/inkling-apu-smoke-arm-fp4.json",
+   "memory_bytes": "32gib",
+   "probe_program_sha": "928b3a311b47d2d57272b77769e4de2440fe5526c2617a369664c47a9a6a9a0f",
+   "registration": "failed",
+   "diagnostic_codes": {"TARGET/059": 8, "total_compile_errors": 984},
+   "proven_pool_arg": 2657776,
+   "artifact": "work/partA/pf4-32/, work/partA/pf4-32.summary.json"
+  }
+ ],
+ "declared_geometry": {
+  "fp8_storage (5133094f and 5ca4b9c6 agree)": {
+   "kv_position_bytes": 1024, "plane_count": 16, "plane_bytes": "pool x 1024, pool_bytes = plane_bytes x 16 = pool x 16384",
+   "block_bytes": 16384, "draft_pos_bytes": 2048, "draft_planes": 2,
+   "draft_bytes": "pool x 2048 x 2 = pool x 4096",
+   "bytes_per_pool_index": 20480
+  },
+  "fp4_storage (a12a4001)": {
+   "kv_position_bytes": 1104, "plane_count": 8, "plane_bytes": "pool x 1104, pool_bytes = plane_bytes x 8 = pool x 8832",
+   "block_bytes": 17664, "draft_pos_bytes": 2048, "draft_planes": 2,
+   "draft_bytes": "pool x 2048 x 2 = pool x 4096",
+   "bytes_per_pool_index": 12928
+  }
+ },
+ "answer_row_104": {
+  "the_divisor_is_not_block_bytes": "For both fp8 packages the program/storage declare %block_bytes 16,384 and row 104 divided 64 GiB by it, getting 4,194,304. The materializer does not produce 4,194,304: measured 3,355,440 (cells p8-64 and pf8-64 agree to the unit). 3,355,440 x 20,480 = 68,719,411,200 — 64 GiB minus 65,536 — and 1,677,712 x 20,480 = 34,359,541,760 — 32 GiB minus 196,608. 20,480 is exactly what the fp8 storage costs per pool index: plane_bytes (1,024 x 16 = 16,384) PLUS the draft cache (2,048 x 2 draft planes = 4,096).",
+  "the_4096_is_the_draft_cache": "The same deck's own notes (inkling-apu-pool64-d3-rebased.json) record the pre-d3 measurement: 'Served at --memory_bytes=32gib the pool is unchanged (2,097,152 positions); at 48gib the pool becomes 3,145,728 positions' — 32 GiB/16,384 = 2,097,152 and 48 GiB/16,384 = 3,145,728 exactly, i.e. with draft_depth 0 the divisor really is 16,384. The deck was rebased to draft_depth 3 on 2026-12-07; at 32gib today the same program pair materializes 1,677,712 (cell pf8-32), which is 32 GiB divided by 16,384 + 4,096. The extra 4,096 appears exactly when drafting is on.",
+  "fp4_12928_explained": "The fp4 package's proven 5,315,552 implies 12,928 B per pool index, which row 104 correctly notes is none of the page sizes the fp4 storage declares (17,664 page / 8,832 token). It is not a page size at all: 12,928 = plane_bytes + draft_plane_bytes = (1,104 x 8) + (2,048 x 2) = 8,832 + 4,096 — the same construction, using the storage's per-position bytes (8,832) rather than its per-page bytes (17,664), plus the same 4,096 draft half. The pair of fp4 cells is consistent with one integer divisor: D = 12,928 with the residual R = B - D x pool in [7,552, 10,240] (e.g. 8,192) satisfies both 64gib and 32gib exactly. The fp8 pair is not: no integer (D, R) reproduces both 3,355,440 and 1,677,712, so the SDK's per-region rounding adds a budget-dependent residual on the fp8 side (0.0001% of the budget) while the divisor itself is confirmed to six significant figures (B/pool = 20,480.0195 at 64gib, 20,480.1172 at 32gib).",
+  "why_the_fp4_package_was_rejected": "The fp4 program carries the fp8 program's declared bound `range(%pool_arg, 16, 4194304)` (9 sites; plus 4 x [1, 4194304] and 3 x [1, 16777216]). At 64gib the rule yields 5,315,552 for the fp4 package's own geometry, which is above 4,194,304, so every pool-indexed kernel is rejected. The fp8 program's 4,194,304 was written when drafting was off (32 GiB -> 2,097,152, 48 GiB -> 3,145,728) and is still satisfied at 64gib (3,355,440) only because the d3 divisor grew to 20,480. Cause is recorded as undetermined per the task; the arithmetic above is the measurement, not a verdict on SDK vs package.",
+  "not_called": ["not an SDK defect", "not ours"]
+ },
+ "row_104_statement_under_test": "64 GiB / 16,384 (fp8 %block_bytes) = 4,194,304 exactly",
+ "verdict_on_that_statement": "wrong as a description of what the d3 build materializes (measured 3,355,440); correct only for a build with drafting off, where the divisor is 16,384 — the deck's own pre-d3 numbers reproduce 2,097,152 @32gib and 3,145,728 @48gib exactly."
+}
