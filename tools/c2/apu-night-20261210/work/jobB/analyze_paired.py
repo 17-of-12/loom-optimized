@@ -137,7 +137,11 @@ def main() -> int:
     clear = sum(1 for x in imps if x > floor)
     n = len(imps)
     med = st.median(imps)
-    q1, q3 = (st.quantiles(imps, n=4, method="inclusive") if n >= 2 else (med, med))
+    if n >= 2:
+        qs = st.quantiles(imps, n=4, method="inclusive")
+        q1, q3 = qs[0], qs[2]
+    else:
+        q1 = q3 = med
     p_all = binom_two_sided(wins, n)
     p_clear = binom_two_sided(clear, n)
     spread = {"base_decode_ms": [min(p["base_decode_ms_per_token"] for p in pairs),
