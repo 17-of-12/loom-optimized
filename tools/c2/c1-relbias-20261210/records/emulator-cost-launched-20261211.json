@@ -1,0 +1,561 @@
+{
+  "record": "c1-relbias emulator cost - LAUNCHED family (supersedes the span-kernel attribution)",
+  "date": "2026-12-11",
+  "supersedes": {
+    "file": "records/emulator-cost-20261211.json",
+    "why": "that record costed g_ink_attn_split_span (-13.05% near / -5.29% far). Per records/abi-wiring-20261211.json, g_ink_attn_split_span has 0 launch sites in the deployed program, so its delta does not describe the arm. This record costs the actually-launched C1-modified family."
+  },
+  "tool": "rocjitsu-venus bridge, QUAL=/home/austinsr/rocjitsu-venus, PRESET=gfx1151, HARNESS=guest/harness-gfx1151, run_bridge.sh; wave_instructions is the reliable axis (host-sim wall_seconds sits below the emulator's per-op floor for these kernels - same position as emulator-cost-20261211.json; tick span is refuted predictor #6)",
+  "programs": {
+    "base_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "variant_sha256": "bbdd8e01a19758937ef5c3e0a7997913032a347f2bea40c97b17ae4a0f9e09ab"
+  },
+  "hsaco_verification": "all 7 kernels (5 base + 5 variant attention + 2 variant producers) recompiled with loom-compile --target=amdgpu:gfx1151 --format=amdgpu-hsaco --root=@<kernel>; every sha256 matches work/hsaco-sums.json (the binaries the L1 matrix actually ran). The c1 worktree was pruned, so inputs were regenerated with work/rb_gen.py (deterministic splitmix64) and the committed spec.json / spec_producer.json (grid z=64, slab ABI) were restored over the generated specs.",
+  "runs": "8 shapes x 3 bridge runs (base/spec.json, variant/spec_producer.json, variant/spec.json), all rc=0",
+  "shapes": {
+    "q1-short": {
+      "kernel": "g_ink_attn_split_span_q1",
+      "base": {
+        "kernel_name": "g_ink_attn_split_span_q1",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 0.151277091,
+        "wave_instructions": 343824,
+        "families": {
+          "scalar": 167448,
+          "vector": 101928,
+          "matrix": 0,
+          "lds": 240,
+          "global": 28200,
+          "control": 46008,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 88
+      },
+      "variant": {
+        "kernel_name": "g_ink_attn_split_span_q1",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 0.161272274,
+        "wave_instructions": 329208,
+        "families": {
+          "scalar": 159264,
+          "vector": 97560,
+          "matrix": 0,
+          "lds": 240,
+          "global": 28200,
+          "control": 43944,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 88
+      },
+      "delta": {
+        "wave_instructions": -14616,
+        "pct": -4.251
+      },
+      "producer": {
+        "kernel_name": "g_ink_attn_rel_slab_log2",
+        "grid": [
+          32,
+          24,
+          1
+        ],
+        "wave_instructions": 11256
+      }
+    },
+    "q1-long": {
+      "kernel": "g_ink_attn_split_span_q1",
+      "base": {
+        "kernel_name": "g_ink_attn_split_span_q1",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 1.78369146,
+        "wave_instructions": 7354257,
+        "families": {
+          "scalar": 913080,
+          "vector": 5256581,
+          "matrix": 0,
+          "lds": 26880,
+          "global": 92112,
+          "control": 1065604,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 88
+      },
+      "variant": {
+        "kernel_name": "g_ink_attn_split_span_q1",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 1.88056765,
+        "wave_instructions": 7289414,
+        "families": {
+          "scalar": 996720,
+          "vector": 5151442,
+          "matrix": 0,
+          "lds": 26880,
+          "global": 92112,
+          "control": 1022260,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 88
+      },
+      "delta": {
+        "wave_instructions": -64843,
+        "pct": -0.882
+      },
+      "producer": {
+        "kernel_name": "g_ink_attn_rel_slab_log2",
+        "grid": [
+          32,
+          24,
+          1
+        ],
+        "wave_instructions": 983736
+      }
+    },
+    "q2-long": {
+      "kernel": "g_ink_attn_split_span_q2",
+      "base": {
+        "kernel_name": "g_ink_attn_split_span_q2",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 2.74242882,
+        "wave_instructions": 8790884,
+        "families": {
+          "scalar": 1058496,
+          "vector": 6107328,
+          "matrix": 0,
+          "lds": 53760,
+          "global": 115152,
+          "control": 1456148,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 112
+      },
+      "variant": {
+        "kernel_name": "g_ink_attn_split_span_q2",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 2.96455823,
+        "wave_instructions": 8655412,
+        "families": {
+          "scalar": 1252008,
+          "vector": 5876768,
+          "matrix": 0,
+          "lds": 53760,
+          "global": 113616,
+          "control": 1359260,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 112
+      },
+      "delta": {
+        "wave_instructions": -135472,
+        "pct": -1.541
+      },
+      "producer": {
+        "kernel_name": "g_ink_attn_rel_slab_log2",
+        "grid": [
+          64,
+          24,
+          1
+        ],
+        "wave_instructions": 1967472
+      }
+    },
+    "q4-long": {
+      "kernel": "g_ink_attn_split_span_q4",
+      "base": {
+        "kernel_name": "g_ink_attn_split_span_q4",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 4.56206639,
+        "wave_instructions": 13593039,
+        "families": {
+          "scalar": 2297208,
+          "vector": 8324607,
+          "matrix": 0,
+          "lds": 107520,
+          "global": 243000,
+          "control": 2620704,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 176
+      },
+      "variant": {
+        "kernel_name": "g_ink_attn_split_span_q4",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 4.39810502,
+        "wave_instructions": 13211653,
+        "families": {
+          "scalar": 2602416,
+          "vector": 7814221,
+          "matrix": 0,
+          "lds": 107520,
+          "global": 248088,
+          "control": 2439408,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 176
+      },
+      "delta": {
+        "wave_instructions": -381386,
+        "pct": -2.806
+      },
+      "producer": {
+        "kernel_name": "g_ink_attn_rel_slab_log2",
+        "grid": [
+          128,
+          24,
+          1
+        ],
+        "wave_instructions": 3934944
+      }
+    },
+    "swa-short": {
+      "kernel": "g_ink_attn_split_swa",
+      "base": {
+        "kernel_name": "g_ink_attn_split_swa",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 0.292372465,
+        "wave_instructions": 850944,
+        "families": {
+          "scalar": 165888,
+          "vector": 418560,
+          "matrix": 0,
+          "lds": 0,
+          "global": 55296,
+          "control": 211200,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 56
+      },
+      "variant": {
+        "kernel_name": "g_ink_attn_split_swa",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 0.206056512,
+        "wave_instructions": 675072,
+        "families": {
+          "scalar": 192000,
+          "vector": 306432,
+          "matrix": 0,
+          "lds": 0,
+          "global": 33792,
+          "control": 142848,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 24
+      },
+      "delta": {
+        "wave_instructions": -175872,
+        "pct": -20.668
+      },
+      "producer": {
+        "kernel_name": "g_ink_attn_rel_slab",
+        "grid": [
+          32,
+          24,
+          1
+        ],
+        "wave_instructions": 10512
+      }
+    },
+    "swa-long": {
+      "kernel": "g_ink_attn_split_swa",
+      "base": {
+        "kernel_name": "g_ink_attn_split_swa",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 0.97867805,
+        "wave_instructions": 3059712,
+        "families": {
+          "scalar": 496128,
+          "vector": 1615872,
+          "matrix": 0,
+          "lds": 0,
+          "global": 173568,
+          "control": 774144,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 56
+      },
+      "variant": {
+        "kernel_name": "g_ink_attn_split_swa",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 0.730127278,
+        "wave_instructions": 2376192,
+        "families": {
+          "scalar": 609792,
+          "vector": 1170432,
+          "matrix": 0,
+          "lds": 0,
+          "global": 93696,
+          "control": 502272,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 24
+      },
+      "delta": {
+        "wave_instructions": -683520,
+        "pct": -22.339
+      },
+      "producer": {
+        "kernel_name": "g_ink_attn_rel_slab",
+        "grid": [
+          32,
+          24,
+          1
+        ],
+        "wave_instructions": 38736
+      }
+    },
+    "swa-span-short": {
+      "kernel": "g_ink_attn_split_swa_span",
+      "base": {
+        "kernel_name": "g_ink_attn_split_swa_span",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 0.22081571,
+        "wave_instructions": 540384,
+        "families": {
+          "scalar": 301224,
+          "vector": 81960,
+          "matrix": 0,
+          "lds": 0,
+          "global": 65664,
+          "control": 91536,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 144
+      },
+      "variant": {
+        "kernel_name": "g_ink_attn_split_swa_span",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 0.135067067,
+        "wave_instructions": 476088,
+        "families": {
+          "scalar": 270648,
+          "vector": 78264,
+          "matrix": 0,
+          "lds": 0,
+          "global": 41904,
+          "control": 85272,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 72
+      },
+      "delta": {
+        "wave_instructions": -64296,
+        "pct": -11.898
+      },
+      "producer": {
+        "kernel_name": "g_ink_attn_rel_slab",
+        "grid": [
+          128,
+          24,
+          1
+        ],
+        "wave_instructions": 9120
+      }
+    },
+    "swa-span-long": {
+      "kernel": "g_ink_attn_split_swa_span",
+      "base": {
+        "kernel_name": "g_ink_attn_split_swa_span",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 36.7637331,
+        "wave_instructions": 112775424,
+        "families": {
+          "scalar": 30857472,
+          "vector": 45513984,
+          "matrix": 0,
+          "lds": 0,
+          "global": 6718464,
+          "control": 29685504,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 144
+      },
+      "variant": {
+        "kernel_name": "g_ink_attn_split_swa_span",
+        "grid": [
+          96,
+          8,
+          64
+        ],
+        "workgroups": 512,
+        "waves_per_workgroup": 3,
+        "wall_seconds_host_sim": 32.7074132,
+        "wave_instructions": 99297792,
+        "families": {
+          "scalar": 34319616,
+          "vector": 38310144,
+          "matrix": 0,
+          "lds": 0,
+          "global": 2778624,
+          "control": 23889408,
+          "other": 0
+        },
+        "sgprs": 106,
+        "vgprs": 72
+      },
+      "delta": {
+        "wave_instructions": -13477632,
+        "pct": -11.951
+      },
+      "producer": {
+        "kernel_name": "g_ink_attn_rel_slab",
+        "grid": [
+          8192,
+          24,
+          1
+        ],
+        "wave_instructions": 1637376
+      }
+    }
+  },
+  "per_kernel": {
+    "g_ink_attn_split_swa": {
+      "launch_sites": 80,
+      "delta_pct_by_shape": {
+        "swa-short": -20.668,
+        "swa-long": -22.339
+      }
+    },
+    "g_ink_attn_split_swa_span": {
+      "launch_sites": 80,
+      "delta_pct_by_shape": {
+        "swa-span-short": -11.898,
+        "swa-span-long": -11.951
+      }
+    },
+    "g_ink_attn_split_span_q1": {
+      "launch_sites": 32,
+      "delta_pct_by_shape": {
+        "q1-short": -4.251,
+        "q1-long": -0.882
+      }
+    },
+    "g_ink_attn_split_span_q2": {
+      "launch_sites": 16,
+      "delta_pct_by_shape": {
+        "q2-long": -1.541
+      }
+    },
+    "g_ink_attn_split_span_q4": {
+      "launch_sites": 16,
+      "delta_pct_by_shape": {
+        "q4-long": -2.806
+      }
+    }
+  },
+  "aggregate": {
+    "site_weighted_long_shape_pct": -12.683,
+    "method": "mean of per-kernel wave_instructions delta, weighted by static launch sites (80/80/32/16/16 from records/abi-wiring-20261211.json), long-shape fraction per kernel. This is a launch-site-weighted average of per-kernel instruction fractions - NOT a per-step or wall-clock quantity. A per-192K per-step value needs the on-card per-kernel dispatch table (AT \u00a71 instrument), which the emulator cannot produce."
+  },
+  "producer_cost": {
+    "note": "producer wave_instructions scale with context depth (the d-loop runs to full 1024 extent only at depth = the decode regime). Per-token at full depth (d~1024): V1 g_ink_attn_rel_slab ~38,736 (swa-long); V2 g_ink_attn_rel_slab_log2 ~983,736 (q1-long) - the V2 log2e form is ~25x more instruction-heavy per element at equal depth. Device time is still ~2.5 us per small launch (AT \u00a75), so the 96 producer dispatches remain ~240 us of a ~190 ms step (negligible both ways) per docs/WALL-TIME-MODEL-20261211.md."
+  },
+  "caveats": [
+    "fixture context is <=2048 (the 'long' qN shape is pos=2000, not 192K); the true 192K per-kernel fraction is bracketed by the measured short/long trends: g_ink_attn_split_swa delta is context-increasing over the measured range (-20.7% short -> -22.3% long), g_ink_attn_split_swa_span is context-stable (-11.9% both), g_ink_attn_split_span_q1 is context-decreasing (-4.3% short -> -0.9% long).",
+    "fixture grid z=64 is the unit-test launch shape, not the 192K window launch shape; fixture occupancy (VGPR/SGPR) is therefore not transferable to the window - the VGPR drops (split_swa 56->24, swa_span 144->72) are the build's occupancy lever, confirmed here, but the window's 10->16 subgroups/SIMD occupancy claim is a build fact, not a fixture measurement.",
+    "qN kernels (V2 form) show no VGPR change and small instruction deltas; they contribute little to the family cut (64 of 224 sites, -0.9%..-4.3% each)."
+  ],
+  "correction": "The -13.05% / -5.29% instruction figures in emulator-cost-20261211.json belong to g_ink_attn_split_span (0 launch sites in the deployed program). The launched family's measured instruction delta is the per_kernel table above; site-weighted (long shapes) it is -12.683% - the same order as the old -13.05%, but attributed to the kernels that actually run. This corrects attribution, not the wall verdict: per docs/WALL-TIME-MODEL-20261211.md, instructions are the rank-5 (guard-only) predictor and the E45 deliverable-rate condition is unmet at 192K on gfx1151 (44 GB/s measured, latency pole binds), so the C1 window FAIL prediction stands."
+}
