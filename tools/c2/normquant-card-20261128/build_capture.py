@@ -40,6 +40,19 @@ in {0,1,2}, so the range(0,3) lower bound holds everywhere).
 import hashlib
 import json
 import os
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 import re
 import sys
 
@@ -47,6 +60,10 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 import build_fulladv as bf  # extract_block, trim_trailing, apply_patches, view_to_tensor
 
 WIN = os.path.dirname(os.path.abspath(__file__))
+
+# Early guard: the refusal must cost nothing, so it fires before the run,
+# not at the write site at the end of it.
+writesafety.refuse_if_tracked(os.path.join(WIN, "f32_weights.json"), what='f32 weight map', force="--force" in sys.argv)
 
 # ---------------------------------------------------------------- geometry
 # Operating point (build_fulladv.py / ledger): 4 concurrent sessions, depth
@@ -545,8 +562,9 @@ def main(base_prog, cand_prog, base_plan_p, cand_plan_p, out_dir):
             for a, at in zip(l["args"], l["arg_types"]):
                 if a["kind"] == "weight" and at.endswith("f32>"):
                     f32map[a["name"]] = int(a["extent"])
-    with open(os.path.join(WIN, "f32_weights.json"), "w") as fh:
-        json.dump(f32map, fh, indent=1, sort_keys=True)
+    writesafety.safe_write(os.path.join(WIN, "f32_weights.json"),
+              json.dumps(f32map, indent=1, sort_keys=True),
+              what="f32 weight map", force="--force" in sys.argv)
     print(f"[build] f32_weights.json: {len(f32map)} names")
     gate_pair_idxs = []
     for i in GATE_SITES_I:

@@ -24,10 +24,27 @@ import os
 import struct
 import sys
 
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
+
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.join(HERE, "work-fragment")
+
+# Early guard: the refusal must cost nothing, so it fires before the run,
+# not at the write site at the end of it.
+writesafety.refuse_if_tracked(os.path.join(HERE, "fragment_check.json"), what='fragment check', force="--force" in sys.argv)
 
 sys.path.insert(0, HERE)
 import check_dispatch_result as cdr  # noqa: E402
@@ -244,8 +261,9 @@ def main():
                        "(pos 16, 24 heads, 256 splits)",
            "store": recs["store"], "reader": recs["reader"],
            "cross_arm": recs["cross_arm"], "verdict": verdict}
-    with open(os.path.join(HERE, "fragment_check.json"), "w") as f:
-        json.dump(out, f, indent=1)
+    writesafety.safe_write(os.path.join(HERE, "fragment_check.json"),
+                          json.dumps(out, indent=1),
+                          what="fragment check", force="--force" in sys.argv)
     print(json.dumps({k: out[k] for k in ("reader", "cross_arm", "verdict")},
                      indent=1))
     print("store patched:", recs["store"]["patched"]["verdict"],

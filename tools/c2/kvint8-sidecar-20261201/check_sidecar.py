@@ -40,6 +40,19 @@ Pipeline (every external invocation wrapped in `timeout`):
        (c) correct reference         -> must deviate ~0
 """
 import hashlib, importlib.util, json, os, struct, subprocess, sys, time
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,6 +62,10 @@ PRISTINE = os.path.join(REPO, "evidence/programs/llm.v0.1.2-deployed.loom")
 STORAGE_IN = os.path.join(C2, "kvint8-storage-20261201/storage.loom")
 ARENA_1088 = os.path.join(C2, "kvint8-spec-20261129/work/patched/arena.raw")
 WORK = os.path.join(HERE, "work")
+
+# Early guard: the refusal must cost nothing, so it fires before the run,
+# not at the write site at the end of it.
+writesafety.refuse_if_tracked(os.path.join(HERE, "work-check-result.json"), what='check_sidecar result', force="--force" in sys.argv)
 OSHA = os.path.join(WORK, "llm-sidecar.loom")
 SSHA = os.path.join(WORK, "storage-sidecar.loom")
 LOOM_COMPILE = "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile"
@@ -699,12 +716,15 @@ def main():
         stage_negative_controls()
     if FAILS:
         log(f"CHECK_SIDECAR FAIL ({len(FAILS)}): {FAILS}")
-        json.dump({"status": "fail", "fails": FAILS},
-                  open(os.path.join(HERE, "work-check-result.json"), "w"), indent=2)
+        writesafety.safe_write(os.path.join(HERE, "work-check-result.json"),
+                  json.dumps({"status": "fail", "fails": FAILS}, indent=2),
+                  what="check_sidecar result", force="--force" in sys.argv)
         sys.exit(1)
     log(f"CHECK_SIDECAR PASS  ({time.time()-t0:.0f}s)")
-    json.dump({"status": "pass", "seconds": round(time.time() - t0, 1)},
-              open(os.path.join(HERE, "work-check-result.json"), "w"), indent=2)
+    writesafety.safe_write(os.path.join(HERE, "work-check-result.json"),
+              json.dumps({"status": "pass", "seconds": round(time.time() - t0, 1)},
+                         indent=2),
+              what="check_sidecar result", force="--force" in sys.argv)
 
 if __name__ == "__main__":
     main()

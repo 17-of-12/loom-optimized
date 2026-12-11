@@ -7,6 +7,19 @@ that produces it).
 """
 import json, os, sys
 
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
+
 R = 'tools/c2/apu-ggu-tile2-20261209'
 N_PREFIX = 2359296  # rows 0-1023 x 1,152 cols of act16.raw (f16)
 
@@ -257,10 +270,12 @@ comparison = {
     },
 }
 
-os.makedirs(f'{R}/records', exist_ok=True)
 for name, doc in (('base-arm.json', base_arm), ('variant-n128.json', variant),
                   ('compare-base-vs-n128.json', comparison)):
-    with open(f'{R}/records/{name}', 'w') as f:
+    _mp = writesafety.resolve_out(f'{R}/records/{name}', what='tile2 records',
+                                  argv=_ws_sys.argv[1:], lane_work=WS_WORK)
+    os.makedirs(os.path.dirname(_mp), exist_ok=True)
+    with open(_mp, 'w') as f:
         json.dump(doc, f, indent=1)
         f.write('\n')
-    print('wrote', f'{R}/records/{name}')
+    print('wrote', _mp)

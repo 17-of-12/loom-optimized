@@ -16,6 +16,22 @@ Method:
 """
 import re, json, collections
 
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
+_WS_OUT = writesafety.resolve_out(_ws_os.path.join(_ws_os.getcwd(), 'work/cone.json'),
+                                  what='loop cone', argv=_ws_sys.argv[1:],
+                                  lane_work=WS_WORK)
+
 ISA = 'work/base.isa'
 LO, HI = 0x1368, 0x1BA4
 BLKA_LO, BLKA_HI = 0x1764, 0x187C
@@ -262,4 +278,4 @@ for r, n in sorted(vaddr_regs.items()):
           % (r, n, r in loop_defs))
 json.dump(dict(cls=dict(cls), inv={'%s|%s' % k: v for k, v in inv.items()},
                vaddr_regs=dict(vaddr_regs)),
-          open('work/cone.json', 'w'), indent=1)
+          open(_WS_OUT, 'w'), indent=1)

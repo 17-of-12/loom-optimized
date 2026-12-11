@@ -7,11 +7,28 @@ wave_instructions + instruction families (counter extract), and analytic global 
 """
 import json, os, shutil, struct, subprocess, sys, random
 
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
+
 QUAL = "/home/austinsr/rocjitsu-venus"
 BRIDGE = "/home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/run_bridge.sh"
 EXTRACT = "/home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/extract_counters.py"
 HARNESS = f"{QUAL}/guest/harness-gfx1151"
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+# Early guard: the refusal must cost nothing, so it fires before the run,
+# not at the write site at the end of it.
+writesafety.refuse_if_tracked(os.path.join(HERE, "sweep.json"), what='tick sweep', force="--force" in sys.argv)
 COMP = HERE + "/../compile"
 POUT_ROOT = "/home/austinsr/wt"
 
@@ -121,7 +138,9 @@ for T in Ts:
                 if os.path.exists(src):
                     shutil.copy(src, os.path.join(d, a["file"]))
     result["rows"][str(T)] = row
-    json.dump(result, open(os.path.join(HERE, "sweep.json"), "w"), indent=1)
+    writesafety.safe_write(os.path.join(HERE, "sweep.json"),
+                          json.dumps(result, indent=1),
+                          what="tick sweep", force="--force" in sys.argv)
     base_ticks = row["S1"]["simulated_ticks"] + row["S2"]["simulated_ticks"] + row["S3"]["simulated_ticks"]
     base_wi = row["S1"]["wave_instructions"] + row["S2"]["wave_instructions"] + row["S3"]["wave_instructions"]
     print(f"T={T:3d} base_ticks={base_ticks:8d} fused_ticks={row['F1']['simulated_ticks']:8d} | "

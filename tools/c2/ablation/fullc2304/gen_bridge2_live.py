@@ -42,6 +42,19 @@ import argparse
 import hashlib
 import json
 import os
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 import struct
 import sys
 import zlib
@@ -239,8 +252,9 @@ def main():
                 "slot": SLOT, "off_fp": OFF_FP,
                 "ring_lo": RING_LO, "ring_bytes": RING_BYTES,
                 "arena_bytes": ARENA_BYTES, "hashes": hashes}
-    with open(os.path.join(args.workdir, "manifest.json"), "w") as f:
-        json.dump(manifest, f, indent=2)
+    writesafety.safe_write(os.path.join(args.workdir, "manifest.json"),
+              json.dumps(manifest, indent=2),
+              what="fullc2304 bridge manifest", force="--force" in sys.argv)
     print(json.dumps(manifest, indent=2))
 
 

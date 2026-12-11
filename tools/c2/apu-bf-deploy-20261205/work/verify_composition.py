@@ -26,12 +26,29 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 import re
 import sys
 from difflib import SequenceMatcher
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+
+# Early guard: the refusal must cost nothing, so it fires before the run,
+# not at the write site at the end of it.
+writesafety.refuse_if_tracked(str(HERE / "composition.json"), what='composition check', force="--force" in sys.argv)
 C2 = HERE.parent.parent
 
 ARMS = {
@@ -209,7 +226,9 @@ def main() -> int:
         "ok": not problems,
         "problems": problems,
     }
-    (HERE / "composition.json").write_text(json.dumps(report, indent=1) + "\n")
+    writesafety.safe_write(str(HERE / "composition.json"),
+              json.dumps(report, indent=1) + "\n",
+              what="composition check", force="--force" in sys.argv)
 
     print("arm BF program sha256: %s (%d B, %d lines)" % (bf_sha, (ARMS["BF"]).stat().st_size, bf_lines))
     print("kernels: A %d / B %d / F %d / BF %d" % (len(ka), len(kb), len(kf), len(kbf)))

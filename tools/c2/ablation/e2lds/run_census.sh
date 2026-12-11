@@ -28,6 +28,11 @@ ROOT=g_ink_attention_flash2_partial_rdna4
 RECORDS="$HERE/records"
 mkdir -p "$RECORDS"
 
+# Write-safety: records/census.json is committed evidence. The log/sha side files
+# stay in records/ (untracked); the census itself goes wherever the guard allows.
+. "$HERE/../../../tools/writesafety.sh"
+CENSUS_OUT=$(ws_resolve_out "$RECORDS/census.json" "e2lds census" "$HERE/work")
+
 BASE_PROG=$INK/tmp/reproduce/fullc2304/llm.fullc2304.loom
 VAR_PROG=$INK/tmp/reproduce/e2lds/llm.e2lds.loom
 [ -f "$BASE_PROG" ] || { echo "missing $BASE_PROG" >&2; exit 1; }
@@ -68,4 +73,5 @@ done
 
 echo
 echo "census extraction:"
-python3 "$HERE/extract_census.py" --records "$RECORDS" --shapes ${T:-256 16}
+python3 "$HERE/extract_census.py" --records "$RECORDS" --shapes ${T:-256 16} \
+  --out "$CENSUS_OUT"

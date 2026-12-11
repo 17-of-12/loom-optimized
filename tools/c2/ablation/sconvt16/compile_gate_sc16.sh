@@ -22,6 +22,11 @@ LOOMC=${LOOMC:-/opt/loom/venv03/bin/loom-compile}
 OUT=${1:-$HERE/compile_gate}
 mkdir -p "$OUT"
 
+# Write-safety: compile_gate/gate.json is committed evidence.
+. "$HERE/../../../tools/writesafety.sh"
+GATE_OUT=$(ws_resolve_out "$OUT/gate.json" "sconvt16 compile gate" "$HERE/work")
+export WS_GATE_OUT="$GATE_OUT"
+
 A=$INK/tmp/reproduce/guarded.loom
 B=$INK/tmp/reproduce/sconvt16/llm.sconvtfuse.loom
 RED=$HERE/llm.sconvt_base_reduced.loom
@@ -93,7 +98,9 @@ for shared in ("ringstore", "t1", "control"):
 gate = {"kernels": kernels,
         "control_identical_ab": True,
         "shared_identical_ab": ["ringstore", "t1", "control"]}
-json.dump(gate, open(os.path.join(out, "gate.json"), "w"), indent=1)
+with open(os.environ["WS_GATE_OUT"], "w") as fh:
+    json.dump(gate, fh, indent=1)
+print("wrote", os.environ["WS_GATE_OUT"])
 
 print(f"{'kernel':22s} {'size':>6s} {'vgpr':>5s} {'sgpr':>5s} {'spills':>7s}  sha256")
 for tag, k in kernels.items():

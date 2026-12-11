@@ -13,6 +13,23 @@ dynamic reconciliation (36 iters); address-cone classification; hoistable count.
 """
 import re, json, collections
 
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
+_WS_OUT = writesafety.resolve_out(_ws_os.path.join(_ws_os.getcwd(), 'work/counts.json'),
+                                       what='instruction attribution', argv=_ws_sys.argv[1:],
+                             lane_work=WS_WORK)
+
+
 ISA = 'work/base.isa'
 MIX = 'work/base-instr-mix.json'
 TBL = ('/home/austinsr/rocjitsu-venus/src/rocm-systems/emulation/rocjitsu/'
@@ -164,5 +181,5 @@ print('per-wave: model %.2f  emulator %.2f' % (tot['dm'] / 1152.0,
 
 json.dump(dict(inmn=dict(inmn), outmn=dict(outmn), stat=dict(stat),
                static_fam_of=static_fam_of),
-          open('work/counts.json', 'w'), indent=1)
+          open(_WS_OUT, 'w'), indent=1)
 print('\nwrote work/counts.json')

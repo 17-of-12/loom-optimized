@@ -39,6 +39,19 @@ import os
 import struct
 import sys
 
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
+
 KERNEL = "g_ink_attention_flash2_partial_rdna4"
 QUAL = os.environ.get("QUAL", "[home]rocjitsu-[emulator-host]")
 
@@ -119,7 +132,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--records", required=True)
     ap.add_argument("--shapes", type=int, nargs="+", default=[256, 16])
+    ap.add_argument("--out", "-o", metavar="PATH", default=None,
+                    help="census.json path (default <records>/census.json; "
+                         "refused when git tracks it, exit 2)")
+    ap.add_argument("--force", action="store_true",
+                    help="overwrite a git-tracked target knowingly")
     args = ap.parse_args()
+    args.out = writesafety.resolve_out(
+        args.out or os.path.join(args.records, "census.json"),
+        what="e2lds census", argv=["--out", args.out] if args.out else [],
+        lane_work=WS_WORK, force=args.force)
 
     out = {}
     for t in args.shapes:
@@ -170,9 +192,9 @@ def main():
         if os.path.exists(bo) and os.path.exists(vo):
             shape["equivalence"] = equivalence(bo, vo)
         out["t%d" % t] = shape
-    with open(os.path.join(args.records, "census.json"), "w") as f:
+    with open(args.out, "w") as f:
         json.dump(out, f, indent=1)
-    print("saved %s" % os.path.join(args.records, "census.json"))
+    print("saved %s" % args.out)
 
     # Two-point fit of the measured b128 counter against the structural
     # staging ledger (run after both shapes are extracted):

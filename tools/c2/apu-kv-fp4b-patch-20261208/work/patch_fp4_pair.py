@@ -75,11 +75,28 @@ import argparse
 import hashlib
 import json
 import pathlib
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 import re
 import sys
 
 BASE_SHA = "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3"
 HERE = pathlib.Path(__file__).resolve().parent
+
+# Early guard: the refusal must cost nothing, so it fires before the run,
+# not at the write site at the end of it.
+writesafety.refuse_if_tracked(str(HERE / "selftest.reduced.loom"), what='selftest reduced program', force="--force" in sys.argv)
 DEFAULT_SITES = HERE.parent / "records" / "kv-sites-apu-c8ab834b.json"
 
 FP8_POS, FP8_PAGE = 1024, 16384           # what the deployed program carries today
@@ -586,7 +603,8 @@ REDUCED_EXPECT = {"stride_const": 4, "pair_def": 3, "pair_scale": 1, "gap_add": 
 
 def selftest():
     text = reduced_program()
-    pathlib.Path(HERE / "selftest.reduced.loom").write_text(text)
+    writesafety.safe_write(str(HERE / "selftest.reduced.loom"), text,
+          what="selftest reduced program", force="--force" in sys.argv)
     for bad in ("unclassified", "odd_plane", "page_shape", "missing_class", "count"):
         pathlib.Path(HERE / ("selftest.reduced.%s.loom" % bad)).write_text(reduced_program(bad))
     print("=== selftest: reduced program %d lines, %d defs, 1 addresser + 3 caller shapes"

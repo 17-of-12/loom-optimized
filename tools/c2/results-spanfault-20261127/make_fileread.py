@@ -26,6 +26,19 @@ out:    <outdir>/spanfault_fr.module.loom + manifest.json
 import hashlib
 import json
 import os
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 import sys
 
 PIN = "ab83e0cea3429a7479ac6d29f9a366d64c2be9695e11d49609e221aa4d4397fe"  # fulladv.module.loom
@@ -77,8 +90,9 @@ def main(src, outdir):
                    "check.file.read.npy fixtures/arena_zeros.npy (9,286,844,416 B "
                    "of zeros; forces host-read + full-byte upload)"),
     }
-    with open(os.path.join(outdir, "fr_manifest.json"), "w") as fh:
-        json.dump(manifest, fh, indent=2)
+    writesafety.safe_write(os.path.join(outdir, "fr_manifest.json"),
+              json.dumps(manifest, indent=2),
+              what="fileread manifest", force="--force" in sys.argv)
     print(f"[make_fileread] 1 substitution -> {dst} sha256={manifest['output_sha256']}")
     return manifest
 

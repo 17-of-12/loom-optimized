@@ -37,6 +37,19 @@ import json
 import os
 import sys
 
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "cmb_merge"))
 sys.path.insert(0, os.path.join(HERE, "..", ".."))
@@ -149,8 +162,9 @@ def main():
                     "grid": spec["grid"], "block": spec["block"],
                     "fixture": {k: v[:16] for k, v in stamps.items()},
                     "spec": "spec.json"}
-        with open(os.path.join(workdir, "manifest.json"), "w") as f:
-            json.dump(manifest, f, indent=2)
+        writesafety.safe_write(os.path.join(workdir, "manifest.json"),
+            json.dumps(manifest, indent=2),
+            what="combinel1 bridge manifest", force="--force" in sys.argv)
         v = fpx.read_stamp(workdir)[0]
         print(f"{kind}: {spec['kernel']} grid={spec['grid']} "
               f"PROGRAM={v[:16]}...")

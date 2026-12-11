@@ -33,6 +33,19 @@ import argparse
 import hashlib
 import json
 import os
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 import shutil
 import struct
 import subprocess
@@ -375,6 +388,8 @@ def main():
                     help="skip new-case bridge runs (inputs/npy only)")
     args = ap.parse_args()
     W = os.path.abspath(args.outdir)
+    writesafety.refuse_if_tracked(os.path.join(W, "refs.json"),
+          what="fuse refs", force="--force" in sys.argv)
     fixdir = os.path.join(W, "fixtures")
     bdir = os.path.join(W, "bridge")
     os.makedirs(fixdir, exist_ok=True)
@@ -529,8 +544,9 @@ def main():
                    "ref_from": (c.get("reffrom") if not c["new"] else wd)},
                   open(os.path.join(wd, "manifest.json"), "w"), indent=2)
 
-    with open(os.path.join(W, "refs.json"), "w") as f:
-        json.dump(refs, f, indent=2)
+    writesafety.safe_write(os.path.join(W, "refs.json"),
+              json.dumps(refs, indent=2),
+              what="fuse refs", force="--force" in sys.argv)
     print(f"wrote {len(os.listdir(fixdir))} fixture files in {fixdir}")
     print(f"wrote refs: {os.path.join(W, 'refs.json')}")
 

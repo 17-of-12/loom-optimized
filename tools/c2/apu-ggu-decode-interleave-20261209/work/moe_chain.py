@@ -24,6 +24,17 @@ REPORT.md):
 A stage is ACCEPT iff every check passes; the chain verdict is the AND.
 
 Run:  python3 moe_chain.py <workdir> [fixture F1|F2|both] [--controls]
+                     [--out PATH] [--force]
+       <workdir>  an EXISTING directory; an unrecognised token is a usage error,
+                  not a workdir (the 2026-12-10 ggu-addr run passed "--base",
+                  got workdir="--base", and clobbered the lds lane's committed
+                  records/chain-record.json -- see that lane's REPORT.md Friction).
+       --out      record path. Refused when git tracks it (exit 2).
+       --force    overwrite a tracked target knowingly; prints OVERRIDING:.
+       env        MOE_CHAIN_OUT (alias of --out), WRITESAFETY_OUT,
+                  WRITESAFETY_FORCE, MOE_CHAIN_COMPILE, MOE_CHAIN_PROGRAM.
+       default    <lane>/records/chain-record.json when untracked, else a
+                  timestamped <lane>/work/chain-record-<UTC>Z.json.
 """
 import hashlib
 import json
@@ -38,6 +49,28 @@ import numpy as np
 import oracle
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+# --- write-safety bootstrap (tools/writesafety.py) -------------------------
+_d = HERE
+while _d != os.path.dirname(_d) and not os.path.exists(
+        os.path.join(_d, "tools", "writesafety.py")):
+    _d = os.path.dirname(_d)
+if not os.path.exists(os.path.join(_d, "tools", "writesafety.py")):
+    sys.exit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % HERE)
+sys.path.insert(0, os.path.join(_d, "tools"))
+import writesafety                                              # noqa: E402
+
+LANE = HERE
+while (os.path.basename(os.path.dirname(LANE)) != "c2"
+       and LANE != os.path.dirname(LANE)):
+    LANE = os.path.dirname(LANE)
+LANE_WORK = os.path.join(LANE, "work")
+# ---------------------------------------------------------------------------
+
+RECORD_DEFAULT = os.path.join(HERE, "..", "records", "chain-record.json")
+USAGE = ("usage: moe_chain.py <workdir> [F1|F2|both] [--controls] "
+         "[--out PATH] [--force]")
+
 QUAL = "/home/austinsr/rocjitsu-venus"
 BRIDGE = "/home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/run_bridge.sh"
 HARNESS = os.path.join(QUAL, "guest", "harness-gfx1151")
@@ -921,14 +954,45 @@ def run_controls(name, fixroot, F, g, dev, dev_ids, so, act_m, srow_m,
 
 
 def main():
-    work = sys.argv[1]
+    argv = sys.argv[1:]
+    if os.environ.get("MOE_CHAIN_OUT") and not os.environ.get("WRITESAFETY_OUT"):
+        argv = argv + ["--out", os.environ["MOE_CHAIN_OUT"]]
     which = "both"
     controls = False
-    for a in sys.argv[2:]:
-        if a in ("F1", "F2"):
-            which = a
-        elif a == "--controls":
+    pos = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("--out", "-o"):
+            i += 2
+            continue
+        if a.startswith("--out="):
+            i += 1
+            continue
+        if a == "--controls":
             controls = True
+        elif a in ("F1", "F2"):
+            which = a
+        elif a in ("-h", "--help"):
+            print(__doc__.rstrip())
+            return 0
+        elif a.startswith("-"):
+            sys.exit("MOE_CHAIN_USAGE: unknown flag %s -- %s" % (a, USAGE))
+        else:
+            pos.append(a)
+        i += 1
+    if len(pos) != 1:
+        sys.exit("MOE_CHAIN_USAGE: expected exactly one <workdir>, got %d %s -- %s"
+                 % (len(pos), pos or "[]", USAGE))
+    work = pos[0]
+    if not os.path.isdir(work):
+        sys.exit("MOE_CHAIN_WORKDIR_MISSING: %s is not a directory -- %s"
+                 % (os.path.abspath(work), USAGE))
+    # The record path is resolved and guarded BEFORE any device work: a refusal
+    # must cost nothing, and a run must never discover at the end that its
+    # target was committed evidence.
+    out = writesafety.resolve_out(RECORD_DEFAULT, what="MoE chain record",
+                                  argv=argv, lane_work=LANE_WORK)
     fixtures = ["F1", "F2"] if which == "both" else [which]
     record = {"program": PROGRAM, "program_sha256": sha256_file(PROGRAM),
               "harness": HARNESS, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -955,12 +1019,10 @@ def main():
               "fixtures": {}}
     for name in fixtures:
         record["fixtures"][name] = run_fixture(name, work, controls)
-    recdir = os.path.join(HERE, "..", "records")
-    os.makedirs(recdir, exist_ok=True)
-    out = os.path.join(recdir, "chain-record.json")
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w") as f:
         json.dump(record, f, indent=2, default=str)
-    print("record:", os.path.abspath(out))
+    print("record:", out)
     for name, r in record["fixtures"].items():
         print("%s: %s" % (name, r["verdict"]))
     return 0 if all(r["verdict"] == "ACCEPT" for r in record["fixtures"].values()) else 1

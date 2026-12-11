@@ -18,10 +18,27 @@ usage: build_staging.py
 import hashlib
 import json
 import os
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 import subprocess
 import sys
 
 WIN = os.path.dirname(os.path.abspath(__file__))
+
+# Early guard: the refusal must cost nothing, so it fires before the run,
+# not at the write site at the end of it.
+writesafety.refuse_if_tracked(os.path.join(WIN, "staging-manifest.json"), what='staging manifest', force="--force" in sys.argv)
 STAGING = os.path.join(WIN, "staging")
 REGEN = "/tmp/swas32-staging-regen"
 TIMING_MODULES = "[home]swas32-win"
@@ -122,9 +139,9 @@ def main():
         if fn in ("measure_span.py", "fixture_program.py"):
             p = os.path.join(WIN, "..", fn)
         manifest[fn] = sha256(os.path.abspath(p))
-    with open(os.path.join(WIN, "staging-manifest.json"), "w") as fh:
-        json.dump(manifest, fh, indent=1)
-        fh.write("\n")
+    writesafety.safe_write(os.path.join(WIN, "staging-manifest.json"),
+              json.dumps(manifest, indent=1) + "\n",
+              what="staging manifest", force="--force" in sys.argv)
     with open(os.path.join(TIMING_MODULES, "timing_pins.json"), "w") as fh:
         json.dump(pins, fh, indent=1)
         fh.write("\n")

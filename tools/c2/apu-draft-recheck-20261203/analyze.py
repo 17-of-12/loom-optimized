@@ -18,6 +18,19 @@ import os
 import statistics as st
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 MAIN = os.path.join(HERE, "results", "requests.jsonl")
 SUB = os.path.join(HERE, "countsub", "requests.jsonl")
 D0LIVE = os.path.join(HERE, "results", "d0-live-observations.json")
@@ -149,11 +162,14 @@ def main():
         if os.path.exists(D0LIVE):
             out["acceptance_subrun"]["d0_live_observations"] = json.load(open(D0LIVE))
 
-    with open(os.path.join(HERE, "results", "analysis.json"), "w") as fh:
+    _ap = writesafety.resolve_out(os.path.join(HERE, "results", "analysis.json"),
+                                 what="draft-recheck analysis",
+                                 argv=_ws_sys.argv[1:], lane_work=WS_WORK)
+    with open(_ap, "w") as fh:
         json.dump(out, fh, indent=1)
     print(json.dumps({k: v for k, v in out.items() if k in ("short", "long")
                       and isinstance(v, dict) and "verdict" in v}, indent=1))
-    print("wrote", os.path.join(HERE, "results", "analysis.json"))
+    print("wrote", _ap)
 
 
 if __name__ == "__main__":

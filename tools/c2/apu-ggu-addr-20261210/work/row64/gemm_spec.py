@@ -8,9 +8,26 @@ Sizes: rows=256, n=64, k=128.
 Seed fixed; inputs written once, shared by base and W=64 variant arms.
 """
 import json, os, sys
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+# Early guard: the refusal must cost nothing, so it fires before the run,
+# not at the write site at the end of it.
+writesafety.refuse_if_tracked(os.path.join(HERE, "spec.json"), what='row64 gemm spec', force="--force" in sys.argv)
 SEED = 20261210
 ROWS, N, K = 256, 64, 128
 
@@ -43,7 +60,9 @@ spec = {
     ],
     "hsaco": "g_gemm_bf16_store_m128_n64.hsaco",
 }
-json.dump(spec, open(os.path.join(HERE, "spec.json"), "w"), indent=2)
+writesafety.safe_write(os.path.join(HERE, "spec.json"),
+        json.dumps(spec, indent=2), what="row64 gemm spec",
+        force="--force" in sys.argv)
 print("spec written:", {k: os.path.join(HERE, f) for k, f in
       [("x", "x.raw"), ("scales", "scales.raw"), ("w", "w.raw"), ("y", "y.raw")]})
 print("x", x.shape, x.nbytes, "w", (N, K), len(wraw), "y", (ROWS, N))

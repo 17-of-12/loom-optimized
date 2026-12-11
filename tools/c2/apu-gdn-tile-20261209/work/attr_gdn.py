@@ -22,6 +22,23 @@ import json
 import re
 import sys
 
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
+_WS_OUT = writesafety.resolve_out(_ws_os.path.join(_ws_os.getcwd(), 'attr_gdn.json'),
+                                       what='gdn instruction attribution', argv=_ws_sys.argv[1:],
+                             lane_work=WS_WORK)
+
+
 sys.path.insert(0, ".")
 from attr2 import parse  # same listing parser (address // code, repaired sizes)
 
@@ -93,7 +110,7 @@ def main():
 
     json.dump(dict(sites=table, loop_slots=len(loop), long_slots=len(longlines),
                    norm=NORM, in_loop_exec_named=tin, out_loop_exec=tot - tin, total=tot),
-              open("attr_gdn.json", "w"), indent=1, sort_keys=True)
+              open(_WS_OUT, "w"), indent=1, sort_keys=True)
 
 
 if __name__ == "__main__":

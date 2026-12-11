@@ -1,4 +1,17 @@
 import json, os, sys, hashlib, glob
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 L1 = os.path.abspath('work/l1')
 sys.path.insert(0, L1)
 def sha(p):
@@ -78,6 +91,9 @@ for a in arms:
         except Exception as e:
             a['geometries'][kind] = {"error": "%s: %s" % (type(e).__name__, str(e)[:120])}
 
-json.dump(rec, open('records/l1-arms-fp4q2.json', 'w'), indent=1)
-open('records/l1-arms-fp4q2.json', 'a').write('\n')
-print('wrote records/l1-arms-fp4q2.json', os.path.getsize('records/l1-arms-fp4q2.json'), 'bytes')
+_ao = writesafety.resolve_out(_ws_os.path.join(_ws_os.getcwd(), 'records', 'l1-arms-fp4q2.json'),
+                              what='L1 arms record', argv=_ws_sys.argv[1:], lane_work=WS_WORK)
+with open(_ao, 'w') as _afh:
+    json.dump(rec, _afh, indent=1)
+    _afh.write('\n')
+print('wrote', _ao, os.path.getsize(_ao), 'bytes')

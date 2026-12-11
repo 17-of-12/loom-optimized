@@ -16,6 +16,19 @@ import subprocess
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 COMPILE = "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile"
 PROGRAMS = {"base": HERE / "ref" / "ref.llm.loom",
             "converted": HERE / "out" / "llm.rebase-fp8.loom"}
@@ -86,7 +99,9 @@ def main():
                 row = one(ptag, ttag, root)
                 results["%s/%s/%s" % (root, ptag, ttag)] = {"kind": kind, **row}
                 print("%-34s %-10s %-8s %s" % (root, ptag, ttag, row["status"]), flush=True)
-    JSON_OUT.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
+    _jo = writesafety.resolve_out(str(JSON_OUT), what="compile matrix",
+                                 argv=sys.argv[1:], lane_work=WS_WORK)
+    pathlib.Path(_jo).write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
     # table
     print("\n| kernel | kind | gfx1151 base | gfx1151 conv | gfx1201 base | gfx1201 conv |")
     print("|---|---|---|---|---|---|")
@@ -102,7 +117,7 @@ def main():
                 else:
                     cells.append("FAIL " + r.get("error", "?")[:60])
         print("| %s | %s | %s | %s | %s | %s |" % (root, kind, cells[0], cells[2], cells[1], cells[3]))
-    print("\nwrote %s" % JSON_OUT)
+    print("\nwrote %s" % _jo)
 
 
 if __name__ == "__main__":

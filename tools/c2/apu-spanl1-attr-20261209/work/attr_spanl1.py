@@ -23,12 +23,29 @@ Output: stdout (redirected to work/ATTRIBUTION.md) + work/attr_spanl1.json
 import hashlib
 import json
 import os
+
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
 import re
 import sys
 import collections
 
 CAM = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORK = os.path.join(CAM, "work")
+
+# Early guard: the refusal must cost nothing, so it fires before the run,
+# not at the write site at the end of it.
+writesafety.refuse_if_tracked(os.path.join(WORK, "attr_spanl1.json"), what='spanl1 attribution', force="--force" in sys.argv)
 RUNS = os.path.join(CAM, "runs")
 KERNEL = "g_ink_attn_split_span_l1"
 
@@ -417,7 +434,9 @@ def main():
            "runs": {n: families(os.path.join(WORK, f"{RUN_MIX[n]}-instr-mix.json"))[0]
                     for n in [r[0] for r in reg]
                     if os.path.exists(os.path.join(WORK, f"{RUN_MIX[n]}-instr-mix.json"))}}
-    json.dump(out, open(os.path.join(WORK, "attr_spanl1.json"), "w"), indent=1)
+    writesafety.safe_write(os.path.join(WORK, "attr_spanl1.json"),
+              json.dumps(out, indent=1),
+              what="spanl1 attribution", force="--force" in sys.argv)
 
 
 if __name__ == "__main__":

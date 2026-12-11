@@ -36,10 +36,27 @@ import json
 import os
 import sys
 
+# --- write-safety (tools/writesafety.py): no driver writes committed evidence --
+import os as _ws_os, sys as _ws_sys
+_ws_d = _ws_os.path.dirname(_ws_os.path.abspath(__file__))
+while _ws_d != _ws_os.path.dirname(_ws_d) and not _ws_os.path.exists(
+        _ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    _ws_d = _ws_os.path.dirname(_ws_d)
+if not _ws_os.path.exists(_ws_os.path.join(_ws_d, "tools", "writesafety.py")):
+    raise SystemExit("WRITESAFETY_MISSING: no tools/writesafety.py above %s" % _ws_d)
+_ws_sys.path.insert(0, _ws_os.path.join(_ws_d, "tools"))
+import writesafety
+WS_WORK = writesafety.lane_work_for(__file__)
+# -----------------------------------------------------------------------------
+
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.join(HERE, "work-check")
+
+# Early guard: the refusal must cost nothing, so it fires before the run,
+# not at the write site at the end of it.
+writesafety.refuse_if_tracked(os.path.join(HERE, "check_result.json"), what='swa check-of-check', force="--force" in sys.argv)
 
 from gen_swa_check import (ARMS, ARENA_BYTES, CASES, CONTROL_FAIL_CASES,
                            RINGSZ, SPANS)  # noqa: E402
@@ -267,8 +284,9 @@ def main():
         and not control_problems else "FAIL"
     out["verdict"] = verdict
     out["control_problems"] = control_problems
-    json.dump(out, open(os.path.join(HERE, "check_result.json"), "w"),
-              indent=1)
+    writesafety.safe_write(os.path.join(HERE, "check_result.json"),
+              json.dumps(out, indent=1),
+              what="swa check-of-check", force="--force" in sys.argv)
     for c in out:
         if c in ("verdict", "control_problems"):
             continue
