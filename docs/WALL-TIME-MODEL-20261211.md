@@ -82,3 +82,99 @@ Falsification, pre-committed: a **PASS with ≥ 13/16** falsifies §4's ordering
 ## 8. The answer, in one line
 
 Wall time on this part is priced in **bytes and the tier that delivers them** — then in the device time of the specific kernel, then in residency and dispatch count — and not in dispatched instructions, which the programme has now falsified four times and once inverted; buy read-path bytes, stop buying card windows for instruction-count candidates, and let tonight's C1 window settle whether the 10 → 16 subgroups/SIMD route is worth anything on its own.
+
+## Status (2026-12-11, L4 enforcement lane — `tools/c2/model-20261211/`)
+
+This section is the only part of the document the enforcement lane may write. Everything above it
+is as committed at `9c5ae5a`/`4978c84`; the score table, the two executable invariants and the new
+prediction live here and in `tools/c2/model-20261211/` (`SCORE.md`, `lever_axis.py`,
+`unknowns_check.py`, `records/*.json`).
+
+### C1 closed DEPLOY-FAILED; the §6 numeric prediction is UNTESTED
+
+The window ran 2026-12-11 22:30:20Z → 23:04:39Z on strix-play (`tools/c2/apu-c1-20261211/REPORT.md`).
+Arm A completed 16/16 valid rounds, median decode 143.801 ms/tok, mad_ratio 0.00328
+(`work/results-window/bar-decision.json`). Arm B never served: the variant program `bbdd8e01a197…`
+— L1 EXACT at 12/12 shapes, 0 compile errors — wedged the iGPU on serve (journal `DATA_LOSS(15)`
+at `gpu.event_wait`, amdgpu coredump, `GPU reset(11) succeeded`, device wedged but recovered).
+The gate returned FAIL (G1/G2/G4 FAIL, G3 PASS), which is the plan's **DEPLOY-FAILED** case, not a
+measurement. **The §6 prediction — median(d)/median(A) = +0.4 %, interval −0.7 % … +1.6 %, ~9/16
+pairs positive, P(PASS) ≈ 0.15 — was never tested. It stays UNTESTED.** The gate's FAIL must not be
+quoted as a confirmation of +0.4 %. The §6 falsifier (a PASS with ≥13/16) did not fire; it stays
+armed. §8's closing clause ("let tonight's C1 window settle whether the 10 → 16 subgroups/SIMD
+route is worth anything on its own") is stale: the window settled nothing, and the residency route
+is open.
+
+### Score table (full version with citations: `tools/c2/model-20261211/SCORE.md`)
+
+| # | claim | prediction | what happened | verdict |
+|---|---|---|---|---|
+| 1 | §6 C1 numeric | +0.4 % [−0.7, +1.6], ~9/16, P(PASS) ≈ 0.15, FAIL | arm B never served (DEPLOY-FAILED); zero B rounds | **UNTESTED** |
+| 2 | §4 rank 5: instructions guard-only on gfx1151 | instruction levers null | GGM −18.07 % → −0.03 %; lds lane ±0.63 % INCONCLUSIVE; M16 ×0.74 → gu +0.26 %/−0.48 %; LCP −23.95 % → −0.43 %; SPL 0 → 0 | **HELD** (4/4) |
+| 3 | §4 rank 1: bytes + tier predict; wins moved bytes | byte levers win | S52 −24.2 % shipped; S53 ×1.2797 SHIP | **HELD** |
+| 4 | §4 rank 2: touched kernel's device time is the ceiling | touched kernel bounds wall | M16 gu +0.26 %/−0.48 % vs ×0.79 | **HELD** |
+| 5 | §4 rank 3: occupancy capped in effect; C1 tests residency | doubling ≈ null; C1 is the live test | LCP cap holds; C1 route never measured | **HELD (cap) / UNTESTED (C1)** |
+| 6 | §4 rank 4: dispatches priced 5–11 % | removal worth up to bound | LCP removed 1 of 3 dispatches, none appeared; bound never exceeded | **HELD as bound; price UNTESTED** |
+| 7 | §4 rank 6: tick span refuted | ticks do not price wall | 1 tick for 2,672–5.4M instr; dead WG 3.28/25.0 vs live 2,049 ticks | **HELD** |
+| 8 | §4 rank 7: L2 uninstrumented, one negative datum | cache path unpriced | `UNIMPLEMENTED 0x400`; NTH −5.78 % wrong direction | **HELD** |
+| 9 | §1/§3 E45 condition | closed form closes | 541→621 GB/s; 0.359 ms computed = 0.36 ms measured | **HELD** |
+| 10 | §2 title claim | axis moved opposite to wall | −18.07 % → −0.03 %; +29.68 % → −24.17 % | **HELD** |
+| 11 | §3 NTH "~190× further" | 5.783/0.03 ≈ 190 | 192.8× | **HELD** |
+| 12 | §6 falsifier armed | PASS ≥13/16 falsifies ordering | no PASS exists | **UNTESTED** |
+| 13 | §8 "tonight's window settles residency" | window settles the route | window closed DEPLOY-FAILED; route unsettled | **REFUTED** (stale sentence, corrected above) |
+
+### The two executable invariants
+
+* `lever_axis.py` — takes a lane's record, verifies every cited number against the committed
+  record it names (fail-closed), reports whether the lever acts on bytes, dispatches, occupancy or
+  instructions, and **refuses any claim that quotes an instruction delta as a wall prediction
+  without an E45 statement**. Over the five closed lanes it flags all four that came back null
+  (GGM, M16, LCP: instruction-axis lever, no E45 statement, prediction refused, observed null;
+  SPL: axis moved 0 at the deployed shape) and NTH as the axis the model does not price (rank 7).
+  `--check-one LANE` exits 1 on a refused claim, so a future lane can be gated before it buys a
+  card window.
+* `unknowns_check.py` — asserts §7's unknowns list against tree anchors (recompute legs for the
+  GGM byte pair, the M16 control drift, the SPL dead-workgroup ticks; text legs for SC §8, AP §3,
+  the 640 GB/s peak, the S53 isolating experiment's un-run status, O50 row 96, the S52 pair
+  correction). All seven items are accurate against the tree as of 2026-12-11. The completeness
+  leg caught what §7/§8 predate and is recorded below as item 8.
+
+### Revised unknowns list
+
+Items 1–7 of §7 stand, anchor-verified (run `unknowns_check.py`). One item is added:
+
+8. **The C1 arm-B wedge.** An L1-EXACT (12/12 shapes), 0-compile-error program change wedged the
+   iGPU on serve (`DATA_LOSS(15)` at `gpu.event_wait`, coredump, GPU reset). The wall model does
+   not explain when a program change is deploy-safe, and the event destroyed predictor 3's second
+   datum: C1 was to be the residency route's test (10 → 16 subgroups/SIMD), and LCP's 37 % → 75 %
+   null remains its only measured point. Until an arm-B package serves at 192K, the residency
+   route is untested on this part.
+
+### The new prediction — LDS staging of the remaining attention kernels (§5 lever #1)
+
+The bench lane is building exactly this: stage `g_ink_attn_split_swa` and `sconv1_swa_kv_prep`
+into LDS, the un-staged siblings of the shipped `span_l1` kernel. From the model's own arithmetic
+(record `lds-staging-prediction-20261211.json`, every input cited to a committed record):
+
+* **Point: −3.1 % wall at 127K-class decode; −1.3 % at 192K-class decode** (the S52 window shape).
+  Basis: split_swa's 4,314 µs/step (AP §2) × the V2-class LDS-staging kernel cut −48.6 % (AT §5,
+  measured on the sibling global kernel) = 2,096.6 µs/step kernel delta, pass-through 1.0 (AT §5:
+  13.576 ms kernel delta → 14.6 ms e2e delta), against wall bases 54.9–80.1 ms/step at 127K (AP
+  §1's two arms) and 143.4–189.3 ms/tok at 192K (S52). split_swa is window-bounded: its absolute
+  cost is unchanged at 192K, but the 192K step is larger, so the fraction shrinks.
+* **Interval: −1.1 % to −5.7 %** across the two anchor shapes (lower = 192K slow arm, split_swa
+  only; upper = 127K fast arm with `sconv1_swa_kv_prep`'s whole 160.8–1,005 µs/step cut as well).
+* **Bar consequence:** at the 2.5 % bar every shipped window uses, a 192K-shape window does not
+  pass on this arithmetic (max −2.16 %); a 127K-shape window passes only with the fast wall arm
+  and the full V2-class cut. Measure at 127K-class shapes or pre-register a lower bar, or the
+  lever reads as a null at 192K by arithmetic alone.
+* **Falsifiers:** F1 — |Δ| ≤ 1 % at either shape: the S52/V2 transfer does not extend to the
+  window-bounded sibling, and lever #1 ranks below fusion (#4, census-priced 5–11 %, C2R
+  pre-registered). F2 — split_swa's per-kernel device time moves < −20 % while the wall moves
+  ≥2.5 %: the bytes-tier mechanism did not fire, and LDS staging needs the E45 deliverable-rate
+  precondition too. F3 — paired median outside [−5.7 %, −1.1 %]: the arithmetic is wrong. F4 —
+  staging below the bar while fusion lands at its census-priced bound: ranks 1 and 4 invert.
+
+Stated before the bench window runs; an interval that misses stays a miss. Claim vocabulary:
+`unsupported` until the window runs — this is a prediction from the model's own arithmetic, not a
+measurement.
