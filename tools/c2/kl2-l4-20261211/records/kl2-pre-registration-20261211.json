@@ -1,0 +1,78 @@
+{
+  "record": "L4 KL L2 instrument — capture arms for base vs C1 rel-bias hoist (pre-registration, build/preflight complete, capture pending card day)",
+  "date": "2026-12-11",
+  "host": "austinsr@192.168.6.143 (strix-play, gfx1151 APU)",
+  "workdir": "/home/austinsr/kl-l4-20261211",
+
+  "purpose": {
+    "task": "L4 — build the L2 KL instrument for whichever C1/C2 arm wins",
+    "arms": "base program c8ab834b (production) vs C1 rel-bias hoist bbdd8e01; capture-patched copies of each",
+    "instrument": "KL-CAPTURE (KL-CAPTURE-NOTES.md, traps 1-5; spangard card precedent spangard-20261130/card)",
+    "method": "184,000-token entropy corpus, 512-token appends into one session, capture the base model's full-vocab logits row at every chunk boundary (360 rows/arm), then position-aligned KL(base||c1) with kl-stats.py",
+    "precedent": "Inkling-2-Mini f16-vs-fp8: full-vocab KL mean 0.00304, 99.72% top-1 at 184K (KL-CAPTURE-NOTES.md:99; spangard card, same patcher + driver)"
+  },
+
+  "arm_identity": {
+    "source_programs": {
+      "base": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3 (llm.loom, /home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom)",
+      "c1": "bbdd8e01a19758937ef5c3e0a7997913032a347f2bea40c97b17ae4a0f9e09ab (tools/variant.loom on the bench; matches tools/c2/c1-relbias-20261210/records/pre-registration-20261211.json c1_sha256)",
+      "note": "C1 variant sha validated against tools/c2/c1-relbias-20261210/records (pre-registration-20261211.json: c1_sha256)"
+    },
+    "build_record": "sha256 a4281a4487d5d24179e7c6233d162f95dfeb6bed421576e6cfe75d932dba7d7d  window/kl-build.json (all 10 program/model shas + identity checks per arm)",
+    "capture_patcher": "sha256 40d6477cc64569247aed074c17603c5ff2c8238031339c6fc9ed785268b8c726  tools/kl-patch-seq.py (inkling bin/kl-patch-seq.py @ commit 123f69e, selftest 11/11)",
+    "hsaco_preflight": {
+      "note": "standalone kernel compile of @llm.capture_logits per arm (gfx1151, ROCm 7.14) — both rc=0; the compiled kernels are BYTE-IDENTICAL (the capture kernel is text-identical across arms, so the binary is too)",
+      "base-seq": "sha256 e08fe489e04aa52196ecfabdcb68c123790c9fabfaa1411fbb6492c2a1f6701b  compile/base-seq.g_logits_capture.hsaco (9,184 B)",
+      "c1-seq":   "sha256 e08fe489e04aa52196ecfabdcb68c123790c9fabfaa1411fbb6492c2a1f6701b  compile/c1-seq.g_logits_capture.hsaco (9,184 B)"
+    },
+    "known_limitation": "The standalone kernel target context is STRICTER than the server's: production's own kernels also fail standalone with unassumed arg->offset index.cast. Verified offline gates (re-run 2026-12-11): (1) per-arm compile report of @llm.capture_logits status.code 0 'OK' (base-seq.g_logits_capture.report.json, c1-seq.g_logits_capture.report.json, 34,606 B each); (2) loom-link of the capture service graph (service.loom + 4 program libraries, roots @sequence_prepare_request_v1 + @sequence_capture_epoch_v1, --to=bc) rc=0 for BOTH arms (base-seq-linked.loombc d5ac1d1f64037cccc17456f71669573505507ec0a6544d6b6b05b3f4551bf795, c1-seq-linked.loombc 54c903299ead1e53325e37a7b0d40c82d6a47033cad5458f8fe1aa51798f2e15) and for the production service root (unpatched programs) as control; the capture kernel's cast is bounded per kl-patch-seq.py 123f69e (index.assume off+row <= tail, off+row+row_bytes <= residual_length). Full server-side compile from source happens at serve time and is verified by serve_deck.sh (registration=ready + 0 compile errors) + the bounded capture probe.",
+    "arm_packages": "caps/base-seq/ and caps/c1-seq/ (model.json preset 'sequence', tokenizer 440cd8cf... 199,998+60=200,058 vocab, row = 200,064 padded f32 = 800,256 B)"
+  },
+
+  "deck_geometry": {
+    "file_shas": {
+      "deck-base-seq.json": "da399122b2f023869083457007d4450cd1f30cbff916da09aad88f1bb5c1df1c",
+      "deck-c1-seq.json": "94ca0102a3558ca42237c2b39771678d64d93607e8961e7985328c02bff3747b"
+    },
+    "values": {"kind": "sequence", "max_sessions": 1, "rows": 4, "context_capacity": 196608, "prefill_capacity": 1024, "max_tokens": 16384, "draft_depth": 3, "continuation_epochs": 1, "prefix_cache_capacity": 16, "admission_overtakes": 0, "memory": "64gib"},
+    "rationale": {
+      "max_sessions_1": "KL-CAPTURE-NOTES trap 3 (capture arms are single-session)",
+      "rows_4": "capture slots = min(context/prefill, rows) = min(192, 4) = 4; the driver's appends are 512 tokens < prefill 1024, so every append is span index 0 of a single span and needs slots >= 1; rows 4 additionally matches the APU production deck's rows, keeping the slot-0 residual geometry closest to production. (Trap 3's 'rows >= context/prefill' bound is for multi-span appends; the proven spangard card ran rows 1 with this same 512-token append regime.)",
+      "prefill_1024": "mirrors the proven spangard card regime (184K corpus, chunk 512, prefill 1024); identical for both arms, so it cancels in the KL comparison",
+      "context_196608": "APU production context; 184,000-token corpus fits with 12,608 to spare",
+      "draft_depth_3": "production d3 configuration — the deployment the L2 check validates (draft does not alter the base model's captured logits)",
+      "pool": "grid 4 x 196,608 = 786,432 positions x 20,480 B/position = 16.11 GiB; residual = feedback max(maximum x 36,864, 192 x 4) + 4 capture rows x 800,256 B; unit file: --memory_bytes=64gib (64 GiB / 20,480 B = <=3,355,443 positions), grid is 23% of the pool with the residual to spare"
+    }
+  },
+
+  "corpus": {
+    "file": "/tmp/kl-entropy.txt on the bench (tree copy: tools/c2/kl-capture-corpus/kl-entropy.txt)",
+    "sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3",
+    "tokens": 184000,
+    "rows_expected": 360,
+    "rule": "corpus is pinned by sha; NO re-synthesis (pre-registered). If /tmp copy missing: restore from the tree copy and re-verify the sha."
+  },
+
+  "tools_pinned": {
+    "kl-depth2.py": "sha256 4a12e557c03c4178a40016884803f03cebc3ab3765b3c121b6baaa9c98ba99c9  /home/austinsr/kl-l4-20261211/tools/kl-depth2.py (interpreter /usr/bin/python3: tokenizers + numpy per trap 4; PADDED 200,064 / VOCAB 200,058 hardcoded for Inkling)",
+    "kl-stats.py": "sha256 60448f596fe32efa9271106877391cf7976a3bb261e53858975ed3fe64052d83  /home/austinsr/kl-l4-20261211/tools/kl-stats.py",
+    "serve_deck.sh": "sha256 b6e14985e128e61633972a0327304fe2bc4fd30366b3f837d0897dc77ad4ee10  window/serve_deck.sh (copy of /home/austinsr/apu-rebase-l2-20261207/serve_deck.sh; proven on this unit in the 20261208 windows)",
+    "kl2_arm.sh": "sha256 dd8e3609362767e566b6b48bb2c2a853b58b8236302939582acc4e55c65860cf  window/kl2_arm.sh — the arm protocol",
+    "tokenizer": "sha256 440cd8cf3b7f6ba2dcd37e710aa2880e2a306306b2af2f075703177d84c2c8be (caps/base-seq/tokenizer.json, identical in both arm packages)"
+  },
+
+  "card_day_protocol": {
+    "prerequisite": "C1/C2 window complete AND production restored (loom-serve-apu active, /v1/models + /v1/status ready, errors=0). The arm snapshots whatever production state exists at arm start and restores it byte-identical.",
+    "order": "base-seq first, then c1-seq (base is the reference arm; if base capture fails, stop — the capture path is shared and c1 would fail identically)",
+    "per_arm": "window/kl2_arm.sh <arm>: preconditions (sha checks, no service touch) -> snapshot units+deck -> stop guard -> serve_deck.sh arm deck (PROBE_TIMEOUT=1500, --no-test) -> capture probe (30 x 20 s bounded) -> capture (timeout 3600, 360-row check) -> serve_deck.sh production deck (PROBE_TIMEOUT=1500, FULL test) -> verify (unit sha == snapshot, unit active, /v1/models, 17x23->391 completion) -> restart guard",
+    "abort_policy": "any failure after arm deploy triggers restore-to-snapshot (EXIT trap, idempotent); if restore itself fails: manual intervention, do not run the second arm",
+    "budget": "~1.5-2 h per arm (cold serve compile <= 2000 s + capture, spangard precedent < 30 min) + margin; 6 h total incl. both restores"
+  },
+
+  "gates_and_success_criteria": {
+    "row_gate": "each arm's npz must contain exactly 360 rows (184,000/512); fewer => capture path degraded (stale/zero rows are the trap-3 failure mode) => arm invalid",
+    "restore_gate": "post-arm production: unit+guard shas == pre-arm snapshot, unit active, /v1/models lists the production model, real completion 17x23 -> 391",
+    "kl_gate": "kl-stats.py base.npz c1.npz: report full-vocab KL mean/p95/max, trunc KL, top-1 agreement, RMS delta p. Pre-registered expectation: C1 is a numerically-equivalent hoist (bit-identical outputs claimed at L1 with fp32 reference), so full-vocab KL mean should be ~0 (order of the f16/fp8 precedent 3.04e-3 or less; ideally ~1e-6..1e-4 from rounding order differences). KL mean > 1e-2 or top-1 agreement < 99% => C1 is NOT distributionally equivalent => the hoist must not be deployed without review.",
+    "report": "records/kl2-result-<date>.json with both npz shas, row counts, KL stats, arm/deck/tool shas, and the production-restore evidence (unit shas + completion), pulled to loom-optimized/tools/c2/kl2-l4-20261211/records/"
+  }
+}
