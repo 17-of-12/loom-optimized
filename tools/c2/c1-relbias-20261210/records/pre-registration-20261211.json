@@ -1,0 +1,64 @@
+{
+ "record": "c1-relbias pre-registration (the window round)",
+ "date": "2026-12-11",
+ "written_before_any_armB_data": true,
+ "window": "apu-c1-relbias-20261210",
+ "plan_file": "/home/austinsr/wt/c1/tools/c2/c1-relbias-20261210/work/window/plan.json",
+ "gate_file": "/home/austinsr/wt/c1/tools/c2/c1-relbias-20261210/work/window/gate_c1.py",
+ "gate_sha256": "91223e5a9edfe9ded49f1fc697ba191a8e8308893faec5be045d70f9a622164a",
+ "gate_selftest": "python3 gate_c1.py --selftest -> ALL EXPECTATIONS MET (12 cases), run 2026-12-11; output kept in work/window/gate-selftest.txt",
+ "arms": {
+  "A_control": {
+   "model": "inkling-apu-pool64",
+   "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "note": "the deployed APU production program (verified equal to base.loom in the smoke round)"
+  },
+  "B_treatment": {
+   "model": "inkling-apu-pool64-c1relbias",
+   "program_sha256": "bbdd8e01a19758937ef5c3e0a7997913032a347f2bea40c97b17ae4a0f9e09ab",
+   "note": "base + C1 hoist: 5 kernels read the bias from a per-block slab, 2 producer kernels, 96 producer launches (48 per command); g16 family reverted to base (byte-identical HSACOs)"
+  }
+ },
+ "measurement": {
+  "rows": 4,
+  "prompt_target_tokens": 192000,
+  "token_band": [
+   191500,
+   192000
+  ],
+  "max_tokens": 256,
+  "temperature": 1.0,
+  "rounds_per_arm": 16,
+  "pairing": "Block A: 16 valid adjacent A rounds; one swap; Block B: 16 valid adjacent B rounds; pair i = (A_i, B_i) -> 16 adjacent pairs",
+  "validity": {
+   "per_row": {
+    "ok": true,
+    "finish": [
+     "stop",
+     "length"
+    ],
+    "cached_min": 180000,
+    "ttft_max_s": 120
+   },
+   "per_round": {
+    "wall_max_s": 300
+   }
+  }
+ },
+ "statistic": {
+  "d_i": "decode_ms_tok(A_i) - decode_ms_tok(B_i); decode_ms_tok = median over the 4 rows of 1000*gen_s/completion",
+  "suspect_exclusion": "a valid round whose decode_ms_tok deviates > 25% from its own arm's median (over that arm's valid rounds) is flagged suspect, excluded from both medians (median(d) and median(A)) but still reported. If exclusion leaves n < 16 the verdict is INSUFFICIENT.",
+  "bar": 0.025,
+  "bar_fixed": true,
+  "pass_rule": "PASS iff n>=16 (after suspect exclusion), median(d)>0, median(d)/median(A)>=0.025, count(d_i>0)>=k(n) with k(16)=13 (exact one-sided p=0.0106); for n>16 the smallest k with P(X>=k|n,0.5)<=0.01",
+  "verdicts": [
+   "PASS",
+   "FAIL",
+   "INSUFFICIENT (n<16)",
+   "DEPLOY-FAILED (arm B never valid)"
+  ]
+ },
+ "falsifier": "the emulator already shows the in-loop saving (span kernel -5.3% to -13.1% wave_instructions, producer adds 13-14% of the saving back). If at four 192K decode prompts the paired window does not clear 2.5% median decode-ms/token, C1 closes as a negative result (the loop_ctrl pattern: the per-block producer launch dominates at epoch level). A FAIL verdict is a result, not a reason to re-run longer.",
+ "restore_discipline": "run_window_c1.sh traps every exit path into serve_deck.sh with the production deck + restore-check (program sha c8ab834b, /readyz, registration ready, one real 391 completion, single device holder); hard fallback installs the snapshot unit files from data/restore/",
+ "handoff": "bash tools/c2/c1-relbias-20261210/work/handoff.sh   (one command: local gates -> stage -> window -> pull GATE.txt back into work/results-window/)"
+}

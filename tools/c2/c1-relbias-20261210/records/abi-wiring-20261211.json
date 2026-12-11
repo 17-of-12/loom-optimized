@@ -1,0 +1,111 @@
+{
+ "record": "c1-relbias abi wiring",
+ "date": "2026-12-11",
+ "base_program": {
+  "path": "/home/austinsr/wt/c1/tools/c2/c1-relbias-20261210/programs/base.loom",
+  "sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "equals_deployed_c8ab834b": true,
+  "deployed_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "note": "base.loom verified equal to the deployed APU program sha in the smoke round"
+ },
+ "variant_program": {
+  "path": "/home/austinsr/wt/c1/tools/c2/c1-relbias-20261210/programs/variant.loom",
+  "sha256": "bbdd8e01a19758937ef5c3e0a7997913032a347f2bea40c97b17ae4a0f9e09ab"
+ },
+ "design": {
+  "slab": "independent per-block buffer %rel_slab, 24 tables x 1024 f32 (98,304 B); allocated in @llm_advance and @llm_verify next to the rel_bias alloc; the zero-ABI design (slab inside the 64 KiB rel_bias weight buffer) was rejected because rel_bias is a read-only model weight whose host write path would corrupt the slab",
+  "producer": "g_ink_attn_rel_slab (V1 dotf form) and g_ink_attn_rel_slab_log2 (V2 log2e-scaled form); launched once per block after the GEMM/qr_prep step that produces %r_buf; args (tokens, info, r_in, table, slab); grid [tokens, 24, 1] via the 1-D launch parameter",
+  "kernel_abi": "the 5 hoisted kernels gain one buffer argument (slab view) after %rel_bias",
+  "reverted": "g16_ink_attn_split_listed and g16_ink_attn_split_listed_swa were built, failed bit-identity (16-lane d layout), and were reverted to the base kernel; their HSACOs are byte-identical to base (hash unchanged from the pre-C1 registry)"
+ },
+ "block_wiring": {
+  "blocks_per_command": 48,
+  "block_types": {
+   "swa_family": 40,
+   "qN_family": 8,
+   "mixed_blocks": 0
+  },
+  "distinct_rel_bias_tables": 24,
+  "producer_launches": {
+   "@llm_advance": 48,
+   "@llm_verify": 48,
+   "total_in_program": 96
+  }
+ },
+ "attention_launch_sites": {
+  "g_ink_attn_split": 0,
+  "g_ink_attn_split_swa": 80,
+  "g_ink_attn_split_span": 0,
+  "g_ink_attn_split_span_q1": 32,
+  "g_ink_attn_split_span_q2": 16,
+  "g_ink_attn_split_span_q4": 16,
+  "g_ink_attn_split_swa_span": 80,
+  "g_ink_attn_direct": 0,
+  "g16_ink_attn_split_listed": 16,
+  "g16_ink_attn_split_listed_swa": 80
+ },
+ "sites_base_loom": {
+  "g_ink_attn_split_swa": {
+   "bias_load": 42973,
+   "bias_dotf": 42974
+  },
+  "g_ink_attn_split": {
+   "bias_load": 44496,
+   "bias_dotf": 44497
+  },
+  "g_ink_attn_direct": {
+   "bias_load": 44784,
+   "bias_dotf": 44785,
+   "note": "0 launch sites; out of scope"
+  },
+  "g_ink_attn_split_span": {
+   "bias_loads": [
+    44996,
+    45027,
+    45062,
+    45097
+   ]
+  },
+  "g_ink_attn_split_span_q1": {
+   "v2_block_dotfs": [
+    45520,
+    45522,
+    45524,
+    45526,
+    45528,
+    45530,
+    45532,
+    45534
+   ]
+  },
+  "g_ink_attn_split_span_q2": {
+   "v2_block_dotfs": "46222..46244 (11-line rbe butterfly block)"
+  },
+  "g_ink_attn_split_span_q4": {
+   "v2_block_dotfs": "47406..47444 (11-line rbe butterfly block)"
+  },
+  "g_ink_attn_split_swa_span": {
+   "bias_loads": [
+    49136,
+    49169,
+    49206,
+    49243
+   ]
+  },
+  "g16_ink_attn_split_listed": {
+   "bias_load": 55221,
+   "bias_dotf": 55222,
+   "note": "reverted: in-loop retained"
+  },
+  "g16_ink_attn_split_listed_swa": {
+   "bias_load": 57870,
+   "bias_dotf": 57871,
+   "note": "reverted: in-loop retained"
+  }
+ },
+ "upstream": {
+  "llama.cpp": "tree 9aeaa889c6f6b1bb8073a4788c76b139de9229eb; ggml-cuda/inkling2.cu rel_bias_f32: dst[j,c] = w[:,j]::r[:,c] - s[c], sink folded in, its own kernel",
+  "vLLM": "tree 124981bc1ae466dbabdb07939f7f4141ed2c04d8; vllm/models/inkling2/ops/attention.py (amd) qr_clip_rel_tokens computes r-clip and a BLOCK_E slab of r @ rel_proj in the attention prologue; shift_rel_proj returns an (8, d_rel+1, extent+512) multi-shift table",
+  "ours_differs": "ours is a 24-table x 1024-f32 per-layer-block slab filled by a producer launch; the 96 blocks alias 24 distinct rope tables; no sink term in this program's rel-bias"
+ }
+}

@@ -1,0 +1,80 @@
+{
+  "shape": "dense-p128",
+  "kernel": "g_ink_attn_split",
+  "producer": "g_ink_attn_rel_slab",
+  "runs": [
+    {
+      "spec": "base/spec.json",
+      "rc": 0
+    },
+    {
+      "spec": "variant/spec_producer.json",
+      "rc": 0
+    },
+    {
+      "spec": "variant/spec.json",
+      "rc": 0
+    }
+  ],
+  "runs_ok": true,
+  "inputs_identical": true,
+  "input_bad": [],
+  "input_notes": [
+    "rel_bias.raw: both arms carry the table at [0..65536)"
+  ],
+  "base_output_nonsentinel": {
+    "pm.raw": 384,
+    "pl.raw": 384,
+    "po.raw": 49152
+  },
+  "outputs_nontrivial": true,
+  "diff": {
+    "pm.raw": {
+      "bitwise": true,
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "n_diff": 0,
+      "n": 6144,
+      "worst": null,
+      "verdict": "EXACT"
+    },
+    "pl.raw": {
+      "bitwise": true,
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "n_diff": 0,
+      "n": 6144,
+      "worst": null,
+      "verdict": "EXACT"
+    },
+    "po.raw": {
+      "bitwise": true,
+      "max_abs": 0.0,
+      "max_rel": 0.0,
+      "n_diff": 0,
+      "n": 786432,
+      "worst": null,
+      "verdict": "EXACT"
+    }
+  },
+  "slab": {
+    "verdict": "NEAR(stable=1.928e-07)",
+    "n_checked": 3072,
+    "n_diff": 1873,
+    "max_abs": 9.5367431640625e-07,
+    "max_stable_rel": 1.9281943291210764e-07,
+    "tol_stable": 4e-06,
+    "worst": [
+      3111,
+      -4.838931560516357,
+      -4.838932514190674
+    ],
+    "worst_stable": [
+      16442,
+      4.104426383972168,
+      4.104427337646484,
+      4.945945032630403
+    ]
+  },
+  "PASS": true
+}

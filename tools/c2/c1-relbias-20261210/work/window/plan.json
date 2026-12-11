@@ -1,0 +1,73 @@
+{
+ "window": "apu-c1-relbias-20261210",
+ "host": "strix-play",
+ "plan_version": 1,
+ "created_utc_note": "written 2026-12-11 in tools/c2/c1-relbias-20261210/work/window/ (repo host), with no arm-B data in existence; pre-registered before the measurement window runs",
+ "service": {
+  "unit": "loom-serve-apu.service",
+  "guard_unit": "loom-pool-guard-apu.service",
+  "url": "http://127.0.0.1:8402",
+  "ready_route": "/readyz",
+  "memory_bytes": "64gib",
+  "production_deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+  "production_model": "inkling-apu-pool64",
+  "production_program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "restore_command": "bash $HOME/apu-c1-relbias-20261210/serve_deck.sh $HOME/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib c1-restore"
+ },
+ "arms": {
+  "A": {
+   "label": "control (deployed production, c8ab834b)",
+   "model": "inkling-apu-pool64",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+   "package": "$HOME/models/Inkling-attnv2-pool64",
+   "program": "$HOME/models/Inkling-attnv2-pool64/program/llm.loom",
+   "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3"
+  },
+  "B": {
+   "label": "treatment (C1 rel-bias hoist: slab + producer, bbdd8e01)",
+   "model": "inkling-apu-pool64-c1relbias",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-c1relbias.json",
+   "package": "$HOME/models/Inkling-attnv2-pool64-c1relbias",
+   "program": "$HOME/models/Inkling-attnv2-pool64-c1relbias/program/llm.loom",
+   "program_sha256": "bbdd8e01a19758937ef5c3e0a7997913032a347f2bea40c97b17ae4a0f9e09ab"
+  }
+ },
+ "measurement": {
+  "rows": 4,
+  "prompt_target_tokens": 192000,
+  "token_band": [191500, 192000],
+  "prompt_generator": "$HOME/apuprof/driver.py::prompt_for (imported by burstn.py; seeds 11..14, the pool64 prompt set)",
+  "max_tokens": 256,
+  "sampling": {"temperature": 1.0},
+  "context_capacity": 196608,
+  "round_gap_s": 10,
+  "prompt_identity": "each arm fits its 4 prompts exactly once (fit-warm phase); the fitted texts and their sha256 are written to data/prompts-<arm>.json; every later round of that arm sends those exact bytes and the sha256 is re-verified against the file before firing. No refit between rounds."
+ },
+ "protocol": {
+  "warmup": "once per arm (never per pair): one 4-row 191,996-token fresh round at max_tokens 256 that prefills all four prefixes into the server's prefix cache. Recorded as rec=warmup, never counted, its cached_tokens is expected 0.",
+  "round": "decode-only: the same 4 byte-identical prompts re-sent concurrently, max_tokens 256, temperature 1.0. A round counts only if valid (below).",
+  "structure": "Block A: 16 valid adjacent arm-A rounds (A1..A16, back-to-back, only the 10 s round gap). Swap to B via serve_deck.sh (one restart). Block B: 16 valid adjacent arm-B rounds (B1..B16). Pair i = (A_i, B_i), i = 1..16.",
+  "validity_fixed": {
+   "per_row": {"ok": true, "finish": ["stop", "length"], "cached_min": 180000, "ttft_max_s": 120},
+   "per_round": {"wall_max_s": 300}
+  },
+  "budget": "240 min"
+ },
+ "statistic": {
+  "d_i": "d_i = decode_ms_tok(A_i) - decode_ms_tok(B_i), i = 1..n, n = number of pairs with a valid round on both arms, BEFORE suspect exclusion",
+  "decode_ms_tok": "median over the four rows of 1000 * gen_s / completion",
+  "suspect_exclusion": "a valid round whose decode_ms_tok deviates > 25% from its own arm's median (over that arm's valid rounds) is flagged suspect, excluded from both medians (median(d) and median(A)) but still reported. If exclusion leaves n < 16 the verdict is INSUFFICIENT.",
+  "bar": {"default": 0.025, "fixed": true, "note": "2.5% floor pre-registered in the task (the within-session noise band); unlike spanl1 it is NOT raisable from arm-A variance - the bar is fixed now, before any B data exists"},
+  "pass_rule": "PASS iff n >= 16 after suspect exclusion, median(d) > 0, median(d)/median(A) >= 0.025, and count(d_i > 0) >= 13 for n = 16 (exact one-sided p = 0.0106; for n > 16 the smallest k with P(X >= k | n, 0.5) <= 0.01). FAIL = measured, not faster than the bar. INSUFFICIENT = n < 16. DEPLOY-FAILED = arm B never produced a valid round."
+ },
+ "excluded_from_this_window": [
+  "--device_profiling_* flags (they cost throughput and we are timing); preflight refuses a unit that carries one",
+  "any build on the box (the arm-B package is assembled on the repo host and copied over; staging swaps one program file)",
+  "writes outside $HOME on strix-play"
+ ],
+ "gate": {
+  "script": "gate_c1.py",
+  "selftest": "gate_c1.py --selftest (run before the first request; the output is kept in the window dir)",
+  "inputs": "plan.json + data/rounds.jsonl only - no live service query, no re-measurement"
+ }
+}

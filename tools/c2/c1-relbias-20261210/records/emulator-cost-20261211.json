@@ -1,0 +1,128 @@
+{
+ "record": "c1-relbias emulator cost",
+ "date": "2026-12-11",
+ "tool": "rocjitsu-venus bridge, QUAL=/home/austinsr/rocjitsu-venus, PRESET=gfx1151; wave_instructions is the reliable axis (tick model sits below its own per-op floor for these kernels)",
+ "producer_depth_note": "producer wave_instructions scale with context depth: 9,120 at near ctx (span-4tok) vs 154,944 at far ctx (span-far) for the same grid - the d-loop runs to full 1024 extent only at depth, i.e. in the decode regime",
+ "shapes": {
+  "span-4tok": {
+   "note": "short: 4 query tokens, 1 span x 16 positions, near ctx",
+   "base": {
+    "kernel_name": "g_ink_attn_split_span",
+    "grid": [
+     96,
+     8,
+     64
+    ],
+    "workgroups": 512,
+    "waves_per_workgroup": 3,
+    "wall_seconds": 0.065027133,
+    "wave_instructions": 504096,
+    "scalar": 263184,
+    "vector": 89448,
+    "global": 64176,
+    "control": 87288
+   },
+   "variant": {
+    "kernel_name": "g_ink_attn_split_span",
+    "grid": [
+     96,
+     8,
+     64
+    ],
+    "workgroups": 512,
+    "waves_per_workgroup": 3,
+    "wall_seconds": 0.051554566,
+    "wave_instructions": 438312,
+    "scalar": 232608,
+    "vector": 85704,
+    "global": 40416,
+    "control": 79584
+   },
+   "producer": {
+    "kernel_name": "g_ink_attn_rel_slab",
+    "grid": [
+     128,
+     24,
+     1
+    ],
+    "workgroups": 96,
+    "waves_per_workgroup": 1,
+    "wall_seconds": 0.002016956,
+    "wave_instructions": 9120,
+    "scalar": 1728,
+    "vector": 3744,
+    "global": 1152,
+    "control": 2496
+   },
+   "delta_span_kernel": {
+    "wave_instructions": -65784,
+    "pct": -13.05,
+    "wall_s": -0.013473,
+    "wall_pct": -20.72
+   },
+   "producer_cost_wave_instructions": 9120,
+   "net_wave_instructions": -56664,
+   "producer_vs_savings_ratio": 0.139
+  },
+  "span-far": {
+   "note": "long: 4 query tokens, 128 spans x 16 positions = 2048 positions, far ctx",
+   "base": {
+    "kernel_name": "g_ink_attn_split_span",
+    "grid": [
+     96,
+     8,
+     64
+    ],
+    "workgroups": 512,
+    "waves_per_workgroup": 3,
+    "wall_seconds": 1.22207898,
+    "wave_instructions": 22255500,
+    "scalar": 2049012,
+    "vector": 13541700,
+    "global": 556920,
+    "control": 6107868
+   },
+   "variant": {
+    "kernel_name": "g_ink_attn_split_span",
+    "grid": [
+     96,
+     8,
+     64
+    ],
+    "workgroups": 512,
+    "waves_per_workgroup": 3,
+    "wall_seconds": 0.997275262,
+    "wave_instructions": 21078012,
+    "scalar": 2704884,
+    "vector": 12649620,
+    "global": 238968,
+    "control": 5484540
+   },
+   "producer": {
+    "kernel_name": "g_ink_attn_rel_slab",
+    "grid": [
+     128,
+     24,
+     1
+    ],
+    "workgroups": 96,
+    "waves_per_workgroup": 1,
+    "wall_seconds": 0.015021044,
+    "wave_instructions": 154944,
+    "scalar": 22560,
+    "vector": 66240,
+    "global": 16032,
+    "control": 50112
+   },
+   "delta_span_kernel": {
+    "wave_instructions": -1177488,
+    "pct": -5.29,
+    "wall_s": -0.224804,
+    "wall_pct": -18.4
+   },
+   "producer_cost_wave_instructions": 154944,
+   "net_wave_instructions": -1022544,
+   "producer_vs_savings_ratio": 0.132
+  }
+ }
+}
