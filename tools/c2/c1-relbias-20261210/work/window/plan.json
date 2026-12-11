@@ -1,24 +1,25 @@
 {
  "window": "apu-c1-relbias-20261210",
  "host": "strix-play",
- "plan_version": 1,
+ "plan_version": 2,
  "created_utc_note": "written 2026-12-11 in tools/c2/c1-relbias-20261210/work/window/ (repo host), with no arm-B data in existence; pre-registered before the measurement window runs",
+ "reregister_note": "v2 (2026-12-11): arm A re-registered from the stale d0 deck (inkling-apu-pool64) to the live production d3-rebased deck (inkling-apu-pool64-d3-rebased). The v1 plan was templated from an older window; production has served the d3-rebased deck since 2026-12-08, and spanwin_c1.py preflight requires the live /v1/status model id == arms.A.model, which could not pass as written (the window was not run; dispatch rule: stop rather than adapt a pre-registration). Same package and program: Inkling-attnv2-pool64, llm.loom c8ab834b (re-verified live 2026-12-11); the d3-rebased deck differs from d0 only in name + definition.draft_depth 0->3. Consistent with apu-bench-20261210 partB and apu-night-20261210 jobB, both of which registered d3-rebased. Gate, statistic, validity, and restore sha unchanged. See records/pre-registration-20261211.json reregistration block.",
  "service": {
   "unit": "loom-serve-apu.service",
   "guard_unit": "loom-pool-guard-apu.service",
   "url": "http://127.0.0.1:8402",
   "ready_route": "/readyz",
   "memory_bytes": "64gib",
-  "production_deck": "$HOME/loom-decks/inkling-apu-pool64.json",
-  "production_model": "inkling-apu-pool64",
+  "production_deck": "$HOME/loom-decks/inkling-apu-pool64-d3-rebased.json",
+  "production_model": "inkling-apu-pool64-d3-rebased",
   "production_program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
-  "restore_command": "bash $HOME/apu-c1-relbias-20261210/serve_deck.sh $HOME/loom-decks/inkling-apu-pool64.json inkling-apu-pool64 64gib c1-restore"
+  "restore_command": "bash $HOME/apu-c1-relbias-20261210/serve_deck.sh $HOME/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib c1-restore"
  },
  "arms": {
   "A": {
-   "label": "control (deployed production, c8ab834b)",
-   "model": "inkling-apu-pool64",
-   "deck": "$HOME/loom-decks/inkling-apu-pool64.json",
+   "label": "control (deployed production, d3-rebased deck, c8ab834b)",
+   "model": "inkling-apu-pool64-d3-rebased",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-d3-rebased.json",
    "package": "$HOME/models/Inkling-attnv2-pool64",
    "program": "$HOME/models/Inkling-attnv2-pool64/program/llm.loom",
    "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3"

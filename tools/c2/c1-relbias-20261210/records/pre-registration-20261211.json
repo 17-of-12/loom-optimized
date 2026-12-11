@@ -60,5 +60,26 @@
  },
  "falsifier": "the emulator already shows the in-loop saving (span kernel -5.3% to -13.1% wave_instructions, producer adds 13-14% of the saving back). If at four 192K decode prompts the paired window does not clear 2.5% median decode-ms/token, C1 closes as a negative result (the loop_ctrl pattern: the per-block producer launch dominates at epoch level). A FAIL verdict is a result, not a reason to re-run longer.",
  "restore_discipline": "run_window_c1.sh traps every exit path into serve_deck.sh with the production deck + restore-check (program sha c8ab834b, /readyz, registration ready, one real 391 completion, single device holder); hard fallback installs the snapshot unit files from data/restore/",
- "handoff": "bash tools/c2/c1-relbias-20261210/work/handoff.sh   (one command: local gates -> stage -> window -> pull GATE.txt back into work/results-window/)"
+ "handoff": "bash tools/c2/c1-relbias-20261210/work/handoff.sh   (one command: local gates -> stage -> window -> pull GATE.txt back into work/results-window/)",
+ "reregistration": {
+  "date": "2026-12-11",
+  "why": "plan.json v1 (commit 7dc06d5) was templated from an older window and registered arm A as the d0 deck inkling-apu-pool64; live production on strix-play has served the d3-rebased deck since 2026-12-08, so spanwin_c1.py preflight (live /v1/status model id == arms.A.model) could not pass as written and the restore path would have moved production back to the d0 deck. Lane decision: re-register arm A as the live production d3-rebased deck (not: move production back to d0) - consistent with apu-bench-20261210 partB and apu-night-20261210 jobB, both of which registered d3-rebased. No arm-B data existed when this was written.",
+  "arms": {
+   "A_control": {
+    "model": "inkling-apu-pool64-d3-rebased",
+    "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+    "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "note": "unchanged program: the d3-rebased deck serves the same package (Inkling-attnv2-pool64, llm.loom sha identical); deck differs from d0 only in name + definition.draft_depth 0->3"
+   },
+   "B_treatment": {
+    "model": "inkling-apu-pool64-c1relbias",
+    "program_sha256": "bbdd8e01a19758937ef5c3e0a7997913032a347f2bea40c97b17ae4a0f9e09ab",
+    "note": "unchanged; stage_c1.sh now derives the arm-B deck from the d3-rebased production deck so the treatment differs from arm A only in the program"
+   }
+  },
+  "gate_sha256": "91223e5a9edfe9ded49f1fc697ba191a8e8308893faec5be045d70f9a622164a",
+  "gate_unchanged": true,
+  "statistic_validity_restore": "unchanged: bar 0.025 fixed, pass rule and validity as above, restore sha c8ab834b",
+  "verified_live": "2026-12-11 on strix-play: /v1/models lists exactly one model inkling-apu-pool64-d3-rebased (registration ready); unit ExecStart --model=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json; ~/models/Inkling-attnv2-pool64/program/llm.loom sha256 = c8ab834b...e8d6e3 (arm-A sha); deck diff d0 vs d3-rebased = name + definition.draft_depth 0->3 only, model.path identical"
+ }
 }

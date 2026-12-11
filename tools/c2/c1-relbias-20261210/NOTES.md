@@ -64,6 +64,11 @@ script-computed by `work/window/gate_c1.py` (selftest: **ALL EXPECTATIONS MET,
 12 cases**, output in `work/window/gate-selftest.txt`).
 
 - Arms: A = production `c8ab834b…` (live, verified), B = C1 `bbdd8e01…`.
+  (2026-12-11 re-registration, plan v2: arm A registered to the live production
+  **d3-rebased** deck `inkling-apu-pool64-d3-rebased` — v1 had the stale d0 deck
+  from the older window template; same package/program sha, deck differs only in
+  name + draft_depth 0→3. See the `reregistration` block in
+  `records/pre-registration-20261211.json`.)
 - 4 × 192K decode prompts (the pool64 seed set 11..14), fitted once per arm,
   byte-identical re-sent; 16 valid adjacent A rounds, one swap, 16 valid
   adjacent B rounds → **16 adjacent pairs**, `pair i = (A_i, B_i)`.

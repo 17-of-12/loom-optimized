@@ -45,12 +45,12 @@ B_SHA=$($SSH "sha256sum \$HOME/models/Inkling-attnv2-pool64-c1relbias/program/ll
 echo "arm-B program on box: $B_SHA"
 [ "$B_SHA" = "$PLAN_B_SHA" ] || { echo "FATAL: arm-B program sha != pre-registered $PLAN_B_SHA"; exit 1; }
 
-echo "== 4. arm B deck (distinct model id, absolute model.json path)"
+echo "== 4. arm B deck (derived from the production d3-rebased deck: distinct model id, absolute model.json path; arm B then differs from arm A only in the program)"
 $SSH "
 set -e
 python3 - <<'PY'
 import json, os
-src = os.path.expanduser('~/loom-decks/inkling-apu-pool64.json')
+src = os.path.expanduser('~/loom-decks/inkling-apu-pool64-d3-rebased.json')
 d = json.load(open(src))
 d['name'] = 'inkling-apu-pool64-c1relbias'
 d['model']['path'] = os.path.expanduser('~/models/Inkling-attnv2-pool64-c1relbias/model.json')
