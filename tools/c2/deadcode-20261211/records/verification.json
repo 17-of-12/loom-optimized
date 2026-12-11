@@ -1,0 +1,1327 @@
+{
+ "tool_versions": {
+  "loom": "0.3.0 (loom-link/loom-lint from /opt/loom/venv03, loom-compile from /home/austinsr/loom-0.3.0/.venv)"
+ },
+ "programs": {
+  "base": {
+   "path": "base/llm.base.loom",
+   "sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "bytes": 8017381,
+   "lines": 110226
+  },
+  "variant": {
+   "path": "variant/llm.deadcode.loom",
+   "sha256": "20a077179ee724d93ac6ddaa325b0c8a5a6447ed5a7e1fc8151c9468e759dced",
+   "bytes": 7528557,
+   "lines": 101447
+  }
+ },
+ "definitions": {
+  "base": {
+   "kernel": 248,
+   "func": 29,
+   "config": 2,
+   "template": 36
+  },
+  "variant": {
+   "kernel": 199,
+   "func": 29,
+   "config": 2,
+   "template": 36
+  },
+  "diff_tool": "work/loom-kernel-diff.py base variant --json work/diff-base-variant.json",
+  "shared": 230,
+  "only_a": 49,
+  "only_b": 0,
+  "shared_bodies_byte_identical": 230,
+  "shared_bodies_differing": 0,
+  "only_a_names_match_classification": true
+ },
+ "launch_census": {
+  "base": "9093 sites / 199 distinct",
+  "variant": "9093 sites / 199 distinct",
+  "per_kernel_counts_identical": true
+ },
+ "loom_link_product_build": {
+  "roots": [
+   "@llm_prep_q8_0g_q4_0s",
+   "@llm_advance",
+   "@llm_verify",
+   "@llm_dflash_warm",
+   "@llm_dflash_propose",
+   "@llm_prep_f32e_bf16c"
+  ],
+  "all_rc": 0,
+  "link": {
+   "base.gfx1151": {
+    "loombc_sha256": "3373a295f499c1751c7a79e519edde5e31f140488b0b6451fe4a47560d3b01ed",
+    "loombc_bytes": 3796218,
+    "strip_sha256": "a0516930adfffd35e9eaf0b69fcd52b0315c8276b1ef545e30c4342b7b952811",
+    "strip_bytes": 2357322,
+    "link_time_s": 0.38
+   },
+   "base.gfx1201": {
+    "loombc_sha256": "090d444854c6d2ef360a1a2d912fddb1b56f349681b0efaa51281e73ff344be9",
+    "loombc_bytes": 3797817,
+    "strip_sha256": "274cf592f0f590e72f4f083d2863d5c7f98c92c974f7dc1708eede74b2599f11",
+    "strip_bytes": 2358176,
+    "link_time_s": 0.4
+   },
+   "deadcode.gfx1151": {
+    "loombc_sha256": "e30847810e4db9104842079de360b9120c042a5b44f6e0885ac7e826a9074d6f",
+    "loombc_bytes": 3796225,
+    "strip_sha256": "a0516930adfffd35e9eaf0b69fcd52b0315c8276b1ef545e30c4342b7b952811",
+    "strip_bytes": 2357322,
+    "link_time_s": 0.38
+   },
+   "deadcode.gfx1201": {
+    "loombc_sha256": "23dbe97612bbb9c7bcfd208e751241b1d0f5c7db1146671a286fc93e5243b049",
+    "loombc_bytes": 3797824,
+    "strip_sha256": "274cf592f0f590e72f4f083d2863d5c7f98c92c974f7dc1708eede74b2599f11",
+    "strip_bytes": 2358176,
+    "link_time_s": 0.41
+   }
+  },
+  "stripped_loombc_byte_identical_per_target": true,
+  "print_plan_symbols": {
+   "base": 265,
+   "deadcode": 265
+  },
+  "note": "loom-link DCEs the 49 dead defs from the product artifact in both programs; the materialized symbol set (265) and the stripped bytecode are identical. Non-stripped artifacts differ only in debug/source-capture metadata."
+ },
+ "isa_matrix": {
+  "scope": "every (root, target) pair: 199 live roots x {gfx1151, gfx1201} x {base, variant} = 796 loom-compile runs",
+  "pairs_both_rc0_hsaco_sha256_identical": 600,
+  "mismatches": 0,
+  "pairs_failing_both_programs": {
+   "gfx1151": 41,
+   "gfx1201": 57
+  },
+  "failing_side_diagnostics_identical": "196/196 (code + message, path:line normalized) - 0 mismatches",
+  "per_target_standalone_success_base": {
+   "gfx1151": 158,
+   "gfx1201": 142
+  },
+  "wall_seconds": 33.8,
+  "artifact": "records/isa-matrix.json",
+  "note": "standalone failures are constraint proofs needing command-level range context or target match (SUBRANGE/009, TARGET/005, TARGET/052, AMDGPU/023); identical in both programs. The 9 target(@rdna4) GEMM twins fail on gfx1151 and the 9 target(@rdna3) GEMMs fail on gfx1201 by scoping (TARGET/052); unscoped roots such as g_gemm_bf16_store_m128_n64 fail on AMDGPU/023 fragment layout in standalone mode."
+ },
+ "dead_root_matrix": {
+  "count": 49,
+  "base_compilable_gfx1151": 35,
+  "base_compilable_gfx1201": 34,
+  "base_not_compilable": [
+   "g_ink_ctrl_apply_norm_f16_pre@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:50778:7: error [AMDGPU/023]: AMDGPU target '__loom_target_context_0_0' export 'g_ink_ctrl_apply_norm_f16_pre' config '__loom_target_context_0_0' rejected 'vector.fragment.load' in '@g_ink_ctrl_apply_norm_f16_pre': source-to-low constraint 'fragment_memory.payload_layout' is not satisfied\"",
+   "g_ink_mix2_concat_rms@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:34077:5: error [SUBRANGE/009] in export 'g_ink_mix2_concat_rms': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %17 must satisfy 0 <= origin\"",
+   "g_ink_mix2_concat_rms@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:34077:5: error [SUBRANGE/009] in export 'g_ink_mix2_concat_rms': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %17 must satisfy 0 <= origin\"",
+   "g_ink_mix2_concat_rms_f16@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:33890:5: error [SUBRANGE/009] in export 'g_ink_mix2_concat_rms_f16': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %18 must satisfy 0 <= origin\"",
+   "g_ink_mix2_concat_rms_f16@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:33890:5: error [SUBRANGE/009] in export 'g_ink_mix2_concat_rms_f16': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %18 must satisfy 0 <= origin\"",
+   "g_ink_mix5_concat_rms@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:37374:5: error [SUBRANGE/009] in export 'g_ink_mix5_concat_rms': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %17 must satisfy 0 <= origin\"",
+   "g_ink_mix5_concat_rms@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:37374:5: error [SUBRANGE/009] in export 'g_ink_mix5_concat_rms': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %17 must satisfy 0 <= origin\"",
+   "g_ink_mix5_concat_rms_f16@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:37082:5: error [SUBRANGE/009] in export 'g_ink_mix5_concat_rms_f16': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %18 must satisfy 0 <= origin\"",
+   "g_ink_mix5_concat_rms_f16@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:37082:5: error [SUBRANGE/009] in export 'g_ink_mix5_concat_rms_f16': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %18 must satisfy 0 <= origin\"",
+   "g_ink_sconv1_dyn_c1024@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:41897:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv1_dyn_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv1_dyn_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv1_dyn_c1024@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:41897:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv1_dyn_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv1_dyn_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv1_stat_c1024@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:41825:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv1_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv1_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv1_stat_c1024@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:41825:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv1_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv1_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_add_stat_c1024@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39148:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_add_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_add_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_add_stat_c1024@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39148:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_add_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_add_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_add_stat_c2304@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39910:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_add_stat_c2304' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_add_stat_c2304': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_add_stat_c2304@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39910:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_add_stat_c2304' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_add_stat_c2304': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_span_add_c1024@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40531:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_span_add_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_span_add_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_span_add_c1024@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40531:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_span_add_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_span_add_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_span_c1024@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40329:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_span_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_span_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_span_c1024@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40329:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_span_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_span_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_spancap_add_c1024@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40620:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_spancap_add_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_spancap_add_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_spancap_add_c1024@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40620:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_spancap_add_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_spancap_add_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_spancap_c1024@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40416:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_spancap_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_spancap_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_spancap_c1024@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40416:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_spancap_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_spancap_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_stat_c1024@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:38966:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_stat_c1024@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:38966:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_stat_c2304@gfx1151: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39728:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_stat_c2304' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_stat_c2304': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\"",
+   "g_ink_sconv_stat_c2304@gfx1201: rc=1 err=\"/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39728:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_stat_c2304' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_stat_c2304': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]\""
+  ],
+  "variant_compilable": 0,
+  "wall_seconds": 7.7,
+  "results": {
+   "g_dsp_attn_split_full|gfx1151|base": {
+    "rc": 0,
+    "sha256": "c7e8142f082c14558996c5e17a974a4822d3c34737e603e5887de6dfd817934c",
+    "time_s": 0.165,
+    "err": null
+   },
+   "g_dsp_attn_split_full|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.169,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_attn_split_full' was not found"
+   },
+   "g_dsp_attn_split_full|gfx1201|base": {
+    "rc": 0,
+    "sha256": "bb6eb65bf160625d43914388c75c0f955eee6cbd05bf05b1547eee5a3b70220a",
+    "time_s": 0.16,
+    "err": null
+   },
+   "g_dsp_attn_split_full|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.135,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_attn_split_full' was not found"
+   },
+   "g_dsp_markov_joint|gfx1151|base": {
+    "rc": 0,
+    "sha256": "f9a0bb412d56f1e9cb53e278556141a351b6a595bf9bc94f4ea73ce5aee81ce9",
+    "time_s": 0.176,
+    "err": null
+   },
+   "g_dsp_markov_joint|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.14,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_markov_joint' was not found"
+   },
+   "g_dsp_markov_joint|gfx1201|base": {
+    "rc": 0,
+    "sha256": "76b588431735637ef871dba7bab88cadac2068ee8e0a552601ad83e46c4eaf0a",
+    "time_s": 0.161,
+    "err": null
+   },
+   "g_dsp_markov_joint|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.133,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_markov_joint' was not found"
+   },
+   "g_dsp_markov_out|gfx1151|base": {
+    "rc": 0,
+    "sha256": "3e1fd949c155395878f0a1107e46839f2318db5c6062a2f8603a7943182a8fbf",
+    "time_s": 0.157,
+    "err": null
+   },
+   "g_dsp_markov_out|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.144,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_markov_out' was not found"
+   },
+   "g_dsp_markov_out|gfx1201|base": {
+    "rc": 0,
+    "sha256": "463ee2e595ea461e9d5ad74ffd6b0a963f3308358ccc196763676c1317b92727",
+    "time_s": 0.15,
+    "err": null
+   },
+   "g_dsp_markov_out|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.158,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_markov_out' was not found"
+   },
+   "g_dsp_markov_state|gfx1151|base": {
+    "rc": 0,
+    "sha256": "4281f107c990a2f12431b497b817ab757b3655be4c7c8228e5c27140cd357d86",
+    "time_s": 0.157,
+    "err": null
+   },
+   "g_dsp_markov_state|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.156,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_markov_state' was not found"
+   },
+   "g_dsp_markov_state|gfx1201|base": {
+    "rc": 0,
+    "sha256": "94f387920287ed3fd51fb4ebd28e498911172ed5f30c1a474771f17fbce58348",
+    "time_s": 0.153,
+    "err": null
+   },
+   "g_dsp_markov_state|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.136,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_markov_state' was not found"
+   },
+   "g_dsp_step_commit|gfx1151|base": {
+    "rc": 0,
+    "sha256": "c5e847ba8b96ef125b971e7c92b34c468061df181c20d49e990767ce91547ded",
+    "time_s": 0.151,
+    "err": null
+   },
+   "g_dsp_step_commit|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.155,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_step_commit' was not found"
+   },
+   "g_dsp_step_commit|gfx1201|base": {
+    "rc": 0,
+    "sha256": "bf265c408e37df99a0036f03f705975f32ae005bd18eeecc216600b3c71d46ae",
+    "time_s": 0.16,
+    "err": null
+   },
+   "g_dsp_step_commit|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.131,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_step_commit' was not found"
+   },
+   "g_dsp_zero_state|gfx1151|base": {
+    "rc": 0,
+    "sha256": "d82d3c70d0dff38a24f8b4ed7145defc536bf6616380a92243cb095be3dd6b4b",
+    "time_s": 0.157,
+    "err": null
+   },
+   "g_dsp_zero_state|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.195,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_zero_state' was not found"
+   },
+   "g_dsp_zero_state|gfx1201|base": {
+    "rc": 0,
+    "sha256": "309e1aa723191eed0ab58479b4997654cd23db2bfddaa66ce9500b8cc0061659",
+    "time_s": 0.15,
+    "err": null
+   },
+   "g_dsp_zero_state|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.133,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_dsp_zero_state' was not found"
+   },
+   "g_head_mv|gfx1151|base": {
+    "rc": 0,
+    "sha256": "9c07f9c98bfa007ee83f288eecb1383388e8a218bb8ea31d96c4a9bbe41b1465",
+    "time_s": 0.173,
+    "err": null
+   },
+   "g_head_mv|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.161,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_head_mv' was not found"
+   },
+   "g_head_mv|gfx1201|base": {
+    "rc": 0,
+    "sha256": "c357087b5dd56983b4693ea34a6a1ace50d27c47697c37ec19fe1d97fb1fc0fd",
+    "time_s": 0.157,
+    "err": null
+   },
+   "g_head_mv|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.158,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_head_mv' was not found"
+   },
+   "g_head_mv_t4|gfx1151|base": {
+    "rc": 0,
+    "sha256": "0da8a5c6758a6a182e62f3b241ec23fb6e2131d3709e9507761b678579943430",
+    "time_s": 0.17,
+    "err": null
+   },
+   "g_head_mv_t4|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.139,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_head_mv_t4' was not found"
+   },
+   "g_head_mv_t4|gfx1201|base": {
+    "rc": 0,
+    "sha256": "f0da2c9eaaa08aa6efa7da47a39d84898579ab83f5181d7415a3febfdebf89b6",
+    "time_s": 0.18,
+    "err": null
+   },
+   "g_head_mv_t4|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.131,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_head_mv_t4' was not found"
+   },
+   "g_head_select_g|gfx1151|base": {
+    "rc": 0,
+    "sha256": "8bcc4fa3d74ab4181ec1b690951e48f38c6f36d858c982719c898503b8ff0148",
+    "time_s": 0.159,
+    "err": null
+   },
+   "g_head_select_g|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.164,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_head_select_g' was not found"
+   },
+   "g_head_select_g|gfx1201|base": {
+    "rc": 0,
+    "sha256": "ffc21c86d9eb2926a730366db852c041f01eb7d33feb97f18eb3a1fcd0dd2224",
+    "time_s": 0.174,
+    "err": null
+   },
+   "g_head_select_g|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.134,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_head_select_g' was not found"
+   },
+   "g_ink_add|gfx1151|base": {
+    "rc": 0,
+    "sha256": "a115ea73d0dac1c551d5fe0f69ba71291a0e42027ccf9e4a0f7d9d1f37fcd6a1",
+    "time_s": 0.163,
+    "err": null
+   },
+   "g_ink_add|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.138,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_add' was not found"
+   },
+   "g_ink_add|gfx1201|base": {
+    "rc": 0,
+    "sha256": "51556047a744ce17055bc29de73b1b4f3a68c9edfda5a853cbb8cefede352a78",
+    "time_s": 0.164,
+    "err": null
+   },
+   "g_ink_add|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.135,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_add' was not found"
+   },
+   "g_ink_attn_direct|gfx1151|base": {
+    "rc": 0,
+    "sha256": "3f52281e75c9d0a17de700721db8f8b43cc26d80fe91e12fd76936397550b7e0",
+    "time_s": 0.181,
+    "err": null
+   },
+   "g_ink_attn_direct|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.136,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_attn_direct' was not found"
+   },
+   "g_ink_attn_direct|gfx1201|base": {
+    "rc": 0,
+    "sha256": "79572b1d1ac99428b84a92334e5cda5937d9559e6014a1060e4793eca07e137c",
+    "time_s": 0.156,
+    "err": null
+   },
+   "g_ink_attn_direct|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.134,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_attn_direct' was not found"
+   },
+   "g_ink_attn_split|gfx1151|base": {
+    "rc": 0,
+    "sha256": "01d929655ef3cb06c8eae59ff18ced53680ffacf17f1f0cad95d3b1469569928",
+    "time_s": 0.164,
+    "err": null
+   },
+   "g_ink_attn_split|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.13,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_attn_split' was not found"
+   },
+   "g_ink_attn_split|gfx1201|base": {
+    "rc": 0,
+    "sha256": "4436d4f0f88e5ef3b29724e15314356435ed4c0f36eb8d8b1870f310aacba424",
+    "time_s": 0.168,
+    "err": null
+   },
+   "g_ink_attn_split|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.13,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_attn_split' was not found"
+   },
+   "g_ink_attn_split_span|gfx1151|base": {
+    "rc": 0,
+    "sha256": "2de7f57d4b0226099d950ed940202f3c19439cc376388614c3934a9c1be8f820",
+    "time_s": 0.18,
+    "err": null
+   },
+   "g_ink_attn_split_span|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.129,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_attn_split_span' was not found"
+   },
+   "g_ink_attn_split_span|gfx1201|base": {
+    "rc": 0,
+    "sha256": "8370542fae048d4ba0b009f4545d0c6319d30d346819108f3bb0d0a01dd8e5f0",
+    "time_s": 0.192,
+    "err": null
+   },
+   "g_ink_attn_split_span|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.138,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_attn_split_span' was not found"
+   },
+   "g_ink_ctrl_apply_norm_f16_pre|gfx1151|base": {
+    "rc": 0,
+    "sha256": "12c45cccf779bddd29ac24a4af535da09d7433a49900ece8ed17f2c44546824d",
+    "time_s": 0.223,
+    "err": null
+   },
+   "g_ink_ctrl_apply_norm_f16_pre|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.152,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_ctrl_apply_norm_f16_pre' was not found"
+   },
+   "g_ink_ctrl_apply_norm_f16_pre|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.198,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:50778:7: error [AMDGPU/023]: AMDGPU target '__loom_target_context_0_0' export 'g_ink_ctrl_apply_norm_f16_pre' config '__loom_target_context_0_0' rejected 'vector.fragment.load' in '@g_ink_ctrl_apply_norm_f16_pre': source-to-low constraint 'fragment_memory.payload_layout' is not satisfied"
+   },
+   "g_ink_ctrl_apply_norm_f16_pre|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.153,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_ctrl_apply_norm_f16_pre' was not found"
+   },
+   "g_ink_kv_prep_store_swa_cur|gfx1151|base": {
+    "rc": 0,
+    "sha256": "b0e682abf66299be778324ef39709e8901f472c763ecc40ed4395d3a9cab64f3",
+    "time_s": 0.153,
+    "err": null
+   },
+   "g_ink_kv_prep_store_swa_cur|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.131,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_kv_prep_store_swa_cur' was not found"
+   },
+   "g_ink_kv_prep_store_swa_cur|gfx1201|base": {
+    "rc": 0,
+    "sha256": "96d9a619ea259df0ae9f99aba444715d1cd8899a996c63a8cdfe16e8be077f64",
+    "time_s": 0.153,
+    "err": null
+   },
+   "g_ink_kv_prep_store_swa_cur|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.135,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_kv_prep_store_swa_cur' was not found"
+   },
+   "g_ink_kv_prep_store_swa_ring|gfx1151|base": {
+    "rc": 0,
+    "sha256": "f140155df8c90c0fcde88040df830ff08200736939e13b4372473339c66728c2",
+    "time_s": 0.172,
+    "err": null
+   },
+   "g_ink_kv_prep_store_swa_ring|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.133,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_kv_prep_store_swa_ring' was not found"
+   },
+   "g_ink_kv_prep_store_swa_ring|gfx1201|base": {
+    "rc": 0,
+    "sha256": "7b929a2f9bd89f8c92c7300bb4eb9fba73b6c5b7a86da53acdb39af5c806fe51",
+    "time_s": 0.156,
+    "err": null
+   },
+   "g_ink_kv_prep_store_swa_ring|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.129,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_kv_prep_store_swa_ring' was not found"
+   },
+   "g_ink_mix|gfx1151|base": {
+    "rc": 0,
+    "sha256": "8ac4590bbe3a3fce9be3c3f5902a2bc1f14caede4f7fa14b42ebd30f59de8353",
+    "time_s": 0.163,
+    "err": null
+   },
+   "g_ink_mix|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.13,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_mix' was not found"
+   },
+   "g_ink_mix|gfx1201|base": {
+    "rc": 0,
+    "sha256": "1a978ded4ad7a465ba51cfa60eba8d90a05735cebfb0d9b0da948028c322fc86",
+    "time_s": 0.184,
+    "err": null
+   },
+   "g_ink_mix|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.145,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_mix' was not found"
+   },
+   "g_ink_mix2_concat_rms|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.164,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:34077:5: error [SUBRANGE/009] in export 'g_ink_mix2_concat_rms': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %17 must satisfy 0 <= origin"
+   },
+   "g_ink_mix2_concat_rms|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.151,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_mix2_concat_rms' was not found"
+   },
+   "g_ink_mix2_concat_rms|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.168,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:34077:5: error [SUBRANGE/009] in export 'g_ink_mix2_concat_rms': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %17 must satisfy 0 <= origin"
+   },
+   "g_ink_mix2_concat_rms|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.136,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_mix2_concat_rms' was not found"
+   },
+   "g_ink_mix2_concat_rms_f16|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.163,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:33890:5: error [SUBRANGE/009] in export 'g_ink_mix2_concat_rms_f16': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %18 must satisfy 0 <= origin"
+   },
+   "g_ink_mix2_concat_rms_f16|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.13,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_mix2_concat_rms_f16' was not found"
+   },
+   "g_ink_mix2_concat_rms_f16|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.179,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:33890:5: error [SUBRANGE/009] in export 'g_ink_mix2_concat_rms_f16': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %18 must satisfy 0 <= origin"
+   },
+   "g_ink_mix2_concat_rms_f16|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.129,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_mix2_concat_rms_f16' was not found"
+   },
+   "g_ink_mix5_concat_rms|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.189,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:37374:5: error [SUBRANGE/009] in export 'g_ink_mix5_concat_rms': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %17 must satisfy 0 <= origin"
+   },
+   "g_ink_mix5_concat_rms|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.135,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_mix5_concat_rms' was not found"
+   },
+   "g_ink_mix5_concat_rms|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.21,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:37374:5: error [SUBRANGE/009] in export 'g_ink_mix5_concat_rms': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %17 must satisfy 0 <= origin"
+   },
+   "g_ink_mix5_concat_rms|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.132,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_mix5_concat_rms' was not found"
+   },
+   "g_ink_mix5_concat_rms_f16|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.173,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:37082:5: error [SUBRANGE/009] in export 'g_ink_mix5_concat_rms_f16': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %18 must satisfy 0 <= origin"
+   },
+   "g_ink_mix5_concat_rms_f16|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.134,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_mix5_concat_rms_f16' was not found"
+   },
+   "g_ink_mix5_concat_rms_f16|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.179,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:37082:5: error [SUBRANGE/009] in export 'g_ink_mix5_concat_rms_f16': vector.load footprint origin lower bound is not proven on view axis 0 (vector axis -1); origin %18 must satisfy 0 <= origin"
+   },
+   "g_ink_mix5_concat_rms_f16|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.15,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_mix5_concat_rms_f16' was not found"
+   },
+   "g_ink_moe_gu_nvfp4_w1_k2304_r4|gfx1151|base": {
+    "rc": 0,
+    "sha256": "461c11a797c4ee3679e710b20bf699af936fd858f007f3e54a1e7d1f25db6e69",
+    "time_s": 0.164,
+    "err": null
+   },
+   "g_ink_moe_gu_nvfp4_w1_k2304_r4|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.134,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_moe_gu_nvfp4_w1_k2304_r4' was not found"
+   },
+   "g_ink_moe_gu_nvfp4_w1_k2304_r4|gfx1201|base": {
+    "rc": 0,
+    "sha256": "6c1369df1405dbbdf3d1766d6793ba4dfc09d0552ae88ad3bd9a49deddf82d9d",
+    "time_s": 0.183,
+    "err": null
+   },
+   "g_ink_moe_gu_nvfp4_w1_k2304_r4|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.13,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_moe_gu_nvfp4_w1_k2304_r4' was not found"
+   },
+   "g_ink_rms_norm_plane_q8|gfx1151|base": {
+    "rc": 0,
+    "sha256": "17dcef1e7cbcb5d1354ca7ec9b2f983d4b19169db1202a5702468c1b20c11102",
+    "time_s": 0.163,
+    "err": null
+   },
+   "g_ink_rms_norm_plane_q8|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.17,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_rms_norm_plane_q8' was not found"
+   },
+   "g_ink_rms_norm_plane_q8|gfx1201|base": {
+    "rc": 0,
+    "sha256": "5d5cbd8415ba32eb206ea08e19ab404718a1107d1b29fd4da9485ad7c0613f62",
+    "time_s": 0.205,
+    "err": null
+   },
+   "g_ink_rms_norm_plane_q8|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.127,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_rms_norm_plane_q8' was not found"
+   },
+   "g_ink_sconv1_dyn_c1024|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.18,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:41897:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv1_dyn_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv1_dyn_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv1_dyn_c1024|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.138,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv1_dyn_c1024' was not found"
+   },
+   "g_ink_sconv1_dyn_c1024|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.165,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:41897:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv1_dyn_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv1_dyn_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv1_dyn_c1024|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.137,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv1_dyn_c1024' was not found"
+   },
+   "g_ink_sconv1_stat_c1024|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.158,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:41825:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv1_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv1_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv1_stat_c1024|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.135,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv1_stat_c1024' was not found"
+   },
+   "g_ink_sconv1_stat_c1024|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.166,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:41825:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv1_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv1_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv1_stat_c1024|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.16,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv1_stat_c1024' was not found"
+   },
+   "g_ink_sconv_add_stat_c1024|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.163,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39148:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_add_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_add_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_add_stat_c1024|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.141,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_add_stat_c1024' was not found"
+   },
+   "g_ink_sconv_add_stat_c1024|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.162,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39148:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_add_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_add_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_add_stat_c1024|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.135,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_add_stat_c1024' was not found"
+   },
+   "g_ink_sconv_add_stat_c2304|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.175,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39910:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_add_stat_c2304' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_add_stat_c2304': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_add_stat_c2304|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.155,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_add_stat_c2304' was not found"
+   },
+   "g_ink_sconv_add_stat_c2304|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.168,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39910:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_add_stat_c2304' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_add_stat_c2304': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_add_stat_c2304|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.134,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_add_stat_c2304' was not found"
+   },
+   "g_ink_sconv_span_add_c1024|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.161,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40531:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_span_add_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_span_add_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_span_add_c1024|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.134,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_span_add_c1024' was not found"
+   },
+   "g_ink_sconv_span_add_c1024|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.181,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40531:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_span_add_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_span_add_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_span_add_c1024|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.131,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_span_add_c1024' was not found"
+   },
+   "g_ink_sconv_span_c1024|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.168,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40329:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_span_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_span_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_span_c1024|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.14,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_span_c1024' was not found"
+   },
+   "g_ink_sconv_span_c1024|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.166,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40329:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_span_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_span_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_span_c1024|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.16,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_span_c1024' was not found"
+   },
+   "g_ink_sconv_spancap_add_c1024|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.157,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40620:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_spancap_add_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_spancap_add_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_spancap_add_c1024|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.134,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_spancap_add_c1024' was not found"
+   },
+   "g_ink_sconv_spancap_add_c1024|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.161,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40620:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_spancap_add_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_spancap_add_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_spancap_add_c1024|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.135,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_spancap_add_c1024' was not found"
+   },
+   "g_ink_sconv_spancap_c1024|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.183,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40416:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_spancap_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_spancap_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_spancap_c1024|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.15,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_spancap_c1024' was not found"
+   },
+   "g_ink_sconv_spancap_c1024|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.166,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:40416:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_spancap_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_spancap_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_spancap_c1024|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.129,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_spancap_c1024' was not found"
+   },
+   "g_ink_sconv_stat_c1024|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.157,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:38966:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_stat_c1024|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.13,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_stat_c1024' was not found"
+   },
+   "g_ink_sconv_stat_c1024|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.164,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:38966:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_stat_c1024' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_stat_c1024': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_stat_c1024|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.132,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_stat_c1024' was not found"
+   },
+   "g_ink_sconv_stat_c2304|gfx1151|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.174,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39728:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_stat_c2304' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_stat_c2304': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_stat_c2304|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.133,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_stat_c2304' was not found"
+   },
+   "g_ink_sconv_stat_c2304|gfx1201|base": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.185,
+    "err": "/home/austinsr/wt/deadcode/tools/c2/deadcode-20261211/base/llm.base.loom:39728:3: error [TARGET/005]: target '__loom_target_context_0_0' export 'g_ink_sconv_stat_c2304' config '__loom_target_context_0_0' rejected 'index.cast' operand 'input' in '@g_ink_sconv_stat_c2304': constraint 'index_cast.offset_non_negative' requires range [0, 9223372036854775807]"
+   },
+   "g_ink_sconv_stat_c2304|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.133,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_ink_sconv_stat_c2304' was not found"
+   },
+   "g_moe_bucket|gfx1151|base": {
+    "rc": 0,
+    "sha256": "cd369deeff5441b1ec17fe88a90cbdb37e2e4416b002fd5454dd00a6303397ed",
+    "time_s": 0.154,
+    "err": null
+   },
+   "g_moe_bucket|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.132,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_bucket' was not found"
+   },
+   "g_moe_bucket|gfx1201|base": {
+    "rc": 0,
+    "sha256": "6eca24e5180a0faa1f95350695f29cea3ed44da4c67b8d5c01aaff9b715430c8",
+    "time_s": 0.153,
+    "err": null
+   },
+   "g_moe_bucket|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.16,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_bucket' was not found"
+   },
+   "g_moe_bucket_split|gfx1151|base": {
+    "rc": 0,
+    "sha256": "852dceb635bd31bf51e92fa37214a3818672bf04bde4d0ff55f22547d84a1b4d",
+    "time_s": 0.155,
+    "err": null
+   },
+   "g_moe_bucket_split|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.135,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_bucket_split' was not found"
+   },
+   "g_moe_bucket_split|gfx1201|base": {
+    "rc": 0,
+    "sha256": "117ec1d48b292414f92bf035f83af987e379ced410d69a9396560c48f19d3611",
+    "time_s": 0.159,
+    "err": null
+   },
+   "g_moe_bucket_split|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.132,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_bucket_split' was not found"
+   },
+   "g_moe_bucket_split256|gfx1151|base": {
+    "rc": 0,
+    "sha256": "ec62b764fadc93299e7f3e7816292cc3edd50223b4552a901f162aaa5040d726",
+    "time_s": 0.162,
+    "err": null
+   },
+   "g_moe_bucket_split256|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.137,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_bucket_split256' was not found"
+   },
+   "g_moe_bucket_split256|gfx1201|base": {
+    "rc": 0,
+    "sha256": "b43154c303b82f6d56c4a993b49b8e6cd344cf2b4b7cab60558b75996cb02599",
+    "time_s": 0.163,
+    "err": null
+   },
+   "g_moe_bucket_split256|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.13,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_bucket_split256' was not found"
+   },
+   "g_moe_bucket_split3|gfx1151|base": {
+    "rc": 0,
+    "sha256": "ac2bd8e97cd3da598fe94bf434d17154214631387fb113c3ce3cf139e7b8c5f4",
+    "time_s": 0.188,
+    "err": null
+   },
+   "g_moe_bucket_split3|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.128,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_bucket_split3' was not found"
+   },
+   "g_moe_bucket_split3|gfx1201|base": {
+    "rc": 0,
+    "sha256": "ae644f35750b70a53df6b1767a3a33e5ad0197aad21b5facfe01f5d80458acf9",
+    "time_s": 0.158,
+    "err": null
+   },
+   "g_moe_bucket_split3|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.132,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_bucket_split3' was not found"
+   },
+   "g_moe_combine|gfx1151|base": {
+    "rc": 0,
+    "sha256": "914f0d2cfeee5e79a9937b39de179855915159e224462e03f3464f6284f7933b",
+    "time_s": 0.15,
+    "err": null
+   },
+   "g_moe_combine|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.136,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_combine' was not found"
+   },
+   "g_moe_combine|gfx1201|base": {
+    "rc": 0,
+    "sha256": "53fe2fefb7a27074ed88564de1f9d782e284b858bd06d260deaa8e5125634291",
+    "time_s": 0.188,
+    "err": null
+   },
+   "g_moe_combine|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.13,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_combine' was not found"
+   },
+   "g_moe_combine_sorted|gfx1151|base": {
+    "rc": 0,
+    "sha256": "3eb2224c47fa9b85caabf0de75fee6d882a8058f81569821d7ef9fca4ae66cf3",
+    "time_s": 0.163,
+    "err": null
+   },
+   "g_moe_combine_sorted|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.146,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_combine_sorted' was not found"
+   },
+   "g_moe_combine_sorted|gfx1201|base": {
+    "rc": 0,
+    "sha256": "7e9de494e79b5be9557044275b8acbaf5ad10c88ea9c753f6961ccd3437cf1c6",
+    "time_s": 0.161,
+    "err": null
+   },
+   "g_moe_combine_sorted|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.134,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_combine_sorted' was not found"
+   },
+   "g_moe_combine_sorted_f16|gfx1151|base": {
+    "rc": 0,
+    "sha256": "fd68509d9492628ec99f21cad6284366b3ec5565d797f198aae5fe29d428226b",
+    "time_s": 0.165,
+    "err": null
+   },
+   "g_moe_combine_sorted_f16|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.137,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_combine_sorted_f16' was not found"
+   },
+   "g_moe_combine_sorted_f16|gfx1201|base": {
+    "rc": 0,
+    "sha256": "64952548f417a4f3d76fc019c6ecf40bfd4b3239514a80cb8b68d397ce831709",
+    "time_s": 0.157,
+    "err": null
+   },
+   "g_moe_combine_sorted_f16|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.16,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_combine_sorted_f16' was not found"
+   },
+   "g_moe_dn_nvfp4_q8_k1152_r2|gfx1151|base": {
+    "rc": 0,
+    "sha256": "5cfc9bcdcf27e4ec379a611773fa72390a46eb1f5005b41030e4f4aee8ea1c00",
+    "time_s": 0.221,
+    "err": null
+   },
+   "g_moe_dn_nvfp4_q8_k1152_r2|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.139,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_dn_nvfp4_q8_k1152_r2' was not found"
+   },
+   "g_moe_dn_nvfp4_q8_k1152_r2|gfx1201|base": {
+    "rc": 0,
+    "sha256": "3cfbb3964ab6120c690d0ff8459335d9106b67d81ceae903e285829512e2ced6",
+    "time_s": 0.164,
+    "err": null
+   },
+   "g_moe_dn_nvfp4_q8_k1152_r2|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.131,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_dn_nvfp4_q8_k1152_r2' was not found"
+   },
+   "g_moe_gu_nvfp4_fused_sc_q8_k2304_r2|gfx1151|base": {
+    "rc": 0,
+    "sha256": "91d8aba355558e8e3ff8cf0508eb64f238eaa4aaf84d90465f8cd144857a8f9e",
+    "time_s": 0.179,
+    "err": null
+   },
+   "g_moe_gu_nvfp4_fused_sc_q8_k2304_r2|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.129,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_gu_nvfp4_fused_sc_q8_k2304_r2' was not found"
+   },
+   "g_moe_gu_nvfp4_fused_sc_q8_k2304_r2|gfx1201|base": {
+    "rc": 0,
+    "sha256": "56001af4e33dca36e1b8bd3cb8a7f1d7c48bcc97dbea334deec1dc53c7ca4488",
+    "time_s": 0.162,
+    "err": null
+   },
+   "g_moe_gu_nvfp4_fused_sc_q8_k2304_r2|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.138,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_gu_nvfp4_fused_sc_q8_k2304_r2' was not found"
+   },
+   "g_moe_route|gfx1151|base": {
+    "rc": 0,
+    "sha256": "4e287bb94190b9ff8bf10d5c3ba44753496ac4a479e08bcc008241c73319f955",
+    "time_s": 0.171,
+    "err": null
+   },
+   "g_moe_route|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.153,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_route' was not found"
+   },
+   "g_moe_route|gfx1201|base": {
+    "rc": 0,
+    "sha256": "55a400517a4baf72852e620052a6d193c7535b648a33a6a3dfdad6563d921c20",
+    "time_s": 0.176,
+    "err": null
+   },
+   "g_moe_route|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.133,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_route' was not found"
+   },
+   "g_moe_route_tr|gfx1151|base": {
+    "rc": 0,
+    "sha256": "0eb10db21f89edc1025202ff800f605701a51bb31866d2f7cd2f00fe269fc258",
+    "time_s": 0.182,
+    "err": null
+   },
+   "g_moe_route_tr|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.133,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_route_tr' was not found"
+   },
+   "g_moe_route_tr|gfx1201|base": {
+    "rc": 0,
+    "sha256": "7998c1b66a2e9d99f296871329818921818e4cd6ad47417592b490ac03d814ae",
+    "time_s": 0.164,
+    "err": null
+   },
+   "g_moe_route_tr|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.133,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_route_tr' was not found"
+   },
+   "g_moe_route_tr_live|gfx1151|base": {
+    "rc": 0,
+    "sha256": "ae41b933437d7d4fc60925eddd0768edb893021cae175478e422461ef19f6e16",
+    "time_s": 0.238,
+    "err": null
+   },
+   "g_moe_route_tr_live|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.132,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_route_tr_live' was not found"
+   },
+   "g_moe_route_tr_live|gfx1201|base": {
+    "rc": 0,
+    "sha256": "522483124e7e868527052c6f21f3e6440572d472a3fdb199e9bf010a3bb8c8af",
+    "time_s": 0.165,
+    "err": null
+   },
+   "g_moe_route_tr_live|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.134,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_route_tr_live' was not found"
+   },
+   "g_moe_wscale|gfx1151|base": {
+    "rc": 0,
+    "sha256": "10f4930a90bb96ed208eef5d5353f509287bd184536196f1f9dbd9322d084352",
+    "time_s": 0.185,
+    "err": null
+   },
+   "g_moe_wscale|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.133,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_wscale' was not found"
+   },
+   "g_moe_wscale|gfx1201|base": {
+    "rc": 0,
+    "sha256": "6e84f4313f07aeee7a6b916700587d10b45232a0da2b49c7fece8aab224d0789",
+    "time_s": 0.154,
+    "err": null
+   },
+   "g_moe_wscale|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.157,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_moe_wscale' was not found"
+   },
+   "g_post_add_norm|gfx1151|base": {
+    "rc": 0,
+    "sha256": "9d645512ef25ba5cc755c4f116cb40ee63731543638cb22dbe0334122e034640",
+    "time_s": 0.189,
+    "err": null
+   },
+   "g_post_add_norm|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.13,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_post_add_norm' was not found"
+   },
+   "g_post_add_norm|gfx1201|base": {
+    "rc": 0,
+    "sha256": "43613da8469271eef32d592965b84b912d52e6078cfd16d89b8cfd8b6658e84d",
+    "time_s": 0.185,
+    "err": null
+   },
+   "g_post_add_norm|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.133,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_post_add_norm' was not found"
+   },
+   "g_row_scale_f16_tiles|gfx1151|base": {
+    "rc": 0,
+    "sha256": "81349364b80a67bd60d1c8fd994cb398a6264f2590d5acb41670219ea0031572",
+    "time_s": 0.186,
+    "err": null
+   },
+   "g_row_scale_f16_tiles|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.13,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_row_scale_f16_tiles' was not found"
+   },
+   "g_row_scale_f16_tiles|gfx1201|base": {
+    "rc": 0,
+    "sha256": "8abb9bd807e994db496dd1dabe69901a6854db274cf19932e01e47f5b48f939c",
+    "time_s": 0.155,
+    "err": null
+   },
+   "g_row_scale_f16_tiles|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.13,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_row_scale_f16_tiles' was not found"
+   },
+   "g_spec_rmsnorm|gfx1151|base": {
+    "rc": 0,
+    "sha256": "9e94a8dac4ee5b791a58fb2c8e4bd6ae38bd8205f5fb20ea226305d2107b7764",
+    "time_s": 0.171,
+    "err": null
+   },
+   "g_spec_rmsnorm|gfx1151|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.152,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_spec_rmsnorm' was not found"
+   },
+   "g_spec_rmsnorm|gfx1201|base": {
+    "rc": 0,
+    "sha256": "ce1369b3ab13d0a5d3382b801ea8626cf764552f40a685121c929375413479d8",
+    "time_s": 0.157,
+    "err": null
+   },
+   "g_spec_rmsnorm|gfx1201|variant": {
+    "rc": 1,
+    "sha256": null,
+    "time_s": 0.131,
+    "err": "error [COMPILE/REQUEST]: root symbol '@g_spec_rmsnorm' was not found"
+   }
+  }
+ },
+ "artifact_token_check": "0/49 dead names present as exact tokens in the stripped base .loombc (12 raw substring hits are prefix overlaps with live names, e.g. g_ink_mix in g_ink_mix2); live control g_ink_moe_topk present",
+ "conclusion": "Full program links on both targets; stripped product bytecode byte-identical; 600/600 compilable (root,target) pairs bit-identical at the ISA level; dead-set materialization surface 35/34 -> 0/0."
+}

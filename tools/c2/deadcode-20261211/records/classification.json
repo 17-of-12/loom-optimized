@@ -1,0 +1,81 @@
+{
+  "lane": "deadcode-20261211 (L3: retire the dead kernel surface)",
+  "program": "APU program c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3 (8,017,381 B, 110,226 lines)",
+  "census": "248 kernel.def, 9,093 launch sites, 199 distinct launched, 49 dead (14 MoE) - independently re-confirmed, see records/census-reconfirmed.json",
+  "classification_rule": {
+    "retired_by_design": "a live replacement exists in the same program; named per row",
+    "orphaned_by_patch": "caller edited away with no replacement; the lane is named",
+    "census_blind": "reached via template selection or an indirect launch the launch census cannot see; a FINDING, not a deletion"
+  },
+  "provenance": {
+    "note": "The APU program descends from the upstream reference snapshot a0c2d09a (2026-12-06), NOT from the card program 113c95b7 (2026-11-28). The dead set of the APU program is EXACTLY the dead set of the reference program (same 49 names, verified), so no lane in this repo (apu-rebase half2, arm B deploy, d3 draft deck) orphaned any of the 49: every APU lane preserved the live set exactly. The orphaning happened in upstream Inkling development; the card program (a different, older lineage) still launched 20 of the 49 on 2026-11-28.",
+    "reference": "tools/c2/apu-rebase-20261206/ref/ref.llm.loom (a0c2d09a...), records/compile-matrix.json",
+    "card": "evidence/programs/llm.v0.1.2-deployed.loom (113c95b7...)"
+  },
+  "category3_census_blind": {
+    "result": "EMPTY - no finding",
+    "evidence": [
+      "all 49 dead names have zero references outside their own def line (word-boundary scan; the single substring hit is a comment naming the LIVE kernel g_dsp_markov_out_q8)",
+      "none of the 49 is a template.def or a target-scoped kernel.def twin (36 GEMM twins rdna3/rdna4, all live or not in the dead set)",
+      "launch syntax in this IR is exclusively the static kernel.launch @name([grid]) args form (bracket or paren); no indirect/dynamic launch mechanism exists",
+      "the 29 func.def and 2 config.def defs contain no references to dead names (full-line scan)"
+    ]
+  },
+  "rows": [
+    {"name": "g_dsp_attn_split_full",      "apu_sites": 0, "card_sites": 1,   "category": "retired_by_design", "replaced_by": "g_dsp_attn_split_full_v2 (1 site, dspark full-attention split)"},
+    {"name": "g_dsp_markov_joint",         "apu_sites": 0, "card_sites": 1,   "category": "retired_by_design", "replaced_by": "g_dsp_markov_dyn (2) + g_dsp_markov_static (1) - joint/state pipeline redesigned as the dyn/static pair"},
+    {"name": "g_dsp_markov_state",         "apu_sites": 0, "card_sites": 1,   "category": "retired_by_design", "replaced_by": "g_dsp_markov_dyn (2) + g_dsp_markov_static (1)"},
+    {"name": "g_dsp_markov_out",           "apu_sites": 0, "card_sites": 1,   "category": "retired_by_design", "replaced_by": "g_dsp_markov_out_q8 (2)"},
+    {"name": "g_dsp_step_commit",          "apu_sites": 0, "card_sites": 1,   "category": "retired_by_design", "replaced_by": "g_dsp_head_select_commit (1) + g_dsp_prepare (1) - step commit absorbed by the head-select/prepare pair"},
+    {"name": "g_dsp_zero_state",           "apu_sites": 0, "card_sites": 1,   "category": "retired_by_design", "replaced_by": "g_dsp_prepare (1) - epoch state reset folded into prepare"},
+    {"name": "g_head_mv",                  "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_head_mv_q8 (2) - f16 target head replaced by the q8 head"},
+    {"name": "g_head_mv_t4",               "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_head_mv_t4_q8 (2)"},
+    {"name": "g_head_select_g",            "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_head_select (2)"},
+    {"name": "g_ink_add",                  "apu_sites": 0, "card_sites": 88,  "category": "retired_by_design", "replaced_by": "fused add family: g_ink_sconv1_stat_add_c2304 (80), g_ink_sconv_add_stat_c2304_tiled (80), g_ink_sconv_span_add_c2304 (40), g_ink_sconv_spancap_add_c2304 (40), g_ink_moe_combine_sconv_add_tiled (96), g_ink_mixN_norm_* - the plain residual add was fused into its consumers"},
+    {"name": "g_ink_attn_direct",          "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "flash2 pipeline: g_ink_attention_flash2_swa (80), g_ink_attention_flash2_partial_swa (80), g_ink_attention_flash2_far (16), g_ink_attention_flash2_ts2 (16), g_ink_attention_flash2_partial (16)"},
+    {"name": "g_ink_attn_split",           "apu_sites": 0, "card_sites": 16,  "category": "retired_by_design", "replaced_by": "path-specialized splits: g_ink_attn_split_swa (80), g_ink_attn_split_swa_span (80), g16_ink_attn_split_listed (16)"},
+    {"name": "g_ink_attn_split_span",      "apu_sites": 0, "card_sites": 16,  "category": "retired_by_design", "replaced_by": "quant-specialized span splits: g_ink_attn_split_span_q1 (32), _q2 (16), _q4 (16)"},
+    {"name": "g_ink_ctrl_apply_norm_f16_pre", "apu_sites": 0, "card_sites": 0, "category": "retired_by_design", "replaced_by": "g_ink_ctrl_apply (192) + g_ink_ctrl_apply_pre (192) + g_ink_rms_norm_plane_f16 (109) - fused ctrl+norm split back into ctrl_apply(_pre) + plane rmsnorm"},
+    {"name": "g_ink_kv_prep_store_swa_cur","apu_sites": 0, "card_sites": 40,  "category": "retired_by_design", "replaced_by": "g_ink_sconv1_swa_kv_prep_store (80) - the kv prep store fused into the sconv1 kernel"},
+    {"name": "g_ink_kv_prep_store_swa_ring","apu_sites": 0, "card_sites": 40,  "category": "retired_by_design", "replaced_by": "g_ink_sconv_spancap_kv_prep_swa_ring (40)"},
+    {"name": "g_ink_mix",                  "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "stream-count-specialized mixes: g_ink_mix2 (6), g_ink_mix3 (20), g_ink_mix4 (16), g_ink_mix5 (2) and the _q3/_q4 variants"},
+    {"name": "g_ink_mix2_concat_rms",      "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_mix2_norm_q8f (22), g_ink_mix2_norm_f16 (11), g_ink_mix2_q4 (48) - the concat_rms mix2 variant superseded by the mix2 norm family"},
+    {"name": "g_ink_mix2_concat_rms_f16",  "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_mix2_norm_q8f (22), g_ink_mix2_norm_f16 (11), g_ink_mix2_q4 (48)"},
+    {"name": "g_ink_mix5_concat_rms",      "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_mix5_norm_q8f (20), g_ink_mix5_norm_f16 (10), g_ink_mix5_q3 (2) - (the mix3/mix4 concat_rms twins survived and are live)"},
+    {"name": "g_ink_mix5_concat_rms_f16",  "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_mix5_norm_q8f (20), g_ink_mix5_norm_f16 (10), g_ink_mix5_q3 (2)"},
+    {"name": "g_ink_moe_gu_nvfp4_w1_k2304_r4", "apu_sites": 0, "card_sites": 88, "category": "retired_by_design", "replaced_by": "g_ink_moe_gu_nvfp4_w1_q8o_k2304_r4 (88) - f16-output gate+up replaced by the q8-output twin"},
+    {"name": "g_ink_rms_norm_plane_q8",    "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_rms_norm_plane_q8f (218)"},
+    {"name": "g_ink_sconv1_dyn_c1024",     "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_sconv1_dyn_kv_prep_store (16) - the dyn sconv1 fused with kv prep store"},
+    {"name": "g_ink_sconv1_stat_c1024",    "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_sconv1_stat_c2304 (16) + g_ink_sconv1_stat_add_c2304 (80) - c1024 -> c2304"},
+    {"name": "g_ink_sconv_add_stat_c1024", "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_sconv_add_stat_c2304_tiled (80)"},
+    {"name": "g_ink_sconv_add_stat_c2304", "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_sconv_add_stat_c2304_tiled (80) - untiled c2304 superseded by the tiled twin"},
+    {"name": "g_ink_sconv_span_add_c1024", "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_sconv_span_add_c2304 (40)"},
+    {"name": "g_ink_sconv_span_c1024",     "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_sconv_span_c2304 (8)"},
+    {"name": "g_ink_sconv_spancap_add_c1024","apu_sites": 0, "card_sites": 0,  "category": "retired_by_design", "replaced_by": "g_ink_sconv_spancap_add_c2304 (40)"},
+    {"name": "g_ink_sconv_spancap_c1024",  "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_sconv_spancap_c2304 (8)"},
+    {"name": "g_ink_sconv_stat_c1024",     "apu_sites": 0, "card_sites": 240, "category": "retired_by_design", "replaced_by": "g_ink_sconv_stat_c2304_tiled (16) - the c1024 state conv retired wholesale to c2304"},
+    {"name": "g_ink_sconv_stat_c2304",     "apu_sites": 0, "card_sites": 104, "category": "retired_by_design", "replaced_by": "g_ink_sconv_stat_c2304_tiled (16) - untiled c2304 superseded by the tiled twin"},
+    {"name": "g_moe_bucket",               "apu_sites": 0, "card_sites": 96,  "category": "retired_by_design", "replaced_by": "g_moe_bucket_split128i (96)"},
+    {"name": "g_moe_bucket_split",         "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_moe_bucket_split128i (96)"},
+    {"name": "g_moe_bucket_split256",      "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_moe_bucket_split128i (96)"},
+    {"name": "g_moe_bucket_split3",        "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_moe_bucket_split128i (96)"},
+    {"name": "g_moe_combine",              "apu_sites": 0, "card_sites": 96,  "category": "retired_by_design", "replaced_by": "g_ink_moe_combine_sconv_add_tiled (96) + g_ink_moe_combine_sconv_span_add_c2304 (48) + g_ink_moe_combine_sconv_spancap_add_c2304 (48) - combine fused with sconv + add"},
+    {"name": "g_moe_combine_sorted",       "apu_sites": 0, "card_sites": 48,  "category": "retired_by_design", "replaced_by": "g_ink_moe_combine_sconv_add_tiled (96) + span (48) + spancap (48)"},
+    {"name": "g_moe_combine_sorted_f16",   "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_moe_combine_sconv_add_tiled (96) + span (48) + spancap (48)"},
+    {"name": "g_moe_dn_nvfp4_q8_k1152_r2", "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_moe_gdn_nvfp4_sc_f16o_k1152_m128i (88) / _s64i (88) + the q8_0 down family (8 each)"},
+    {"name": "g_moe_gu_nvfp4_fused_sc_q8_k2304_r2", "apu_sites": 0, "card_sites": 0, "category": "retired_by_design", "replaced_by": "g_moe_ggu_nvfp4_fused_sc_f16o_k2304_m128i (88) / _s64i (88) + the q8_0 gate+up family (8 each)"},
+    {"name": "g_moe_route",                "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_moe_topk (144) - route retired into the fused topk"},
+    {"name": "g_moe_route_tr",             "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_moe_topk (144)"},
+    {"name": "g_moe_route_tr_live",        "apu_sites": 0, "card_sites": 96,  "category": "retired_by_design", "replaced_by": "g_ink_moe_topk (144) / g_ink_moe_topk_lv (96)"},
+    {"name": "g_moe_wscale",               "apu_sites": 0, "card_sites": 44,  "category": "retired_by_design", "replaced_by": "the fused topk writes ids and wts directly (g_ink_moe_topk / g_ink_moe_topk_lv) - no separate weight-scale kernel needed"},
+    {"name": "g_post_add_norm",            "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "the g_ink_mixN_norm_* family (add + rmsnorm + scale fused, e.g. g_ink_mix2_norm_q8f (22), g_ink_mix4_norm_q8f (22), g_ink_mix5_norm_q8f (20))"},
+    {"name": "g_row_scale_f16_tiles",      "apu_sites": 0, "card_sites": 96,  "category": "retired_by_design", "replaced_by": "g_row_scale_f16 (63) / g_row_scale_f16_live (40)"},
+    {"name": "g_spec_rmsnorm",             "apu_sites": 0, "card_sites": 0,   "category": "retired_by_design", "replaced_by": "g_ink_rms_norm_plane (2 sites, incl. the verify-path site L105140) - the dedicated spec rmsnorm superseded by the generic plane rmsnorm"}
+  ],
+  "summary": {
+    "retired_by_design": 49,
+    "orphaned_by_patch_this_repo": 0,
+    "census_blind_findings": 0,
+    "note": "Every dead def has a named live replacement, so every row is deletable. None was orphaned by a lane in this repo: the dead set is byte-for-byte the reference program's dead set (verified), i.e. inherited from upstream Inkling development (card snapshot 2026-11-28 -> reference snapshot 2026-12-06 for the 20 card-live names; the other 29 never existed in the card lineage)."
+  }
+}
