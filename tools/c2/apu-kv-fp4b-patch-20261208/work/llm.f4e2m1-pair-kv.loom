@@ -1051,7 +1051,7 @@ kernel.def export("g_ink_attention_flash2_far") @g_ink_attention_flash2_far(%tok
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 16, 8192), multiple_of(%tokens_arg, 16)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %context = index.assume %context_arg [range(%context_arg, 16, 1048576)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 16, 5315552)] : index
   %origin = index.constant 0 : offset
   %c0 = index.constant 0 : index
   %c1 = index.constant 1 : index
@@ -1644,7 +1644,7 @@ kernel.def export("g_ink_attention_flash2_ts2") @g_ink_attention_flash2_ts2(%tok
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 16, 8192), multiple_of(%tokens_arg, 16)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %context = index.assume %context_arg [range(%context_arg, 16, 1048576)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 16, 5315552)] : index
   %origin = index.constant 0 : offset
   %c0 = index.constant 0 : index
   %c1 = index.constant 1 : index
@@ -42307,7 +42307,7 @@ kernel.def export("g_ink_sconv1_dyn_kv_prep_store") @g_ink_sconv1_dyn_kv_prep_st
 } launch(%spans_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %kv_slot_arg: index, %off_k_arg: index, %off_v_arg: index, %metadata: buffer, %info: buffer, %origins: buffer, %arena: buffer, %k_raw: buffer, %v_raw: buffer, %wk: buffer, %wv: buffer, %dyn_k: buffer, %dyn_v: buffer) {
   %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 16, 5315552)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 47)] : index
   %kv_slot = index.assume %kv_slot_arg [range(%kv_slot_arg, 0, 7)] : index
   %kh_raw = kernel.subgroup.id : index
@@ -44312,7 +44312,7 @@ kernel.def export("g_ink_kv_prep_store") @g_ink_kv_prep_store(%tokens: index) {
 } launch(%tokens_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %info: buffer, %origins: buffer, %k_in: buffer, %v_in: buffer, %arena: buffer) {
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 16, 5315552)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %tok_id = kernel.workgroup.id<x> : index
   %tok = index.assume %tok_id [lt(%tok_id, %tokens)] : index
@@ -44385,7 +44385,7 @@ kernel.def export("g_ink_attn_split") @g_ink_attn_split(%tokens: index) {
 } launch(%tokens_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %sliding_arg: i32, %info: buffer, %origins: buffer, %q_in: buffer, %r_in: buffer, %rel_bias: buffer, %arena: buffer, %pm: buffer, %pl: buffer, %po: buffer) {
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 16, 5315552)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %tok_id = kernel.workgroup.id<x> : index
   %tok = index.assume %tok_id [lt(%tok_id, %tokens)] : index
@@ -44722,7 +44722,7 @@ kernel.def export("g_ink_attn_direct") @g_ink_attn_direct(%tokens: index) {
 } launch(%tokens_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %sliding_arg: i32, %info: buffer, %origins: buffer, %q_in: buffer, %r_in: buffer, %rel_bias: buffer, %sinks: buffer, %gate: buffer, %arena: buffer, %out: buffer) {
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 16, 5315552)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %tok_id = kernel.workgroup.id<x> : index
   %tok = index.assume %tok_id [lt(%tok_id, %tokens)] : index
@@ -44840,7 +44840,7 @@ kernel.def export("g_ink_attn_split_span") @g_ink_attn_split_span(%spans: index)
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
   %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 1, 5315552)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %span_id = kernel.workgroup.id<x> : index
   %span = index.assume %span_id [lt(%span_id, %spans)] : index
@@ -45294,7 +45294,7 @@ kernel.def export("g_ink_attn_split_span_q1") @g_ink_attn_split_span_q1(%spans: 
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
   %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 1, 5315552)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %span_id = kernel.workgroup.id<x> : index
   %span = index.assume %span_id [lt(%span_id, %spans)] : index
@@ -45960,7 +45960,7 @@ kernel.def export("g_ink_attn_split_span_q2") @g_ink_attn_split_span_q2(%spans: 
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
   %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 1, 5315552)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %span_id = kernel.workgroup.id<x> : index
   %span = index.assume %span_id [lt(%span_id, %spans)] : index
@@ -47041,7 +47041,7 @@ kernel.def export("g_ink_attn_split_span_q4") @g_ink_attn_split_span_q4(%spans: 
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
   %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 1, 5315552)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %span_id = kernel.workgroup.id<x> : index
   %span = index.assume %span_id [lt(%span_id, %spans)] : index
@@ -52815,7 +52815,7 @@ kernel.def export("g_ink_attention_flash2_partial") @g_ink_attention_flash2_part
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 16, 8192), multiple_of(%tokens_arg, 16)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %context = index.assume %context_arg [range(%context_arg, 16, 1048576)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 16, 5315552)] : index
   %origin = index.constant 0 : offset
   %c0 = index.constant 0 : index
   %c1 = index.constant 1 : index
@@ -55147,7 +55147,7 @@ kernel.def export("g16_ink_attn_split_listed") @g16_ink_attn_split_listed(%count
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %context = index.assume %context_arg [range(%context_arg, 16, 1048576)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 16, 5315552)] : index
   %slot = kernel.workgroup.id<x> : index
   %zero = index.constant 0 : offset
   %list_view = buffer.view %list[%zero] : buffer -> view<[%tokens]xi32>
@@ -107160,7 +107160,7 @@ kernel.def export("g_ink_kv_prep_store_lv") @g_ink_kv_prep_store_lv(%tokens: ind
 } launch(%tokens_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %info: buffer, %origins: buffer, %k_in: buffer, %v_in: buffer, %arena: buffer) {
   %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
   %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
-  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 16, 5315552)] : index
   %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
   %tok_id = kernel.workgroup.id<x> : index
   %tok = index.assume %tok_id [lt(%tok_id, %tokens)] : index

@@ -40,6 +40,17 @@ WHY THE FORK IS A PAIR-INTERLEAVED RECORD AND NOT TWO PLANE REGIONS
     The patcher PROVES that at every caller (PLANE_NOT_EVEN) and derives the pair count from the
     program's own `index.assume` ranges rather than from a docstring.
 
+POOL ARG BOUND (2026-12-11, apu-bench-20261210 row 104/105)
+    The base program's pool_arg assumes carry the fp8-era bound 4,194,304
+    (= 64 GiB / 16,384 B per pool index with drafting off). The fp4 pair geometry changes
+    bytes-per-index to 12,928 (8,832 KV + 4,096 draft), so the serve-time materializer
+    derives pool_arg = 5,315,552 at 64 GiB and the inherited bound rejects it
+    (TARGET/059 on 886 kernels, registration park; issue 57f27268). This patch therefore
+    rewrites the 13 fp8-bounded pool_arg assumes (9x [16, 4194304] + 4x [1, 4194304]) to
+    [16, 5315552] / [1, 5315552]; the 3 assumes already at [1, 16777216] are untouched.
+    No OOB: the runtime arena derives from the storage's %pool runtime parameter (the same
+    materialized pool), so allocation and indexing stay in lockstep at the wider bound.
+
 WHAT THIS PATCH DOES NOT DO (the same boundary lane 1 drew, REPORT.md §5.1)
     It changes addressing, not arithmetic. Every `view<...xf8E4M3>` stays an e4m3 view, so the
     readers still read 1,024 bytes where a record now carries 512 payload + 8/64 scale bytes, and
@@ -57,6 +68,9 @@ FAIL-CLOSED CONTRACT — every code names the site it refused; nothing is writte
     PLANE_NOT_EVEN         a @g_kv_offset8 caller whose plane argument is not provably 2*layer
     KV_GAP_SHAPE           the record is not (K+V) or not 16-byte aligned
     COUNT_MISMATCH         a site class did not come out at the expected count
+    POOL_BOUND_MISMATCH    the pool_arg assumes at the fp8 bound 4,194,304 are not the
+                           expected set (9x lo=16 + 4x lo=1), or a 4,194,304 bound survives
+                           the rewrite to 5,315,552
     POST_CONDITION         the patched text still carries a 1,024 stride / a %plane_stride /
                            a 16,384 page, or its def, launch or drafter-stride counts moved
 
@@ -279,7 +293,8 @@ def plane_evidence(lines, spans, kv_defs):
     return hi + 1
 
 
-def patch(text, expected, sites=None, k_bytes=528, v_bytes=576, verbose=True, kv_defs=None):
+def patch(text, expected, sites=None, k_bytes=528, v_bytes=576, verbose=True, kv_defs=None,
+          pool_expect=None):
     kv_defs = kv_defs or KV_DEFS
     lines = text.splitlines(keepends=True)
     defs = parse_defs(lines)
@@ -388,12 +403,54 @@ def patch(text, expected, sites=None, k_bytes=528, v_bytes=576, verbose=True, kv
         new_lines.extend(repl[idx] if idx in repl else [lines[idx]])
     new_text = "".join(new_lines)
 
+    if pool_expect is not None:
+        new_text = fix_pool_bound(new_text, pool_expect)
+
     post_check(new_text, text, defs=len(defs), record=record, k_bytes=k_bytes,
                v_bytes=v_bytes, page=page, kv_defs=kv_defs)
     rows.sort(key=lambda r: r["line"])
     if verbose:
         print_sites(rows, counts, kv_defs)
     return new_text, rows, counts
+
+
+# The pool_arg bound the fp4 pair geometry's own serve-time materialization produces:
+# 64 GiB / 12,928 B per pool index (8,832 KV + 4,096 draft) = 5,315,552 (Part A, measured
+# apu-bench-20261210; records/partA-divisor.json). The base program declares the fp8-era
+# bound 4,194,304 (64 GiB / 16,384, drafting off).
+FP8_POOL_BOUND = 4194304
+FP4_POOL_BOUND = 5315552
+R_POOL_ASSUME = re.compile(
+    r"^(\s*%pool = index\.assume %pool_arg \[range\(%pool_arg, (16|1), )(\d+)(\)\] : index)\s*$")
+POOL_EXPECT_FULL = {16: 9, 1: 4}        # the deployed program's fp8-bounded assume set
+
+
+def fix_pool_bound(text, expect):
+    """Rewrite the inherited fp8 pool_arg bound to the fp4 geometry's own bound.
+    Fail-closed: the full set of 4,194,304-bounded assumes (lo -> count) must equal `expect`
+    before anything is rewritten, and no 4,194,304 may survive the rewrite."""
+    lines = text.splitlines(keepends=True)
+    hits = []
+    found = {}
+    for i, ln in enumerate(lines):
+        m = R_POOL_ASSUME.match(ln)
+        if m and int(m.group(3)) == FP8_POOL_BOUND:
+            hits.append((i, int(m.group(2))))
+            found[int(m.group(2))] = found.get(int(m.group(2)), 0) + 1
+    want = {int(k): v for k, v in expect.items()}
+    if found != want:
+        raise Refusal("POOL_BOUND_MISMATCH", "pool_arg assume",
+                      "expected %s site(s) at the fp8 bound %d, found %s at lines %s"
+                      % (want, FP8_POOL_BOUND, found,
+                         ", ".join("%d(lo=%d)" % (i + 1, lo) for i, lo in hits)))
+    for i, _lo in hits:
+        m = R_POOL_ASSUME.match(lines[i])
+        lines[i] = "%s%d%s\n" % (m.group(1), FP4_POOL_BOUND, m.group(4))
+    new_text = "".join(lines)
+    if str(FP8_POOL_BOUND) in new_text:
+        raise Refusal("POOL_BOUND_MISMATCH", "pool_arg assume",
+                      "a %d bound survived the rewrite" % FP8_POOL_BOUND)
+    return new_text
 
 
 def post_check(new_text, old_text, defs, record, k_bytes, v_bytes, page, kv_defs):
@@ -495,14 +552,19 @@ def accounting(new_text, kv_defs, k_bytes, v_bytes):
                        ("fp8 today 16,384", 16 * 1024)):
         print("vs %-28s %7d -> %+6d B/token (%+.2f %%)"
               % (label, ref, tok - ref, 100.0 * (tok - ref) / ref))
-    pool = 4194304
-    print("arena     pool %d x %d B = %d B (%.2f GiB); fp8 same pool %d B (%.2f GiB); "
-          "delta %+.1f %%" % (pool, tok, pool * tok, pool * tok / 2.0 ** 30, pool * 16384,
-                              pool * 16384 / 2.0 ** 30, 100.0 * (tok - 16384) / 16384))
+    print("pool      bound %d (was %d): 64 GiB / 12,928 B per index (8,832 KV + 4,096 draft)"
+          % (FP4_POOL_BOUND, FP8_POOL_BOUND))
+    print("arena     fp8-era pool %d x %d B = %d B (%.2f GiB); fp4 bound pool %d x %d B = %d B"
+          " (%.2f GiB); delta vs fp8 at same pool %+.1f %%"
+          % (FP8_POOL_BOUND, tok, FP8_POOL_BOUND * tok, FP8_POOL_BOUND * tok / 2.0 ** 30,
+             FP4_POOL_BOUND, tok, FP4_POOL_BOUND * tok, FP4_POOL_BOUND * tok / 2.0 ** 30,
+             100.0 * (tok - 16384) / 16384))
     return {"record_bytes": rec, "k_position_bytes": gap, "v_position_bytes": rec - gap,
             "pairs": pairs, "bytes_per_token": tok, "page_bytes": rec * 16,
             "design_bytes_per_token": 8768, "delta_vs_design": tok - 8768,
-            "arena_bytes_at_pool_4194304": pool * tok}
+            "pool_arg_bound": FP4_POOL_BOUND, "pool_arg_bound_was": FP8_POOL_BOUND,
+            "arena_bytes_at_pool_4194304": FP8_POOL_BOUND * tok,
+            "arena_bytes_at_pool_bound": FP4_POOL_BOUND * tok}
 
 
 # --------------------------------------------------------------------------- selftest
@@ -527,6 +589,7 @@ def reduced_program(bad=None):
         "kernel.def target(@rdna3) export(\"g_red_read\") @g_red_read(%o: buffer, "
         "%arena: buffer, %layer: index, %pool: index) {\n"
         "  %layer_b = index.assume %layer [range(%layer, 0, 7)] : index\n"
+        "  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index\n"
         "  %c2 = index.constant 2 : index\n"
         "  %k_plane = index.mul %layer_b, %c2 : index\n"
         "  %pos_bytes = index.constant 1024 : offset\n"
@@ -539,6 +602,7 @@ def reduced_program(bad=None):
         "kernel.def target(@rdna3) export(\"g_red_split\") @g_red_split(%o: buffer, "
         "%arena: buffer, %layer: index, %pool: index) {\n"
         "  %layer_b = index.assume %layer [range(%layer, 0, 7)] : index\n"
+        "  %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index\n"
         "  %c2 = index.constant 2 : index\n"
         "  %k_plane = index.mul %layer_b, %c2 : index\n"
         "  %pos_bytes = index.constant 1024 : offset\n"
@@ -592,6 +656,10 @@ def reduced_program(bad=None):
         g1 = g1.replace("  %vo = index.add %ko, %plane_stride : offset\n",
                         "  %vo = index.add %ko, %plane_stride : offset\n"
                         "  %vo2 = index.add %ko, %plane_stride : offset\n")
+    elif bad == "pool_bound":         # a second lo=1 assume at the fp8 bound
+        sp = sp.replace("  %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index\n",
+                        "  %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index\n"
+                        "  %pool2 = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index\n")
     return "target.decl @device\n" + addr + g1 + sp + sa
 
 
@@ -605,14 +673,16 @@ def selftest():
     text = reduced_program()
     writesafety.safe_write(str(HERE / "selftest.reduced.loom"), text,
           what="selftest reduced program", force="--force" in sys.argv)
-    for bad in ("unclassified", "odd_plane", "page_shape", "missing_class", "count"):
+    for bad in ("unclassified", "odd_plane", "page_shape", "missing_class", "count",
+                "pool_bound"):
         pathlib.Path(HERE / ("selftest.reduced.%s.loom" % bad)).write_text(reduced_program(bad))
     print("=== selftest: reduced program %d lines, %d defs, 1 addresser + 3 caller shapes"
           % (len(text.splitlines()), len(REDUCED)))
+    pool_expect = {16: 1, 1: 1}        # one lo=16 + one lo=1 assume in the reduced program
     ok = True
     try:
         out, rows, counts = patch(text, REDUCED_EXPECT, sites=None, verbose=False,
-                                  kv_defs=REDUCED)
+                                  kv_defs=REDUCED, pool_expect=pool_expect)
     except Refusal as e:
         print("  positive case REFUSED: %s" % e)
         return 1
@@ -626,13 +696,15 @@ def selftest():
             "%isv = index.rem %bounded_plane, %c2 : index": 1,
             "%bounded_plane = index.assume %plane [range(%plane, 0, %max_plane)] : index": 1,
             "%max_plane = index.constant 15 : index": 1,
-            "%bytes = index.add %bytes_k, %bytes_v : offset": 1}
+            "%bytes = index.add %bytes_k, %bytes_v : offset": 1,
+            "%pool = index.assume %pool_arg [range(%pool_arg, 16, 5315552)] : index": 1,
+            "%pool = index.assume %pool_arg [range(%pool_arg, 1, 5315552)] : index": 1}
     for pat, n in want.items():
         got = sum(1 for l in out.splitlines() if l.strip() == pat)
         print("  %-62s x%d %s" % (pat, got, "OK" if got == n else "FAIL want %d" % n))
         ok = ok and got == n
     for gone in ("%plane_stride", "index.constant 1024 : offset",
-                 "index.constant 16384 : offset", "%plane_slot"):
+                 "index.constant 16384 : offset", "%plane_slot", "4194304"):
         got = sum(1 for l in out.splitlines() if gone in l)
         print("  %-62s x%d %s" % ("retired " + gone, got, "OK" if got == 0 else "FAIL"))
         ok = ok and got == 0
@@ -645,10 +717,10 @@ def selftest():
     for bad, code in (("unclassified", "UNCLASSIFIED_SITE"), ("odd_plane", "PLANE_NOT_EVEN"),
                       ("page_shape", "UNEXPECTED_STRIDE"), ("missing_class", "COUNT_MISMATCH"),
                       ("count", "COUNT_MISMATCH"), ("foreign_stride", "UNEXPECTED_STRIDE"),
-                      ("late_def", "POST_CONDITION")):
+                      ("late_def", "POST_CONDITION"), ("pool_bound", "POOL_BOUND_MISMATCH")):
         try:
             patch(reduced_program(bad), REDUCED_EXPECT, sites=None, verbose=False,
-                  kv_defs=REDUCED)
+                  kv_defs=REDUCED, pool_expect=pool_expect)
             print("    %-14s NOT REFUSED                                 FAIL" % bad)
             ok = False
         except Refusal as e:
@@ -656,7 +728,8 @@ def selftest():
             print("    %-14s %-19s %s" % (bad, e.code, "OK" if good else "FAIL want " + code))
             ok = ok and good
     try:
-        patch(text, EXPECTED_FULL, sites=None, verbose=False, kv_defs=REDUCED)
+        patch(text, EXPECTED_FULL, sites=None, verbose=False, kv_defs=REDUCED,
+              pool_expect=POOL_EXPECT_FULL)
         print("    %-14s NOT REFUSED (the full-program count table is advisory)  FAIL" % "full")
         ok = False
     except Refusal as e:
@@ -678,6 +751,9 @@ def main(argv=None) -> int:
     ap.add_argument("--v-bytes", type=int, default=576)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--force", action="store_true",
+                    help="override the write-safety refusal on the committed selftest "
+                         "reduced program (the import-time guard also reads this from argv)")
     ap.add_argument("--record-json", default=None)
     args = ap.parse_args(argv)
 
@@ -699,7 +775,8 @@ def main(argv=None) -> int:
                                   if x["bytes"] == FP8_POS), 0) for s in inv["sites"]}
     try:
         new_text, rows, counts = patch(text, EXPECTED_FULL, sites=sites,
-                                       k_bytes=args.k_bytes, v_bytes=args.v_bytes)
+                                       k_bytes=args.k_bytes, v_bytes=args.v_bytes,
+                                       pool_expect=POOL_EXPECT_FULL)
     except Refusal as e:
         sys.exit("%s; nothing written" % e)
     print()

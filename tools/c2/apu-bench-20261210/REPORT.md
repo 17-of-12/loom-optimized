@@ -70,6 +70,30 @@ the task): the fp8 pair admits no single integer `(D, R)` reproducing both budge
 (`D = 12,928`, residual `R = B − D·pool` ∈ [7,552, 10,240] serves both), so the exact residual handling
 stays upstream's; the *divisor itself* is measured on both packages and is not `%block_bytes`.
 
+### Row 104 follow-up: the fp4 pool_arg bound fix (2026-12-11)
+
+The row-104 divisor is what this campaign's follow-on issue (57f27268) needed: the staged
+`Inkling-apu-smoke-arm-fp4` pair parked registration with 886 `TARGET/059` rejections because the
+fp4 program carried the fp8 pre-d3 bound `[16, 4194304]` while the fp4 geometry materializes
+5,315,552 at 64gib. The fix widens exactly the 13 fp8-bounded `pool_arg` assumes (9x `[16, 4194304]`
++ 4x `[1, 4194304]`; the 3 assumes already at `[1, 16777216]` stay) to `[16, 5315552]` /
+`[1, 5315552]`, as a new counted, fail-closed step (`POOL_BOUND_MISMATCH`) in
+`apu-kv-fp4b-patch-20261208/work/patch_fp4_pair.py` with selftest controls, so any re-derivation of
+the fp4 program from base `c8ab834b` is born with the right bound:
+
+* repo program `26b5ff49` → `fd67d865` (the only diff is the 13 bound lines); record regenerated.
+* staged APU program `e13ed2b8` → `a31c5bca` (same 13-site substitution; verified the KL-capture
+  hunks are byte-identical across the substitution), installed rm+cp with a timestamped backup +
+  `.sha256` sidecar.
+
+Registration-only cell `work/partA/fp4fix-64` (Part A protocol: no generate, trap-guarded
+restore-and-verify): **registration = ready at t=16s**, `errors=0`, `diagnostic_codes={}`; restore
+read back `a31c5bca`, unit active, one real production completion rc=0, 0 gpu journal lines since
+t0 — 31s total, exit=0. No OOB: the arena derives from the storage's `%pool` runtime parameter,
+allocated and indexed by the same materialized pool. First execution of the fp4 KV kernels (a
+matched-pair generate) is left to the next fp4 KL-capture lane under its own trap-46 boundary;
+this fix proves the pair registers.
+
 ### Restore evidence (every cell)
 
 `work/partA/<cell>/cell.log` ends with the sha read back from the live package, the unit state, the

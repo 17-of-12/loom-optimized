@@ -1,0 +1,30 @@
+{
+ "schema": "fp4-pool-bound-fix/1",
+ "date": "2026-12-11",
+ "issue": "57f27268-8a08-45ef-9b9b-0c15134db336 (pi-dispatch, category loom-optimized, filed 2026-12-11 01:17:06Z)",
+ "what": "Inkling-apu-smoke-arm-fp4 (staged pair, 64gib) parks registration: 886 kernels reject with TARGET/059; e.g. llm.loom:42549:3 g_ink_sconv1_dyn_kv_prep_store \"known facts prove range [5315552, 5315552]\", declared [range(%pool_arg, 16, 4194304)]. Deterministic rejection (no hang: 12 idle futex threads, 0 D-state).",
+ "root_cause": "The fp4 pair program inherited the fp8 pre-d3 pool_arg bound 4,194,304 (64 GiB / 16,384 with drafting off). With d3 drafting on and the fp4 pair geometry, the serve-time materializer derives pool_arg = memory_bytes / (8,832 KV + 4,096 draft) = 5,315,552 at 64gib (Part A, records/partA-divisor.json) — above the inherited bound. The bisect lane's verdict that the program's bound was right is superseded: the bound must be the one the pair's own storage geometry materializes.",
+ "fix": {
+  "repo_source": "tools/c2/apu-kv-fp4b-patch-20261208/work/patch_fp4_pair.py — new counted step fix_pool_bound() rewrites the 13 fp8-bounded pool_arg assumes (9x [16, 4194304] + 4x [1, 4194304]) to [16, 5315552] / [1, 5315552]; the 3 assumes at [1, 16777216] are untouched. Fail-closed POOL_BOUND_MISMATCH + selftest controls (positive rewrite, negative extra-bound).",
+  "program": {
+   "before": "26b5ff49f44029bfe9210170ddc5140ffbc247f5ae92dab936684a87988e799c (work/llm.f4e2m1-pair-kv.loom, fp4b lane B)",
+   "after": "fd67d865c7bff77dace94eb2ef8dda2ae80d26aefdf62763ed205561cebc7d67 (regenerated from base c8ab834b by the updated patcher; the only diff is the 13 bound lines)",
+   "record": "tools/c2/apu-kv-fp4b-patch-20261208/records/fp4-pair-patch-c8ab834b.json (regenerated; accounting now carries pool_arg_bound 5315552 + arena_bytes_at_pool_bound 46,946,955,264)"
+  },
+  "apu_staged": {
+   "package": "/home/austinsr/models/Inkling-apu-smoke-arm-fp4/program/llm.loom",
+   "before": "e13ed2b8fed77bdd0b9f452d001b132c308a151be450f5dcd50eddaaf3fad235 (26b5ff49 + 3 KL-capture hunks)",
+   "after": "a31c5bca8be914ac78cd88e21eaf1722440d7ee8dbb5009b4ea82539f9be4488 (e13ed2b8 + the same 13-site substitution; verified: diff(fixed-staged, fd67d865) == diff(e13ed2b8, 26b5ff49), i.e. the KL hunks are byte-identical)",
+   "backup": "llm.loom.pre-fp4bound.20261211T012726Z (+ .sha256 sidecar) in the package directory; install was rm+cp, never through a hardlink",
+   "storage_unchanged": "a12a4001ae3dc72a5f46593a69cde903df3ff7f3f0a881dd67fcf032ec1117a5"
+  },
+  "no_oob": "storage.loom llm_storage takes %pool as a runtime parameter: the KV arena is allocated from the serve-time materialized pool and indexed by the same pool, so the widened declaration carries no OOB. The 37,044,092,928 B constant in the fp4b record is design-time bookkeeping at the fp8-era pool, not a runtime allocation."
+ },
+ "verification": {
+  "cell": "work/partA/fp4fix-64 (registration-only per the Part A cell protocol: no generate, so no fp4 kernel execution under this fix)",
+  "result": "registration=ready at t=16s, polls=4; summary errors=0, diagnostic_codes={}; status-final model id inkling-apu-smoke-arm-fp4",
+  "restore": "package program sha read back a31c5bca… (== installed); unit active, /health ok after 13s, drop-in unchanged, v1/models lists inkling-apu-pool64-d3-rebased, one real production completion rc=0, 0 gpu/amdgpu/kfd journal lines since t0 (trap 46 clean); cell exit=0",
+  "total_wall": "31s",
+  "left_to_later": "first execution of the fp4 KV kernels (a matched fp4+fp4 generate) is deliberately out of scope here — it belongs to the next fp4 KL-capture lane under its own trap-46 GPU-fault boundary"
+ }
+}

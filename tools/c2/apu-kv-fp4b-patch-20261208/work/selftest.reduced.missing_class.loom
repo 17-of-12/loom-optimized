@@ -12,6 +12,7 @@ func.def inline @g_kv_offset8(%origins: buffer, %row: index, %position: index, %
 }
 kernel.def target(@rdna3) export("g_red_read") @g_red_read(%o: buffer, %arena: buffer, %layer: index, %pool: index) {
   %layer_b = index.assume %layer [range(%layer, 0, 7)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
   %c2 = index.constant 2 : index
   %k_plane = index.mul %layer_b, %c2 : index
   %pos_bytes = index.constant 1024 : offset
@@ -20,6 +21,7 @@ kernel.def target(@rdna3) export("g_red_read") @g_red_read(%o: buffer, %arena: b
 }
 kernel.def target(@rdna3) export("g_red_split") @g_red_split(%o: buffer, %arena: buffer, %layer: index, %pool: index) {
   %layer_b = index.assume %layer [range(%layer, 0, 7)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index
   %c2 = index.constant 2 : index
   %k_plane = index.mul %layer_b, %c2 : index
   %pos_bytes = index.constant 1024 : offset
