@@ -1,0 +1,71 @@
+{
+    "campaign": "loop-ctrl-par-20261210",
+    "kind": "errata",
+    "date": "2026-12-11",
+    "supersedes": null,
+    "context": "work/compile/ and work/runs/ were never committed on any branch (git log --all over those paths is empty; no matching blobs in the object database; no staged-but-unreachable blobs in any of the 21 worktree indices either). The loopctl2 worktree that held them (/home/austinsr/wt/loopctl2) was deleted between 2026-12-11T03:20Z (2026-12-10 22:20 EST, issue first-sighting measurement) and 2026-12-11T03:29Z (22:29 EST, investigation start). This record fixes what the committed campaign can and cannot re-verify, and binds each record to the source module that produced it.",
+
+    "finding_1_fused_gfx1151_record_vs_bytes": {
+        "recorded_sha256": "982fb72c2fe0f3ccdfdffeb77a3c50de36259e8e0ce2312e41fc4de2e02cf02c",
+        "on_disk_measured_sha256": "c8c60f2f0c8037f709a1a14252d1e3801957b9363568d290653af977172bfaf7",
+        "on_disk_measured_when": "2026-12-11T03:20Z (2026-12-10 22:20 EST, issue first-sighting), file work/compile/fused-gfx1151.hsaco in the loopctl2 worktree",
+        "on_disk_measured_equals": "hsaco_sha256[base-gfx1201] in records/compile.json — i.e. the on-disk file contained the base-gfx1201 module bytes",
+        "assessment": "The recorded value 982fb72c... is authoritative. It is independently corroborated by (a) records/compile.json hsaco_check_vs_l3 (match: true against the loop-ctrl-20261210 L3 record), (b) the L3 record itself, whose own erratum (NOTES.md, Pre-existing findings) states all L3 measurements used the 15:23 build 982fb72c.../6d78b1d4..., and (c) NOTES.md Compile section: 4/4 hsaco shas matched the L3 records at compile time (2026-12-10). The on-disk artifact was overwritten with base-gfx1201 bytes after that compile-time verification — the same failure family as the single-root recompile probe in apu-night-20261210 jobB (module-identity mixup writes one module's bytes under another module's name), whose probe evidence is now committed at tools/c2/apu-night-20261210/work/jobB/compile/ in this repo. No byte-level counter-evidence to 982fb72c... exists anywhere: the file is gone (finding_2), no git object carries it, and no other host copy was found (open-terminal disk, casper 192.168.4.15, btrfs subvolume list, github origin branches).",
+        "action": "No change to records/compile.json values. The record stands; the corrupted artifact is dead."
+    },
+
+    "finding_2_artifact_loss": {
+        "lost": [
+            "work/compile/*.hsaco — 6 files (3 modules x 2 targets: base, fused, par over gfx1151 + gfx1201)",
+            "work/runs/t{1,4,16,64}/ — the 16 emulator bridge runs (per-stage .counters.json / .ticks.json + shared/ raw IO)"
+        ],
+        "window": "present at 2026-12-11T03:20Z (22:20 EST), gone by 2026-12-11T03:29Z (22:29 EST) — a ~9-minute window ending just before the investigation start",
+        "mass_deletion": "The same event deleted ~20 of the 21 registered loom-optimized worktrees under /home/austinsr/wt/ (only fp4q2 remains on disk), plus /home/austinsr/loom/ (the loom SDK venv that provides loom-compile) and /home/austinsr/rocjitsu-venus/guest/harness-gfx1151 (the emulator harness binary; sources and the lean-kernel bridge toolset at /home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/ survive). Forensic fingerprint: the surviving /home/austinsr/wt dir and its fp4q2 contents carry mtimes of exactly 2026-12-09 10:34:17 (dir .872s, files .936s) although worktree dirs were created inside it on 2026-12-10 per .git/worktrees admin timestamps (loopctl2 17:55 EST, bench2 20:58 EST) — i.e. wt was not rm -rf'd (that would stamp 2026-12-10/11 mtimes) but restored via a mtime-preserving copy (cp -a / snapshot) of a 2026-12-09 10:34 state that contained only fp4q2; the same mtime pair suggests a 2026-12-09 10:34 restoration of identical shape. Not cron (crontab + /etc/cron.d checked); no btrfs snapshots (single @rootfs subvolume). Filed as a separate investigation.",
+        "recovery_attempted": [
+            "git: no commit, no branch, no dangling blob with the expected hsaco sizes/hashes (count-objects + per-blob sha256 scan); all 21 worktree indices audited for staged-but-unreachable blobs — zero (nothing was ever git add'ed)",
+            "disk: full .hsaco scan of the loom-optimized and inkling trees, plus a name-based filesystem sweep (fused-gfx1151.hsaco / base-gfx1201.hsaco / loop-ctrl-par-20261210) across /var /home /opt /srv /mnt /media /root — no match, no moved-away copy, no wt backup",
+            "hosts: casper (192.168.4.15) /home/austinsr/wt holds only an unrelated 'nt' dir; no loom-optimized checkout",
+            "filesystem: btrfs subvolume list shows a single @rootfs subvolume, no snapshots",
+            "remote: github origin has only main, release/integrity-manifest and tags; no campaign branches pushed"
+        ]
+    },
+
+    "provenance_module_map": {
+        "note": "Each hsaco_sha256 entry is keyed <module>-<target>: the single loom-compile hsaco of that module for that target. 'six kernels' in the lane task means the six hsaco files below; the base module alone compiles four kernels (S1, S2-r1, S2-t4_r1, S3). kernel_sources in records/compile.json maps each kernel name to its module; the module-to-source binding is here, with source sha256 re-verified against the committed files on 2026-12-11.",
+        "base": {
+            "source": "tools/c2/loop-ctrl-par-20261210/work/kernels/ctrl_chain.loom",
+            "source_sha256": "c98d27c5b50fcbd67a33cb226f8ca95d4273a8040b4b1e79079be4e37c2b66e2",
+            "source_committed": true,
+            "hsaco": {"gfx1151": "d76587b3b3d77254e96afba9f5467a3393a53cfa2d26372dc61cd20122527eca", "gfx1201": "c8c60f2f0c8037f709a1a14252d1e3801957b9363568d290653af977172bfaf7"}
+        },
+        "fused": {
+            "source": "tools/c2/loop-ctrl-par-20261210/work/kernels/ctrl_full.loom",
+            "source_sha256": "780a8f3e6e6ac4e5756fff4781c0761632b815f6cdf0badf9b684a210e98f58d",
+            "source_committed": true,
+            "hsaco": {"gfx1151": "982fb72c2fe0f3ccdfdffeb77a3c50de36259e8e0ce2312e41fc4de2e02cf02c", "gfx1201": "6d78b1d4967c6be1234c29856c028bec22164d6c7e64a0ed98a414543cf2dd7b"}
+        },
+        "par": {
+            "source": "tools/c2/loop-ctrl-par-20261210/work/kernels/ctrl_par.loom",
+            "source_sha256": "25c4cc82cadd8dafb3c4042db2c158875b98915206e15d445bf5b2d38a43149a",
+            "source_committed": true,
+            "assembled_from": "target header + g_bf16_values helper + S3 from ctrl_chain.loom + work/kernels/ctrl_par.kern.loom (sha256 d01823342822dbbaae6db108713f2c65e6d4468544621c2378d6d287ccb8c9d2, committed)",
+            "hsaco": {"gfx1151": "23bc4450bcb0414d6d8664bdd6eb6fdff0502eed926d2829ea5c142da7fb5d55", "gfx1201": "2a1f41e12c3f2aa8993f9f923c8201cbec26f9d5bc69bd2b625a32c0ef4d0743"}
+        }
+    },
+
+    "verification_path_after_loss": {
+        "still_re_verifiable_from_commit": [
+            "source .loom modules — committed in this lane (work/kernels/), sha256 re-verified 2026-12-11 against this record",
+            "L1 gate verdicts — records/l1-gate.json (G1 cat byte-identity 0/18,432 and 0/294,912; G2 apply byte-identity; G3 max|d| 4.29e-6/8.11e-6 on z, 3.16e-6/6.20e-6 on out at t=1/t=16; NC1/NC2 teeth) — values committed, cross-lane cross-checked",
+            "3-arm census — records/census.json (per-token wave-instruction table, per-WG spans, bytes/tok, launch counts)",
+            "G1/G2 byte-identity at t=4/t=64 — committed in the L2 lane commit cherry-picked to main (4644a0d2 'G1/G2 byte-identity also clean at t=4/t=64')",
+            "single-root recompile probe — tools/c2/apu-night-20261210/work/jobB/ (compile/ctrlpar-gfx1151.hsaco + .report.json + llm_ctrl_par.loom source), committed 2026-12-11"
+        ],
+        "blocked_until_toolchain_restored": [
+            "byte-level hsaco re-verification: requires loom-compile (the /home/austinsr/loom SDK venv was deleted in the same mass-deletion event; rebuild/restore is the fix-agent action on the loom-worktree-mass-deletion investigation)",
+            "raw per-run emulator outputs (shared/ raw IO, per-stage counter/tick JSONs): gone; only the aggregated committed records survive"
+        ]
+    },
+
+    "hygiene_note": "AGENTS.md section 3: a record in /tmp (or an uncommitted worktree) on a host is one reboot — or one mass worktree cleanup — from gone, and no gate can bind a claim to a file that does not exist. This lane followed the L3 precedent that recorded shas are the verification path; the 2026-12-10/11 mass deletion showed that precedent fails when the on-disk files were never committed and the worktree is deleted. Rule going forward: when work/ artifacts ARE the verification path (hsacos backing a record's hsaco_sha256, raw run outputs backing a gate), commit them in the lane commit, or record the exact rebuild command + toolchain fingerprint in the same commit so byte-level re-verification does not depend on a living worktree."
+}
