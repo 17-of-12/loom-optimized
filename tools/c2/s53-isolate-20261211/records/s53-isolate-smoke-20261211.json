@@ -1,0 +1,126 @@
+{
+ "schema": "s53-isolate-smoke/1",
+ "date": "2026-12-11",
+ "question": "Is the S53 composite x1.2797 a patch claim or a weight-policy claim, and does the named isolating pair (llm.rebase-fp8.loom vs llm.rebase-fp8.honest.loom, one package, one weight policy) isolate that?",
+ "smoke_stop_rule": "If the two programs differ in more than the weight policy, that is the finding -- say so and stop (task dispatch, step 1).",
+ "programs": {
+  "arm_a_loose_assumes": {
+   "path": "loom-optimized:tools/c2/apu-rebase-20261206/out/llm.rebase-fp8.loom",
+   "sha256": "0f407ac57e1f41fe7c50f95cf305daf3cd024c64c32042fd4ced666346d567f7",
+   "bytes": 8017435,
+   "lines": 110226
+  },
+  "arm_b_honest_assumes": {
+   "path": "loom-optimized:tools/c2/apu-rebase-20261206/out/llm.rebase-fp8.honest.loom",
+   "sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "bytes": 8017381,
+   "lines": 110226
+  },
+  "lineage": {
+   "record": "loom-optimized:tools/c2/apu-rebase-20261206/out/assumes-patch.json (assume-patch/1)",
+   "source_sha256": "0f407ac57e1f41fe7c50f95cf305daf3cd024c64c32042fd4ced666346d567f7",
+   "out_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "storage_sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+   "source_is_arm_a": true,
+   "out_is_arm_b": true,
+   "n_patches": 25,
+   "n_left_as_written": 23
+  }
+ },
+ "weight_declarations": {
+  "note": "extent counts of the two head-policy byte sizes in each program text (grep -c)",
+  "arm_a": {
+   "492106752": 17,
+   "259275168": 0
+  },
+  "arm_b": {
+   "492106752": 17,
+   "259275168": 0
+  },
+  "reference_a0c2d09a": {
+   "492106752": 17,
+   "259275168": 0
+  },
+  "deployed_854354a3": {
+   "492106752": 6,
+   "259275168": 15
+  },
+  "meaning": "both arms declare the q8/Swift family (17 x 492106752 B, output.weight among them); the deployed p40 flavor is 15 x 259275168 + 6 x 492106752. Neither arm is served by the deployed (p40) weight policy: batch attempt 4 error.code 3 'weight policy for output.weight requires 259275168 bytes, reflected parameter has 492106752'."
+ },
+ "diff_loom_kernel_diff": {
+  "defs": "279/279 shared (248 kernel, 29 func, 2 config), only-A 0, only-B 0",
+  "bodies_identical": 263,
+  "bodies_differing": 16,
+  "differing_defs": [
+   "g16_ink_attn_split_listed",
+   "g_dsp_attn_split_full",
+   "g_dsp_attn_split_full_v2",
+   "g_dsp_kv_store_paged",
+   "g_ink_attention_flash2_far",
+   "g_ink_attention_flash2_partial",
+   "g_ink_attention_flash2_ts2",
+   "g_ink_attn_direct",
+   "g_ink_attn_split",
+   "g_ink_attn_split_span",
+   "g_ink_attn_split_span_q1",
+   "g_ink_attn_split_span_q2",
+   "g_ink_attn_split_span_q4",
+   "g_ink_kv_prep_store",
+   "g_ink_kv_prep_store_lv",
+   "g_ink_sconv1_dyn_kv_prep_store"
+  ],
+  "args": "all shared defs: args same (0 DIFFER)",
+  "non_assume_diff_lines_in_16_defs": 0
+ },
+ "diff_raw": {
+  "hunks": 21,
+  "removed_lines": 25,
+  "added_lines": 25,
+  "non_assume_changed_lines": 0,
+  "byte_delta": 54,
+  "file": "records/program-diff-raw.diff"
+ },
+ "assume_patch_groups": [
+  {
+   "count": 1,
+   "subject": "%kv_slot_arg",
+   "old": "range(%kv_slot_arg, 0, 47)",
+   "new": "range(%kv_slot_arg, 0, 7)",
+   "region": "1024 B/plane x 16 planes (kv)"
+  },
+  {
+   "count": 8,
+   "subject": "%layer_arg",
+   "old": "range(%layer_arg, 0, 47)",
+   "new": "range(%layer_arg, 0, 7)",
+   "region": "1024 B/plane x 16 planes (kv)"
+  },
+  {
+   "count": 3,
+   "subject": "%pool_arg",
+   "old": "range(%pool_arg, 1, 2147483584)",
+   "new": "range(%pool_arg, 1, 16777216)",
+   "region": "2048 B/plane x 2 planes (draft)"
+  },
+  {
+   "count": 4,
+   "subject": "%pool_arg",
+   "old": "range(%pool_arg, 1, 2147483584)",
+   "new": "range(%pool_arg, 1, 4194304)",
+   "region": "1024 B/plane x 16 planes (kv)"
+  },
+  {
+   "count": 9,
+   "subject": "%pool_arg",
+   "old": "range(%pool_arg, 16, 2147483584)",
+   "new": "range(%pool_arg, 16, 4194304)",
+   "region": "1024 B/plane x 16 planes (kv)"
+  }
+ ],
+ "finding": "The named isolating pair shares one weight family (q8/Swift, identical 17 x 492106752 declarations, identical storage 5133094f). Its only difference is the 25 narrowed index.assume clauses (the assume-honesty patch: 13 kv pool 2147483584->4194304, 3 draft pool 2147483584->16777216, 9 plane 0..47->0..7). It does not vary the weight policy and it does not vary the fp8-KV rebase; running it would measure the on-card effect of the assume patch, not 'patch claim vs weight-policy claim' for x1.2797. Stop condition met: steps 2-4 (arms, pre-registration, analyzer) not run.",
+ "why_the_real_decomposition_is_unbuildable_from_existing_artefacts": {
+  "isolate_patch_program_at_fixed_weights": "needs the deployed 854354a3 and candidate c8ab834b under one package; 854354a3 declares 15 x 259275168 + 6 x 492106752 (mixed p40 flavor) and the candidate declares 17 x 492106752 (pure q8); no single package weight policy matches both - p40 package refuses the candidate (measured, attempt 4, error.code 3) and the Swift package cannot match the deployed program's 15 x 259275168 parameters (mirror of the same policy check).",
+  "isolate_weight_policy_at_fixed_program": "needs the same program built in both head flavors; the rebase lane shipped only the q8 program half (batch REPORT 5: the p40 change has a program half view<492106752xi8>->view<259275168xi8> and a stage-table half, only the q8 half exists)."
+ },
+ "pool_arithmetic_context": "docs/50 row 104: fp8 addressability = 64 GiB / (1024 x 16 + 2048 x 2) = 68719476736 / 20480 = 3355443.2 -> floor 3355443; SDK materializes 3355440 (3 indices short). Both arms' kv pool_arg assumes (loose <= 2147483584; honest <= 4194304) and draft assume (<= 16777216) are >= the materialized pool, so the pool contract holds for either arm; arm B already registered at 64 GiB in S53 attempt 5 (pool_limit_bytes 68719476736). Assume clauses reference no storage allocations, so the trap-52 allocation-declared-in-storage check is arm-invariant for this pair (storage 5133094f)."
+}
