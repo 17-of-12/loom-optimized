@@ -59,8 +59,9 @@ restore_production() {   # trap 29 — the only way this script may exit
   else
     say "RESTORE: unit not healthy"; restore_ok=0
   fi
-  timeout 30 journalctl -k --since "-2h" 2>/dev/null | grep -icE "amdgpu|kfd|gpu|hang|reset" \
-    | xargs -I{} say "RESTORE: gpu/amdgpu/kfd journal lines in the last 2h: {}"
+  local jn
+  jn=$(timeout 30 sudo -n journalctl -k --since "-3h" 2>/dev/null | grep -icE "amdgpu|kfd|gpu|hang|reset" || true)
+  say "RESTORE: gpu/amdgpu/kfd journal lines in the last 3h: ${jn:-unknown}"
   return $restore_ok
 }
 trap 'rc=$?; [ -n "$TRAPPED" ] && exit $rc; TRAPPED=1; restore_production; \

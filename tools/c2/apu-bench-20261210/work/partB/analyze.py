@@ -58,8 +58,9 @@ def stage_dir(mode):
 
 def cmd_pull(mode):
     d = stage_dir(mode)
+    outs = [f"partB/window.{mode}.out"] + (["partB/window.out"] if mode != "abort" else [])
     for remote, local in ((f"partB/rounds.{mode}.jsonl", "rounds.jsonl"),
-                          (f"partB/window.{mode}.out", "window.out"),
+                          (outs[0], "window.out"),
                           ("partB/window.log", "window.log")):
         p = subprocess.run(["ssh", "-o", "StrictHostKeyChecking=no", HOST,
                             f"cat {REMOTE_BASE}/{remote}"], capture_output=True, text=True, timeout=120)
