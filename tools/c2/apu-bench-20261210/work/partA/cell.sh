@@ -10,7 +10,12 @@
 #              declared bound and the TARGET/059 that registration then emits carries
 #              "known facts prove range [N, N]" — the materializer's pool count — at EVERY
 #              --memory_bytes instead of only when the pool exceeds our declared bound.
-#  PROGRAM_SHA what PKG/program/llm.loom must hash to AFTER the cell (the arm's own sha).
+#  PKG_PROGRAM_SHA
+#              sha that PKG/program/llm.loom must carry BEFORE the swap and AFTER the
+#              restore (the package's own recorded program sha) — the cell refuses to start
+#              if the package holds anything else, and refuses to finish if the restore does
+#              not read back byte-identical. Empty = read and record, no pre-check.
+#              The sha of PROGRAM (the file being installed) is recorded from the file.
 #
 # Protocol: P0 preflight (unit active + healthy + drop-in snapshot) -> P1 stop unit ->
 # P1b backup the package's program, install PROGRAM -> P2 timeout-wrapped serve at
@@ -28,7 +33,7 @@
 # dropin-before.txt,dropin-after.txt,v1-models.json,verify-gen.json,journal-gpu.txt}
 set -u
 LABEL=${1:?LABEL}; PKG=${2:?PKG}; DECK=${3:?DECK}; MEM=${4:?MEM}
-PROG=${5:?PROG}; PROG_SHA=${6:?PROG_SHA}; CAP=${7:-600}
+PROG=${5:?PROGRAM}; PKG_PROG_SHA=${6:-}; CAP=${7:-600}
 PORT=8402
 DEV="amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295"
 SERVE=/home/austinsr/loom03/bin/loom-serve
@@ -60,20 +65,22 @@ restore_and_verify() {  # P5 + P6 — every exit path goes through here exactly 
   local done_flag=$BASE/.$LABEL.restored
   [ -f "$done_flag" ] && { say "P5/P6 already done (rc recorded)"; return 0; }
   : > "$done_flag"
-  local rok="" i
+  local rok="" i ok=1
   say "P5 restore program -> backup, restart unit"
   if [ ! -s "$D/program-backup.loom" ]; then
-    say "P5 FATAL: no backup at $D/program-backup.loom — refusing to claim restore"
-    return 1
+    say "P5 FATAL: no backup at $D/program-backup.loom — restarting the unit anyway"
+    ok=0
+  else
+    rm -f "$PKG/program/llm.loom"                    # break any hardlink, never write through
+    cp "$D/program-backup.loom" "$PKG/program/llm.loom"
+    sha256sum "$PKG/program/llm.loom" | awk '{print $1}' > "$D/program-restored.sha"
+    if [ "$(cat "$D/program-restored.sha")" != "$PKG_PROG_SHA" ]; then
+      say "P6 FATAL: restored program sha $(cat "$D/program-restored.sha") != recorded $PKG_PROG_SHA"
+      ok=0
+    else
+      say "P6 program sha read back from the package: $(cat "$D/program-restored.sha")"
+    fi
   fi
-  rm -f "$PKG/program/llm.loom"                    # break any hardlink, never write through
-  cp "$D/program-backup.loom" "$PKG/program/llm.loom"
-  sha256sum "$PKG/program/llm.loom" | awk '{print $1}' > "$D/program-restored.sha"
-  if [ "$(cat "$D/program-restored.sha")" != "$PROG_SHA" ]; then
-    say "P6 FATAL: restored program sha $(cat "$D/program-restored.sha") != $PROG_SHA"
-    return 1
-  fi
-  say "P6 program sha back to $PROG_SHA (read back from the package)"
   sudo systemctl start loom-serve-apu 2>>"$D/cell.log"
   for i in $(seq 1 180); do
     if systemctl is-active --quiet loom-serve-apu \
@@ -129,7 +136,7 @@ say "P1b backup $PKG/program/llm.loom -> $D/program-backup.loom, install probe"
 cp "$PKG/program/llm.loom" "$D/program-backup.loom" || exit 2
 before=$(sha256sum "$D/program-backup.loom" | awk '{print $1}')
 echo "$before" > "$D/program-before.sha"
-[ "$before" = "$PROG_SHA" ] || { say "STOP arm program sha $before != $PROG_SHA"; exit 2; }
+[ "$before" = "$PKG_PROG_SHA" ] || { say "STOP package program sha $before != recorded $PKG_PROG_SHA"; exit 2; }
 rm -f "$PKG/program/llm.loom"
 cp "$PROG" "$PKG/program/llm.loom" || exit 2
 installed=$(sha256sum "$PKG/program/llm.loom" | awk '{print $1}')
@@ -154,7 +161,7 @@ while :; do
   scode=$(curl -s -m 5 -o "$D/status/s$i.json" -w '%{http_code}' "http://127.0.0.1:$PORT/v1/status" 2>/dev/null || echo 000)
   hcode=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health" 2>/dev/null || echo 000)
   echo "$t $scode $hcode $(ticks "$SPID")" >> "$D/poll.tsv"
-  reg=$(python3 "$BASE/status_reg.py" "$D/status/s$i.json" 2>/dev/null || echo "")
+  reg=$(python3 "$BASE/status_read.py" "$D/status/s$i.json" 2>/dev/null || echo "")
   if [ "$reg" = failed ] || [ "$reg" = ready ] || [ "$reg" = refused ]; then break; fi
   kill -0 "$SPID" 2>/dev/null || { reg=process-exited; break; }
   sleep 5
