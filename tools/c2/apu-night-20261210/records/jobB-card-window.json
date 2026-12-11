@@ -1,0 +1,118 @@
+{
+ "baseline": {
+  "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+  "guard_unit": "loom-pool-guard-apu",
+  "package": "/home/austinsr/models/Inkling-attnv2-pool64",
+  "program_sha": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3"
+ },
+ "campaign": "tools/c2/apu-night-20261210",
+ "date": "2026-12-11",
+ "detail": "work/jobB/RESULTS.md",
+ "emulator_comparison": {
+  "applicable": "t>=4 (depth 32)",
+  "card_paired_median_time_improvement": -0.00425,
+  "metric": "wave-instruction ratio par/base",
+  "statement": "card shows parity where a 1:1 instruction-to-time reading of 0.761 would predict ~+31% speed; no gain, not a regression",
+  "t1": 0.5918820828086808,
+  "t_ge_4": 0.761
+ },
+ "job": "B",
+ "preregistration": {
+  "analysis_script_sha_committed": "89c1eb811ed9392164d05b5606e84938306494d45f1945e1cf93ee203e6e94fe",
+  "analysis_script_sha_pre_window": "a044ba315081ca41f8244409c2fe02daf57049d47b0daff4b2e560ac3fa30d15",
+  "path": "work/jobB/preregistration.json",
+  "post_window_fix": "one-line fix to quartile unpacking; statistic unchanged (work/jobB/NOTES.md)",
+  "self_sha": "a5bc6cedac08a146975b234bc65360f4f033c7be483ff68eb3a129714ddfb1c2"
+ },
+ "schema": "apu-night-20261210/jobB-card-window/1",
+ "summary": {
+  "binom_p_exact_clear": 0.0005188,
+  "binom_p_exact_wins": 0.45449829,
+  "floor": 0.025,
+  "keep": false,
+  "keep_bar": 0.02,
+  "metric": "decode ms/token per row (primary), aggregate tok/s (secondary)",
+  "n_pairs": 16,
+  "paired_max": 0.025786,
+  "paired_median_time_improvement": -0.00425,
+  "paired_min": -0.028933,
+  "paired_quartiles": [
+   -0.00881,
+   0.005621
+  ],
+  "pairs_requested": 16,
+  "rows_better": 24,
+  "rows_total": 64,
+  "rule": "paired median improvement >= +2 % AND >= 12/16 rounds in the same direction (exact two-sided binomial p reported) -> KEEP; |median| <= floor -> INCONCLUSIVE; otherwise the sign is reported with its p. A null is a result, not a re-run.",
+  "secondary_throughput_median_ratio": 0.995185,
+  "sign_agreement_min_pairs": 12,
+  "sign_clear_of_floor": 1,
+  "sign_wins": 6,
+  "verdict": "INCONCLUSIVE",
+  "within_arm_spread": {
+   "base_decode_ms": [
+    23.1945,
+    24.3016
+   ],
+   "variant_decode_ms": [
+    23.2875,
+    24.3859
+   ]
+  }
+ },
+ "variant": {
+  "compile": {
+   "hsaco": "compile/ctrlpar-gfx1151.hsaco",
+   "hsaco_sha": "a5990b8fd628544e3b86d1eba0e3275ada09569c73e09b6a496eb41644e337be",
+   "sdk": "hrx_loom 0.3.0 (/home/austinsr/loom-0.3.0/.venv/bin/loom-compile)",
+   "status": "OK (0 errors) \u2014 the whole program parses and the changed kernel compiles; the serve itself is the end-to-end registration proof",
+   "target": "amdgpu:gfx1151"
+  },
+  "generator": "work/jobB/make_ctrl_par.py",
+  "kernel_source_sha": "d01823342822dbbaae6db108713f2c65e6d4468544621c2378d6d287ccb8c9d2",
+  "l1": {
+   "identity": "the g_ink_ctrl_par block in this program is byte-identical to the source that record measured (the generator verifies it and prints the block sha); a fresh bridge re-run was traded against card-window time \u2014 see NOTES.md",
+   "measured": {
+    "apply_byte_identical": true,
+    "cat_byte_identical": true,
+    "negative_controls": "NC1 (w_down byte flip) and NC2 (pure cur, no zeroed block) both bit in the record",
+    "t16_max_abs_delta_z": 8.1097412109375e-06,
+    "t1_max_abs_delta_out": 3.159046173095703e-06,
+    "t1_max_abs_delta_z": 4.291534423828125e-06
+   },
+   "record": "loop-ctrl-par-20261210/records/l1-gate.json",
+   "tolerance": 1e-05
+  },
+  "name": "ctrlpar",
+  "program_sha": "a9f221916bb8161cd4b99e108c98229874e365ee645adfafc31d2ad7ecbb211b"
+ },
+ "window": {
+  "abort_test": {
+   "defect_found": "the window printed `window exit rc=0` twice (the INT/TERM trap ran restore_base and then `exit`, which re-entered the EXIT trap). Fixed by routing signals through EXIT: `trap 'exit 143' INT TERM`.",
+   "log": "work/jobB/window-abort-test.log",
+   "log_sha": "9d2e10038798b4ee3a07fd601dfa75f805df05da1fa10e7828b41f35d0a65abe",
+   "method": "launched `bash window.sh 1`, SIGTERM sent 6 s later while the first cycle was still bringing the unit up",
+   "note": "an earlier draft of RESULTS.md quoted this test as 22:12:28 / healthy 11 s before it had been run; the numbers now quoted come from the log committed alongside this record.",
+   "performed_utc": "2026-12-11T03:33:26Z",
+   "result": {
+    "exit_rc": 0,
+    "final_completion_rc": 0,
+    "gpu_journal_lines_40m": 0,
+    "guard": "active",
+    "healthy_after_s": 12,
+    "package_program_sha_after": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "rounds_written": 0
+   },
+   "stage": "/home/austinsr/loom-night-20261210-abort (separate stage dir so the run cannot touch the analysed rounds.jsonl)"
+  },
+  "card_minutes_budget": 60,
+  "card_minutes_used": 8.5,
+  "dropped": [],
+  "ended_local": "2026-12-10T22:09:43-05:00",
+  "pairs_requested": 16,
+  "pairs_valid": 16,
+  "rounds_file": "work/jobB/rounds.jsonl",
+  "rounds_file_sha": "3c915a2b148bc48e2af58e78decb5bbadc81dd82920a4af2bab0a891726f0d19",
+  "started_local": "2026-12-10T22:01:12-05:00"
+ }
+}
