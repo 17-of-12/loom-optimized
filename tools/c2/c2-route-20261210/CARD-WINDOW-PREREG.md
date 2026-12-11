@@ -79,4 +79,7 @@ Stop before the card (done — this file is the stop). The card window is dispat
 only by a lane with card access, and only if the APU-side question ("does the pair's
 separation exist for a measured reason?") has a live answer — see the lane REPORT:
 the separation is a visibility dependency that the merged kernel removes, so the
-question is open and this window is the test of it.
+question is open. The live answer is the verdict of the APU window
+(`APU-WINDOW-PREREG.md`, pre-registered 2026-12-11, strix-play-only boundary): this
+card window may be dispatched only once that verdict exists, and a card window is
+never dispatched to a lane whose boundary forbids the machines this file names.
