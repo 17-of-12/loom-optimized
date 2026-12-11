@@ -1,0 +1,24 @@
+{
+ "record": "kl-c1 pool_arg assume bounds vs pool arithmetic (task step 3)",
+ "date": "2026-12-11",
+ "divisor_arithmetic": {
+  "pool_budget": "64 GiB = 68,719,476,736 B",
+  "plane_plus_draft_plane": "20,480 B (fp8)",
+  "addressable_positions": 3355440,
+  "source": "docs/50 row 104"
+ },
+ "arms": {
+  "A-seq": [
+   "index.assume %pool_arg [range(%pool_arg, 1, 16777216)]",
+   "index.assume %pool_arg [range(%pool_arg, 1, 4194304)]",
+   "index.assume %pool_arg [range(%pool_arg, 16, 4194304)]"
+  ],
+  "B-seq": [
+   "index.assume %pool_arg [range(%pool_arg, 1, 16777216)]",
+   "index.assume %pool_arg [range(%pool_arg, 1, 4194304)]",
+   "index.assume %pool_arg [range(%pool_arg, 16, 4194304)]"
+  ]
+ },
+ "position_index_upper_bound": 4194304,
+ "check": "4,194,304 >= 3,355,440 (addressable at 64 GiB): PASS for both arms; no stale pool_arg bound. The 16,777,216 bound is the byte-offset assume. Precedent: p8-64 cell registered and served the same program/deck regime at exactly 3,355,440 positions."
+}

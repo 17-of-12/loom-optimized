@@ -1,0 +1,469 @@
+{
+ "record": "kl-c1 offline gfx1151 compile screen, per kernel (task step 4)",
+ "date": "2026-12-11",
+ "tool": "loom-compile (hrx-loom 0.3.0 e2c41a72, /home/austinsr/loom03 on strix-play) --target=amdgpu:gfx1151 --format=amdgpu-hsaco, one --root per kernel",
+ "scope": "all non-RDNA4 kernels of llm.loom (the modified program file): 240 roots for arm A, 242 for arm B (the two extra are the C1 producers, present only in B). The 14 target(@rdna4) kernels (gfx12-authored, byte-identical across arms, untouched by C1 and the capture patch) are out of scope for gfx1151. Command-program roots and vision kernels are not materializable offline (engine imports such as @execute_2/@execute_6/@finite_batch_finish get their bodies from the serve runtime; vision_encoder.loom kernels remain unmaterialized in the merge link). Neither surface is touched by this lane's diff.",
+ "results": {
+  "A-seq": {
+   "pass": 194,
+   "fail": 46,
+   "total": 240
+  },
+  "B-seq": {
+   "pass": 196,
+   "fail": 46,
+   "total": 242
+  },
+  "fail_set_identical_across_arms": true,
+  "b_pass_minus_a_pass": [
+   "g_ink_attn_rel_slab",
+   "g_ink_attn_rel_slab_log2"
+  ]
+ },
+ "c1_and_capture_kernels": {
+  "g_ink_attn_split": {
+   "A": true,
+   "B": true
+  },
+  "g_ink_attn_split_span": {
+   "A": true,
+   "B": true
+  },
+  "g_ink_attn_split_span_q1": {
+   "A": true,
+   "B": true
+  },
+  "g_ink_attn_split_span_q2": {
+   "A": true,
+   "B": true
+  },
+  "g_ink_attn_split_span_q4": {
+   "A": true,
+   "B": true
+  },
+  "g_ink_attn_split_swa": {
+   "A": true,
+   "B": true
+  },
+  "g_ink_attn_split_swa_span": {
+   "A": true,
+   "B": true
+  },
+  "g_ink_attn_direct": {
+   "A": true,
+   "B": true
+  },
+  "g_ink_attn_combine": {
+   "A": true,
+   "B": true
+  },
+  "g_ink_attn_combine_lv": {
+   "A": true,
+   "B": true
+  },
+  "g16_ink_attn_split_listed": {
+   "A": true,
+   "B": true
+  },
+  "g16_ink_attn_combine_listed": {
+   "A": true,
+   "B": true
+  },
+  "g16_ink_attn_split_listed_swa": {
+   "A": true,
+   "B": true
+  },
+  "g_logits_capture": {
+   "A": true,
+   "B": true
+  }
+ },
+ "producers_B_only": {
+  "g_ink_attn_rel_slab": true,
+  "g_ink_attn_rel_slab_log2": true
+ },
+ "failures": {
+  "A-seq": [
+   {
+    "kernel": "g_ink_concat_rms",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_concat_rms_f16",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_concat_rms_f16_lv",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix2_concat_rms",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix2_concat_rms_f16",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_mix3_concat_rms",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix3_concat_rms_f16",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix3_concat_rms_f16_lv",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix4_concat_rms",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix4_concat_rms_f16",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix4_concat_rms_f16_lv",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix5_concat_rms",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix5_concat_rms_f16",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_moe_combine_sconv_add_tiled",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_moe_combine_sconv_span_add_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_moe_combine_sconv_spancap_add_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_rms_norm_plane",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_rms_norm_plane_lv",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_rms_norm_plane_q8f",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv1_dyn_c1024",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_sconv1_stat_add_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv1_stat_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv1_stat_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_add_stat_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_add_stat_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_add_stat_c2304_tiled",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_sconv_commit_c1024",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_sconv_commit_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_commit_cap_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_commit_cap_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_dyn_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_kv_swa_tiled",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_sconv_span_add_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_span_add_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_span_c1024",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_sconv_span_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_span_kv_prep_swa_ring",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_spancap_add_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_spancap_add_c2304",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_sconv_spancap_c1024",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_sconv_spancap_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_spancap_kv_prep_swa_ring",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_sconv_stat_c1024",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_sconv_stat_c2304",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_sconv_stat_c2304_tiled",
+    "error": "error"
+   },
+   {
+    "kernel": "g_prep_q8_0g_q4_0s",
+    "error": "error"
+   }
+  ],
+  "B-seq": [
+   {
+    "kernel": "g_ink_concat_rms",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_concat_rms_f16",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_concat_rms_f16_lv",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_mix2_concat_rms",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix2_concat_rms_f16",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix3_concat_rms",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix3_concat_rms_f16",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix3_concat_rms_f16_lv",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix4_concat_rms",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix4_concat_rms_f16",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix4_concat_rms_f16_lv",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix5_concat_rms",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_mix5_concat_rms_f16",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_moe_combine_sconv_add_tiled",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_moe_combine_sconv_span_add_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_moe_combine_sconv_spancap_add_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_rms_norm_plane",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_rms_norm_plane_lv",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_rms_norm_plane_q8f",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv1_dyn_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv1_stat_add_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv1_stat_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv1_stat_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_add_stat_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_add_stat_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_add_stat_c2304_tiled",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_commit_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_commit_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_commit_cap_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_commit_cap_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_dyn_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_kv_swa_tiled",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_span_add_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_span_add_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_span_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_span_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_span_kv_prep_swa_ring",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_spancap_add_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_spancap_add_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_spancap_c1024",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_spancap_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_spancap_kv_prep_swa_ring",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_stat_c1024",
+    "error": null
+   },
+   {
+    "kernel": "g_ink_sconv_stat_c2304",
+    "error": "error"
+   },
+   {
+    "kernel": "g_ink_sconv_stat_c2304_tiled",
+    "error": "error"
+   },
+   {
+    "kernel": "g_prep_q8_0g_q4_0s",
+    "error": "error"
+   }
+  ]
+ },
+ "failure_classes": {
+  "SUBRANGE/009": "view axis-0 origin lower bound not proven (plane/slot indices assumed only with lt(x, ub), no lower bound; the serve-time compiler proves these from the command-function call sites, which the standalone kernel-root compile cannot see). Kernels: g_ink_concat_rms{,_f16,_f16_lv}, g_ink_mix{2,3,4,5}_concat_rms{,_f16,_f16_lv}, g_ink_rms_norm_plane{,_lv,_q8f}.",
+  "SUBRANGE/023": "g_prep_q8_0g_q4_0s only.",
+  "TARGET/005": "constraint index_cast.offset_non_negative: same caller-side proof gap in the g_ink_sconv_* / g_ink_moe_combine_sconv_* families."
+ },
+ "verdict": "Every kernel touched by C1 and by the capture patch compiles cleanly for gfx1151 on both arms (all 14 C1-family/capture kernels PASS on A and B; both C1 producers PASS on B). The 46 failing kernels are pre-existing production code, byte-identical across arms, failing identically-named (same set both arms) in offline standalone compilation; all 46 are live in the production deployment (which registers and serves this program), so the gap is the offline tool's missing caller context, not a code defect. Full registration compilation happens at serve time (run phase, bounded by the 30x20s probe).",
+ "artifacts": [
+  "records/compile-screen-A-20261211.txt",
+  "records/compile-screen-B-20261211.txt"
+ ]
+}
