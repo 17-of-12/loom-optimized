@@ -1,0 +1,63 @@
+{
+  "record": "window-result",
+  "window": "apu-c1-relbias-20261210",
+  "c1_status": "closed-with-GPU-fault",
+  "run_utc": { "start": "2026-12-11T22:30:20Z", "end": "2026-12-11T23:04:39Z", "budget_min": 240, "used_min": 34 },
+  "host": "strix-play (192.168.6.143)",
+  "unit": "loom-serve-apu.service + loom-pool-guard-apu.service, :8402, 64 GiB pool",
+  "verdict": "FAIL — the plan's DEPLOY-FAILED case (serve B faulted before block B; gate_c1.py renders the G1 absent-round failure, not DEPLOY-FAILED — separate fix tracked in investigation f9652af8-34ae-41a4-aeb4-7c3cf9e38f4e)",
+  "arm_a": {
+    "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "deck": "inkling-apu-pool64-d3-rebased (live production)",
+    "valid_rounds": "16/16 (A01..A16)",
+    "median_decode_ms_tok": 143.801,
+    "mad_ms": 0.472,
+    "mad_ratio": 0.0033,
+    "bar": "fixed 0.025",
+    "suspects": "none"
+  },
+  "arm_b": {
+    "program_sha256": "bbdd8e01a19758937ef5c3e0a7997913032a347f2bea40c97b17ae4a0f9e09ab",
+    "deck": "inkling-apu-pool64-c1relbias",
+    "package": "production package with one swapped program file (stage_c1.sh)",
+    "valid_rounds": "0 — serve came up (ready t=12s, registration=ready, 196608 ctx / 289 commands / 4644 kernels / 0 compilation errors, pool_limit 68719476736) and faulted on the first real completion; serve_deck.sh completion probe: RemoteDisconnected, rc=4",
+    "first_seen": "2026-12-11T23:10:26Z"
+  },
+  "gpu_fault": {
+    "classification": "trap-46 class (mismatched program pair wedges this iGPU)",
+    "journal": [
+      "18:03:37 EST amdgpu 0000:c5:00.0: [drm] AMDGPU device coredump file has been created",
+      "18:03:48 loom-serve[1853428]: IREE HAL device event: driver_failure status=DATA_LOSS(15) backend_result=0x9 message=\"gpu.event_wait\"",
+      "18:03:48-18:04:04 remove_all_kfd_queues_mes: Failed to remove queue 4 / MES failed to respond to msg=REMOVE_QUEUE (8x)",
+      "18:04:04 amdgpu: MODE2 reset; GPU reset succeeded, trying to resume; SMU resumed; all rings re-initialized incl. mes_kiq_3.1.0",
+      "18:04:04 amdgpu: GPU reset(11) succeeded!; [drm] device wedged, but recovered through reset"
+    ],
+    "times_local_est": true,
+    "note": "reset recovered the device this time — unlike the 2026-12-06 f16 incident, where MES teardown left KFD unopenable and only a human reboot recovered the box (KB entry strix-play-f16-gpu-wedge-20261206-post-reboot-state-and-operator-checklist)"
+  },
+  "recovery": {
+    "unit_revert": "serve_deck.sh reverted to pre-c1-B units at 23:03:50-23:04:39Z; restore verified 23:04:39Z (restore-check PASS, unit files sha-identical to the pre-window snapshot, program sha read back c8ab834b)",
+    "post_incident_verification_2026_12_11_2321Z": "live probe on this run: /v1/models ready (inkling-apu-pool64-d3-rebased), one real 8-token chat completion returned finish_reason=length, /dev/kfd held only by loom-serve MainPID 1854094, loom-serve-apu active since 18:04:25 EST — iGPU healthy, no reboot needed"
+  },
+  "no_retry": {
+    "rule": "campaign rule: never retry a GPU fault",
+    "scratch_deck_reproduction": "NOT performed. Re-wedging this iGPU on purpose is refused: the 2026-12-06 precedent on the same device shows the wedge can end in an unrecoverable MES state (remove_all_kfd_queues_mes failure) that only a human reboot clears, and strix-play is a shared estate host. An operator-approved reproduction would need a maintenance window, a scratch deck, the quarantined arm-B package at /home/austinsr/models/Inkling-attnv2-pool64-c1relbias (still staged, not deployed anywhere), and acceptance of the reboot risk.",
+    "production": "never left on the failing arm; every exit path of run_window_c1.sh restores production (verified in this incident)"
+  },
+  "faulting_pair_identification": {
+    "candidate_set": "the new launch sequence of the variant, which the L1 gate does not cover: 96 g_ink_attn_rel_slab producer launches (48 per command, in @llm_advance and @llm_verify, grid [tokens,24,1]) + the 5 hoisted split-family kernels (g_ink_attn_split, _split_swa, _split_span, _split_span_q1/q2/q4, _split_swa_span) each gaining the rel_slab buffer argument; slab = 24 tables x 1024 f32 (98,304 B) allocated per block",
+    "static_verification_this_run": "programs/variant.loom vs base.loom: +631 lines, exactly 96 rel_slab kernel.launch sites (98 mentions = 96 launches + 2 kernel defs), rel_slab x82 / rel_slab_log2 x18 occurrences; base has 0",
+    "why_not_pinpointable_without_repro": "the fault is a GPU-side failure (DATA_LOSS on event_wait at first kernel use), not a bit-identity mismatch: L1 was EXACT n_diff=0 on all 12 shapes for both arms, and the L1 gate noise set is identical (46 known-fail SUBRANGE/TARGET kernels on arm A; arm B's fails are a strict subset of A's), so the kernel logic passed and the fault is in first real-hardware execution of the rel_slab producer / slab-wired kernels at 192K decode ctx — which only a reproduction can attribute to one exact launch"
+  },
+  "claims_status": "C1 wave-instruction claims (-13.05 % at 4 tokens / -5.29 % at 2048 positions, bit-identical 12/12 L1 shapes) have no wall-clock measurement; C1 closes as a negative result on the same grounds as the loop_ctrl precedent. The emulator cost stands (records/emulator-cost-launched-20261211.json) but is unbanked.",
+  "references": {
+    "report": "tools/c2/apu-c1-20261211/REPORT.md (bench4/apu-c1-20261211 window report, committed on main)",
+    "window_artefacts": "tools/c2/c1-relbias-20261210/work/results-window/ + box /home/austinsr/apu-c1-relbias-20261210/data/",
+    "investigations": {
+      "this_one": "376de3c1-4210-48b8-ade8-f5f1e1de737d (arm-B GPU DATA_LOSS)",
+      "gate_rendering": "f9652af8-34ae-41a4-aeb4-7c3cf9e38f4e (gate_c1.py cannot render DEPLOY-FAILED on a serve-stage failure)",
+      "deploy_failure": "0ca8f6ac-3a0b-457f-a297-b665031caac6 (arm B deploy FAILED completion probe)"
+    },
+    "deployed_state": "arm-B package quarantined at /home/austinsr/models/Inkling-attnv2-pool64-c1relbias; live serve is production d3-rebased c8ab834b"
+  }
+}
