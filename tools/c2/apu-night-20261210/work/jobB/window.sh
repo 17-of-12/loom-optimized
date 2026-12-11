@@ -25,7 +25,11 @@
 # (and does, via the EXIT trap) put the base program back, restart the unit and verify
 # before the script exits.
 set -u
-L=${LOCAL_DIR:-/home/austinsr/wt/bench2/tools/c2/apu-night-20261210/work/jobB}
+# Default to the script's own directory: the worktree layout and the APU stage layout both
+# hold preregistration.json + probe.py + probe-spec.json next to window.sh, so a plain
+# `bash window.sh` works on either host (the first 20261210 launch died on the APU because the
+# old default was the NFS worktree path, which does not exist there).
+L=${LOCAL_DIR:-$(cd "$(dirname "$0")" && pwd)}
 PRE=$L/preregistration.json
 [ -f "$PRE" ] || { echo "window.sh: $PRE missing — run preregister.py first"; exit 2; }
 [ -f "$L/probe.py" ] || { echo "window.sh: $L/probe.py missing"; exit 2; }
@@ -33,7 +37,9 @@ PRE=$L/preregistration.json
 
 PKG=/home/austinsr/models/Inkling-attnv2-pool64
 PORT=8402
-STAGE=/home/austinsr/loom-night-20261210
+STAGE=${STAGE:-/home/austinsr/loom-night-20261210}   # overridable so a test run can keep its
+                                                       # own artefacts (abort test used
+                                                       # /home/austinsr/loom-night-20261210-abort)
 W=$STAGE/jobB-window
 PAIRS=${1:-$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["protocol"]["pairs_per_variant"])' "$PRE")}
 BASE_SHA=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["baseline"]["program_sha"])' "$PRE")
@@ -76,7 +82,8 @@ restore_base() {                        # the window's only exit path (EXIT/INT/
   say "RESTORE: gpu/amdgpu/kfd journal lines in the last 40m: $(cat "$W/final-journal-gpu-count.txt" 2>/dev/null)"
   return $ok
 }
-trap 'rc=$?; restore_base; say "window exit rc=$rc"; exit $((rc == 0 ? 0 : rc))' EXIT INT TERM
+trap 'exit 143' INT TERM          # route every signal through the EXIT trap, so the restore
+trap 'rc=$?; restore_base; say "window exit rc=$rc"; exit $rc' EXIT   # runs once and never twice
 
 cycle() {   # cycle ARM ROUND  — one measurement of one arm
   local arm=$1 n=$2 src want got t0 health_s=-1
