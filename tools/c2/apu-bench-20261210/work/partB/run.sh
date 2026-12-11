@@ -20,12 +20,17 @@ set -e
 mkdir -p "$LOCAL_DIR"
 # registration + probe + programs (programs come from work/variants; the baseline is fetched
 # from the live package only if it is not already staged and matches the registered sha)
-$SSH "mkdir -p $REMOTE_BASE/prog"
-$SSH "test -f $REMOTE_BASE/prog/base.loom || umask 022 && sudo -n install -m 644 -o austinsr \
-  /home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom $REMOTE_BASE/prog/base.loom"
+$SSH "mkdir -p $REMOTE_BASE/prog $REMOTE_BASE/partB"
 cat "$LOCAL/work/partB/preregistration.json" | $SSH "cat > $REMOTE_BASE/preregistration.json"
 cat "$LOCAL/work/partB/probe.py"        | $SSH "cat > $REMOTE_BASE/probe.py"
 cat "$LOCAL/work/partB/probe-spec.json" | $SSH "cat > $REMOTE_BASE/probe-spec.json"
+# the baseline is staged from the live package only when the live package really is the
+# registered baseline — never snapshot a program that is mid-window someone else's.
+$SSH "test -f $REMOTE_BASE/prog/base.loom || { \
+  sha=\$(sha256sum /home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom | cut -d' ' -f1); \
+  want=\$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))[\"baseline\"][\"program_sha\"])' $REMOTE_BASE/preregistration.json); \
+  [ \"\$sha\" = \"\$want\" ] || { echo \"run.sh: live program sha \$sha != registered baseline \$want — refusing to stage\"; exit 3; }; \
+  umask 022; sudo -n install -m 644 -o austinsr /home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom $REMOTE_BASE/prog/base.loom; }"
 for v in gemm gdn; do
   cat "$LOCAL/work/variants/llm.$v.loom" | $SSH "cat > $REMOTE_BASE/prog/$v.loom"
 done
@@ -52,7 +57,7 @@ if [ "$MODE" = abort ]; then
   done
   $SSH "cat $REMOTE_BASE/partB/window.log" >> "$LOCAL_DIR/abort-test.log"
   $SSH "sha256sum /home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom; \
-        systemctl is-active loom-serve-apu; systemctl is-active loom-serve-guard.service; \
+        systemctl is-active loom-serve-apu; systemctl is-active loom-pool-guard-apu; \
         curl -fsS -m 5 http://127.0.0.1:8402/v1/models" >> "$LOCAL_DIR/abort-test.log" 2>&1
   cat "$LOCAL_DIR/abort-test.log"
   exit 0

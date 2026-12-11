@@ -11,6 +11,7 @@ from (wall - ttft) / completion_tokens so the prefill term cannot move the verdi
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import time
@@ -49,7 +50,8 @@ def main() -> int:
         "seed": spec["seed"],
         "stream": bool(spec.get("stream", True)),
     }
-    out = {"model_id": model_id, "ok": False, "spec_sha": None}
+    spec_sha = hashlib.sha256(open(spec_path, "rb").read()).hexdigest()
+    out = {"model_id": model_id, "ok": False, "spec_sha": spec_sha}
     t0 = time.time()
     if body["stream"]:
         body["stream_options"] = {"include_usage": True}

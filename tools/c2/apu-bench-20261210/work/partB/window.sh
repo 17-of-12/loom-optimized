@@ -38,6 +38,7 @@ touch "$ROUNDS"
 
 known_sha() { case " $*" in *" $1 "*) return 0;; *) return 1;; esac; }
 restore_ok=1
+TRAPPED=
 restore_production() {   # trap 29 — the only way this script may exit
   local want got i
   [ -f "$BASE/prog/base.loom" ] || { say "RESTORE: no staged base program"; restore_ok=0; return 1; }
@@ -62,7 +63,8 @@ restore_production() {   # trap 29 — the only way this script may exit
     | xargs -I{} say "RESTORE: gpu/amdgpu/kfd journal lines in the last 2h: {}"
   return $restore_ok
 }
-trap 'rc=$?; restore_production; say "window exit rc=$rc restore_ok=$restore_ok"; exit $((rc==0 ? restore_ok : rc))' EXIT INT TERM
+trap 'rc=$?; [ -n "$TRAPPED" ] && exit $rc; TRAPPED=1; restore_production; \
+     say "window exit rc=$rc restore_ok=$restore_ok"; exit $((rc==0 ? restore_ok : rc))' EXIT INT TERM
 
 # cycle VARIANT ARM ROUND — one measurement of one arm, appended to $ROUNDS
 cycle() {
