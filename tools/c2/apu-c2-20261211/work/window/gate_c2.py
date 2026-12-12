@@ -484,7 +484,7 @@ def render_gate_text(plan, records):
 
 
 # ---------------------------------------------------------------- selftest
-SHA = {"A": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46c9f026081bb10e9e8d6e3",
+SHA = {"A": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
        "B": "b3690433fabb6219f15bac49d9c5a23e708588d0b18aa95183a4d93359591f36"}
 MODEL = {"A": "inkling-apu-pool64-d3-rebased", "B": "inkling-apu-pool64-c2route"}
 DECK = {"A": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
