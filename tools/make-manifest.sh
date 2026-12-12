@@ -15,11 +15,16 @@ cd "$(dirname "$0")/.."
 # hashed under their own names; a link's only content is its target string, which
 # `git ls-files -s` already pins by object id. The checker applies the same rule
 # (.github/check_manifest.py), so coverage and verification agree on the set.
+# The NUL stage is GNU sed, not awk: the awk it replaced broke under mawk (this
+# host's /usr/bin/awk), where `awk -v RS='\0'` + `printf "%s\0"` emitted ONE
+# undelimited record, so xargs got a single >ARG_MAX argument ('argument line
+# too long') and the redirect had already truncated SHA256SUMS to zero lines
+# (observed 2026-12-12). sed -z is NUL-record native on GNU sed.
 git ls-files -s -z \
-  | awk -v RS='\0' 'substr($0,1,6) != "120000" { sub(/^[^\t]*\t/, ""); printf "%s\0", $0 }' \
+  | sed -z '/^120000 /d; s/^[^\t]*\t//' \
   | grep -zv -e '^SHA256SUMS$' -e '__pycache__/' -e '^\.pytest_cache/' \
   | sort -z \
-  | xargs -0 sha256sum > SHA256SUMS
+  | xargs -0 -n 400 sha256sum > SHA256SUMS
 n=$(wc -l < SHA256SUMS)
 echo "make-manifest: $n entries, all tracked"
 
