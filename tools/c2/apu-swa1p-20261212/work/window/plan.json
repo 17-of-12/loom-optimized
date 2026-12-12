@@ -1,0 +1,112 @@
+{
+    "window": "apu-swa1p-20261212",
+    "host": "strix-play",
+    "plan_version": 1,
+    "created_utc_note": "written 2026-12-12 by the bench7/swa1p-20261212 dispatch (the L1 lane that owns the APU), before any measured round. It materialises the window the parent lane hands off (tools/c2/swa-lds-staging-20261211/HANDOFF.md section 2 'Card window' + section 3 'Prediction') in the shape the c1/c2 windows use (plan.json + spanwin + gate + run_window, the c2 layout: work/window staged to $HOME/apu-<window>, work/abort-window and work/results-window pulled back).",
+    "prereg": "tools/c2/swa-lds-staging-20261211/HANDOFF.md sections 2 and 3 (shape, 16 adjacent ABBA pairs, the prediction and its falsifiers F1-F4, plus the new stop rule from the 8-page negative). This file is the window's own pre-registration: the depth, the arms, the statistic and the abort/rehearsal contract are fixed here before the measured block and are not edited afterwards.",
+    "tag": "swa1p",
+    "service": {
+        "unit": "loom-serve-apu.service",
+        "guard_unit": "loom-pool-guard-apu.service",
+        "url": "http://127.0.0.1:8402",
+        "ready_route": "/readyz",
+        "memory_bytes": "64gib",
+        "production_deck": "$HOME/loom-decks/inkling-apu-pool64-d3-rebased.json",
+        "production_deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+        "production_model": "inkling-apu-pool64-d3-rebased",
+        "production_program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+        "restore_command": "bash $HOME/apu-swa1p-20261212/serve_deck.sh $HOME/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib swa1p-restore"
+    },
+    "arms": {
+        "A": {
+            "label": "control (deployed production, d3-rebased deck, c8ab834b)",
+            "model": "inkling-apu-pool64-d3-rebased",
+            "deck": "$HOME/loom-decks/inkling-apu-pool64-d3-rebased.json",
+            "package": "$HOME/models/Inkling-attnv2-pool64",
+            "program": "$HOME/models/Inkling-attnv2-pool64/program/llm.loom",
+            "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+            "storage_sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f"
+        },
+        "B": {
+            "label": "treatment (SWA LDS staging at the residency-correct 1-page / 4,608 B budget)",
+            "model": "inkling-apu-pool64-swa1p",
+            "deck": "$HOME/loom-decks/inkling-apu-pool64-swa1p.json",
+            "package": "$HOME/models/Inkling-attnv2-pool64-swa1p",
+            "program": "$HOME/models/Inkling-attnv2-pool64-swa1p/program/llm.loom",
+            "program_sha256": "f38d9917efbe6df4f40a46f2179eaae63ccfc8d62cf5036a7c584c0a6ae8b809",
+            "storage_sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+            "repo_program_source": "tools/c2/apu-swa1p-20261212/variant1p.loom",
+            "patcher": "tools/c2/apu-swa1p-20261212/patch_swa_staging1p.py --pages 1 (the parent patcher parameterised by slot count; --pages 8 regenerates the parent's committed variant.loom byte-for-byte)",
+            "swa_kernel_hsaco_sha256": "543006c235a73254897c2903c66f1b8e3db00d40cd9fba5fe3d3666fcee605ac",
+            "workgroup_scratch_bytes": 4608,
+            "resident_subgroups_per_simd": 16,
+            "limiting_resource": "none (all four compile constraints at tier 16; base is also 16)",
+            "l1": "pm/pl/po byte-identical to arm A at both shapes (records/l1-near.json, records/l1-deep.json)"
+        }
+    },
+    "measurement": {
+        "prompt_target_tokens": 127000,
+        "token_band": [
+            126500,
+            127000
+        ],
+        "prompt_generator": "$HOME/apuprof/driver.py::prompt_for (imported through burstn.py; seeds 11..14, the pool64 prompt set)",
+        "max_tokens": 256,
+        "sampling": {
+            "temperature": 1.0
+        },
+        "context_capacity": 196608,
+        "round_gap_s": 10,
+        "prompt_identity": "each arm fits its 4 prompts exactly once (fit-warm phase) through its own /tokenize; the fitted texts and sha256 go to data/prompts-<arm>.json; every later round of that arm sends those exact bytes and the sha256 is re-verified against the file before firing. No refit between rounds. Arm B's fitted shas must equal arm A's (same tokenizer, same storage; the only delta is program/llm.loom).",
+        "depth_choice": "127K-class, not 192K-class, for the reason the parent pre-registered (HANDOFF section 3 / WALL-TIME-MODEL-20261211 section 6): at the 2.5 % bar a 192K window cannot pass on this arithmetic (best case -2.16 %), the 127K point is -3.1 %. The shape is pre-registered here rather than discovered after the window.",
+        "rounds_per_arm": 16,
+        "rows_per_round": 4
+    },
+    "protocol": {
+        "warmup": "once per arm (never per pair): one 4-row fresh round at max_tokens 256 that prefills all four prefixes. Recorded as rec=warmup, never counted, its cached_tokens is expected 0.",
+        "round": "decode-only: the same 4 byte-identical prompts re-sent concurrently, max_tokens 256, temperature 1.0. A round counts only if valid (below).",
+        "structure": "preflight -> snapshot -> serve A -> fit-warm A -> block A (16) -> bar decision A (published before arm B is served) -> serve B --probe-only (the arm-B rehearsal, restores to production) -> serve B -> fit-warm B -> block B (16) -> serve restore -> restore-check -> gate. The abort test runs first, in $HOME/apu-swa1p-20261212-abort.",
+        "validity_fixed": {
+            "per_row": {
+                "ok": true,
+                "finish": [
+                    "stop",
+                    "length"
+                ],
+                "cached_min": 126000,
+                "ttft_max_s": 120
+            },
+            "per_round": {
+                "wall_max_s": 300
+            }
+        },
+        "budget": "300 min",
+        "abort_test": "run_window_swa1p.sh owns the EXIT/INT/TERM trap. The live abort test runs in $HOME/apu-swa1p-20261212-abort before the measured window: start the window, let it complete preflight/snapshot/serve A/fit-warm A and two rounds, SIGTERM it, and show the trap's restore path + restore-check + GATE.txt.",
+        "arm_b_rehearsal": "docs/50 row 116 (the c2/c1 lesson: two consecutive windows lost their treatment arm to a load-time failure that took 921.7 s to surface, because serve-for-measurement and serve-then-probe were one state; the contract is probe-only serve -> status -> restore -> only then the measured block). Implemented as `spanwin_swa1p.py --phase serve --what B --probe-only`: run serve_deck.sh, poll /v1/status to registration==ready (fail immediately on `failed`, capturing the compilation message), record data/rehearsal.json, then restore the production deck. The measured block B is served fresh afterwards, so no round is ever measured against a serve that was not proven loadable."
+    },
+    "statistic": {
+        "ratio_i": "ratio_i = decode_ms_tok(B_i) / decode_ms_tok(A_i), i = 1..n, n = pairs with a valid round on both arms, BEFORE suspect exclusion",
+        "decode_ms_tok": "median over the four rows of 1000 * gen_s / completion_tokens",
+        "suspect_exclusion": "a valid round whose decode_ms_tok deviates > 25 % from its own arm's median is flagged suspect, excluded from both medians but still reported; if exclusion leaves n < 16 the verdict is INSUFFICIENT (the c1 rule).",
+        "bar": {
+            "max_ratio": 0.975,
+            "fixed": true,
+            "note": "the 2.5 % floor the parent handoff prices the prediction against (-3.1 % @127K, interval [-5.7 %, -1.1 %]). Fixed before the window; not moved afterwards."
+        },
+        "pass_rule": "PASS iff n == 16 and median(ratio) <= 0.975 and the preflight/restore/rehearsal gates pass. FAIL = measured but the bar is not cleared. INSUFFICIENT = n < 16. DEPLOY-FAILED = arm B never produced a valid round.",
+        "suspect_threshold_pct": 25
+    },
+    "prediction": {
+        "source": "inherited from tools/c2/swa-lds-staging-20261211 section 3 (not re-derived by this lane)",
+        "wall": {
+            "point_pct_127k": -3.1,
+            "interval_pct": [
+                -5.7,
+                -1.1
+            ]
+        },
+        "per_kernel": "g_ink_attn_split_swa HAL device time -40 % ... -55 % (the F2 instrument: the HAL dispatch-events table row; no per-kernel profiler exists on the APU)",
+        "falsifiers": "F1 |delta| <= 1 % at either shape (transfer dead) - F2 per-kernel < -20 % while wall >= 2.5 % (bytes tier did not fire) - F3 median outside [-5.7 %, -1.1 %] (arithmetic wrong) - F4 staging below bar while fusion lands at its priced bound. Plus the parent's new stop rule: a positive per-kernel line retires LDS staging for this kernel."
+    },
+    "gate": "gate_swa1p.py"
+}
