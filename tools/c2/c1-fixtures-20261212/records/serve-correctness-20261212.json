@@ -1,0 +1,35 @@
+{
+ "record_type": "serve-correctness",
+ "record": "c1-fixtures-20261212 serve-correctness for arm B (L4 C0, docs/WINDOW-LOAD-REHEARSAL.md)",
+ "date": "2026-12-12",
+ "arm": "B",
+ "program_sha256": "e47eac5ee9a3c571dbabfddde9b91e0ea3cb9b7dbf338c847780dba5fed735f3",
+ "deck": "$HOME/loom-decks/inkling-apu-pool64-c1relbias.json (sha b975eddc816b414a26827ca8163a44089b487d2d0d480abc9734fbc498db6d5d)",
+ "status": "FAILED",
+ "utc": "2026-12-12T07:37:57Z",
+ "host": "strix-play (192.168.6.143)",
+ "method": "serve_deck.sh --probe-only <arm-B deck> inkling-apu-pool64-c1relbias 64gib c1-probe-B — registration poll (shared fail-fast poller) + the 17 x 23 completion probe (temperature 0.0) + restore of production",
+ "probe": {
+  "rc": 4,
+  "ok": false,
+  "duration_s": 35,
+  "registration": "ready after 12.1s (compilation: commands=289 kernels=4642 errors=0)",
+  "status_object": "ctx 196608 / commands 289 / kernels 4642 / errors 0 / pool_limit_bytes 68719476736 (64 GiB, same as production)",
+  "completion_prompt": "What is 17 x 23? Reply with only the number.",
+  "answer": " User: 23 level: 23 level: 23 level: 23 level: 23 level: 23 level: 23 ...",
+  "expected": "391 (the arm-A/production program c8ab834b answers 391 on the same deck shape, same pool size, same probe — re-verified live after the restore)",
+  "second_replication": "run_window_c1.sh's own in-window probe at 2026-12-12T07:37:42Z reproduced the identical failure (rc=4) before the window stopped itself with 0 measured rounds"
+ },
+ "compile_surface_review": {
+  "question": "is e47eac5e (rel-bias slab merged into %rel_bias at offset 65536) anomalous against the resource/occupancy values the server compiles?",
+  "finding": "no resource-side anomaly is visible: the server compiled 289 commands / 4642 kernels / 0 errors — the SAME command count as the previous arm-B program bbdd8e01 (289 / 4644, which wedged the iGPU) and 0 compilation errors, with the same 64 GiB pool and 196608 ctx as production. The defect is NUMERIC, not load-time: registration reaches ready and the first real completion is already wrong (degenerate 'level: 23' repetition), i.e. attention logits are corrupted. L1 cannot see this class: the 12 merged-layout fixtures pass with pm/pl/po EXACT because the harness wires the producer's slab output file directly as the reader input, so a spec-level producer->reader slab binding mismatch (or any buffer-identity difference between the fixture file and the served buffer) is invisible to the fixture matrix.",
+  "next_lane_action": "diff the merged attention/producer specs (what the reader source buffer resolves to vs where the producer writes the slab at serve time, on the same physical buffer) before re-building; a fixed program must pass this probe (a fresh PASS record supersedes this one) before it may be pre-registered again (C0)."
+ },
+ "evidence": [
+  "tools/c2/apu-two-20261212/c1/records/rehearsal-20261212.md (full rehearsal record, 3 attempts)",
+  "tools/c2/apu-two-20261212/c1/records/g4c1-handoff3.out (staging + failed probe + window stop)",
+  "tools/c2/c1-fixtures-20261212/work/results-window/ (GATE.txt, rounds.jsonl, window.log, restore/)",
+  "loom-optimized commit 51c32f00b9c464badcb1ff1f04f3beff3824b7fa on bench8/apu-two-20261212 (the committed pull of all of the above)"
+ ],
+ "gate_effect": "verify_pre_registration.py now exits 2 (KNOWN-NOT-SERVABLE) for this pin: the c1-fixtures handoff refuses to spend card time until the program is fixed and a PASS serve-correctness record for the same sha (or a re-pin of a new sha with a passing probe) exists"
+}

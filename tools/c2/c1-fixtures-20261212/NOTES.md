@@ -22,6 +22,7 @@ No card, no service, no deploy.
 | `records/l1-matrix-20261212.json` | the matrix: 12/12 PASS, pm/pl/po EXACT, producer slab NEAR(stable ≤ 2.697e-07 ≤ 4e-6), n_diff per shape identical to the old matrix |
 | `records/allocation-check-20261212.json` | allocation-check on the package's program: PASS, 0 findings |
 | `records/pre-registration-20261212.json` | arm B sha `e47eac5e` recorded **before any serve**, with the verbatim FAIL prediction |
+| `records/serve-correctness-20261212.json` | the C0 serve-correctness result for `e47eac5e`: **FAILED** (probe rc=4, answers ` User: 23 level: 23 ...` instead of 391; registration ready, 289 commands / 4642 kernels / 0 errors). With this record the handoff's C0 gate fails closed (KNOWN-NOT-SERVABLE) until the program is fixed and a PASS record for the same sha (or a re-pin) exists |
 
 ## Results (2026-12-12)
 
@@ -36,11 +37,32 @@ No card, no service, no deploy.
 - Arm B staged on strix-play: program sha on box = `e47eac5e…`; production untouched
   (`c8ab834b` live). The old window tree and its records are preserved.
 
-## State / next
+## State / next (2026-12-12 evening)
 
-The handoff is ready: `bash tools/c2/c1-fixtures-20261212/work/handoff.sh` (next session,
-needs the card). It re-gates locally, re-stages, runs the probe-only rehearsal (~5 min),
-and only then runs the 16-pair window. Prediction to be falsified: **FAIL**,
+The window ATTEMPT of 2026-12-12T07:31Z stopped at the rehearsal with 0 measured rounds:
+arm B `e47eac5e` registers cleanly (ready, 289/4642/0 errors) but answers the 17 x 23
+completion probe as ` User: 23 level: 23 ...` instead of 391, so it is **not servable**
+(`records/serve-correctness-20261212.json`, full record
+`tools/c2/apu-two-20261212/c1/records/rehearsal-20261212.md`). The L4 C0 gate now
+enforces this mechanically: `handoff.sh` step 0 runs
+`tools/c2/windowlib/verify_pre_registration.py` and refuses to spend card time while the
+newest serve-correctness record for the pinned sha is FAILED (or absent).
+
+Next, in order:
+1. fix the program. Bounded review done (in the serve-correctness record):
+   compile surface is not anomalous (289 commands / 4642 kernels / 0 errors — same
+   command count as the previous arm B, 4644 kernels); the defect is numeric. Prime
+   suspect: the merged producer→reader slab binding — L1 passes because the fixture
+   harness wires the producer's output file directly as the reader input, so a
+   spec-level buffer-binding mismatch is invisible to the fixture matrix. Diff the
+   merged attention/producer specs for what the reader source buffer resolves to vs
+   where the producer writes the slab at serve time.
+2. rebuild, re-run L1 + allocation-check, stage, and run the probe-only serve on the
+   box; only a PASS writes the new serve-correctness record (same sha or a re-pin).
+3. `bash tools/c2/c1-fixtures-20261212/work/handoff.sh` — it re-gates (C0 + L1 + shas +
+   selftest), re-stages, rehearses again, and only then runs the 16-pair window.
+
+Prediction to be falsified: **FAIL**,
 `median(d)/median(A) = +0.4 %`, interval −0.7 % … +1.6 %, ~9/16 pairs positive
 (`docs/WALL-TIME-MODEL-20261211.md` §6, verbatim in the pre-registration).
 

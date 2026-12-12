@@ -10,7 +10,17 @@ stated after ~4.6 s (`preparation_duration_ns: 4600189689`). C2 lost **921.7 s**
 (`errors: 0`, 948 kernels) and the emulator was clean. docs/50 row 116 (lean-kernel tree) is the open-item
 record; this file is the contract that closes it.
 
-## 1. The two defects, stated so they are not reinvented
+**Update 2026-12-12 (evening):** a third failure class arrived the same day. The REPAIRED C1 program
+`e47eac5e` (rel-bias slab merged into `%rel_bias` at offset 65536) compiled clean (0 errors), passed
+allocation-check (0 findings) and the L1 matrix (12/12, pm/pl/po EXACT), and was **pre-registered** as the
+card window's treatment arm — and only then, at the handoff's probe-only rehearsal, answered the 17 x 23
+completion probe as ` User: 23 level: 23 ...` instead of 391 (registration reached `ready` with
+289 commands / 4642 kernels / 0 errors, the same compiled surface as its predecessor). The window stopped
+with 0 measured rounds as designed, but the pre-registration had already committed a program that is not
+servable. Compile and L1 demonstrably do not detect this class; only a served completion does. That gap is
+rule **C0** below: the probe-only serve must pass BEFORE the program is pre-registered.
+
+## 1. The three defects, stated so they are not reinvented
 
 1. **No load rehearsal.** The treatment arm's first-ever load happened inside the measured window. A
    probe-only serve — serve the arm's deck, read `/v1/status`, run one completion, restore (~5 min) —
@@ -20,8 +30,28 @@ record; this file is the contract that closes it.
    probe timeout. `/health` cannot substitute: it answers 503 for every pre-ready state and says nothing
    about why (trap 50). `/v1/status` is the only endpoint carrying the registration state and the error
    block.
+3. **Pre-registration ran ahead of serve-correctness (2026-12-12).** The lane's local gates (compile,
+   allocation-check, L1 matrix, sha pins) are all *offline* properties. The program was pre-registered
+   before it was ever served, so the pre-registration — the artifact that commits the lane to a card
+   window — certified a program that was numerically wrong at serve time (`e47eac5e`). The L1 fixture
+   cannot catch this class: it wires the producer's output file directly as the reader's input, so a
+   spec-level producer→reader buffer-binding mismatch is invisible to it. Only a served completion is
+   the oracle.
 
 ## 2. The contract
+
+**C0. Serve-correct before pre-register (2026-12-12).** A pre-registration record that pins a
+treatment program for a card window is not usable unless a serve-correctness record exists for that
+exact program sha: a probe-only serve on the NPU (`serve_deck.sh --probe-only`: registration ready +
+the 17 x 23 completion answers 391 + production restored and verified) run BEFORE the pre-registration
+is written. The lane stages the package (files only), runs the probe (~5 min, no measured rounds — the
+same budget class as the rehearsal), and writes the pre-registration only after the probe passes; the
+record cites the probe record. The mechanical gate is
+`tools/c2/windowlib/verify_pre_registration.py` (selftest included): every handoff's local-gate step
+runs it first and fails closed with NEVER-PROBED (exit 1) or KNOWN-NOT-SERVABLE (exit 2) when the
+evidence is missing or the newest probe for the pinned sha failed. A failing probe record stays in the
+records dir (evidence); a fixed program produces a fresh PASS record for the same sha (or a re-pin of a
+new sha with a passing probe), which supersedes it by timestamp.
 
 **C1. Fail fast.** Every readiness poll a window driver performs goes through the ONE shared poller,
 `tools/c2/windowlib/registration_poll.py`. It reads `/v1/status`, stops the instant the registration is
@@ -45,6 +75,7 @@ the canonical `tools/serve_deck.sh` + `tools/c2/windowlib/` fresh at every stage
 
 | driver | family | fail-fast | probe-only phase |
 |---|---|---|---|
+| `tools/c2/windowlib/verify_pre_registration.py` (C0 gate, repo-side) | pre-registration auditor | — (audits records, serves nothing) | requires a PASSING `serve-correctness` record for the pinned treatment sha before any handoff spends card time; `--selftest` 10/10 |
 | `tools/serve_deck.sh` (canonical shared) | deck swap, strix-play | poller replaces the inline ready-only loop; rc 10 pastes the error block | `--probe-only`: serve, poll, completion, restore, verify production healthy, `OK-PROBE:` / exit 5 if the restore did not come back |
 | `spanwin_c1.py` + `run_window_c1.sh` | deck swap via serve_deck.sh | via serve_deck.sh | `--phase probe --what B`, run after snapshot, before serve A; records `rec=probe` |
 | `spanwin_c2.py` + `run_window_c2.sh` | deck swap via serve_deck.sh | via serve_deck.sh | same |
@@ -73,6 +104,10 @@ the canonical `tools/serve_deck.sh` + `tools/c2/windowlib/` fresh at every stage
 
 ## 5. Traps this leaves behind
 
+* **A pre-registration without a serve-correctness record is not a pre-registration (C0).** If a future
+  lane templates an older window (one whose pre-registration predates 2026-12-12), the handoff's C0
+  gate refuses it: run the probe-only serve first, write the record, then re-run. A serve-correctness
+  record for a DIFFERENT sha does not count — the pin must match the pre-registration exactly.
 * Do not re-add a readiness loop that reads `/v1/models` or `/health` alone. `/v1/models` non-empty does
   not mean registration succeeded; `/health` cannot say why a model is not ready. Read `/v1/status`.
 * `rec=probe` records are ignored by the gates (they filter by rec type). They exist for the window log

@@ -1,8 +1,10 @@
 #!/bin/bash
 # handoff.sh — the ONE-COMMAND handoff for the L2 C1 window round (repaired arm B, next session).
 #
-#   0. local gates: the L1 matrix still passes end-to-end on the rebuilt merged-layout
-#      fixtures, the program shas still match the pre-registered plan v3, the gate
+#   0. local gates: (C0) the pre-registration's arm-B program has a PASSING
+#      serve-correctness (probe-only) record — fail closed otherwise; the L1
+#      matrix still passes end-to-end on the rebuilt merged-layout fixtures,
+#      the program shas still match the pre-registered plan v3, the gate
 #      selftest still passes
 #   1. stage: the fresh window tree ($HOME/apu-c1relbias-20261212) + the arm-B package
 #      (production package with the ONE swapped program file e47eac5e) on strix-play —
@@ -13,8 +15,10 @@
 #      launch-ABI drift, C2 on the command-schedule check) lost their treatment arm to
 #      load-time failures invisible to compile and L1; this step is the fix. A rehearsal
 #      failure stops the handoff BEFORE the window: no card time is spent on rounds.
-#      (run_window_c1.sh re-probes after its own snapshot as a second gate; the gate
-#      ignores rec=probe.)
+#      (C0 at step 0 is the FIRST gate: the pre-registered program must have passed
+#      this same probe BEFORE it was pre-registered — the 2026-12-12 e47eac5e
+#      incident. run_window_c1.sh re-probes after its own snapshot as a further
+#      check; the gate ignores rec=probe.)
 #   3. window: 16 adjacent A pairs against 16 B pairs at four 192K decode prompts,
 #      the restore discipline of run_window_c1.sh (production restored and verified on
 #      every exit path)
@@ -32,6 +36,12 @@ SSH_TARGET="austinsr@192.168.6.143"
 REMOTE_HOSTDIR="/home/austinsr/apu-c1relbias-20261212"   # absolute: scp runs no remote shell
 
 echo "=== [0/4] local gates"
+echo "--- C0: pre-registration serve-correctness gate (probe-before-pre-register, L4)"
+REPO="$(cd "$D/../../../.." && pwd)"
+python3 "$REPO/tools/c2/windowlib/verify_pre_registration.py" \
+  --pre-registration "$D/../records/pre-registration-20261212.json" \
+  --serve-correctness-dir "$D/../records" --arm B \
+  || { echo "FATAL: C0 gate — arm B is not serve-correct (NEVER-PROBED or KNOWN-NOT-SERVABLE); the handoff will not spend card time. Fix the program (or re-pin a new sha) and record a PASSING serve_deck.sh --probe-only result in records/ before re-running"; exit 1; }
 L1_OUT=$(timeout 3600 python3 "$D/check_l1.py" dense-p128 dense-p2048 q1-long q1-short q2-long q4-long \
   span-4tok span-far swa-long swa-short swa-span-long swa-span-short 2>&1)
 echo "$L1_OUT" | tail -3
