@@ -84,7 +84,9 @@ trap final_trap EXIT
 run() {
   local what="$1"; shift
   echo "=== [$(date -u +%FT%TZ)] $what ===" | tee -a "$LOG"
-  python3 "$DRIVER" "$@" 2>&1 | tee -a "$LOG"
+  # TOP belongs BEFORE the subcommand (driver.py's top-level parser owns --arm-b-sha for
+  # init/preflight/capture, which take no options of their own).
+  python3 "$DRIVER" "${TOP[@]}" "$@" 2>&1 | tee -a "$LOG"
   local rc=${PIPESTATUS[0]}
   [ "$rc" -ne 0 ] && echo "!! $what failed (rc=$rc)" | tee -a "$LOG"
   return "$rc"
@@ -99,8 +101,8 @@ run() {
     exit "${PIPESTATUS[0]}"
   fi
 
-  run "init" init "${TOP[@]}" || exit 1
-  run "preflight" preflight "${TOP[@]}" || exit 1
+  run "init" init || exit 1
+  run "preflight" preflight || exit 1
   run "capture" capture || exit 1
 
   if [ "$MODE" = "dry-run" ]; then
