@@ -6,7 +6,9 @@
 #   2. create $HOME/apu-swa1p-20261212 with THIS lane's window tree (plan.json,
 #      spanwin_swa1p.py, gate_swa1p.py, run_window_swa1p.sh) plus the burstn.py / serve_deck.sh
 #      the c2 window used on this box (the measurement engine and the serve engine, imported
-#      rather than reimplemented), then run the gate's own selftest as a pre-flight
+#      rather than reimplemented) and windowlib/registration_poll.py (the shared fail-fast
+#      poller the lock-conformant serve_deck.sh needs, L4 contract), then run the gate's own
+#      selftest as a pre-flight; a staged serve_deck.sh without the shared flock is fatal
 #   3. assemble arm B: the production package with ONE swapped program file
 #      (llm.loom -> variant1p.loom f38d9917), staged the way docs/50 row 117 requires -
 #      copied into .archive/llm.loom-<sha>.program and moved into place atomically, with a
@@ -52,10 +54,16 @@ $SSH "systemctl is-active loom-serve-apu.service loom-pool-guard-apu.service"
 
 echo "== 2. window trees on the box"
 for DIR in "$MEASURED_DIR" "$ABORT_DIR"; do
-  $SSH "mkdir -p $DIR"
+  $SSH "mkdir -p $DIR/windowlib"
   scp -q "$W/plan.json" "$W/spanwin_swa1p.py" "$W/gate_swa1p.py" "$W/run_window_swa1p.sh" \
       "$W/burstn.py" "$W/serve_deck.sh" "$SSH_TARGET:$DIR/"
+  scp -q "$W/windowlib/registration_poll.py" "$SSH_TARGET:$DIR/windowlib/"
   $SSH "chmod +x $DIR/run_window_swa1p.sh $DIR/serve_deck.sh $DIR/*.py"
+  # Fail closed (L4 contract, docs/50 row 116): a staged serve_deck.sh that is not the
+  # lock-conformant shared variant does not serialize deck swaps with other windows
+  # (double-orchestrator restart -> amdgpu MODE2 reset, apu-l2-bisect-20261204).
+  $SSH "grep -q 'flock -n 9' $DIR/serve_deck.sh" || { echo "FATAL: staged serve_deck.sh has no shared lock"; exit 1; }
+  $SSH "test -f $DIR/windowlib/registration_poll.py" || { echo "FATAL: staged windowlib/registration_poll.py missing"; exit 1; }
   $SSH "cd $DIR && python3 gate_swa1p.py --selftest | tail -2"
   echo "  staged $DIR:"; $SSH "ls $DIR"
 done
