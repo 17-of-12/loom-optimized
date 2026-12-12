@@ -378,7 +378,7 @@ PROMPTS = {a: os.path.join(DATA, "prompts-%s.json" % a) for a in ("A", "B")}
 def phase_fit_warm(args):
     arm = args.arm
     meas = PLAN["measurement"]
-    rows, target, max_tok, ctx = (int(meas["rows"]), int(meas["prompt_target_tokens"]),
+    rows, target, max_tok, ctx = (int(meas["rows_per_round"]), int(meas["prompt_target_tokens"]),
                                   int(meas["max_tokens"]), int(meas["context_capacity"]))
     band = meas["token_band"]
     b = burstn()
@@ -523,33 +523,36 @@ def phase_block(args):
 
 
 # --------------------------------------------------------------- bar decision
-def arm_median(arm, exclude_suspect=True):
-    recs = [r for r in load_records()
-            if r.get("rec") == "round" and r["arm"] == arm and r.get("valid")]
-    vals = [r["decode_ms_tok"] for r in recs if r.get("decode_ms_tok") is not None]
-    if not recs:
-        return None
-    if not exclude_suspect or len(vals) < 5:
-        return {"n": len(recs), "median": sorted(vals)[len(vals) // 2], "suspect": []}
-    med = sorted(vals)[len(vals) // 2]
-    sus = [r["round"] for r in recs
-           if r["decode_ms_tok"] is not None
-           and abs(r["decode_ms_tok"] - med) / med > 0.25]
-    keep = [r["decode_ms_tok"] for r in recs
-            if r["decode_ms_tok"] is not None and r["round"] not in sus]
-    return {"n": len(recs), "n_used": len(keep), "median": sorted(keep)[len(keep) // 2],
-            "suspect": sus}
+def gate_mod():
+    """The gate module next to the driver - imported, not re-implemented."""
+    global _GATE_MOD
+    if _GATE_MOD is None:
+        spec = importlib.util.spec_from_file_location(
+            "gate_swa1p", os.path.join(HERE, "gate_swa1p.py"))
+        _GATE_MOD = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_GATE_MOD)
+    return _GATE_MOD
+
+
+_GATE_MOD = None
 
 
 def phase_bar_decision(args):
+    """Publish the arm's median BEFORE the other arm is served. The statistic rule is the
+    gate's own function - one implementation, so the published median and the gated median
+    cannot drift (the plan pins rule i and the exclusion together for exactly that reason)."""
     arm = args.arm
-    m = arm_median(arm)
-    if m is None:
+    spct = float(PLAN["statistic"].get("suspect_threshold_pct", 25)) / 100.0
+    raw = gate_mod().arm_stat(load_records(), arm, spct)
+    if raw is None:
         raise SystemExit("bar-decision %s: no valid rounds" % arm)
+    m = {"n_valid": raw["n_valid"], "n": raw["n_used"], "median": raw["median"],
+         "suspect": raw["suspect"]}
     doc = {"arm": arm, "utc": now_utc(), "producer": DRIVER_STAMP, **m,
+           "rule": PLAN["statistic"]["ratio_i"],
            "bar_max_ratio": PLAN["statistic"]["bar"]["max_ratio"]}
     if arm == "B":
-        a = arm_median("A")
+        a = gate_mod().arm_stat(load_records(), "A", spct)
         if a is None:
             raise SystemExit("bar-decision B: arm A has no published median")
         doc["arm_a_median"] = a["median"]
