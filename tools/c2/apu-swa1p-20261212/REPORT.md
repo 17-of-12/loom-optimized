@@ -10,8 +10,8 @@ the residency-correct budget — then a 127K-class window. Every statement below
 files in this directory; nothing is copied from the parent lane's report without being labelled.
 
 **Status: blocks 1–3 (compile/residency, allocation, L1) and the emulator block are complete and
-passed. The APU is currently given back (production serving, no window running); the window is
-queued behind the decision recorded in §6.**
+passed; the window kit is built, staged and abort-tested (§6). The measured window is RUNNING
+since `2026-12-12T04:24:09Z` (pid 1970714 on strix-play, `$HOME/apu-swa1p-20261212`).**
 
 ## 0. Artifacts and the lineage proof
 
@@ -225,7 +225,91 @@ Recorded here, before the measured block, and this is the only place the shape/b
 
 ## 6. Window
 
-Not yet run at the time of this commit — see the note below. [filled in by the window run]
+### 6.1 Staging (`work/stage_swa1p.sh`, run 2026-12-12T03:32Z, `work/stage.out`, `STAGE OK rc=0`)
+
+Staging never touches the running service; it only proves the pre-registered bytes and builds the
+arm-B package, so the window itself is the only thing that re-serves.
+
+| check | result |
+|---|---|
+| local arm-B program == plan `arms.B.program_sha256` | `f38d9917efbe6df4f40a46f2179eaae63ccfc8d62cf5036a7c584c0a6ae8b809` ✓ |
+| live production program == plan arm A | `c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3` ✓ |
+| live production storage == plan `arms.*.storage_sha256` | `5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f` ✓ |
+| live production deck == plan `production_deck_sha256` | `6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07` ✓ |
+| both service units | `active` / `active` ✓ (still the production pair; staging restarted nothing) |
+| arm-B package `~/models/Inkling-attnv2-pool64-swa1p` | `cp -a` of the production package; `program/llm.loom` swapped to `f38d9917…` via `.archive/llm.loom-<sha>.program` + atomic `mv` + `.sha256` sidecar (row 117); staged copy sha-verified before the move |
+| pool-neutrality set | `storage.loom` `5133094f…`, `control.loom` `ce213311…`, `prepare.loom` `3450779e…`, `service.loom` `5dcd083b…` — **byte-identical across the two arms**; only `llm.loom` differs |
+| arm-B deck `~/loom-decks/inkling-apu-pool64-swa1p.json` | derived from the production deck, `name: inkling-apu-pool64-swa1p`, absolute `model.path` (row 115), sha `9feda33adfd595091a751be496c4368e314861b063da4159b7a9b8f22ae89645` |
+| window trees | `$HOME/apu-swa1p-20261212` (measured) and `$HOME/apu-swa1p-20261212-abort` each hold `plan.json`, `spanwin_swa1p.py`, `gate_swa1p.py`, `run_window_swa1p.sh`, `burstn.py`, `serve_deck.sh`; `gate_swa1p.py --selftest` run on the box as part of staging (8/8) |
+
+`burstn.py` is vendored from the c2 window's own copy on the box, which is byte-identical to the
+committed `tools/c2/apu-concurrency-20261203/burstn.py` (`05a52b90…`), so `decode_ms_tok` is
+computed by the same engine the pre-registration's formula was written against — not re-derived.
+
+### 6.2 Abort test (`work/abort-window/`, window `2026-12-12T04:13:01Z → 04:22:17Z`)
+
+The plan's abort test, executed in the scratch dir before the measured window:
+`preflight → snapshot → serve A → fit-warm A → round A01 → round A02 → SIGTERM → trap(serve
+restore → restore-check PASS → GATE)` — every step recorded in `work/abort-window/records.json`,
+with `prompts-A.json`, `restore/` (the two unit files + the production deck + `shas.txt`),
+`rounds/{A-warm,A01,A02}/` summaries + sampler CSVs, `rounds.jsonl`, `state.json` and
+`window.log` committed alongside.
+
+```
+GATE apu-swa1p-20261212  verdict=INCOMPLETE
+reason: one arm has no valid rounds yet
+```
+
+which is the correct verdict for a window that ended with two arm-A rounds and no arm-B round
+(`n_pairs = 2 < 16`, arm B has no valid rounds) — the gate renders from the records that exist
+instead of refusing to write a file.
+
+Measured cost of one 127K-class round, from the abort test's own summaries: the warm round
+(uncached, 4 × 126,996 tokens, `max_tokens` 256) took **467.9 s** wall — 508,044 prompt tokens,
+`cached 0` as required for a fresh serve, 1,024 completions — and the two counted rounds,
+measured against the now-cached prefix, came in at **101.699** and **100.996 ms/token**
+(`A01`, `A02`, both `valid: true`, no reject reasons; the warm round's own per-row rate 9.629
+tok/s ⇒ 103.857 ms/token). The 1.7 ms spread between the two counted rounds is the strongest
+evidence available that a 2.5 % bar is measurable on this shape.
+
+**The abort test did its job: it burned three driver defects before any measured byte existed.**
+Each was fixed in the driver and the fix is committed with the artefacts it produced
+(`work/abort-window-attempt{1,2,3,4}*`):
+
+1. `readback()` keyed `--model=` as `model=` (`str.strip("-")` keeps the `=`), so the live
+   program/deck/memory were never read from `ExecStart`: preflight and restore-check both failed
+   with `deck in ExecStart does not exist: None` while `serve_deck.sh` had in fact restored the
+   production deck in 14 s with `registration=ready`. The whole flag dict is now recorded.
+2. the gate defaulted to *no plan* when `data/plan.json` was absent (the plan lives next to the
+   driver), which silently disabled every plan-derived check — a window whose preflight had
+   failed rendered `INCOMPLETE` instead of `FAIL`. A missing plan is now an error
+   (`gate_swa1p.find_plan`), and the first abort run re-renders as `FAIL`.
+3. `fit-warm` called `run_round` without creating `data/rounds/A-warm/`, so burstn's sampler CSV
+   and summary writes raised `FileNotFoundError` after the 468 s round — 8 minutes of GPU time
+   per attempt that produced no artefact.
+
+Also from that loop: `bar-decision` now imports the gate's `arm_stat()` instead of carrying a
+second copy of the statistic rule (published median and gated median cannot drift), the plan key
+`rows` was renamed `rows_per_round` to match the driver (a static AST audit of every `PLAN[…]`
+subscript against `plan.json` now passes), `run_window_swa1p.sh --abort-test` runs the plan's
+**two** rounds before the SIGTERM (it ran one), and both Python files are `ruff --select F,E9`
+clean.
+
+### 6.3 Measured window
+
+Started `2026-12-12T04:24:09Z` in `$HOME/apu-swa1p-20261212` (pid 1970714) with the same driver
+digest the abort test ran (`spanwin_swa1p.py 64f681f9b322…`, `gate_swa1p.py 04dad20d49d8…`,
+`run_window_swa1p.sh 1d131a5b4fab…`). Result is written to `work/results-window/` and summarised
+here when the gate renders.
+
+**Known gap, stated before the result:** the driver implements the wall/decode statistic and the
+gate, but not the **F2 instrument** (the `g_ink_attn_split_swa` row of the HAL dispatch-events
+table), which needs `--device_profiling_mode=dispatch-events,executable-metadata
+--device_profiling_flush_interval_ms=5 --print_device_statistics` on the serve line — different
+serve flags from the production arms, so it cannot be collected from the measured serves
+retroactively. The `apu-refprofile-20261206` lane is the precedent for how it is collected (its
+own session per arm, tables diffed by `diff_tables.py`). It is recorded here rather than claimed,
+and scheduled as a separate profiling session once the measured window lands.
 
 ## Friction
 
