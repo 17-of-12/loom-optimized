@@ -1,0 +1,39 @@
+[window 2026-12-12T05:27:13Z] === apu-c2-20261211 window start (pid 1994026, 2026-12-12T05:27:13Z) ===
+[window 2026-12-12T05:27:13Z] preflight
+[2026-12-12T05:27:13Z] preflight: FAIL {'units_active': ['active', 'active'], 'device_holders': [{'pid': 1993851, 'cmd': 'loom-serve', 'uid': 1001}], 'serve_main_pid': '1993851', 'readyz': 200, 'registration': 'ready', 'pass': False}
+[window 2026-12-12T05:27:13Z] preflight FAILED
+[window 2026-12-12T05:27:13Z] RESTORE PATH (window exit=1)
+[2026-12-12T05:27:13Z] guard stopped
+[2026-12-12T05:27:13Z] serve restore: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib c2-restore
+[2026-12-12T05:27:28Z] serve restore: rc=0 ok=True (15s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-c2-restore.20261212T052713Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-c2-restore.20261212T052713Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402 --device_profiling_mode=dispatch-events,executable-metadata --device_profiling_flush_interval_ms=5 --print_device_statistics
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10
+registration=ready after 12.1s (model inkling-apu-pool64-d3-rebased; compilation: commands=289 kernels=4642 errors=0)
+ready t=12s
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 289 4642 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-d3-rebased served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json
+[2026-12-12T05:27:29Z] restore-check: PASS
+  program_sha256=c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3
+  registration=ready 391=True readyz=200
+  holders=[{'pid': 1994165, 'cmd': 'loom-serve', 'uid': 1001}] main_pid=1994165
+[window 2026-12-12T05:27:29Z] restore verified (serve_deck.sh path)
+[window 2026-12-12T05:27:29Z] GATE
+gate_c2.py apu-two-20261212-c2 (plan_version 2)
+verdict: FAIL
+[FAIL] G1_CONTENT
+[PASS] G2_SPEED
+[FAIL] G3_POOL
+[FAIL] G4_PROGRAM
+    arm A: 0 valid rounds, median decode n/a ms/tok, suspect none
+    arm B: 0 valid rounds, median decode n/a ms/tok, suspect none
+    pairs after suspect exclusion: 0 (rule needs 16)
+    statistic: not computable (arm A produced no valid rounds)
+  FAIL G4_PROGRAM: no g4_audit record: the live arm-B program was never audited during the window
+  FAIL G1_CONTENT: no arm-B content record at the pre-registered temperature 1.0: the content pair was never taken
+  FAIL G3_POOL: missing pool data (arm A samples 0, arm B samples 0)
+  RESULT {"g2": "FAIL", "gates": {"G1_CONTENT": "FAIL", "G2_SPEED": "PASS", "G3_POOL": "FAIL", "G4_PROGRAM": "FAIL"}, "verdict": "FAIL"}
