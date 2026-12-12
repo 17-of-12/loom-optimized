@@ -175,6 +175,20 @@ def unit_execstart(unit_path=SERVE_UNIT):
     raise SystemExit("no ExecStart in %s" % unit_path)
 
 
+def readback_from_deck(deck_path):
+    """deck -> model.json -> package -> program/llm.loom, with shas. Pure file reads: no
+    unit, no service. This is the path the g4 audit takes on the serve-FAILURE, where
+    serve_deck.sh has already reverted the units to production and the live unit would
+    be read back as the wrong arm."""
+    deck = json.load(open(deck_path))
+    model_path = deck["model"]["path"].replace("$HOME", os.path.expanduser("~"))
+    pkg = os.path.dirname(model_path)
+    prog = os.path.join(pkg, "program", "llm.loom")
+    return {"deck_path": deck_path, "deck_sha256": sha256_file(deck_path),
+            "model": deck.get("name"), "model_json": model_path, "package": pkg,
+            "program_path": prog, "program_sha256": sha256_file(prog)}
+
+
 def readback():
     """What the live unit actually serves: deck path + sha, the model.json the deck points at,
     and the sha256 of the program/llm.loom that file compiles. Read from the box, not asserted."""
@@ -183,16 +197,10 @@ def readback():
     mem = re.search(r"--memory_bytes=(\S+)", ex)
     if not m:
         raise SystemExit("no --model in the serve unit ExecStart: %s" % ex)
-    deck_path = m.group(1)
-    deck = json.load(open(deck_path))
-    model_path = deck["model"]["path"].replace("$HOME", os.path.expanduser("~"))
-    pkg = os.path.dirname(model_path)
-    prog = os.path.join(pkg, "program", "llm.loom")
-    return {"deck_path": deck_path, "deck_sha256": sha256_file(deck_path),
-            "model": deck.get("name"), "model_json": model_path, "package": pkg,
-            "program_path": prog, "program_sha256": sha256_file(prog),
-            "memory_bytes": mem.group(1) if mem else None,
-            "execstart_has_device_profiling": "--device_profiling" in ex}
+    rb = readback_from_deck(m.group(1))
+    rb["memory_bytes"] = mem.group(1) if mem else None
+    rb["execstart_has_device_profiling"] = "--device_profiling" in ex
+    return rb
 
 
 def device_holders():
@@ -525,6 +533,18 @@ def phase_serve(args):
         return 0
     if what == "B":
         record({"rec": "deploy_failed", "utc": now_utc(), "detail": tail[-1500:]})
+        # G4 evidence for the failure itself: serve_deck.sh has already reverted the
+        # units to production, so the audit reads the arm-B program file from the plan
+        # deck (what the failed serve installed), not the live unit. A window that dies
+        # on serve B must still leave a g4_audit record, or the gate reports G4 as
+        # 'never audited' — unverifiable in the one shape the audit exists to answer
+        # (observed 2026-12-12: serve B rc=4 after 921.7 s, G4_PROGRAM closed FAIL
+        # with zero G4 failure lines beyond 'no g4_audit record').
+        try:
+            take_g4_audit("B", "plan-deck")
+        except Exception as exc:  # noqa: BLE001 — the audit never masks the deploy failure
+            record({"rec": "g4_audit", "arm": "B", "source": "plan-deck", "utc": now_utc(),
+                    "error": repr(exc)[:300], "pass": False})
         # Gate G1 requires a record (round or refusal) for every announced index.
         # A serve-B failure means block B will never run, so backfill refusals for
         # B01..B16 now, mirroring phase_block's not-run backfill. Without this the
@@ -876,12 +896,23 @@ def phase_content(args):
     return 0
 
 
-def phase_g4_audit(args):
-    """G4 evidence, taken while the audited arm is served: hash the live program and
-    recompute the arm-B structural census on it instead of trusting the build script."""
-    arm = args.arm
+def take_g4_audit(arm, source):
+    """G4 evidence: hash the program and recompute the structural census instead of
+    trusting the build script. Records rec=g4_audit and returns (rec, ok).
+
+    source "live": the deck the serve unit currently points at (the normal path: taken
+    while the audited arm is served). source "plan-deck": the arm's deck from plan.json
+    resolved to its package's program/llm.loom — the serve-FAILURE path, where
+    serve_deck.sh has already reverted the units to production, so a live readback would
+    audit the wrong arm. The plan-deck file is exactly what the failed serve installed,
+    which is the deployment evidence G4 exists to answer (the apu-c2-20261211 window
+    closed with 'no g4_audit record: the live arm-B program was never audited' in
+    exactly this shape)."""
     spec = PLAN["arms"][arm]
-    rb = readback()
+    if source == "plan-deck":
+        rb = readback_from_deck(spec["deck"].replace("$HOME", os.path.expanduser("~")))
+    else:
+        rb = readback()
     prog = rb["program_path"]
     lines = open(prog, errors="replace").read().split("\n")
     text = "\n".join(lines)
@@ -915,15 +946,24 @@ def phase_g4_audit(args):
                                    and open(kernel_file, errors="replace").read() in text)
     ok = (rb["program_sha256"] == spec["program_sha256"] and ok_counts and kernel["ok"]
           and kernel["embedded_verbatim"])
-    rec = {"rec": "g4_audit", "arm": arm, "utc": now_utc(), "program_path": prog,
-           "program_sha256": rb["program_sha256"], "expected_program_sha256":
-           spec["program_sha256"], "deck_sha256": rb["deck_sha256"],
+    rec = {"rec": "g4_audit", "arm": arm, "source": source, "utc": now_utc(),
+           "program_path": prog, "program_sha256": rb["program_sha256"],
+           "expected_program_sha256": spec["program_sha256"],
+           "deck_sha256": rb["deck_sha256"],
            "line_count": len(lines), "counts": counts, "counts_ok": ok_counts,
            "merged_kernel": kernel, "pass": ok}
     record(rec)
-    log("g4-audit %s: %s (program %s, %d lines, %d checks, %d mismatch(es))"
-        % (arm, "PASS" if ok else "FAIL", rb["program_sha256"][:12], len(lines),
+    log("g4-audit %s (%s): %s (program %s, %d lines, %d checks, %d mismatch(es))"
+        % (arm, source, "PASS" if ok else "FAIL", rb["program_sha256"][:12], len(lines),
            len(counts), sum(1 for v in counts.values() if v["got"] != v["want"])))
+    return rec, ok
+
+
+def phase_g4_audit(args):
+    """G4 evidence, taken while the audited arm is served: hash the live program and
+    recompute the structural census on it instead of trusting the build script. The
+    serve-FAILURE path records its own plan-deck audit from phase_serve (see there)."""
+    _rec, ok = take_g4_audit(args.arm, "live")
     return 0 if ok else 1
 
 

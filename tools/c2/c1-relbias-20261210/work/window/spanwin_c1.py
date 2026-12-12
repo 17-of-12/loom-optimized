@@ -477,6 +477,32 @@ def phase_snapshot(args):
     return 0
 
 
+def program_audit_from_plan_deck(arm):
+    """The program file the plan deck installs, and whether it is the plan's pin.
+
+    Taken on the serve-FAILURE path, where serve_deck.sh has already reverted the
+    units to production: the live unit would read back as the other arm, so the
+    deployment evidence comes from the plan deck's files, which are on disk either
+    way. C1's G2 verifies the program sha per served round; a window that dies on
+    serve B has zero arm-B rounds and would otherwise carry no arm-B program
+    evidence at all (mirrors spanwin_c2.py's plan-deck g4_audit)."""
+    spec = PLAN["arms"][arm]
+    out = {"expected_program_sha256": spec["program_sha256"]}
+    try:
+        deck = spec["deck"].replace("$HOME", os.path.expanduser("~"))
+        d = json.load(open(deck))
+        model_path = d["model"]["path"].replace("$HOME", os.path.expanduser("~"))
+        prog = os.path.join(os.path.dirname(model_path), "program", "llm.loom")
+        sha = sha256_file(prog)
+        out.update({"deck_path": deck, "deck_sha256": sha256_file(deck),
+                    "program_path": prog, "program_sha256": sha,
+                    "program_matches_plan_pin": sha == spec["program_sha256"],
+                    "line_count": sum(1 for _ in open(prog, errors="replace"))})
+    except Exception as exc:  # noqa: BLE001 — the audit never masks the deploy failure
+        out.update({"error": repr(exc)[:300], "program_matches_plan_pin": False})
+    return out
+
+
 def phase_serve(args):
     what = args.what
     if what == "restore":
@@ -508,7 +534,8 @@ def phase_serve(args):
     if ok:
         return 0
     if what == "B":
-        record({"rec": "deploy_failed", "utc": now_utc(), "detail": tail[-1500:]})
+        record({"rec": "deploy_failed", "utc": now_utc(), "detail": tail[-1500:],
+                "program_audit": program_audit_from_plan_deck("B")})
         # Gate G1 requires a record (round or refusal) for every announced index.
         # A serve-B failure means block B will never run, so backfill refusals for
         # B01..B16 now, mirroring phase_block's not-run backfill. Without this the

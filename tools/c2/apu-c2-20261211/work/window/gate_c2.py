@@ -761,6 +761,20 @@ def run_selftest():
             failures.append(name)
         print("%-4s %-60s expect=%-13s got=%s"
               % ("OK" if v == expect else "FAIL", name, expect, v))
+    # The serve-B-failure shape must carry G4 evidence, not "never audited":
+    # with the plan-deck audit recorded (spanwin_c2 phase_serve, serve-FAILURE path)
+    # G4 is evaluated on the installed program; with no audit record at all (record
+    # deletion) G4 still FAILs, concretely, and the verdict stays DEPLOY-FAILED.
+    v, txt = render_gate_text(plan, synth_window(b_n=0, swap_b_ok=False))
+    if v != "DEPLOY-FAILED" or "[PASS] G4_PROGRAM" not in txt:
+        failures.append("serve-B-failure shape: DEPLOY-FAILED + G4 PASS (plan-deck audit)")
+    recs_noaudit = [r for r in synth_window(b_n=0, swap_b_ok=False)
+                    if r.get("rec") != "g4_audit"]
+    v, txt = render_gate_text(plan, recs_noaudit)
+    if v != "DEPLOY-FAILED" or "[FAIL] G4_PROGRAM" not in txt:
+        failures.append("serve-B-failure shape without audit: DEPLOY-FAILED + G4 FAIL")
+    for f in failures:
+        print("  missing expectation: %s" % f)
     print("ALL EXPECTATIONS MET (%d cases)" % len(CASES) if not failures
           else "SELFTEST FAILED (%d/%d)" % (len(CASES) - len(failures), len(CASES)))
     return 0 if not failures else 1
