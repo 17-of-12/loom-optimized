@@ -166,8 +166,8 @@ def readback():
     pkg = os.path.dirname(model_path)
     prog = os.path.join(pkg, "program", "llm.loom")
     return {"deck_path": deck_path, "deck_sha256": sha256_file(deck_path),
-            "model_json": model_path, "package": pkg, "program_path": prog,
-            "program_sha256": sha256_file(prog),
+            "model": deck.get("name"), "model_json": model_path, "package": pkg,
+            "program_path": prog, "program_sha256": sha256_file(prog),
             "memory_bytes": mem.group(1) if mem else None,
             "execstart_has_device_profiling": "--device_profiling" in ex}
 
@@ -770,9 +770,14 @@ def phase_content(args):
                          % (arm, len(doc["sessions"]), PLAN["measurement"]["rows"]))
     max_tok = int(PLAN["measurement"]["max_tokens"])
     rb = readback()
+    if rb["model"] != PLAN["arms"][arm]["model"]:
+        raise SystemExit("content %s: the live unit serves model %r (deck %s), the plan's arm "
+                         "%s is %r - refusing to fire requests at the wrong arm"
+                         % (arm, rb["model"], rb["deck_path"], arm,
+                            PLAN["arms"][arm]["model"]))
     log("content %s/%s: %d rounds x %d rows, max_tokens %d, temperature %s "
-        "(live program %s)" % (arm, label, n_rounds, len(doc["sessions"]), max_tok, temp,
-                               rb["program_sha256"][:12]))
+        "(live program %s, model %s)" % (arm, label, n_rounds, len(doc["sessions"]), max_tok,
+                                         temp, rb["program_sha256"][:12], rb["model"]))
     rounds_out = []
     for i in range(1, n_rounds + 1):
         tag = "%s%s-%s-r%d" % (PLAN.get("tag", "c2"), arm, label, i)
@@ -828,10 +833,11 @@ def phase_g4_audit(args):
     text = "\n".join(lines)
     counts = {}
     for name, want in sorted(spec.get("expected_launch_counts", {}).items()):
-        counts["launch @%s" % name] = {"got": sum(1 for l in lines
-                                                   if re.search(r"kernel\.launch @%s"
-                                                                % re.escape(name), l)),
-                                       "want": want}
+        counts["launch @%s" % name] = {
+            "got": sum(1 for l in lines
+                       if re.search(r"kernel\.launch @%s(?![A-Za-z0-9_])" % re.escape(name),
+                                    l)),
+            "want": want}
     for name, want in sorted(spec.get("expected_def_counts", {}).items()):
         counts["def @%s" % name] = {"got": sum(1 for l in lines
                                                 if re.search(r'kernel\.def export\("%s"\)'

@@ -415,14 +415,24 @@ class Gate:
         if len(greedy) > 1:
             self.fail("G1_CONTENT", "%d supplementary greedy arm-B records; the plan registers "
                                     "one" % len(greedy))
-        diverging = [p for p in rec.get("per_row") or [] if p.get("identical") is not True]
+        rows = rec.get("per_row") or []
+        # a row whose sha is None was never served (the per-round served N/M check above owns
+        # that failure); it is not a content divergence, so the race stays silent.
+        unserved = [p for p in rows if not p.get("text_shas")
+                    or any(s is None for s in p["text_shas"])]
+        diverging = [p for p in rows if p.get("identical") is not True and p not in unserved]
         race = "fired" if diverging else "silent"
         detail = {"race_falsifier": race,
-                  "diverging_prompt_keys": [p.get("prompt_key") for p in diverging]}
+                  "diverging_prompt_keys": [p.get("prompt_key") for p in diverging],
+                  "n_unserved_rows": len(unserved)}
         # the supplementary greedy pair attributes a divergence to sampling or to the race
         if greedy:
             g = sorted(greedy, key=lambda c: c.get("utc", ""))[0]
-            g_div = [p for p in g.get("per_row") or [] if p.get("identical") is not True]
+            g_rows = g.get("per_row") or []
+            g_unserved = [p for p in g_rows if not p.get("text_shas")
+                          or any(s is None for s in p["text_shas"])]
+            g_div = [p for p in g_rows if p.get("identical") is not True
+                     and p not in g_unserved]
             detail["greedy_pair_diverged"] = bool(g_div)
             detail["greedy_race"] = "fired" if g_div else "silent"
             if diverging and not g_div:
@@ -533,7 +543,7 @@ def synth_round(arm, i, ms):
             "valid": True, "reject_reasons": []}
 
 
-def synth_content(arm, temp, round_texts, cached=None, probe=True):
+def synth_content(arm, temp, round_texts, cached=None, probe=True, ok=True):
     """One content record: round_texts is a list of rounds, each the per-row served texts.
 
     cached is either one per-row token list reused for every round, or one list per round
@@ -549,17 +559,24 @@ def synth_content(arm, temp, round_texts, cached=None, probe=True):
         raise SystemExit("cached rounds %d != round_texts %d" % (len(cached), len(round_texts)))
     rounds, per_row = [], []
     for i, texts in enumerate(round_texts, 1):
-        rows = [{"session": "s%d" % (k + 1), "ok": True, "finish": "length",
-                 "prompt": 191996, "completion": 256, "cached": cached[i - 1][k],
-                 "text_sha256": t, "text_preview": "x", "text_len": 10, "wall_s": 40.0}
+        rows = [{"session": "s%d" % (k + 1),
+                 "ok": ok, "finish": "length" if ok else None,
+                 "prompt": 191996 if ok else None,
+                 "completion": 256 if ok else None,
+                 "cached": cached[i - 1][k] if ok else None,
+                 "text_sha256": t if ok else None,
+                 "text_preview": "x" if ok else "", "text_len": 10 if ok else 0,
+                 "wall_s": 40.0}
                 for k, t in enumerate(texts)]
         rounds.append({"index": i, "utc": "2026-12-11T00:00:00Z", "rows": rows})
     for k in range(n):
         shas = [rd["rows"][k]["text_sha256"] for rd in rounds]
         cachs = [rd["rows"][k]["cached"] for rd in rounds]
-        per_row.append({"prompt_key": "s%d" % (k + 1), "prompt_tokens": 191996,
+        per_row.append({"prompt_key": "s%d" % (k + 1),
+                        "prompt_tokens": 191996 if ok else None,
                         "prompt_sha256": "p%d" % (k + 1), "text_shas": shas,
-                        "identical": len(set(shas)) == 1, "cached": cachs,
+                        "identical": len(set(shas)) == 1 and None not in shas,
+                        "cached": cachs,
                         "cached_identical": len(set(cachs)) == 1})
     return {"rec": "content", "arm": arm,
             "label": "temp-greedy" if temp == 0.0 else "temp-1",
@@ -667,6 +684,14 @@ def _window_with_bad_round(arm="A", index=16, field="cached", value=10):
     return recs
 
 
+def _window_unserved_content():
+    """A window whose arm-B content pair exists but served nothing (the arm died mid-pair)."""
+    recs = [r for r in synth_window() if r.get("rec") != "content"]
+    recs.insert(1, synth_content("B", 1.0, CLEAN, ok=False))
+    recs.insert(2, synth_content("B", 0.0, CLEAN, ok=False))
+    return recs
+
+
 def _mutated_round(arm, index, field, value):
     """A round record with a top-level field replaced (e.g. program_sha256)."""
     r = synth_round(arm, index, 143.8 if arm == "A" else 143.0)
@@ -722,6 +747,8 @@ CASES = [
      _window_with_bad_round("B", 16), "INSUFFICIENT"),
     ("arm-A round whose value disagrees with its rows",
      synth_window(extra_a=[_mutated_round("A", 17, "decode_ms_tok", 999.0)]), "FAIL"),
+    ("arm-B content rows refused (0/4 served): a failure, and the race stays silent",
+     _window_unserved_content(), "FAIL"),
 ]
 
 

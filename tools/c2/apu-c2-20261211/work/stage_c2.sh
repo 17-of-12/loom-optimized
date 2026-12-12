@@ -53,6 +53,14 @@ echo "== 2. window tree on the box"
 $SSH "mkdir -p $HOSTDIR"
 scp -q "$D/window/plan.json" "$D/window/spanwin_c2.py" "$D/window/gate_c2.py" \
     "$D/window/run_window_c2.sh" "$SSH_TARGET:$HOSTDIR/"
+# the merged kernel file, staged next to the driver: spanwin_c2 --phase g4-audit checks that
+# the arm-B program embeds this exact file verbatim (plan arms.B.merged_kernel_file).
+MERGED_KERNEL="$(ls "$D/../../c2-route-20261210/work/g_moe_route_bucket_split128i.loom" \
+                   2>/dev/null || echo /home/user/projects/loom-optimized/tools/c2/c2-route-20261210/work/g_moe_route_bucket_split128i.loom)"
+MK_SHA=$(sha256sum "$MERGED_KERNEL" | cut -d' ' -f1)
+[ "$MK_SHA" = "8b9a7cbaaa1e129183783d880a07cf8305e4a56e0472d0b1c92bad96237262c2" ] \
+  || { echo "FATAL: merged kernel file sha $MK_SHA != the pinned 8b9a7cba..."; exit 1; }
+scp -q "$MERGED_KERNEL" "$SSH_TARGET:$HOSTDIR/g_moe_route_bucket_split128i.loom"
 $SSH "cp -n $SRC/burstn.py $SRC/serve_deck.sh $HOSTDIR/ && chmod +x $HOSTDIR/*.sh $HOSTDIR/*.py"
 $SSH "ls -la $HOSTDIR && sha256sum $HOSTDIR/plan.json $HOSTDIR/gate_c2.py $HOSTDIR/spanwin_c2.py"
 $SSH "cd $HOSTDIR && python3 gate_c2.py --selftest | tail -1"   # the gate's own pre-flight
