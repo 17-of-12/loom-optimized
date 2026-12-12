@@ -21,7 +21,8 @@
 # P1b backup the package's program, install PROGRAM -> P2 timeout-wrapped serve at
 # --memory_bytes=MEM -> P3 poll /v1/status + /health + CPU ticks every 5 s until
 # registration is `failed`/`ready` (trap 50: /health answers 503 for every pre-ready
-# state and says nothing about WHY; /v1/status is the only source of the TARGET/059 text)
+# state and says nothing about WHY; /v1/status is the only source of the TARGET/059 text);
+# on failed/refused the error block is pasted into the cell log (L4 contract, docs/50 row 116)
 # -> P4 NO generate (a registration-only attempt never runs a kernel: that is what makes
 # the four cells safe under trap 46, the mismatched-pair iGPU wedge) -> P5 restore the
 # program from the backup and restart the unit -> P6 verify.
@@ -168,6 +169,25 @@ while :; do
 done
 say "P3 registration=$reg at t=$(( $(date +%s) - t0 ))s polls=$i"
 [ -f "$D/status/s$i.json" ] && cp "$D/status/s$i.json" "$D/status-final.json"
+case "$reg" in failed|refused)
+  # L4 contract (docs/50 row 116): the terminal state's error block is pasted into the
+  # cell log, not left in a status file nobody reads. This cell already breaks on
+  # failed|ready|refused; the paste is the missing half of the fail-fast contract.
+  python3 - "$D/status-final.json" <<'PY' || true
+import json, sys
+try:
+    doc = json.load(open(sys.argv[1]))
+except Exception as exc:
+    print("error-block paste failed: %s" % exc); raise SystemExit
+for m in doc.get("data", []) or []:
+    loom = m.get("loom") or {}
+    if (loom.get("registration") or "") in ("failed", "refused"):
+        print("--- registration error block (verbatim from /v1/status) ---")
+        print(json.dumps({k: loom[k] for k in ("registration", "error", "registration_error",
+                      "compilation", "parameters") if k in loom}, indent=1))
+        break
+PY
+  ;; esac
 tail -40 "$D/serve.log" > "$D/serve-tail.txt" 2>/dev/null
 
 say "P4 registration-only: no generate issued (a probe that never registers never runs a kernel)"

@@ -9,6 +9,12 @@
 # The plan (which block is which arm, and the rep count) and the restore-on-exit behaviour
 # are the two things the protocol fixes; this script is the only place either is executed
 # from, so the trap cannot be skipped by "just running one block by hand".
+#
+# LOAD REHEARSAL (L4 contract, docs/50 row 116): before the measured blocks, the treatment
+# arm (nt) is deployed once, verified, and restored — deploy_program.py's wait_ready is the
+# shared fail-fast poller, so a terminal registration rejection stops the window here with
+# the error block pasted, before any measured block. deploys.jsonl carries the deploy +
+# restore entries as that rehearsal's record. The rehearsal is skipped under --dry-run.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -112,6 +118,17 @@ run_block() {
     exit 1                               # the trap still restores
   fi
 }
+
+# LOAD REHEARSAL: the treatment arm's first-ever load must not happen inside a measured
+# block. Deploy nt once (install, restart, fail-fast registration poll, verify sha + models
+# + a real completion), then restore, before block A1.
+if [[ -z "$DRY" ]]; then
+  echo "==== probe: treatment-arm load rehearsal (deploy nt, verify, restore) ===="
+  $DEPLOY deploy --variant nt --quiet \
+    || { echo "ABORT: nt arm failed its load rehearsal - window stops before the measured blocks" >&2; exit 1; }
+  $DEPLOY restore --quiet \
+    || { echo "ABORT: probe restore failed - manual intervention required" >&2; exit 1; }
+fi
 
 for block in ${BLOCKS//,/ }; do
   run_block "$block"

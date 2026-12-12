@@ -1,0 +1,6 @@
+#!/bin/bash
+# fake systemctl: log the call, exit 0. The fake loom-serve is already running; a
+# "restart" changes nothing on this side (the proof reads the unit FILES to see what
+# would be installed).
+echo "$(date -u +%H:%M:%S.%N) systemctl $*" >> "${FAKE_SYSTEMCTL_LOG:-/tmp/l4proof/systemctl.log}"
+exit 0

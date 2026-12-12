@@ -1,0 +1,52 @@
+{
+  "record": "L4 fail-fast proof — registration == failed short-circuit",
+  "date_utc": "2026-12-12",
+  "task": "L4 — make a window unable to lose its treatment arm silently (docs/50 row 116)",
+  "label": "SYNTHETIC /v1/status — the C2 arm-B program b3690433 was NOT served (that would cost card time); the status response carries the C2 window's captured error block verbatim",
+  "known_bad_arm": {
+    "program": "tools/c2/c2-register-20261211/work/armB/llm.armB.loom",
+    "program_sha256": "b3690433fabb6219f15bac49d9c5a23e708588d0b18aa95183a4d93359591f36",
+    "package_exists_offline": true,
+    "deck": "derived exactly the way stage_c2.sh derives it (name inkling-apu-pool64-c2route, absolute model.path)",
+    "rejection_source": "tools/c2/apu-c2-20261211/REPORT.md §5 — the captured /v1/status from the C2 window's serve-B swap record (work/results-window/rounds.jsonl, rec=swap what=B rc=4 dur=921.7)"
+  },
+  "synthetic_error_block": {
+    "registration": "failed",
+    "error": {"code": 12,
+              "message": "source operation `buffer.alloca.init` is not representable in a portable command schedule"},
+    "preparation_duration_ns": 4600189689,
+    "compilation": {"commands": 286, "kernels": 948, "reused_kernels": 2406, "entries": 3354,
+                    "workers": 8, "errors": 0, "warnings": 0},
+    "parameters": {"primary": {"phase": "failed", "pinned": false},
+                   "image": {"phase": "failed", "pinned": false}}
+  },
+  "harness": {
+    "script": "tools/c2/l4-load-rehearsal-20261212/prove.sh",
+    "fake_service": "tools/c2/l4-load-rehearsal-20261212/fake_loom_serve.py on 127.0.0.1:8402, mode file selects ready/failed",
+    "fake_hostname_systemctl_sudo": "tools/c2/l4-load-rehearsal-20261212/bin/",
+    "fake_unit_files": "tools/c2/l4-load-rehearsal-20261212/fake-etc/",
+    "probe_timeout_env": 900,
+    "card_touched": false,
+    "service_touched": false
+  },
+  "results": {
+    "serve_deck_sh_real_script": {
+      "cmd": "bash tools/serve_deck.sh <armB-deck> inkling-apu-pool64-c2route 64gib l4-proof-fail --probe-only",
+      "rc": 4,
+      "total_s": 20.3,
+      "poll_detection": "the poller saw registration=failed on its FIRST poll (<1 s); the 20 s is restore()'s sleep 20, which both the old and the fixed path pay on the failure path",
+      "old_loop_would_have_cost_s": 900,
+      "c2_window_measured_cost_s": 921.7,
+      "error_block_pasted": true,
+      "terminal_line": "FAIL: TERMINAL rejection — the error block above IS the reason; the arm will not load at any --memory_bytes",
+      "restored": "FAILED-PROBE: reverted to the pre-l4-proof-fail units"
+    },
+    "registration_poll_py_real_script": {
+      "cmd": "python3 tools/c2/windowlib/registration_poll.py --url http://127.0.0.1:8402 --model inkling-apu-pool64-c2route --timeout 900",
+      "rc": 10,
+      "total_s": 0.2,
+      "error_block_pasted_verbatim": true
+    }
+  },
+  "verdict": "proved_concrete (offline, synthetic /v1/status): the fail-fast short-circuit stops the real serve_deck.sh and the real shared poller on the C2 arm-B rejection in under a second with the error block pasted, where the old ready-only loop waited out the full 900 s (C2 measured 921.7 s). Scope: the poll/verdict path; the arm-B program itself was not served (no card tonight)."
+}

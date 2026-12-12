@@ -39,6 +39,14 @@
 # selftest: exercises every refusal path and the happy path against temp files
 # and fake unit paths (SV_DROPIN/SV_BACKUP_DIR overrides). No systemctl, no
 # restart, no card.
+#
+# LOAD REHEARSAL + FAIL-FAST (L4 contract, docs/50 row 116): wait_ready() now ends with
+# the SHARED poller (tools/c2/windowlib/registration_poll.py, staged into windowlib/ next
+# to this script on the card host; override with SV_REGISTRATION_POLL). A terminal
+# registration rejection (failed/refused) stops the deploy/restore immediately with the
+# error block pasted, instead of waiting out the 900 s timeout for a state the server has
+# already decided. A window that uses this tool should still run a probe-only serve of the
+# treatment arm before its measured block (see docs/WINDOW-LOAD-REHEARSAL.md).
 
 set -Eeuo pipefail
 
@@ -70,11 +78,21 @@ SELFTEST=${SV_SELFTEST:-0}   # 1 in `selftest`: install the file, skip systemd
 
 wait_ready() {
   for _ in $(seq 1 90); do
-    if curl -sf "http://127.0.0.1:${PORT}/v1/models" >/dev/null 2>&1; then return 0; fi
+    if curl -sf "http://127.0.0.1:${PORT}/v1/models" >/dev/null 2>&1; then break; fi
     sleep 10
   done
-  say "FAIL: service not ready after 900s"
-  return 1
+  if ! curl -sf "http://127.0.0.1:${PORT}/v1/models" >/dev/null 2>&1; then
+    say "FAIL: service not ready after 900s"
+    return 1
+  fi
+  # L4 fail-fast (docs/50 row 116): the shared poller reads /v1/status; a terminal
+  # registration rejection ends the wait immediately with the error block pasted.
+  local poll=${SV_REGISTRATION_POLL:-$(cd "$(dirname "$0")" && pwd)/windowlib/registration_poll.py}
+  if [ ! -f "$poll" ]; then
+    say "FAIL: shared poller missing at $poll (stage tools/c2/windowlib/registration_poll.py into windowlib/ next to serve-variant.sh; L4 contract, docs/50 row 116)"
+    return 1
+  fi
+  timeout 660 python3 "$poll" --url "http://127.0.0.1:${PORT}" --model-any --timeout 600 --interval 5 || { say "FAIL: registration not ready / terminally rejected (poller output above)"; return 1; }
 }
 
 # Resolve what a drop-in would run: deploy doc, model.json, program path, program sha.

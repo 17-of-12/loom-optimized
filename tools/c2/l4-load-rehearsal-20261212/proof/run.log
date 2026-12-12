@@ -1,0 +1,112 @@
+arm-B deck written: /tmp/l4proof/home/loom-decks/inkling-apu-pool64-c2route.json
+[prove] === proof (a): fail-fast, synthetic /v1/status carrying the C2 arm-B error block ===
+[prove] arm-B program on disk: /tmp/l4proof/home/models/Inkling-attnv2-pool64-c2route/program/llm.loom sha b3690433fabb6219f15bac49d9c5a23e708588d0b18aa95183a4d93359591f36
+[prove] serve_deck.sh rc=4 in 20.2s (PROBE_TIMEOUT=900)
+backups: /tmp/l4proof/backups/loom-serve-apu.service.pre-l4-proof-fail.20261212T030847Z
+         /tmp/l4proof/backups/loom-pool-guard-apu.service.pre-l4-proof-fail.20261212T030847Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4 --model=/tmp/l4proof/home/loom-decks/inkling-apu-pool64-c2route.json --pool_backing=elastic --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --model inkling-apu-pool64-c2route --port 8402
+registration=failed after 0.0s (model inkling-apu-pool64-c2route) — TERMINAL rejection; not waiting out the timeout
+--- registration error block (verbatim from /v1/status) ---
+{
+ "registration": "failed",
+ "error": {
+  "code": 12,
+  "message": "source operation `buffer.alloca.init` is not representable in a portable command schedule"
+ },
+ "compilation": {
+  "commands": 286,
+  "kernels": 948,
+  "reused_kernels": 2406,
+  "entries": 3354,
+  "workers": 8,
+  "errors": 0,
+  "warnings": 0
+ },
+ "parameters": {
+  "primary": {
+   "phase": "failed",
+   "pinned": false
+  },
+  "image": {
+   "phase": "failed",
+   "pinned": false
+  }
+ },
+ "preparation_duration_ns": 4600189689
+}
+--- end error block ---
+FAIL: registration poll rc=10 after 0s
+FAIL: TERMINAL rejection — the error block above IS the reason; the arm will not load at any --memory_bytes
+REVERTING to the pre-l4-proof-fail units
+FAILED-PROBE: reverted to the pre-l4-proof-fail units (the arm did not load; the reason is above)
+[prove] registration_poll.py rc=10 in 0.1s
+registration=failed after 0.0s (model inkling-apu-pool64-c2route) — TERMINAL rejection; not waiting out the timeout
+--- registration error block (verbatim from /v1/status) ---
+{
+ "registration": "failed",
+ "error": {
+  "code": 12,
+  "message": "source operation `buffer.alloca.init` is not representable in a portable command schedule"
+ },
+ "compilation": {
+  "commands": 286,
+  "kernels": 948,
+  "reused_kernels": 2406,
+  "entries": 3354,
+  "workers": 8,
+  "errors": 0,
+  "warnings": 0
+ },
+ "parameters": {
+  "primary": {
+   "phase": "failed",
+   "pinned": false
+  },
+  "image": {
+   "phase": "failed",
+   "pinned": false
+  }
+ },
+ "preparation_duration_ns": 4600189689
+}
+--- end error block ---
+[prove] === proof (b): probe-only, simulated known-good arm (production c8ab834b family) ===
+[prove] serve_deck.sh --probe-only rc=0 in 20.2s
+backups: /tmp/l4proof/backups/loom-serve-apu.service.pre-l4-proof-probe.20261212T030907Z
+         /tmp/l4proof/backups/loom-pool-guard-apu.service.pre-l4-proof-probe.20261212T030907Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4 --model=/tmp/l4proof/home/loom-decks/inkling-apu-pool64-d3-rebased.json --pool_backing=elastic --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --model inkling-apu-pool64-d3-rebased --port 8402
+registration=ready after 0.0s (model inkling-apu-pool64-d3-rebased; compilation: commands=286 kernels=948 errors=0)
+ready t=0s
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 286 948 0 68719476736
+completion probe: 17 x 23 -> '391'
+probe-only: arm served and verified; restoring the pre-l4-proof-probe units
+REVERTING to the pre-l4-proof-probe units
+OK-PROBE: inkling-apu-pool64-d3-rebased loaded, verified (registration ready + completion 391), production restored
+[prove] unit files restored byte-identical (backup /tmp/l4proof/backups/loom-serve-apu.service.pre-l4-proof-probe.20261212T030907Z)
+[prove] --- spanwin_c2.py --phase probe --what A (known-good arm, ready mode): expect rc 0
+[prove] spanwin probe A rc=0 in 20.6s
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 286 948 0 68719476736
+completion probe: 17 x 23 -> '391'
+probe-only: arm served and verified; restoring the pre-c2-probe-A units
+OK-PROBE: inkling-apu-pool64-d3-rebased loaded, verified (registration ready + completion 391), production restored
+REVERTING to the pre-c2-probe-A units
+rec=probe record: ok=True what=A duration_s=20.4
+[prove] --- spanwin_c2.py --phase probe --what B (bad arm, failed mode): expect rc 1
+[prove] spanwin probe B rc=1
+ },
+ "preparation_duration_ns": 4600189689
+}
+--- end error block ---
+FAIL: registration poll rc=10 after 1s
+FAIL: TERMINAL rejection — the error block above IS the reason; the arm will not load at any --memory_bytes
+FAILED-PROBE: reverted to the pre-c2-probe-B units (the arm did not load; the reason is above)
+REVERTING to the pre-c2-probe-B units
+rec=probe record: ok=False what=B rc=4
+
+[prove] ALL PROOFS PASS

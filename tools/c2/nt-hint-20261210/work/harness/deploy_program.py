@@ -20,6 +20,14 @@ Safety rules, all enforced in code:
   * the service is restarted over ssh with `sudo -n systemctl` — never locally;
   * verification reads back the live file's sha and compares it to the intended one, and
     fails loudly (exit 1) if the running service serves something else.
+
+LOAD REHEARSAL + FAIL-FAST (L4 contract, docs/50 row 116): wait_ready() polls through the
+shared windowlib poller (tools/c2/windowlib/registration_poll.py) — a terminal
+registration rejection (failed/refused) stops the deploy immediately with the error block
+pasted; it never waits out the timeout for a state the server has already decided. The
+window (harness/window.sh) deploys the treatment arm once, verifies, and restores BEFORE
+the measured blocks, so the arm's first-ever load never happens inside a measured block;
+deploys.jsonl carries the deploy + restore entries as that rehearsal's record.
 """
 from __future__ import annotations
 
@@ -36,6 +44,10 @@ from datetime import datetime, timezone
 HERE = os.path.dirname(os.path.abspath(__file__))
 CAMPAIGN = os.path.dirname(os.path.dirname(HERE))            # .../nt-hint-20261210
 WORK = os.path.join(CAMPAIGN, "work")
+# The shared fail-fast readiness poller (L4 contract, docs/50 row 116): one implementation
+# for every window driver, at tools/c2/windowlib/registration_poll.py.
+REGISTRATION_POLL = os.path.normpath(os.path.join(HERE, "..", "..", "windowlib",
+                                                  "registration_poll.py"))
 
 HOST = os.environ.get("CASPER_HOST", "austinsr@192.168.4.15")
 UNIT = os.environ.get("LOOM_UNIT", "loom-serve-gfx12")
@@ -177,20 +189,28 @@ def http_json(url, body=None, timeout=60):
 
 
 def wait_ready(model_timeout=900):
-    """Poll /v1/models until the service answers, then return the served model ids."""
+    """Poll until the served model registers ready; fail fast on a terminal rejection.
+
+    The poll is the shared windowlib poller (L4 contract, docs/50 row 116): it reads
+    /v1/status, stops immediately on registration == failed/refused with the error block
+    pasted (the C2 window lost 921.7 s to a poll that waited out a failure visible in
+    4.6 s), and returns only on ready. The served model ids are read back from
+    /v1/models after ready (this unit serves exactly one model, so --model-any)."""
+    if not os.path.exists(REGISTRATION_POLL):
+        raise SystemExit("REFUSE: shared poller missing at %s (L4 contract: stage "
+                         "tools/c2/windowlib/registration_poll.py)" % REGISTRATION_POLL)
     t0 = time.monotonic()
-    last = None
-    while time.monotonic() - t0 < model_timeout:
-        try:
-            ids = [m["id"] for m in http_json(BASE_URL + "/v1/models").get("data", [])]
-            if ids:
-                return ids, round(time.monotonic() - t0, 1)
-            last = "empty model list"
-        except Exception as e:
-            last = "%s: %s" % (type(e).__name__, e)
-        time.sleep(5)
-    raise SystemExit("REFUSE: service never became ready (%s) after %ss"
-                     % (last, model_timeout))
+    p = subprocess.run([sys.executable, REGISTRATION_POLL, "--url", BASE_URL,
+                        "--model-any", "--timeout", str(model_timeout), "--interval", "5"],
+                       capture_output=True, text=True, timeout=model_timeout + 120)
+    ready_s = round(time.monotonic() - t0, 1)
+    if p.returncode != 0:
+        raise SystemExit("REFUSE: service never became ready (poller rc=%d, %ss)\n%s"
+                         % (p.returncode, ready_s, (p.stdout + p.stderr).strip()[-2000:]))
+    ids = [m["id"] for m in http_json(BASE_URL + "/v1/models").get("data", [])]
+    if not ids:
+        raise SystemExit("REFUSE: registration ready but /v1/models empty")
+    return ids, ready_s
 
 
 def one_completion():

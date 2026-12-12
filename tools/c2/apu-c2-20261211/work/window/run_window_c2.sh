@@ -11,6 +11,13 @@
 # first g4-audit runs straight after `serve B` so a wrongly-served arm-B program costs one
 # serve, not a 30-minute block; the second one is the record the gate reads.
 #
+# LOAD REHEARSAL (L4 contract, docs/50 row 116): `probe B` runs right after snapshot and
+# before serve A. It serves the treatment deck once through serve_deck.sh --probe-only
+# (serve, poll registration fail-fast via tools/c2/windowlib/registration_poll.py, one real
+# completion, restore production) and records rec=probe. A probe failure exits the window
+# BEFORE any measured round: the treatment arm's first-ever load must never happen inside
+# the measured window (C2's arm B cost 921.7 s that way; C1's arm wedged the iGPU that way).
+#
 # Any failure (or SIGINT/SIGTERM) takes the restore path: serve_deck.sh with the production
 # deck, verified by spanwin_c2.py restore-check; if that does not verify, the snapshot units
 # from data/restore/ are installed (hard fallback) and re-checked. data/GATE.txt is ALWAYS
@@ -72,6 +79,9 @@ log "preflight"
 $PY spanwin_c2.py --phase preflight >>"$WLOG" 2>&1 || { log "preflight FAILED"; exit 1; }
 log "snapshot"
 $PY spanwin_c2.py --phase snapshot >>"$WLOG" 2>&1 || { log "snapshot FAILED"; exit 1; }
+
+log "probe B (load rehearsal: serve the treatment deck, poll registration fail-fast, one completion, restore; no measured round)"
+$PY spanwin_c2.py --phase probe --what B >>"$WLOG" 2>&1 || { log "probe B FAILED - the treatment arm cannot load; window stops before spending card time"; exit 1; }
 
 log "serve A"
 $PY spanwin_c2.py --phase serve --what A >>"$WLOG" 2>&1 || { log "serve A FAILED"; exit 1; }

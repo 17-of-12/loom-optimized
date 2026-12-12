@@ -29,6 +29,14 @@
 # 512-token appends, 360-row check) -> restore (drop-in removed, byte-verified empty dir,
 # full prod check: unit sha, active, /v1/models, real completion).
 # The HOST driver wraps this whole call in `timeout 2400`.
+#
+# LOAD REHEARSAL + FAIL-FAST (L4 contract, docs/50 row 116): the :8405 readiness loop and
+# the post-restore :8402 readiness loop both end with the SHARED poller
+# (tools/c2/windowlib/registration_poll.py, staged into the lane's windowlib/ on the box;
+# override with REGISTRATION_POLL). A terminal registration rejection ends the window here
+# with the error block pasted, instead of waiting out the 96 x 10 s loop for a state
+# /v1/models cannot describe. The bounded capture probe that follows is this arm's own
+# load rehearsal: the capture path must produce rows before the 184k capture is spent.
 set -Eeuo pipefail
 ARM=${1:?usage: kl_arm_c1.sh <A|B>}
 W=/home/austinsr/kl-c1-20261211/window
@@ -98,6 +106,11 @@ for i in $(seq 1 96); do
   sleep 10
 done
 [ "$ready" = 1 ] || die "service not ready on :$PORT after deploy"
+# L4 fail-fast (docs/50 row 116): the shared poller reads /v1/status on :8405; a terminal
+# registration rejection ends the window here with the error block pasted.
+REGISTRATION_POLL=${REGISTRATION_POLL:-$HOME/kl-c1-20261211/windowlib/registration_poll.py}
+[ -f "$REGISTRATION_POLL" ] || die "shared poller missing at $REGISTRATION_POLL (stage tools/c2/windowlib/registration_poll.py into the lane's windowlib/ on the box; L4 contract, docs/50 row 116)"
+timeout 660 python3 "$REGISTRATION_POLL" --url "http://127.0.0.1:$PORT" --model "$MODEL" --timeout 600 --interval 5 || die "arm registration not ready / terminally rejected on :$PORT (poller output above)"
 
 # --- capture probe (bounded 30 x 20 s) ------------------------------------
 $PY - "$PORT" "$MODEL" <<'EOF' || die "capture probe failed"
@@ -166,6 +179,7 @@ for i in $(seq 1 96); do
   sleep 10
 done
 [ "$ready" = 1 ] || die "production not ready after restore"
+timeout 660 python3 "$REGISTRATION_POLL" --url "http://127.0.0.1:$PROD_PORT" --model-any --timeout 600 --interval 5 || die "production registration not ready / terminally rejected after restore (poller output above)"
 timeout 30 sudo -n systemctl is-active "$UNIT" | grep -q '^active$' || die "unit not active after restore"
 [ "$(sha_of $LIVE_PATH)" = "$LIVE_SHA" ] || die "program sha != live after restore"
 timeout 20 curl -sf "http://127.0.0.1:${PROD_PORT}/v1/models" | grep -q . || die "/v1/models empty after restore"

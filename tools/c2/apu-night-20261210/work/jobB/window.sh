@@ -24,6 +24,17 @@
 # The window is abort-safe: both programs live in $STAGE/prog, so any exit path can
 # (and does, via the EXIT trap) put the base program back, restart the unit and verify
 # before the script exits.
+#
+# LOAD REHEARSAL + FAIL-FAST (L4 contract, docs/50 row 116):
+#   * before the measured pairs, ONE variant cycle runs as a probe (its record is diverted
+#     to $W/probe-variant.jsonl, never to the measurement file): the treatment arm's
+#     first-ever load must not happen inside a measured round.
+#   * every cycle's unit start is watched by the SHARED poller
+#     (tools/c2/windowlib/registration_poll.py, staged into $L/windowlib/) in the
+#     background: a terminal registration rejection (failed/refused) ends the wait
+#     immediately with the error block pasted, instead of burning the 180 s /health cap on
+#     a state /health cannot describe (trap 50). The health loop and health_s are unchanged
+#     on the success path.
 set -u
 # Default to the script's own directory: the worktree layout and the APU stage layout both
 # hold preregistration.json + probe.py + probe-spec.json next to window.sh, so a plain
@@ -48,6 +59,10 @@ BENCH_ID=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["basel
 ROUNDS=$W/rounds.jsonl
 say() { echo "[$(date -Is)] $*" | tee -a "$W/window.log"; }
 mkdir -p "$W"; touch "$ROUNDS"
+
+# The shared fail-fast poller (L4 contract): one implementation, staged next to this script.
+REGISTRATION_POLL=${REGISTRATION_POLL:-$L/windowlib/registration_poll.py}
+[ -f "$REGISTRATION_POLL" ] || { echo "window.sh: shared poller missing at $REGISTRATION_POLL — stage tools/c2/windowlib/registration_poll.py into $L/windowlib/ (L4 contract, docs/50 row 116)"; exit 2; }
 
 sha_of() { timeout 30 sha256sum "$1" 2>/dev/null | cut -d" " -f1; }
 restore_done=""
@@ -107,10 +122,28 @@ cycle() {   # cycle ARM ROUND  — one measurement of one arm
   got=$(sha_of "$PKG/program/llm.loom")
   [ "$got" = "$want" ] || { say "cycle $arm#$n: installed sha $got != $want"; return 1; }
   sudo systemctl start loom-serve-apu >/dev/null 2>&1
+  # L4 fail-fast (docs/50 row 116): the shared poller runs in the background while we wait
+  # for /health; a terminal registration rejection ends the wait immediately with the error
+  # block pasted, instead of burning the 180 s health cap on a state /health cannot describe.
+  local poll_out="$W/reg-poll-$arm-$n.out" poll_rc="$W/reg-poll-$arm-$n.rc" poll_pid=""
+  rm -f "$poll_out" "$poll_rc"
+  ( python3 "$REGISTRATION_POLL" --url "http://127.0.0.1:$PORT" --model "$BENCH_ID" \
+      --timeout 600 --interval 3 > "$poll_out" 2>&1; echo $? > "$poll_rc" ) &
+  poll_pid=$!
   for i in $(seq 1 180); do
     curl -fsS -m 3 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1 && { health_s=$i; break; }
+    if [ -f "$poll_rc" ] && [ "$(cat "$poll_rc" 2>/dev/null)" != 0 ]; then break; fi
     sleep 1
   done
+  # health passed -> the poller's verdict is redundant; do not let it block the cycle
+  if [ "$health_s" -ge 0 ]; then kill "$poll_pid" 2>/dev/null; fi
+  wait "$poll_pid" 2>/dev/null
+  local prc; prc=$(cat "$poll_rc" 2>/dev/null || echo 1)
+  if [ "$prc" = 10 ]; then
+    say "cycle $arm#$n: registration TERMINALLY rejected (shared poller rc=10):"
+    sed 's/^/    /' "$poll_out" | tee -a "$W/window.log" >/dev/null
+    return 1
+  fi
   [ "$health_s" -ge 0 ] || { say "cycle $arm#$n: never healthy"; return 1; }
   local guard; guard=$(timeout 20 systemctl is-active loom-pool-guard-apu 2>/dev/null)
   timeout 400 python3 "$STAGE/probe.py" "$STAGE/probe-spec.json" "http://127.0.0.1:$PORT" \
@@ -133,6 +166,14 @@ PY
 }
 
 say "window start pairs=$PAIRS base=$BASE_SHA variant=$VAR_SHA rule=$PRE"
+# LOAD REHEARSAL (L4 contract, docs/50 row 116): one variant cycle before the measured
+# pairs, record diverted to probe-variant.jsonl. A probe failure stops the window before
+# any measured round is spent on an arm that cannot load.
+say "probe: treatment-arm load rehearsal (one variant cycle, record -> $W/probe-variant.jsonl)"
+ROUNDS="$W/probe-variant.jsonl"
+cycle variant 1 || { say "window: variant probe FAILED - the treatment arm cannot load; window stops before the measured pairs"; exit 1; }
+ROUNDS=$W/rounds.jsonl
+say "probe: variant loaded, served one probe round, and is ready for the measured pairs"
 for ((n = 1; n <= PAIRS; n++)); do
   if (( n % 2 == 1 )); then order="base variant"; else order="variant base"; fi
   for arm in $order; do cycle "$arm" "$n" || { say "window: $arm#$n failed, stopping"; exit 1; }; done

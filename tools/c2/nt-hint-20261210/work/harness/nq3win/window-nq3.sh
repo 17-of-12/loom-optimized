@@ -48,6 +48,9 @@ VARIANT_SHA=113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224
 VARIANT_SHA_SIZE=5849037
 DROPIN=/etc/systemd/system/loom-serve-gfx12.service.d/10-variant.conf
 SV=/home/austinsr/c2/serve-variant.sh
+# The shared fail-fast readiness poller (L4 contract, docs/50 row 116): one implementation
+# for every window driver, staged next to serve-variant.sh on the card host.
+REGISTRATION_POLL=${REGISTRATION_POLL:-/home/austinsr/c2/windowlib/registration_poll.py}
 C4=$ROOT/tools/c4_ladder.py
 HEALTH=$ROOT/tools/health_probe.py
 LOG=$ROOT/logs/window-nq3.log
@@ -66,6 +69,7 @@ ARM=prod            # prod | variant
 BK=""               # the deploy backup (phase-deploy)
 
 mkdir -p "$ROOT/logs" "$ROOT/runs" "$ROOT/results" "$RDY" "$BKDIR"
+[ -f "$REGISTRATION_POLL" ] || { echo "window-nq3.sh: shared poller missing at $REGISTRATION_POLL — stage tools/c2/windowlib/registration_poll.py into /home/austinsr/c2/windowlib/ (L4 contract, docs/50 row 116)"; exit 2; }
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 mark() { echo "=== $(ts) $*" | tee -a "$LOG"; }
@@ -96,7 +100,12 @@ wait_ready() { # 600 s: a cold model load takes ~5 min (G2a journal)
     if curl -sf --max-time 5 "http://127.0.0.1:$PORT/v1/models" | grep -q "$MODEL"; then ok=1; break; fi
     sleep 5
   done
-  [ "$ok" = "1" ]
+  [ "$ok" = "1" ] || return 1
+  # L4 fail-fast (docs/50 row 116): the shared poller reads /v1/status; a terminal
+  # registration rejection ends the wait immediately with the error block pasted, instead
+  # of waiting out the timeout for a state the server has already decided.
+  timeout 660 python3 "$REGISTRATION_POLL" --url "http://127.0.0.1:$PORT" --model "$MODEL" --timeout 600 --interval 5 \
+    || { mark "wait_ready: registration not ready / terminally rejected (poller output above)"; return 1; }
 }
 
 health() { # $1 = label - returns 0 iff healthy

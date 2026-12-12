@@ -4,8 +4,10 @@
 #
 #   1. refuse if the live production program is not the pre-registered arm-A sha c8ab834b
 #   2. create $HOME/apu-c2-20261211 on the box with the window scripts (plan.json,
-#      spanwin_c2.py, gate_c2.py, run_window_c2.sh) + the burstn.py / serve_deck.sh from
-#      the spanl1 window tree (both proven on this box; the c1 window staged the same two)
+#      spanwin_c2.py, gate_c2.py, run_window_c2.sh) + burstn.py from the spanl1 window tree
+#      (proven on this box) + THE SHARED serve_deck.sh and windowlib/registration_poll.py
+#      from the repo (tools/serve_deck.sh, tools/c2/windowlib/ — the L4 load-rehearsal
+#      contract, docs/50 row 116: fail-fast registration poll + --probe-only rehearsal)
 #   3. assemble arm B: the production package with ONE swapped program file
 #      (llm.loom -> the C2 arm-B program b3690433), plus a deck pointing at it with a
 #      distinct model id — the pre-registration's "one program file swapped in the copied
@@ -22,7 +24,11 @@ SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 austinsr@192.168.6.143"
 REMOTE_HOME=/home/austinsr
 SSH_TARGET="austinsr@192.168.6.143"
 HOSTDIR="$REMOTE_HOME/apu-c2-20261211"
-SRC="$REMOTE_HOME/apu-spanl1-lds-20261203"  # source of burstn.py + serve_deck.sh (c1 pattern)
+SRC="$REMOTE_HOME/apu-spanl1-lds-20261203"  # source of burstn.py (serve_deck.sh now comes
+                                            # from the repo: tools/serve_deck.sh, shared)
+REPO="$(cd "$D/../../.." && pwd)"              # the loom-optimized repo root
+SHARED_SERVE_DECK="$REPO/tools/serve_deck.sh"
+SHARED_WINDOWLIB="$REPO/tools/c2/windowlib/registration_poll.py"
 
 PROD_SHA=c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3
 PROD_DECK_SHA=6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07
@@ -61,7 +67,17 @@ MK_SHA=$(sha256sum "$MERGED_KERNEL" | cut -d' ' -f1)
 [ "$MK_SHA" = "8b9a7cbaaa1e129183783d880a07cf8305e4a56e0472d0b1c92bad96237262c2" ] \
   || { echo "FATAL: merged kernel file sha $MK_SHA != the pinned 8b9a7cba..."; exit 1; }
 scp -q "$MERGED_KERNEL" "$SSH_TARGET:$HOSTDIR/g_moe_route_bucket_split128i.loom"
-$SSH "cp -n $SRC/burstn.py $SRC/serve_deck.sh $HOSTDIR/ && chmod +x $HOSTDIR/*.sh $HOSTDIR/*.py"
+$SSH "cp -n $SRC/burstn.py $HOSTDIR/ && chmod +x $HOSTDIR/*.sh $HOSTDIR/*.py"
+# the SHARED serve_deck.sh + fail-fast poller (L4 contract, docs/50 row 116): the canonical
+# copies live in the repo; the box gets them fresh at every stage, never the frozen
+# per-campaign copies.
+[ -f "$SHARED_SERVE_DECK" ] || { echo "FATAL: shared serve_deck.sh missing at $SHARED_SERVE_DECK"; exit 1; }
+[ -f "$SHARED_WINDOWLIB" ] || { echo "FATAL: shared poller missing at $SHARED_WINDOWLIB"; exit 1; }
+scp -q "$SHARED_SERVE_DECK" "$SSH_TARGET:$HOSTDIR/serve_deck.sh"
+$SSH "mkdir -p $HOSTDIR/windowlib"
+scp -q "$SHARED_WINDOWLIB" "$SSH_TARGET:$HOSTDIR/windowlib/registration_poll.py"
+$SSH "chmod +x $HOSTDIR/serve_deck.sh $HOSTDIR/windowlib/registration_poll.py"
+$SSH "sha256sum $HOSTDIR/serve_deck.sh $HOSTDIR/windowlib/registration_poll.py"
 $SSH "ls -la $HOSTDIR && sha256sum $HOSTDIR/plan.json $HOSTDIR/gate_c2.py $HOSTDIR/spanwin_c2.py"
 $SSH "cd $HOSTDIR && python3 gate_c2.py --selftest | tail -1"   # the gate's own pre-flight
 

@@ -22,6 +22,13 @@ two phases C2's wording requires that C1 did not have (`content`, `g4-audit`).
                      swap. A failure to come up ready is a deployment failure, not an
                      exception: for B it records rec=deploy_failed plus B01..B16
                      refusals and exits 1 (the window script's trap restores production).
+  probe --what A|B
+                     the LOAD REHEARSAL (L4 contract, docs/50 row 116): serve the arm's
+                     deck once through serve_deck.sh --probe-only (serve, poll
+                     registration fail-fast on failed/refused, one real completion,
+                     restore production), record rec=probe, and stop. No measured round
+                     is spent. Exit 0 = the arm loads; 1 = it does not (the error block
+                     is in the record's tail).
   fit-warm --arm A|B
                      fit the four 192K prompts once per arm through POST /tokenize
                      (burstn.py's Measurer, the pool64 prompt set, seeds 11..14), write
@@ -60,6 +67,22 @@ two phases C2's wording requires that C1 did not have (`content`, `g4-audit`).
 All paths are relative to this file's directory (on the box: $HOME/apu-c2-20261211).
 All data goes to data/ under $HOME. Nothing here re-measures or queries the service except
 the phases that exist to do exactly that; the gate itself reads jsonl only.
+
+LOAD REHEARSAL CONTRACT (L4, docs/50 row 116 — read this before dispatching a window):
+  1. The treatment arm's first-ever load must never happen inside the measured window.
+     run_window_c2.sh runs `--phase probe --what B` right after snapshot and before
+     serve A; a probe failure stops the window before any card time is spent on rounds.
+     The probe is serve_deck.sh --probe-only: serve the arm's deck, poll /v1/status
+     through the SHARED fail-fast poller (tools/c2/windowlib/registration_poll.py —
+     registration == failed/refused stops the poll immediately with the error block
+     pasted, it never waits out the 900 s timeout), run one real completion, restore
+     production, and record rec=probe in data/rounds.jsonl.
+  2. Every readiness poll in this driver's serve path goes through that same poller
+     (inside serve_deck.sh). A poll that ignores `registration == failed` is the defect
+     that cost the C2 window 921.7 s for a rejection visible in ~4.6 s.
+  3. Staging: stage_c2.sh copies tools/serve_deck.sh + tools/c2/windowlib/
+     registration_poll.py (into windowlib/ next to serve_deck.sh) to the box. A window
+     whose serve_deck.sh has no windowlib/ next to it aborts by design (fail closed).
 """
 from __future__ import annotations
 
@@ -521,6 +544,37 @@ def phase_serve(args):
     return 1
 
 
+def phase_probe(args):
+    """The load rehearsal (L4 contract, docs/50 row 116): serve the arm's deck ONCE
+    through serve_deck.sh --probe-only — serve, poll registration fail-fast, one real
+    completion, restore production — record the outcome as rec=probe, and stop. No
+    measured round is spent. The gate ignores rec=probe (it filters by rec type); the
+    record exists so the window log and any post-mortem can see the rehearsal happened
+    and what the arm's first load said."""
+    what = args.what
+    arm = PLAN["arms"][what]
+    deck = arm["deck"].replace("$HOME", os.path.expanduser("~"))
+    model = arm["model"]
+    mem = PLAN["service"]["memory_bytes"]
+    label = "%s-probe-%s" % (PLAN.get("tag", "c2"), what)
+    if not os.path.exists(SERVE_DECK_SH):
+        raise SystemExit("serve_deck.sh missing at %s" % SERVE_DECK_SH)
+    stop_guard()
+    log("probe %s: serve_deck.sh --probe-only %s %s %s %s" % (what, deck, model, mem, label))
+    t0 = time.time()
+    r = subprocess.run(["bash", SERVE_DECK_SH, deck, model, mem, label, "--probe-only"],
+                       capture_output=True, text=True, timeout=2400)
+    out = (r.stdout + r.stderr).strip()
+    rec = {"rec": "probe", "what": what, "utc": now_utc(), "deck": deck,
+           "deck_sha256": sha256_file(deck), "model": model, "label": label,
+           "rc": r.returncode, "duration_s": round(time.time() - t0, 1),
+           "ok": r.returncode == 0 and "OK-PROBE:" in out, "tail": out[-2000:]}
+    record(rec)
+    log("probe %s: rc=%d ok=%r (%.0fs)\n%s"
+        % (what, r.returncode, rec["ok"], time.time() - t0, rec["tail"]))
+    return 0 if rec["ok"] else 1
+
+
 def phase_fit_warm(args):
     arm = args.arm
     if not os.path.exists(PROMPTS[arm]):
@@ -940,9 +994,10 @@ def main():
     global PLAN
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--phase", required=True,
-                    choices=["preflight", "snapshot", "serve", "fit-warm", "round", "block",
-                             "bar-decision", "content", "g4-audit", "restore-check", "gate"])
-    ap.add_argument("--what", choices=["A", "B", "restore"], help="serve phase target")
+                    choices=["preflight", "snapshot", "serve", "probe", "fit-warm", "round",
+                             "block", "bar-decision", "content", "g4-audit", "restore-check",
+                             "gate"])
+    ap.add_argument("--what", choices=["A", "B", "restore"], help="serve / probe phase target")
     ap.add_argument("--arm", choices=["A", "B"],
                     help="fit-warm / round / block / content / g4-audit arm")
     ap.add_argument("--index", type=int, help="round index 1..16")
@@ -956,15 +1011,17 @@ def main():
     args = ap.parse_args()
     with open(args.plan) as fh:
         PLAN = json.load(fh)
-    if args.phase == "serve" and not args.what:
-        raise SystemExit("--what required for serve")
+    if args.phase in ("serve", "probe") and not args.what:
+        raise SystemExit("--what required for %s" % args.phase)
+    if args.phase == "probe" and args.what == "restore":
+        raise SystemExit("probe takes --what A|B (a probe of 'restore' rehearses nothing)")
     if args.phase in ("fit-warm", "round", "block", "content", "g4-audit") and not args.arm:
         raise SystemExit("--arm required for %s" % args.phase)
     if args.phase == "round" and not args.index:
         raise SystemExit("--index required for round")
     fn = {"preflight": phase_preflight, "snapshot": phase_snapshot, "serve": phase_serve,
-          "fit-warm": phase_fit_warm, "round": run_round_phase, "block": phase_block,
-          "bar-decision": phase_bar_decision, "content": phase_content,
+          "probe": phase_probe, "fit-warm": phase_fit_warm, "round": run_round_phase,
+          "block": phase_block, "bar-decision": phase_bar_decision, "content": phase_content,
           "g4-audit": phase_g4_audit, "restore-check": phase_restore_check,
           "gate": phase_gate}[args.phase]
     if args.phase == "round":

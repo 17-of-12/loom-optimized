@@ -15,7 +15,8 @@
 #   P3                poll /v1/status + /health + the serve pid's CPU ticks every 5 s until
 #                     registration is ready/failed (trap 50: /health says only 503 pre-ready;
 #                     /v1/status carries the reason, and the flat CPU counter distinguishes
-#                     "compiling" from "hung at zero CPU")
+#                     "compiling" from "hung at zero CPU"); on failed/refused the error block
+#                     is pasted into the cell log (L4 contract, docs/50 row 116)
 #   P4                ONE short generation on the arm (max_tokens 16, temperature 0) — the
 #                     task requires the arm to prove it SERVES, not only that it registers
 #   P5/P6             restore the bench (put PKG's own program back from the backup, restart
@@ -175,6 +176,25 @@ while :; do
 done
 say "P3 registration=$reg at t=$(( $(date +%s) - t0 ))s polls=$i"
 [ -f "$D/status/s$i.json" ] && cp "$D/status/s$i.json" "$D/status-final.json"
+case "$reg" in failed|refused)
+  # L4 contract (docs/50 row 116): the terminal state's error block is pasted into the
+  # cell log, not left in a status file nobody reads. This cell already breaks on
+  # failed|ready|refused; the paste is the missing half of the fail-fast contract.
+  python3 - "$D/status-final.json" <<'PY' || true
+import json, sys
+try:
+    doc = json.load(open(sys.argv[1]))
+except Exception as exc:
+    print("error-block paste failed: %s" % exc); raise SystemExit
+for m in doc.get("data", []) or []:
+    loom = m.get("loom") or {}
+    if (loom.get("registration") or "") in ("failed", "refused"):
+        print("--- registration error block (verbatim from /v1/status) ---")
+        print(json.dumps({k: loom[k] for k in ("registration", "error", "registration_error",
+                      "compilation", "parameters") if k in loom}, indent=1))
+        break
+PY
+  ;; esac
 tail -60 "$D/serve.log" > "$D/serve-tail.txt" 2>/dev/null
 
 if [ "$GEN" = 1 ] && [ "$reg" = ready ]; then

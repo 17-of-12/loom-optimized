@@ -1,8 +1,15 @@
 #!/bin/bash
 # run_window.sh — the apu-c1-relbias-20261210 window, in protocol order (plan.json v1).
 #
-#   preflight -> snapshot -> serve A -> warm A -> block A (16) -> bar decision
-#   -> serve B -> warm B -> block B (16) -> serve restore -> restore-check -> gate
+#   preflight -> snapshot -> probe B (load rehearsal) -> serve A -> warm A -> block A (16)
+#   -> bar decision -> serve B -> warm B -> block B (16) -> serve restore -> restore-check -> gate
+#
+# LOAD REHEARSAL (L4 contract, docs/50 row 116): `probe B` runs right after snapshot and
+# before serve A. It serves the treatment deck once through serve_deck.sh --probe-only
+# (serve, poll registration fail-fast via tools/c2/windowlib/registration_poll.py, one real
+# completion, restore production) and records rec=probe. A probe failure exits the window
+# BEFORE any measured round: the treatment arm's first-ever load must never happen inside
+# the measured window (C1's own arm wedged the iGPU on a launch-ABI drift that way).
 #
 # Any failure (or SIGINT/SIGTERM) takes the restore path: serve_deck.sh with the
 # production deck, verified by spanwin_c1.py restore-check; if that does not verify, the
@@ -65,6 +72,9 @@ log "preflight"
 $PY spanwin_c1.py --phase preflight >>"$WLOG" 2>&1 || { log "preflight FAILED"; exit 1; }
 log "snapshot"
 $PY spanwin_c1.py --phase snapshot >>"$WLOG" 2>&1 || { log "snapshot FAILED"; exit 1; }
+
+log "probe B (load rehearsal: serve the treatment deck, poll registration fail-fast, one completion, restore; no measured round)"
+$PY spanwin_c1.py --phase probe --what B >>"$WLOG" 2>&1 || { log "probe B FAILED - the treatment arm cannot load; window stops before spending card time"; exit 1; }
 
 log "serve A"
 $PY spanwin_c1.py --phase serve --what A >>"$WLOG" 2>&1 || { log "serve A FAILED"; exit 1; }
