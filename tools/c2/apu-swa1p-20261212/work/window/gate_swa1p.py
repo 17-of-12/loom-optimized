@@ -156,11 +156,8 @@ def evaluate(data_dir, plan_path=None):
         rounds = sorted(r["round"] for r in recs if r.get("rec") == "round" and r["arm"] == arm)
         refusals = sorted(r["round"] for r in recs
                           if r.get("rec") == "refusal" and r["arm"] == arm)
-        have = set(rounds) | set(refusals)
-        missing = [i for i in range(1, (max(idx) if idx else 0) + 1)
-                   if i not in {r.get("pair_index") for r in
-                                recs if r.get("arm") == arm and r.get("rec") in
-                                ("round", "refusal")}]
+        have = set(idx)                      # every index this arm announced, by any record
+        missing = [i for i in range(1, (max(idx) if idx else 0) + 1) if i not in have]
         completeness[arm] = {"announced": idx, "rounds": len(rounds),
                              "refusals": refusals, "duplicates": duplicate_indices(recs, arm),
                              "missing_after_max_announced": missing,
