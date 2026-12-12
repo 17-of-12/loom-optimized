@@ -31,7 +31,7 @@ SHA256SUMS, the staged file must hash to it, and a PASSING serve-correctness rec
 that exact sha must exist.
 
 Phases: init | preflight | capture | serve --what A|B [--probe-only] |
-         round --arm A|B --shape S1|S2 [--index N] | pair --index N [--shape S1] |
+         round --arm A|B --shape S1|S2 [--index N] [--warm] | pair --index N [--shape S1] |
          rollback | restore-check | status-snap
 The gate/decision is analyze.py's, never this file's: the driver measures and records.
 """
@@ -523,10 +523,20 @@ def phase_serve(args):
 
 
 def phase_round(args):
-    """round --arm A|B --shape S1|S2 [--index N] — one measured round (4 rows for S1,
-    1 row for S2), recorded with the read-back sha and the pool before/after."""
+    """round --arm A|B --shape S1|S2 [--index N] [--warm] — one round (4 rows for S1,
+    1 row for S2), recorded with the read-back sha and the pool before/after.
+
+    --warm is the pre-measurement soak the anchor window ran
+    (`apu-spanl1-deploy-20261205/run.sh` -> `run soak --stage warm`): the same prompt set
+    fired once and recorded as rec=warm with no pair_index, so it is never a measured
+    round. It is not optional bookkeeping — a just-served arm has an empty prefix cache,
+    so its first 4x192K round prefills (~850 s ttft, cached=0) and can never satisfy
+    S1's per_row cached_min 180000 / ttft_max_s 600; without the soak every arm's first
+    round after every swap is invalid, which tears the pair (G2) instead of measuring it.
+    The measured round that follows runs on the cache the soak filled."""
     arm = args.arm.upper()
     series = args.shape.upper()
+    warm = bool(getattr(args, "warm", False))
     spec = PLAN["measurement"]["series"][series]
     sha = PLAN["arms"][arm].get("program_sha256") or arm_b_sha(args)[0]
     if not sha:
@@ -582,15 +592,20 @@ def phase_round(args):
         rows.append(row)
     pool_after = status_fields().get("pool")
     valid, reasons = _round_valid(rows, rows_want, spec)
-    body = {"rec": "round", "arm": arm, "shape": series, "pair_index": args.index,
+    body = {"rec": "warm" if warm else "round",
+            "arm": arm, "shape": series,
+            "pair_index": None if warm else args.index,
             "model": PLAN["arms"][arm]["model"], "program_sha256": rb["program_sha256"],
             "deck_sha256": rb["deck_sha256"], "memory_bytes": rb["memory_bytes"],
             "rows": rows, "wall_s": wall, "pool_before": pool_before,
             "pool_after": pool_after, "valid": valid, "reject_reasons": reasons,
             "decode_ms_tok": _median([r["decode_ms_tok"] for r in rows if r["decode_ms_tok"]])}
     rec(body)
-    log("round %s/%s: valid=%s decode_ms_tok=%s wall=%.0fs reasons=%s"
-        % (series, arm, valid, body["decode_ms_tok"], wall, ",".join(reasons)[:120]))
+    log("%s %s/%s: valid=%s decode_ms_tok=%s wall=%.0fs reasons=%s"
+        % ("warm" if warm else "round", series, arm, valid, body["decode_ms_tok"], wall,
+           ",".join(reasons)[:120]))
+    if warm:
+        return 0                     # a soak round is measured but never judged
     return 0 if valid else 1
 
 
@@ -642,8 +657,9 @@ def _round_valid(rows, rows_want, spec):
 
 def phase_pair(args):
     """pair --index N [--shape S1] — one adjacent pair, written as one transaction so a
-    pair is either complete on both arms or absent (G2): serve A -> round A -> serve B ->
-    round B. The A round is always immediately followed by its B partner, which is what
+    pair is either complete on both arms or absent (G2): serve A -> warm A -> round A ->
+    serve B -> warm B -> round B. The A round is always immediately followed by its B
+    partner, which is what
     makes the paired statistic immune to session drift (trap 20)."""
     shape = args.shape.upper()
     for arm in ("A", "B"):
@@ -652,8 +668,12 @@ def phase_pair(args):
             rec({"rec": "pair_abort", "index": args.index, "shape": shape,
                  "why": "serve %s failed" % arm})
             return s
+        # soak the arm's prefix cache before grading it (the anchor's `soak --stage warm`),
+        # then take the measured round on the cache that soak filled.
+        phase_round(argparse.Namespace(arm=arm, shape=shape, index=None, warm=True,
+                                       arm_b_sha=args.arm_b_sha))
         r = phase_round(argparse.Namespace(arm=arm, shape=shape, index=args.index,
-                                           arm_b_sha=args.arm_b_sha))
+                                           warm=False, arm_b_sha=args.arm_b_sha))
         if r != 0 and arm == "A":
             rec({"rec": "pair_abort", "index": args.index, "shape": shape,
                  "why": "arm A round invalid"})
@@ -891,6 +911,9 @@ def main(argv=None):
     p.add_argument("--arm", required=True, choices=["A", "B", "a", "b"])
     p.add_argument("--shape", default="S1", choices=["S1", "S2"])
     p.add_argument("--index", type=int, default=None)
+    p.add_argument("--warm", action="store_true",
+                   help="soak round (rec=warm, no pair_index): fills the prefix cache, "
+                        "is never a measured round")
     p = sub.add_parser("pair")
     p.add_argument("--index", required=True, type=int)
     p.add_argument("--shape", default="S1", choices=["S1", "S2"])
