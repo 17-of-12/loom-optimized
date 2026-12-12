@@ -24,7 +24,7 @@
 #   3. restart loom-serve-apu, poll registration with the shared windowlib poller, start the guard.
 #   4. launch `bash run_window_c2.sh` in $HOME/apu-two-20261212-c2 under setsid+timeout exactly
 #      as the abort test did, streaming to that tree's window-run.out.
-set -eu
+set -euo pipefail  # pipefail: several steps pipe ssh output through tail/sed LOCALLY; without it a failed ssh reads as success under set -e (same defect class as the c1 handoff "window rc=0" finding, 2026-12-12)
 WT=/home/austinsr/wt/bench8
 SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 austinsr@192.168.6.143"
 UNIT_SRC="$WT/tools/c2/apu-c2-20261211/work/results-window/restore/loom-serve-apu.service"

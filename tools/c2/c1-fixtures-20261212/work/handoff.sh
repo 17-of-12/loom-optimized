@@ -69,9 +69,15 @@ echo "=== [1/4] stage on strix-play (files only; no service)"
 bash "$D/stage_c1f.sh" || { echo "FATAL: staging failed; the window was not started"; exit 1; }
 
 echo "=== [2/4] rehearsal: probe-only load of arm B (~5 min, no measured rounds)"
+# The | tail runs REMOTE (inside the quoted command), so the local pipefail at the top
+# of this script cannot see it: ssh would exit with tail's status (0) and a failed
+# probe would read as success. `set -o pipefail` therefore goes INSIDE the remote
+# string so the probe's own exit status survives the pipeline (2026-12-12: a failed
+# window printed RESTORE PATH (window exit=1) + GATE FAIL yet the handoff read
+# "window rc=0").
 rc=0
 timeout 2700 ssh -o BatchMode=yes -o ConnectTimeout=15 "$SSH_TARGET" \
-  "cd \$HOME/apu-c1relbias-20261212 && python3 spanwin_c1.py --phase probe --what B 2>&1 | tail -30" || rc=$?
+  "set -o pipefail; cd \$HOME/apu-c1relbias-20261212 && python3 spanwin_c1.py --phase probe --what B 2>&1 | tail -30" || rc=$?
 if [ $rc -ne 0 ]; then
   echo "FATAL: rehearsal failed (rc=$rc) — arm B cannot load; the window was not started (the restore path inside the probe already ran; verify production is healthy before any retry)"
   exit $rc
@@ -80,7 +86,7 @@ fi
 echo "=== [3/4] window (~3 h nominal, 12 h hard cap)"
 rc=0
 timeout -k 600 43200 ssh -o BatchMode=yes -o ConnectTimeout=15 "$SSH_TARGET" \
-  "cd \$HOME/apu-c1relbias-20261212 && bash run_window_c1.sh 2>&1 | tail -40" || rc=$?
+  "set -o pipefail; cd \$HOME/apu-c1relbias-20261212 && bash run_window_c1.sh 2>&1 | tail -40" || rc=$?
 echo "window rc=$rc"
 
 echo "=== [4/4] pull records + gate back into the repo"

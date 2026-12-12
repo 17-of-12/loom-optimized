@@ -82,7 +82,7 @@ $SSH "sha256sum $HOSTDIR/serve_deck.sh $HOSTDIR/windowlib/registration_poll.py"
 $SSH "grep -q 'flock -n 9' $HOSTDIR/serve_deck.sh" || { echo "FATAL: staged serve_deck.sh has no shared lock"; exit 1; }
 $SSH "test -f $HOSTDIR/windowlib/registration_poll.py" || { echo "FATAL: staged windowlib/registration_poll.py missing"; exit 1; }
 $SSH "ls -la $HOSTDIR && sha256sum $HOSTDIR/plan.json $HOSTDIR/gate_c2.py $HOSTDIR/spanwin_c2.py"
-$SSH "cd $HOSTDIR && python3 gate_c2.py --selftest | tail -1"   # the gate's own pre-flight
+$SSH "set -o pipefail; cd $HOSTDIR && python3 gate_c2.py --selftest | tail -1"   # the gate's own pre-flight (pipefail INSIDE the remote string: the pipe runs remote, so the local pipefail at the top of this script cannot see it)
 
 echo "== 3. arm B package: production package + one swapped program file"
 if $SSH "test -d $ARM_B_PKG"; then
