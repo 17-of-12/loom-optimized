@@ -1,0 +1,33 @@
+{
+ "schema": "l1-dataflow/programs/1",
+ "campaign": "l1-dataflow-20261212",
+ "note": "Every program the launch-graph checks are run against, with its registered verdict. A registered verdict that moves is a named failure -- the doctrine lean-kernel:scripts/arena-pairs.json uses for the same problem. The C1 arm-B program is registered AS BROKEN: the gate is green while it still fails the way it was recorded to fail, and red the moment anyone changes it in either direction. The task text names arm B as `e47e5d45`; the staged file and c1-fixtures-20261212/records/allocation-check-20261212.json both hash it as e47eac5ee9a3... (verified with sha256sum), so this registry registers the file, not the prose.",
+ "programs": [
+  {
+   "role": "deployed-apu",
+   "path": "tools/c2/c1-fixtures-20261212/programs/base.loom",
+   "sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "description": "the program served on the APU (docs/34 LEDGER-LIVE program pin c8ab834b), staged in the c1-fixtures campaign",
+   "expect": {
+    "result": "PASS",
+    "codes": {
+     "DEAD_PRODUCER": 0,
+     "BINDING_TOO_SMALL": 0
+    }
+   }
+  },
+  {
+   "role": "c1-arm-b",
+   "path": "tools/c2/c1-fixtures-20261212/programs/variant-l1.loom",
+   "sha256": "e47eac5ee9a3c571dbabfddde9b91e0ea3cb9b7dbf338c847780dba5fed735f3",
+   "description": "C1 arm B (rel-bias slab merged into %rel_bias at offset 65536): L1 12/12 bit-identical, served wrong. The defect both checks must name.",
+   "expect": {
+    "result": "FAIL",
+    "codes": {
+     "DEAD_PRODUCER": 44,
+     "BINDING_TOO_SMALL": 5
+    }
+   }
+  }
+ ]
+}
