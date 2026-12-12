@@ -50,7 +50,10 @@ print("doc tokens:", best[1])
 PYEOF
 [ $? -eq 0 ] || { echo "ABORT: doc build failed"; exit 3; }
 
-timeout 60 systemctl restart loom-serve-gfx12
+# sudo -n, never a bare systemctl: as a non-root caller the bare form is a polkit action
+# (org.freedesktop.systemd1.manage-units) and raises an authorisation dialog in the desktop
+# session of whoever is logged in. -n fails instead of prompting.
+timeout 60 sudo -n systemctl restart loom-serve-gfx12
 echo "restart issued rc=$?"
 
 # Wait for ready (bounded).
