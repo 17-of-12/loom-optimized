@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-12",
+  "campaign": "c1-wrongout-20261212 (L2: why an L1-exact program answers wrong when served)",
+  "program": "variant-l1.loom sha256 e47eac5ee9a3c571dbabfddde9b91e0ea3cb9b7dbf338c847780dba5fed735f3",
+  "what": "Offline sentinel experiments on the L1 fixture harness (gfx1151 emulator, run_bridge.sh), shapes q1-short (V2 log2 producer) and swa-short (V1 producer). Fixtures copied from /home/austinsr/wt/c1f (payload tree intact there).",
+  "conditions": {
+    "base_rerun": "standard 3-run matrix (base/spec, variant/spec_producer, variant/spec) - reproduces the committed L1 PASS",
+    "S": "static reader input rel_bias.raw slab region [65536, end) filled with 0x5A (harness init sentinel) instead of the correct bias dots, then variant/spec.json",
+    "P": "producer OUTPUT file slab.raw slab region filled with 0x5A after the producer run, then variant/spec.json (attention run)",
+    "W": "serve-time simulation: rel_bias bound to a 65,536-byte table-only file - exactly what @llm_advance binds (command.parameter view<65536xi8>) - then variant/spec.json"
+  },
+  "results": {
+    "q1-short": {
+      "base_rerun": {"pm": "EXACT", "pl": "EXACT", "po": "EXACT"},
+      "S_rc": 0, "S": {"pm": "DIFF n_diff=96", "pl": "DIFF n_diff=66", "po": "DIFF n_diff=10881"},
+      "P_rc": 0, "P": {"pm": "EXACT", "pl": "EXACT", "po": "EXACT"},
+      "W_rc": 0, "W": {"pm": "DIFF n_diff=96", "pl": "DIFF n_diff=23", "po": "DIFF n_diff=8210"}
+    },
+    "swa-short": {
+      "base_rerun": {"pm": "EXACT", "pl": "EXACT", "po": "EXACT"},
+      "S_rc": 0, "S": {"pm": "DIFF n_diff=3063", "pl": "DIFF n_diff=3058", "po": "DIFF n_diff=391963"},
+      "P_rc": 0, "P": {"pm": "EXACT", "pl": "EXACT", "po": "EXACT"},
+      "W_rc": 0, "W": {"pm": "DIFF n_diff=3052", "pl": "DIFF n_diff=2919", "po": "DIFF n_diff=390147"}
+    }
+  },
+  "verdict": {
+    "kernel_reads_slab": "yes - S diverges: the attention kernel does consume the slab region of the buffer it is given (the fixture IS content-sensitive)",
+    "attention_consumes_producer_output": "no - P is EXACT on both shapes: corrupting the producer's output file changes nothing, because the attention spec's rel_bias input is the static pre-seeded rel_bias.raw, a different file from the producer output slab.raw. The L1 matrix never wires producer output into the reader.",
+    "serve_time_behavior": "W diverges with rc=0 (no fault): bound exactly as the served command binds it (65,536-byte weight view), the kernel reads [65536, 65536+slab) out of bounds and silently computes wrong values - the same class as the served arm's wrong 17x23 answer"
+  },
+  "provenance": "work/experiment.py in this campaign dir; runs serially under the run_bridge.sh flock; all runs rc=0 except where noted"
+}
