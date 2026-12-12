@@ -1,0 +1,24 @@
+arm-B program audit — exactly the checks spanwin_c2.py --phase g4-audit performs, run against
+the pre-registered arm-B source (the live unit was serving arm A at the time, so the in-window
+audit could not run; see REPORT.md, Friction). 2026-12-12T02:35Z, worktree bench6/apu-c2-20261211.
+file           : tools/c2/c2-register-20261211/work/armB/llm.armB.loom
+sha256         : b3690433fabb6219f15bac49d9c5a23e708588d0b18aa95183a4d93359591f36
+expected_sha256: b3690433fabb6219f15bac49d9c5a23e708588d0b18aa95183a4d93359591f36 OK
+bytes          : 7869466  lines: 107461
+live box copy  : /home/austinsr/models/Inkling-attnv2-pool64-c2route/program/llm.loom
+                   sha256 b3690433fabb6219f15bac49d9c5a23e708588d0b18aa95183a4d93359591f36 (read on the box)
+
+kernel.launch counts (plan arms.B.expected_launch_counts):
+  g_ink_moe_topk                   got   96  want   96  OK
+  g_ink_moe_topk_lv                got   48  want   48  OK
+  g_moe_bucket_split128i           got    0  want    0  OK
+  g_moe_route_bucket_split128i     got   96  want   96  OK
+kernel.def counts (plan arms.B.expected_def_counts):
+  g_moe_bucket_split128i           got    1  want    1  OK
+  g_moe_route_bucket_split128i     got    1  want    1  OK
+dead defs (14 declared dead) still defined or referenced: 0 []
+merged kernel g_moe_route_bucket_split128i.loom sha256: 8b9a7cbaaa1e129183783d880a07cf8305e4a56e0472d0b1c92bad96237262c2 (plan 8b9a7cbaaa1e129183783d880a07cf8305e4a56e0472d0b1c92bad96237262c2) OK
+merged kernel embedded verbatim in llm.armB.loom: True
+alloca.init ops present (the operation the live server rejected): 2
+
+OVERALL: PASS

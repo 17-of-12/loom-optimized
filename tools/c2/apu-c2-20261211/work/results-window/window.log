@@ -1,0 +1,91 @@
+[window 2026-12-12T01:45:31Z] === apu-c2-20261211 window start (pid 1910951, 2026-12-12T01:45:31Z) ===
+[window 2026-12-12T01:45:31Z] preflight
+[2026-12-12T01:45:31Z] preflight: PASS
+[window 2026-12-12T01:45:31Z] snapshot
+[2026-12-12T01:45:32Z] snapshot: /home/austinsr/apu-c2-20261211/data/restore (sha sidecar written)
+[window 2026-12-12T01:45:32Z] serve A
+[2026-12-12T01:45:32Z] guard stopped
+[2026-12-12T01:45:32Z] serve A: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib c2-A
+[2026-12-12T01:45:46Z] serve A: rc=0 ok=True (14s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-c2-A.20261212T014532Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-c2-A.20261212T014532Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10
+ready t=12s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 289 4642 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-d3-rebased served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json
+[window 2026-12-12T01:45:46Z] warm A
+[2026-12-12T01:45:46Z] arm A: fitted 4 prompts, tokens [191996, 191996, 191996, 191996], shas ['6e1307931d', '155b171156', '87c5f0354d', '9a540a02d3']
+[2026-12-12T01:45:46Z] budget epoch stamped: 2026-12-12T01:45:46Z
+[2026-12-12T01:45:46Z] arm A: warm round (tag c2A-warm) — this is the prefill; not counted
+[2026-12-12T02:00:20Z] arm A: warm done wall=874.1s ttft=[839.511, 835.426, 839.781, 828.856] cached=[0, 0, 0, 0]
+[window 2026-12-12T02:00:20Z] block A
+[2026-12-12T02:00:21Z] A01: attempt 1 (225 min left in budget)
+[2026-12-12T02:01:31Z] A02: attempt 1 (224 min left in budget)
+[2026-12-12T02:02:42Z] A03: attempt 1 (223 min left in budget)
+[2026-12-12T02:03:51Z] A04: attempt 1 (222 min left in budget)
+[2026-12-12T02:04:59Z] A05: attempt 1 (221 min left in budget)
+[2026-12-12T02:06:07Z] A06: attempt 1 (220 min left in budget)
+[2026-12-12T02:07:18Z] A07: attempt 1 (218 min left in budget)
+[2026-12-12T02:08:28Z] A08: attempt 1 (217 min left in budget)
+[2026-12-12T02:09:39Z] A09: attempt 1 (216 min left in budget)
+[2026-12-12T02:10:48Z] A10: attempt 1 (215 min left in budget)
+[2026-12-12T02:11:57Z] A11: attempt 1 (214 min left in budget)
+[2026-12-12T02:13:08Z] A12: attempt 1 (213 min left in budget)
+[2026-12-12T02:14:18Z] A13: attempt 1 (211 min left in budget)
+[2026-12-12T02:15:28Z] A14: attempt 1 (210 min left in budget)
+[2026-12-12T02:16:36Z] A15: attempt 1 (209 min left in budget)
+[2026-12-12T02:17:45Z] A16: attempt 1 (208 min left in budget)
+[2026-12-12T02:18:55Z] block A: 16/16 valid rounds
+[window 2026-12-12T02:18:55Z] bar decision (arm A variance only; written before any B round)
+[2026-12-12T02:18:55Z] bar decision: {"utc": "2026-12-12T02:18:55Z", "arm": "A", "n": 16, "bar": 1.0, "rule": "fixed in plan.json (statistic.bar.fixed=True, max_ratio=1.0): the C2 bar is median ratio B/A <= 1.0, not the c1 2.5 % floor", "a_median_ms": 145.207, "mad_ms": 0.824, "mad_ratio": 0.00567}
+[window 2026-12-12T02:18:55Z] serve B
+[2026-12-12T02:18:55Z] guard stopped
+[2026-12-12T02:18:55Z] serve B: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-c2route.json inkling-apu-pool64-c2route 64gib c2-B
+[2026-12-12T02:34:17Z] serve B: rc=4 ok=False (922s)
+294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-c2route.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-c2route --interval 20 --min-mem-available-gib 10
+FAIL: registration='failed' after 901s
+{"object":"list","data":[{"object":"model","id":"inkling-apu-pool64-c2route","created":1797041936,"owned_by":"local","loom":{"kind":"text","endpoint":"/v1/chat/completions","tokenize":false,"incarnation":1,"registration":"failed","device":"device","pool":"pool","error":{"code":12,"message":"source operation `buffer.alloca.init` is not representable in a portable command schedule"},"preparation_duration_ns":4600189689,"compilation":{"event":"compilation","commands":286,"kernels":948,"reused_kernels":2406,"entries":3354,"workers":8,"stage_duration_sum_ns":829857107622,"notes":0,"warnings":0,"errors":0,"omitted_diagnostics":0,"diagnostics":[]}
+,"parameter_operation":"idle","parameter_component":"primary","parameters":{"primary":{"phase":"failed","pinned":false},"image":{"phase":"failed","pinned":false}},"status":{"phase":"failed","queued_requests":0,"active_requests":0,"oldest_queued_age_seconds":0.000000000,"oldest_active_age_seconds":0.000000000,"admission":"open","held_requests":0,"tokenizer_requests":0}}}],"server":{"worker_count":8,"model_capacity":32,"connection_capacity":64,"request_limits":{"header_byte_capacity":16384,"body_byte_capacity":8388608,"header_capacity":64,"multipart_header_byte_capacity":65536,"multipart_part_capacity":1024},"held_request_capacity":32,"held_requests":0,"observer_capacity":63,"observers":0,"resources":{"listeners":[{"address":"0.0.0.0:8402","waiting_for_capacity":false}],"devices":[{"key":"device","id":"rdna","name":"AMD Radeon 8060S Graphics
+FAILED: reverted to the pre-c2-B units
+REVERTING to the pre-c2-B units
+[window 2026-12-12T02:34:17Z] serve B FAILED (deployment failure recorded)
+[window 2026-12-12T02:34:17Z] RESTORE PATH (window exit=1)
+[2026-12-12T02:34:17Z] guard stopped
+[2026-12-12T02:34:17Z] serve restore: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib c2-restore
+[2026-12-12T02:34:31Z] serve restore: rc=0 ok=True (14s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-c2-restore.20261212T023417Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-c2-restore.20261212T023417Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10
+ready t=12s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 289 4642 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-d3-rebased served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json
+[2026-12-12T02:34:32Z] restore-check: PASS
+  program_sha256=c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3
+  registration=ready 391=True readyz=200
+  holders=[{'pid': 1929716, 'cmd': 'loom-serve', 'uid': 1001}] main_pid=1929716
+[window 2026-12-12T02:34:32Z] restore verified (serve_deck.sh path)
+[window 2026-12-12T02:34:32Z] GATE
+gate_c2.py apu-c2-20261211 (plan_version 1)
+verdict: DEPLOY-FAILED
+[FAIL] G1_CONTENT
+[PASS] G2_SPEED
+[FAIL] G3_POOL
+[FAIL] G4_PROGRAM
+    arm A: 16 valid rounds, median decode 145.207 ms/tok, suspect none
+    arm B: 0 valid rounds, median decode n/a ms/tok, suspect none
+    pairs after suspect exclusion: 0 (rule needs 16)
+    statistic: not computable (arm B produced no valid rounds; deploy_failed=True swap_B_failed=True)
+  FAIL G4_PROGRAM: no g4_audit record: the live arm-B program was never audited during the window
+  FAIL G1_CONTENT: no arm-B content record at the pre-registered temperature 1.0: the content pair was never taken
+  FAIL G3_POOL: missing pool data (arm A samples 48, arm B samples 0)
+  RESULT {"g2": "DEPLOY-FAILED", "gates": {"G1_CONTENT": "FAIL", "G2_SPEED": "PASS", "G3_POOL": "FAIL", "G4_PROGRAM": "FAIL"}, "verdict": "DEPLOY-FAILED"}
