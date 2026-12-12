@@ -1,0 +1,228 @@
+kernel.def export("g_moe_bucket_split128i") @g_moe_bucket_split128i(%tokens: index) {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%tokens_arg: index, %max_tiles_arg: index, %info: buffer, %ids: buffer, %tile_info: buffer, %tile_info64: buffer, %split_meta: buffer, %cnt128: buffer, %cnt64: buffer, %rowmap: buffer, %pos: buffer) {
+  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %max_tiles = index.assume %max_tiles_arg [range(%max_tiles_arg, 1, 65536)] : index
+  %lane_id = kernel.workitem.id<x> : index
+  %lane = index.assume %lane_id [range(%lane_id, 0, 255)] : index
+  %zero = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  %c128 = index.constant 128 : index
+  %cKU = index.constant 8 : index
+  %c256 = index.constant 256 : index
+  %cE = index.constant 128 : index
+  %c0_i32 = scalar.constant 0 : i32
+  %c1_i32 = scalar.constant 1 : i32
+  %c7_i32 = scalar.constant 7 : i32
+  %c64_i32 = scalar.constant 64 : i32
+  %c127_i32 = scalar.constant 127 : i32
+  %c128_i32 = scalar.constant 128 : i32
+  %minus_one = scalar.constant -1 : i32
+  %cEm1 = scalar.constant 127 : i32
+  %lane32 = index.cast %lane : index to i32
+  %assignments = index.mul %tokens, %cKU : index
+  %ids_view = buffer.view %ids[%zero] : buffer -> view<[%tokens]x8xi32>
+  %token_info = buffer.view %info[%zero] : buffer -> view<[%tokens]x4xi32>
+  %lds_bytes = index.constant 5120 : offset
+  %lds = buffer.alloca<workgroup> align(16) %lds_bytes : buffer
+  %o1 = index.constant 1024 : offset
+  %o2 = index.constant 2048 : offset
+  %o3 = index.constant 3072 : offset
+  %o4 = index.constant 4096 : offset
+  %count_view = buffer.view %lds[%zero] : buffer -> view<256xi32>
+  %cursor_view = buffer.view %lds[%o1] : buffer -> view<256xi32>
+  %off128_view = buffer.view %lds[%o2] : buffer -> view<256xi32>
+  %off64_view = buffer.view %lds[%o3] : buffer -> view<256xi32>
+  %cut_view = buffer.view %lds[%o4] : buffer -> view<256xi32>
+  view.store %c0_i32, %count_view[%lane] : i32, view<256xi32>
+  view.store %c0_i32, %cursor_view[%lane] : i32, view<256xi32>
+  kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+  scf.for %a = [%lane to %assignments step %c256] {
+    %t_value = index.div %a, %cKU : index
+    %t = index.assume %t_value [lt(%t_value, %tokens)] : index
+    %s_value = index.rem %a, %cKU : index
+    %s = index.assume %s_value [range(%s_value, 0, 7)] : index
+    %id = view.load %ids_view[%t, %s] : view<[%tokens]x8xi32> -> i32
+    %low = scalar.maxsi %id, %c0_i32 : i32
+    %clamped = scalar.minsi %low, %cEm1 : i32
+    %bounded = scalar.assume %clamped [range(%clamped, 0, 127)] : i32
+    %e = index.cast %bounded : i32 to index
+    %live32 = view.load %token_info[%t, 2] : view<[%tokens]x4xi32> -> i32
+    %live = scalar.cmpi ne, %live32, %c0_i32 : i32
+    scf.if %live {
+      %old = view.atomic.rmw<addi> %c1_i32, %count_view[%e] {ordering = relaxed, scope = workgroup} : i32, view<256xi32> -> i32
+    }
+  }
+  kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+  %count32 = view.load %count_view[%lane] : view<256xi32> -> i32
+  %full128 = scalar.shrui %count32, %c7_i32 : i32
+  %rem = scalar.andi %count32, %c127_i32 : i32
+  %rem_gt64 = scalar.cmpi ugt, %rem, %c64_i32 : i32
+  %rem_gt0 = scalar.cmpi ugt, %rem, %c0_i32 : i32
+  %rem_le64 = scalar.cmpi ule, %rem, %c64_i32 : i32
+  %has64_b = scalar.andi %rem_gt0, %rem_le64 : i1
+  %tail128 = scalar.extui %rem_gt64 : i1 to i32
+  %b128_32 = scalar.addi %full128, %tail128 : i32
+  %b64_32 = scalar.extui %has64_b : i1 to i32
+  %base128_32 = kernel.workgroup.scan<addi> %b128_32 {direction = forward, mode = exclusive} : i32
+  %tot128_32 = kernel.workgroup.reduce<addi> %b128_32 : i32
+  %base64_32 = kernel.workgroup.scan<addi> %b64_32 {direction = forward, mode = exclusive} : i32
+  %tot64_32 = kernel.workgroup.reduce<addi> %b64_32 : i32
+  %base64_row32 = scalar.muli %tot128_32, %c128_i32 : i32
+  %is_l0 = index.cmp eq, %lane, %c0 : index
+  scf.if %is_l0 {
+    %sm_v = buffer.view %split_meta[%zero] : buffer -> view<2xi32>
+    view.store %base64_row32, %sm_v[0] : i32, view<2xi32>
+    view.store %tot64_32, %sm_v[1] : i32, view<2xi32>
+    %c128_v = buffer.view %cnt128[%zero] : buffer -> view<1xi32>
+    %c64_v = buffer.view %cnt64[%zero] : buffer -> view<1xi32>
+    view.store %tot128_32, %c128_v[0] : i32, view<1xi32>
+    view.store %tot64_32, %c64_v[0] : i32, view<1xi32>
+  }
+  %info_view = buffer.view %tile_info[%zero] : buffer -> view<[%max_tiles]x2xi32>
+  %info64_view = buffer.view %tile_info64[%zero] : buffer -> view<128x2xi32>
+  %rowmap_rows = index.mul %max_tiles, %c128 : index
+  %rowmap_view = buffer.view %rowmap[%zero] : buffer -> view<[%rowmap_rows]xi32>
+  %pos_view = buffer.view %pos[%zero] : buffer -> view<[%assignments]xi32>
+  %base128_b = scalar.assume %base128_32 [range(%base128_32, 0, 65535)] : i32
+  %base128 = index.cast %base128_b : i32 to index
+  %b128_b = scalar.assume %b128_32 [range(%b128_32, 0, 65535)] : i32
+  %b128 = index.cast %b128_b : i32 to index
+  %cut_full32 = scalar.muli %full128, %c128_i32 : i32
+  %cut32 = scf.select %has64_b, %cut_full32, %count32 : i32
+  %cut_b = scalar.assume %cut32 [range(%cut32, 0, 2097152)] : i32
+  %cut = index.cast %cut_b : i32 to index
+  scf.for %j = [%c0 to %b128 step %c1] {
+    %tile_v = index.add %base128, %j : index
+    %tile = index.assume %tile_v [lt(%tile_v, %max_tiles)] : index
+    %first = index.mul %j, %c128 : index
+    %remaining = index.sub %cut, %first : index
+    %full = index.cmp uge, %remaining, %c128 : index
+    %rows = scf.select %full, %c128, %remaining : index
+    %rows32 = index.cast %rows : index to i32
+    view.store %lane32, %info_view[%tile, 0] : i32, view<[%max_tiles]x2xi32>
+    view.store %rows32, %info_view[%tile, 1] : i32, view<[%max_tiles]x2xi32>
+  }
+  %tot128_b = scalar.assume %tot128_32 [range(%tot128_32, 0, 65535)] : i32
+  %tot128 = index.cast %tot128_b : i32 to index
+  %unused128 = index.add %tot128, %lane : index
+  scf.for %u = [%unused128 to %max_tiles step %c256] {
+    %bu = index.assume %u [lt(%u, %max_tiles)] : index
+    view.store %minus_one, %info_view[%bu, 0] : i32, view<[%max_tiles]x2xi32>
+    view.store %c0_i32, %info_view[%bu, 1] : i32, view<[%max_tiles]x2xi32>
+  }
+  scf.if %has64_b {
+    %b64_b = scalar.assume %base64_32 [range(%base64_32, 0, 127)] : i32
+    %b64_idx = index.cast %b64_b : i32 to index
+    view.store %lane32, %info64_view[%b64_idx, 0] : i32, view<128x2xi32>
+    view.store %rem, %info64_view[%b64_idx, 1] : i32, view<128x2xi32>
+  }
+  %tot64_b = scalar.assume %tot64_32 [range(%tot64_32, 0, 128)] : i32
+  %tot64 = index.cast %tot64_b : i32 to index
+  %u64 = index.add %tot64, %lane : index
+  %u64_in = index.cmp ult, %u64, %cE : index
+  scf.if %u64_in {
+    %bu64 = index.assume %u64 [range(%u64, 0, 127)] : index
+    view.store %minus_one, %info64_view[%bu64, 0] : i32, view<128x2xi32>
+    view.store %c0_i32, %info64_view[%bu64, 1] : i32, view<128x2xi32>
+  }
+  %first128 = index.mul %base128, %c128 : index
+  %first128_32 = index.cast %first128 : index to i32
+  view.store %first128_32, %off128_view[%lane] : i32, view<256xi32>
+  %off64_rel32 = scalar.muli %base64_32, %c64_i32 : i32
+  %off64_32 = scalar.addi %base64_row32, %off64_rel32 : i32
+  view.store %off64_32, %off64_view[%lane] : i32, view<256xi32>
+  view.store %cut32, %cut_view[%lane] : i32, view<256xi32>
+  %used128_end = index.add %first128, %cut : index
+  %trows128 = index.mul %b128, %c128 : index
+  %end128 = index.add %first128, %trows128 : index
+  scf.for %r = [%used128_end to %end128 step %c1] {
+    %row = index.assume %r [range(%r, 0, 2097151), lt(%r, %rowmap_rows)] : index
+    view.store %minus_one, %rowmap_view[%row] : i32, view<[%rowmap_rows]xi32>
+  }
+  scf.if %has64_b {
+    %o64_b = scalar.assume %off64_32 [range(%off64_32, 0, 2097151)] : i32
+    %o64 = index.cast %o64_b : i32 to index
+    %rem_b = scalar.assume %rem [range(%rem, 0, 64)] : i32
+    %rem_idx = index.cast %rem_b : i32 to index
+    %u64_start = index.add %o64, %rem_idx : index
+    %u64_end = index.add %o64, %c64 : index
+    scf.for %r6 = [%u64_start to %u64_end step %c1] {
+      %row6 = index.assume %r6 [range(%r6, 0, 2097151), lt(%r6, %rowmap_rows)] : index
+      view.store %minus_one, %rowmap_view[%row6] : i32, view<[%rowmap_rows]xi32>
+    }
+  }
+  kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+  scf.for %a = [%lane to %assignments step %c256] {
+    %t_value = index.div %a, %cKU : index
+    %t = index.assume %t_value [lt(%t_value, %tokens)] : index
+    %s_value = index.rem %a, %cKU : index
+    %s = index.assume %s_value [range(%s_value, 0, 7)] : index
+    %id = view.load %ids_view[%t, %s] : view<[%tokens]x8xi32> -> i32
+    %low = scalar.maxsi %id, %c0_i32 : i32
+    %clamped = scalar.minsi %low, %cEm1 : i32
+    %bounded = scalar.assume %clamped [range(%clamped, 0, 127)] : i32
+    %e = index.cast %bounded : i32 to index
+    %live32p = view.load %token_info[%t, 2] : view<[%tokens]x4xi32> -> i32
+    %livep = scalar.cmpi ne, %live32p, %c0_i32 : i32
+    %ba = index.assume %a [lt(%a, %assignments)] : index
+    scf.if %livep {
+      %idx32 = view.atomic.rmw<addi> %c1_i32, %cursor_view[%e] {ordering = relaxed, scope = workgroup} : i32, view<256xi32> -> i32
+      %ecut = view.load %cut_view[%e] : view<256xi32> -> i32
+      %in128 = scalar.cmpi ult, %idx32, %ecut : i32
+      %o128_e = view.load %off128_view[%e] : view<256xi32> -> i32
+      %o64_e = view.load %off64_view[%e] : view<256xi32> -> i32
+      %r128 = scalar.addi %o128_e, %idx32 : i32
+      %idx_sub = scalar.subi %idx32, %ecut : i32
+      %r64 = scalar.addi %o64_e, %idx_sub : i32
+      %row32 = scf.select %in128, %r128, %r64 : i32
+      %row_bound = scalar.assume %row32 [range(%row32, 0, 2097151)] : i32
+      %row_value = index.cast %row_bound : i32 to index
+      %row = index.assume %row_value [lt(%row_value, %rowmap_rows)] : index
+      %a32 = index.cast %a : index to i32
+      view.store %a32, %rowmap_view[%row] : i32, view<[%rowmap_rows]xi32>
+      view.store %row32, %pos_view[%ba] : i32, view<[%assignments]xi32>
+    } else {
+      view.store %minus_one, %pos_view[%ba] : i32, view<[%assignments]xi32>
+    }
+  }
+  kernel.return
+}
+
+
+kernel.def export("g_moe_bucket_split256") @g_moe_bucket_split256(%tokens: index) {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%tokens_arg: index, %max_tiles_arg: index, %info: buffer, %ids: buffer, %tile_info256: buffer, %tile_info128: buffer, %tile_info64: buffer, %split_meta: buffer, %cnt256: buffer, %cnt128: buffer, %cnt64: buffer, %rowmap: buffer, %pos: buffer) {
+  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %max_tiles = index.assume %max_tiles_arg [range(%max_tiles_arg, 1, 65536)] : index
+  %lane_id = kernel.workitem.id<x> : index
+  %lane = index.assume %lane_id [range(%lane_id, 0, 255)] : index
+  %zero = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  %c128 = index.constant 128 : index
+  %c256 = index.constant 256 : index
+  %cKU = index.constant 8 : index
+  %c0_i32 = scalar.constant 0 : i32
+  %c1_i32 = scalar.constant 1 : i32
+  %c8_i32 = scalar.constant 8 : i32
+  %c64_i32 = scalar.constant 64 : i32
+  %c128_i32 = scalar.constant 128 : i32
+  %c192_i32 = scalar.constant 192 : i32
+  %c255_i32 = scalar.constant 255 : i32
+  %c256_i32 = scalar.constant 256 : i32
+  %minus_one = scalar.constant -1 : i32
+  %cEm1 = scalar.constant 127 : i32
+  %lane32 = index.cast %lane : index to i32
+  %assignments = index.mul %tokens, %cKU : index
+  %ids_view = buffer.view %ids[%zero] : buffer -> view<[%tokens]x8xi32>
+  %token_info = buffer.view %info[%zero] : buffer -> view<[%tokens]x4xi32>
+  %lds_bytes = index.constant 7168 : offset
+  %lds = buffer.alloca<workgroup> align(16) %lds_bytes : buffer

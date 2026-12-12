@@ -1,0 +1,77 @@
+kernel.def export("g_ink_moe_topk_lv") @g_ink_moe_topk_lv(%tokens: index) {
+  %c1 = index.constant 1 : index
+  %cE = index.constant 128 : index
+  kernel.launch.config workgroups(%tokens, %c1, %c1) workgroup_size(%cE, %c1, %c1) : index
+} launch(%tokens_arg: index, %use_dn_scale: i32, %logits: buffer, %bias: buffer, %dn_scale: buffer, %ids: buffer, %wts: buffer, %lv_info: buffer) {
+  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %tok_id = kernel.workgroup.id<x> : index
+  %tok = index.assume %tok_id [lt(%tok_id, %tokens)] : index
+  %lv_zero = index.constant 0 : offset
+  %lv_view = buffer.view %lv_info[%lv_zero] : buffer -> view<[%tokens]x4xi32>
+  %lv_word = view.load %lv_view[%tok, 2] : view<[%tokens]x4xi32> -> i32
+  %lv_dead = scalar.constant 0 : i32
+  %lv_live = scalar.cmpi ne, %lv_word, %lv_dead : i32
+  scf.if %lv_live {
+  %e_raw = kernel.workitem.id<x> : index
+  %e = index.assume %e_raw [range(%e_raw, 0, 127)] : index
+  %e32 = index.cast %e : index to i32
+  %zero = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %cKU = index.constant 8 : index
+  %c0_i32 = scalar.constant 0 : i32
+  %zero_f = scalar.constant 0.0 : f32
+  %removed = scalar.constant -3.40282347e+38 : f32
+  %big_id = scalar.constant 2147483647 : i32
+  %minus1 = scalar.constant -1 : i32
+  %lv = buffer.view %logits[%zero] : buffer -> view<[%tokens]x128xf32>
+  %bv = buffer.view %bias[%zero] : buffer -> view<128xf32>
+  %sv = buffer.view %dn_scale[%zero] : buffer -> view<128xf32>
+  %iv = buffer.view %ids[%zero] : buffer -> view<[%tokens]x8xi32>
+  %wv = buffer.view %wts[%zero] : buffer -> view<[%tokens]x8xf32>
+  %lgt = view.load %lv[%tok, %e] : view<[%tokens]x128xf32> -> f32
+  %bs = view.load %bv[%e] : view<128xf32> -> f32
+  %prob = scalar.logisticf<afn> %lgt : f32
+  %score0 = scalar.addf %prob, %bs : f32
+  %rest, %total, %my_w, %my_k = scf.for %round = [%c0 to %cKU step %c1](%sc = %score0 : f32, %sum = %zero_f : f32, %mw = %zero_f : f32, %mk = %minus1 : i32) -> (f32, f32, f32, i32) {
+    %best = kernel.workgroup.reduce<maxnumf> %sc : f32
+    %is_best = scalar.cmpf oeq, %sc, %best : f32
+    %cand = scf.select %is_best, %e32, %big_id : i32
+    %winner = kernel.workgroup.reduce<minsi> %cand : i32
+    %won = scalar.cmpi eq, %winner, %e32 : i32
+    %br = index.assume %round [range(%round, 0, 7)] : index
+    scf.if %won {
+      view.store %e32, %iv[%tok, %br] : i32, view<[%tokens]x8xi32>
+    }
+    %mine = scf.select %won, %prob, %zero_f : f32
+    %wp = kernel.workgroup.reduce<addf> %mine : f32
+    %r32 = index.cast %br : index to i32
+    %nmw = scf.select %won, %prob, %mw : f32
+    %nmk = scf.select %won, %r32, %mk : i32
+    %nsc = scf.select %won, %removed, %sc : f32
+    %nsum = scalar.addf %sum, %wp : f32
+    scf.yield %nsc, %nsum, %nmw, %nmk : f32, f32, f32, i32
+  }
+  %eps_n = scalar.constant 1e-20 : f32
+  %wsum = scalar.addf %total, %eps_n : f32
+  %writer = scalar.cmpi sge, %my_k, %c0_i32 : i32
+  scf.if %writer {
+    %kb = scalar.assume %my_k [range(%my_k, 0, 7)] : i32
+    %bk = index.cast %kb : i32 to index
+    %wn = scalar.divf %my_w, %wsum : f32
+    %sc_k = scalar.constant 8.0 : f32
+    %wns = scalar.mulf %wn, %sc_k : f32
+    %has_ds = scalar.cmpi ne, %use_dn_scale, %c0_i32 : i32
+    %wf = scf.if %has_ds -> (f32) {
+      %ds = view.load %sv[%e] : view<128xf32> -> f32
+      %wds = scalar.mulf %wns, %ds : f32
+      scf.yield %wds : f32
+    } else {
+      scf.yield %wns : f32
+    }
+    view.store %wf, %wv[%tok, %bk] : f32, view<[%tokens]x8xf32>
+  }
+  }
+  kernel.return
+}
+

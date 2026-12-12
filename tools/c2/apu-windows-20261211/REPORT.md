@@ -66,6 +66,9 @@ C2 trade are both **still pre-registered hypotheses** — this part's wave-instr
 mapping remains unmeasured (the loop_ctrl precedent shows a −13 % class can fail a 2.5 % bar),
 so neither the instruction axis nor the spin-vs-dispatch question moves this round.
 
+(Addendum below: the "13 %" figure was costed on `g_ink_attn_split_span`, which has 0 launch
+sites in the deployed program; the launched family's measured cut is −12.7 % site-weighted.)
+
 ## Actions taken on the box (complete list)
 
 Reads only: systemctl is-active, systemctl cat, /readyz, /v1/models, /v1/status,
@@ -104,3 +107,61 @@ Filed to pi-dispatch (all `loom-optimized`), each a read-back, not a remembered 
 
 Carried over, still open from `apu-night-20261210/REPORT.md`: `58e4d8f5-91cd-4548-8b51-97613e1e5dec`
 (loop_ctrl-par commits neither work/compile nor work/runs; records/compile.json hash swap).
+
+## Addendum (2026-12-11, investigation b5cd434f-91dd-4a1f-a3c3-c84b172043b4) — launched-family cost; window spec ↔ arm A/B package pair
+
+Filed from `docs/WALL-TIME-MODEL-20261211.md`: the "13 % bit-identical C1 cut" cited above was
+computed on `g_ink_attn_split_span`, which has **0 launch sites** in the deployed program
+(`tools/c2/c1-relbias-20261210/records/abi-wiring-20261211.json`). The actually-launched
+C1-modified family is `g_ink_attn_split_swa` (80 sites), `g_ink_attn_split_swa_span` (80),
+`g_ink_attn_split_span_q1/q2/q4` (32+16+16 = 64). It is now costed:
+
+**`tools/c2/c1-relbias-20261210/records/emulator-cost-launched-20261211.json`** — 8 shapes × 3
+bridge runs (gfx1151), all rc=0; HSACO sha256 re-verified against `work/hsaco-sums.json`
+(the binaries the L1 matrix ran). `wave_instructions` delta per kernel:
+
+| kernel | launch sites | short | long |
+|---|---:|---:|---:|
+| g_ink_attn_split_swa | 80 | −20.7 % | −22.3 % |
+| g_ink_attn_split_swa_span | 80 | −11.9 % | −11.9 % |
+| g_ink_attn_split_span_q1 | 32 | −4.3 % | −0.9 % |
+| g_ink_attn_split_span_q2 | 16 | — | −1.5 % |
+| g_ink_attn_split_span_q4 | 16 | — | −2.8 % |
+
+Site-weighted (long shapes, 80/80/32/16/16): **−12.7 %** of the launched family's
+instructions. Fixture context ≤ 2048 (the qN "long" shapes are pos 2000, not 192K); the true
+192K per-kernel fraction is bracketed by the measured short→long trends (split_swa
+increasing, swa_span stable, q1 decreasing). The old −13.05 % had the right order but the
+wrong kernel.
+
+**Window spec ↔ arm A/B package pair** (as pre-registered and as run):
+
+* Window (`records/pre-registration-20261211.json`; plan v2 `work/window/plan.json`):
+  4 rows × 192K decode (token band 191,500–192,000, max_tokens 256, T=1.0, context
+  capacity 196,608), 16 rounds per arm, 16 adjacent A-B pairs; PASS iff n≥16,
+  median(d)>0, median(d)/median(A) ≥ 2.5 % fixed floor, ≥13/16 pairs positive
+  (one-sided exact p=0.0106); suspect rounds (>25 % from the arm median) excluded;
+  gate `work/window/gate_c1.py` (sha `91223e5a…`), run via `work/handoff.sh`, which
+  restores production on every exit path.
+* Arm A (control): model `inkling-apu-pool64-d3-rebased`, deck
+  `~/loom-decks/inkling-apu-pool64-d3-rebased.json`, package
+  `~/models/Inkling-attnv2-pool64`, program sha `c8ab834bde52…` (== the deployed APU
+  `llm.loom`).
+* Arm B (treatment): model `inkling-apu-pool64-c1relbias`, deck
+  `~/loom-decks/inkling-apu-pool64-c1relbias.json` (derived from the d3-rebased production
+  deck so the treatment differs from arm A only in the program), package
+  `~/models/Inkling-attnv2-pool64-c1relbias`, program sha `bbdd8e01a197…`
+  (`variant.loom`).
+* The stale d0 registration of plan v1 (7dc06d5) was re-registered on 2026-12-11
+  (`records/pre-registration-20261211.json` reregistration block): the deck diff is name +
+  `draft_depth` 0→3 only, the program sha is unchanged, and the restore path now matches
+  live production. The dispatch-brief phrase "8K prefill + 128K decode 2x2" exists in no
+  repo file or pi-dispatch table; the operative spec is the decode-only plan above.
+
+**Effect on this report:** attribution changed, verdict did not. Under
+`docs/WALL-TIME-MODEL-20261211.md` the wave-instruction axis is rank-5 (guard-only, never a
+target) and the E45 deliverable-rate condition is unmet at 192K on gfx1151 (44 GB/s
+measured, latency pole binds), so the −12.7 % family cut is still expected to buy
+essentially no wall; the FAIL prediction (median(d)/median(A) ≈ +0.4 %, P(PASS) ≈ 0.15)
+stands. A PASS with ≥13/16 pairs would still falsify the predictor ordering and would
+still obligate the pre-committed qN-only attribution arm.

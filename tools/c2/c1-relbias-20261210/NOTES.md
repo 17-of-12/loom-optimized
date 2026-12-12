@@ -46,6 +46,7 @@ Site list (base.loom line numbers = the deployed program): `records/abi-wiring-2
 | **L1 bit-identity** (`work/check_l1.py`, 12 shapes: dense-p128/p2048, q1/q2/q4, span-4tok/far, swa-long/short, swa-span-long/short) | **OVERALL PASS — every output (pm/pl/po) EXACT, n_diff = 0 at every shape** |
 | **Resources** (compile reports, `work/hsaco/{base,variant}/*.json`) | vgpr down on every hoisted kernel: split 60→36, split_swa 56→24, split_span 144→72, swa_span 144→68, q1 82→81, q2 107→105, q4 176→172; **occupancy split_span/swa_span 10→16 waves/SIMD**; sgpr unchanged; the producers are tiny (36 / 5 vgpr) |
 | **Emulator** (`records/emulator-cost-20261211.json`, gfx1151, `wave_instructions` axis) | short (span-4tok): span kernel 504,096→438,312 (**−13.05 %**), producer +9,120, net −56,664 (−11.2 %); long (span-far, 2048 positions): 22,255,500→21,078,012 (**−5.29 %**), producer +154,944, net −1,022,544 (−4.6 %) |
+| **Emulator — launched family** (`records/emulator-cost-launched-20261211.json`, gfx1151, `wave_instructions`; 8 shapes × 3 runs, all rc=0; HSACO sha256 re-verified against `work/hsaco-sums.json`) | split_swa −20.7 %/−22.3 % (short/long), swa_span −11.9 %/−11.9 %, q1 −4.3 %/−0.9 %, q2 −1.5 %, q4 −2.8 %; **site-weighted (80/80/32/16/16, long shapes) −12.7 %**. This is the costed arm: the span-kernel row above has **0 launch sites** in the deployed program (`records/abi-wiring-20261211.json`) |
 
 The producer **pays for itself 7–8×** at both shapes: it costs 13.9 % / 13.2 % of
 the saving. Its cost scales with context depth (9,120 at near ctx → 154,944 at
@@ -56,6 +57,12 @@ Per token (measured, 4-token shapes): short net −14,166 wave-ins/token; long
 net −255,636 wave-ins/token. Per 16-position span page: short −56,664; long
 −8,014. The epoch-level net (48 producer launches vs 224 span-family launches per
 command) is exactly what the window measures — not modelled further here.
+
+Correction (2026-12-11): the span-kernel row above was the pre-launch proxy. The
+launched-family row is the costed arm; the per-token / per-span-page arithmetic in
+this section was computed on the span shapes and is not carried into the window
+prediction — the window is decode-only, and the wall model consumes the per-kernel
+fractions from `records/emulator-cost-launched-20261211.json`.
 
 ## The pre-registration (written before any arm-B data exists)
 
