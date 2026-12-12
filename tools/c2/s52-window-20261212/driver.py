@@ -418,6 +418,25 @@ def _servecorrectness_path(arm, sha):
     return os.path.join(RECORDS_DIR, "serve-correctness-%s-%s.json" % (arm, sha[:12]))
 
 
+def _latest_serve_correctness(arm, sha):
+    """The newest serve-correctness record dict on record for this arm+sha (the records/
+    dir is the same one the C0 auditor scans), or None if there is none."""
+    best = None
+    for path in sorted(glob.glob(os.path.join(RECORDS_DIR, "*.json"))):
+        try:
+            with open(path) as fh:
+                d = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, dict) or d.get("record_type") != "serve-correctness":
+            continue
+        if d.get("arm") != arm or (d.get("program_sha256") or "").lower() != sha.lower():
+            continue
+        if best is None or (d.get("utc") or "") > (best.get("utc") or ""):
+            best = d
+    return best
+
+
 def _write_serve_correctness(arm, sha, evidence):
     """The C0 artifact windowlib/verify_pre_registration.py reads. Every successful serve of
     an arm writes one (probe-only or not), so a rehearsed arm never goes back to
