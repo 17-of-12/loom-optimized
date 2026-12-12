@@ -1,0 +1,100 @@
+{
+  "schema": "expert-traffic.emulator.v1",
+  "kernel": "g_ink_moe_gu_nvfp4_w1_q8o_k2304_r4",
+  "device": "gfx1151 (rocjitsu emulator)",
+  "source_llvmir": "work/gu/gu_min.loom",
+  "llvmir_sha256": "e375fe4f80f63230546a75947c6c6fc897582f6725ac9062e4ab82f8adbe6078",
+  "hsaco": "work/gu/gu_min.hsaco",
+  "hsaco_sha256": "b3a09fa363810cdf63f92fde612d0020a6d4b4802fe0592e860b2da3e77944bc",
+  "hsaco_bytes": 13312,
+  "spec": "work/gu/spec.json",
+  "spec_sha256": "dfa3f11b3d97485cf07d116ae61cdbcf775439480d321293590f2307485f92e3",
+  "kernel_args": {
+    "n": 1152,
+    "tokens": 32,
+    "ids_rows": 32,
+    "x_rows": 32,
+    "w_experts": 32,
+    "expert_bytes": 2985984,
+    "x_row_bytes": 2880
+  },
+  "grid_workitems": [
+    8192,
+    36,
+    1
+  ],
+  "block": [
+    256,
+    1,
+    1
+  ],
+  "workgroups": 1152,
+  "runs": {
+    "1wg": {
+      "workgroups": 1,
+      "wave_instructions": 23648,
+      "mnemonics_per_wg": {
+        "ds_load_b32": 1,
+        "ds_store_b32": 32,
+        "global_load_b128": 40,
+        "global_load_b32": 40,
+        "global_load_b64": 320,
+        "global_load_u8": 320,
+        "global_store_b32": 2,
+        "global_store_b8": 1,
+        "s_load_b256": 8,
+        "s_load_b32": 24,
+        "s_load_b64": 8
+      }
+    },
+    "full_grid": {
+      "workgroups": 1152,
+      "wave_instructions": 27242496,
+      "mnemonics": {
+        "ds_load_b32": 1152,
+        "ds_store_b32": 36864,
+        "global_load_b128": 46080,
+        "global_load_b32": 46080,
+        "global_load_b64": 368640,
+        "global_load_u8": 368640,
+        "global_store_b32": 2304,
+        "global_store_b8": 1152,
+        "s_load_b256": 9216,
+        "s_load_b32": 27648,
+        "s_load_b64": 9216
+      }
+    }
+  },
+  "linearity_1wg_to_full": true,
+  "raw_exec_check": {
+    "model": {
+      "b64": 368640,
+      "u8": 368640,
+      "b128": 46080,
+      "b32": 46080
+    },
+    "measured": {
+      "b64": 368640,
+      "u8": 368640,
+      "b128": 46080,
+      "b32": 46080
+    },
+    "note": "b64/u8: 10 sites/iter (8 full-wave 32 lanes + 2 half-wave 16 lanes) x 4 iters x 8 waves x 1152 WG; b128/b32: 5 sites (4 full + 1 half-wave) x 8 waves x 1152 WG, x prologue only"
+  },
+  "per_wg_bytes": {
+    "w_data_b64": 73728,
+    "w_scale_u8": 9216,
+    "w_total": 82944,
+    "x_data_b128": 18432,
+    "x_scale_b32": 4608,
+    "x_total": 23040,
+    "ids_gus_sload": 64,
+    "kernel_arg_sload": 352,
+    "y_store": 40
+  },
+  "per_dispatch_bytes": {
+    "w_total": 95551488,
+    "x_total": 26542080
+  },
+  "derivation": "w: 32 row-pairs x 1152 rows x (2304 K 4-bit=1152 B + 144 e4m3 scale=144 B) x 2 sides = 32x2985984; lane pattern per row-side per iter: 4 slots x 32 lanes + 1 slot x 16 lanes = 144 lane-loads x 8 B; x row 2880 B (2304 B h16q + 576 B scales) reloaded by all 8 subgroups of the 36 row-group WGs"
+}

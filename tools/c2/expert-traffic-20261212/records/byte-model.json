@@ -1,0 +1,99 @@
+{
+  "schema": "expert-traffic.bytemodel.v1",
+  "step": "12 of 24 (2K decode window, 4 rows x top-8, %tokens=32)",
+  "term_ms": 23.499809,
+  "pair_bytes": {
+    "nvfp4": {
+      "gu_expert": 2985984,
+      "dn_expert": 1492992,
+      "pair": 4478976,
+      "layers": 44,
+      "note": "gu: 1152 rows x 2592 B (2 sides x (2304 K 4-bit=1152 B + 144 e4m3=144 B)); dn: 2304 rows x 648 B"
+    },
+    "q8": {
+      "gu_expert": 5640192,
+      "dn_expert": 2820096,
+      "pair": 8460288,
+      "layers": 4,
+      "note": "gu: 1152 rows x 2448 B x 2 halves (w,w2) (K=2304 int8 + 144 scale); dn: 2304 rows x 1224 B (K=1152 int8 + 72 scale)"
+    }
+  },
+  "x_row_bytes": {
+    "gu_input_h16q": 2880,
+    "gu_output": 1440
+  },
+  "per_dispatch_issued_bytes": {
+    "gu_nvfp4": {
+      "w": 95551488,
+      "x_reread": 26542080,
+      "ids_gus": 73728,
+      "args": 405504,
+      "total": 122572800
+    },
+    "dn_nvfp4": {
+      "w": 47775744,
+      "x_reread": 26542080,
+      "ids_args": 737280,
+      "total": 75055104
+    },
+    "gu_q8": {
+      "w": 90211200,
+      "x_reread": 53084160,
+      "total_est": 143295360,
+      "basis": "static IR (expert_bytes 5640192 x 32 pairs; x row 2880 B x 18432 WG); not emulated"
+    },
+    "dn_q8": {
+      "w": 90211200,
+      "x_reread": 53084160,
+      "total_est": 143295360,
+      "basis": "static IR (expert_bytes 2820096 x 32 pairs); not emulated"
+    }
+  },
+  "per_step_issued_bytes": {
+    "weights_nvfp4": 6306398208,
+    "weights_q8": 1082916864,
+    "weights_total": 7389315072,
+    "x_rereads": 2760376320,
+    "y_stores_est": 415236096,
+    "total_est": 9841990656
+  },
+  "x_distinct_per_step_bytes": 103680,
+  "dedup_variants_per_layer": {
+    "E": [
+      8,
+      12,
+      16,
+      20,
+      24,
+      28,
+      32
+    ],
+    "weights_gb": {
+      "8": 1.847,
+      "12": 2.771,
+      "16": 3.695,
+      "20": 4.618,
+      "24": 5.542,
+      "28": 6.466,
+      "32": 7.389
+    }
+  },
+  "roofline": {
+    "streaming_peak_gbs_measured": 228.0,
+    "streaming_peak_gbs_spec": 256.0,
+    "same_kernels_measured_elsewhere_gbs": "202-218 (loom-kb inkling2 long-context, gfx1151)"
+  },
+  "bounds": {
+    "upper_E32_weights_gb": 7.389,
+    "lower_E8_weights_gb": 1.847,
+    "time_constraint": "W + stores <= 23.499809 ms x 228 GB/s = 5.358 GB -> E <= 21 (E distinct experts/layer, stores ~0.48 GB)",
+    "ruling_out_E8": "W(E=8)=1.85 GB needs only ~9-11 ms at 200-228 GB/s (+~2-5 ms compute floor) << 23.5 ms; would require 79 GB/s effective (35% of peak) for these kernels, contradicting the 202-218 GB/s the same kernel family achieves on this device"
+  },
+  "estimate": {
+    "E_distinct_per_layer": "19-21",
+    "dram_gb_per_step": "4.4-5.3",
+    "effective_gbs": "185-225",
+    "frac_of_228_peak": "81-99%"
+  },
+  "verdict": "AT THE WALL: >= 100 GB/s, in fact ~80-100% of the measured 228 GB/s streaming peak. The 23.5 ms term is (within ~15%) the time to stream ~4.5-5.2 GB of expert weights. Levers: reduce bytes per expert (quant) or dedup experts across the 4 rows (E~20 of 32 slots => ~35-40% re-read of already-read experts); nothing to gain from bandwidth."
+}
