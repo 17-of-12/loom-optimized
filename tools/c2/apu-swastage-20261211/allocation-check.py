@@ -965,8 +965,76 @@ def _signatures(path: str) -> dict[str, str]:
 
 # ---------------------------------------------------------------- selftest
 
-def selftest() -> int:
-    """Positive control + negative controls, each mutating exactly one thing."""
+def synthetic_drift_control(label: str, text: str) -> bool:
+    """The self-contained negative control for the ABI drift detector.
+
+    Take the text, insert one extra argument into one kernel's launch(...) list at
+    the definition only, and require the checker to FAIL with ABI_DRIFT while the
+    unmodified text PASSes. No historic artefact is ever read: callers pass either
+    the built-in base program (tree-independent) or, e.g., the deployed pin's own
+    text. On a real program the target is the first kernel with a same-name binding
+    at an interior index k (1 <= k <= len(args)-2): the insertion at position 1
+    shifts that parameter, and it stays inside the window the drift check examines
+    (positions < min(args, abi_params)) — a binding only at index 0 or the last
+    position would not be examined, so the control would prove nothing.
+    """
+    base_res = Program(label + " (unmodified)", text).analyze()
+    if base_res["result"] != "PASS":
+        print(f"[BAD] {label}: unmodified text is {base_res['result']} — the drift "
+              f"control needs a clean base, else the FAIL proves nothing about the "
+              f"insertion")
+        return False
+    prog = Program(label, text)
+    by_name = {d.name: d for d in prog.definitions}
+    mutated = None
+    target_name, line_no = None, None
+    for d in prog.definitions:
+        if d.kind != "kernel" or len(d.abi_params) < 2:
+            continue
+        sites = [s for e in prog.definitions for s in e.launches
+                 if by_name.get(norm_ref(s["kernel"])) is d]
+        if not sites:
+            continue
+        j, _abi = prog._find_kernel_abi(d.start - 1)
+        if j is None or not re.search(r"launch\s*\(\s*[^,]+,\s*", prog.lines[j]):
+            continue
+        for s in sites:
+            na = len(s["args"])
+            if not any(k < len(d.abi_params) and s["args"][k] == d.abi_params[k][0]
+                       for k in range(1, na - 1)):
+                continue
+            line = prog.lines[j]
+            m = re.search(r"(launch\s*\(\s*[^,]+,\s*)", line)
+            if not m:
+                continue
+            lines = prog.lines[:]
+            lines[j] = line[:m.end(1)] + "%abi_probe: buffer, " + line[m.end(1):]
+            mutated, target_name, line_no = "\n".join(lines), d.name, j
+            break
+        if mutated is not None:
+            break
+    if mutated is None:
+        print(f"[BAD] {label}: no kernel with an interior same-name binding — the "
+              f"control cannot prove ABI_DRIFT on this text")
+        return False
+    mut_res = Program(label + " (definition-only launch-list insertion)", mutated).analyze()
+    codes = sorted({f["code"] for f in mut_res["findings"]})
+    n_drift = sum(1 for f in mut_res["findings"] if f["code"] == "ABI_DRIFT")
+    good = mut_res["result"] == "FAIL" and "ABI_DRIFT" in codes
+    print(f"[{'ok' if good else 'BAD'}] {label}: unmodified PASS; insertion into "
+          f"@{target_name} line {line_no + 1} -> {mut_res['result']} "
+          f"({','.join(codes) if codes else '-'}) with ABI_DRIFT x{n_drift}")
+    return good
+
+
+def selftest(program_path: str | None = None) -> int:
+    """Positive control + negative controls, each mutating exactly one thing.
+
+    With program_path, the synthetic ABI-drift control also runs on that
+    program's own text (the gate passes the deployed pin); without it the
+    control runs on the built-in base program only, so a bare selftest never
+    depends on an artefact outside this tree.
+    """
     base = """
 kernel.def export("k_demo") @k_demo(%tokens: index) {
   %c1 = index.constant 1 : index
@@ -1150,6 +1218,14 @@ command.def public target(@device) @x() launch(%tokens: buffer, %arena: buffer) 
     big = program_ok.replace("range(%p, 16, 1024)", "range(%p, 16, 1048576)")
     storage_case("NEGATIVE: arena smaller than the program's span", small, big, "FAIL")
 
+    # synthetic ABI-drift control: definition-only launch-list insertion must FAIL
+    # with ABI_DRIFT while the unmodified text PASSes — the C1 arm's exact defect,
+    # reproducible without the historic artefact (which is not in any tree).
+    ok = synthetic_drift_control("built-in base program", base) and ok
+    if program_path:
+        text = open(program_path, encoding="utf-8", errors="replace").read()
+        ok = synthetic_drift_control(program_path, text) and ok
+
     print("SELFTEST", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -1180,11 +1256,13 @@ def main(argv: list[str]) -> int:
                              "evaluate builder-style storage sizes")
     ap.add_argument("--out", help="write the full report as JSON")
     ap.add_argument("--max-print", dest="max_print", type=int, default=60)
-    ap.add_argument("--selftest", action="store_true", help="run the built-in controls")
+    ap.add_argument("--selftest", nargs="?", const="", default=None, metavar="PROGRAM",
+                    help="run the built-in controls; with PROGRAM, the synthetic "
+                         "ABI-drift control also runs on that program's text")
     a = ap.parse_args(argv)
 
-    if a.selftest:
-        return selftest()
+    if a.selftest is not None:
+        return selftest(a.selftest or None)
 
     seeds = {"pool": a.pool, "maximum": a.maximum, "rows": a.rows,
              "span_capacity": a.span_capacity, "context": a.context, "pins": a.pins,
