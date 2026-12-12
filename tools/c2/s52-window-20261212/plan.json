@@ -1,0 +1,190 @@
+{
+  "note": "Pre-registered protocol for s52-window-20261212 (the S52 LDS-staging restore window). Committed before the first measured round; PLAN.md is the prose pre-registration and this file holds the machine-readable values driver.py and analyze.py read. No measured round exists in this window yet: the treatment program is authored by a sibling lane (tools/c2/s52-restore-20261212/patched.llm) and arms.B is parameterised + fail-closed until it lands.",
+  "window": "s52-window-20261212",
+  "plan_version": 1,
+  "created_utc": "2026-12-12T00:00:00Z",
+  "host": "strix-play",
+  "service": {
+    "unit": "loom-serve-apu.service",
+    "guard_unit": "loom-pool-guard-apu.service",
+    "url": "http://127.0.0.1:8402",
+    "ready_route": "/readyz",
+    "device": "amdgpu://id/000000e200000080ae8bb2b429a187f4",
+    "pool_backing": "elastic",
+    "parameter_idle_ms": 0,
+    "memory_bytes": "64gib",
+    "device_profiling_forbidden": true,
+    "production_deck": "$HOME/loom-decks/inkling-apu-pool64-d3-rebased.json",
+    "production_deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+    "production_model": "inkling-apu-pool64-d3-rebased",
+    "production_package": "$HOME/models/Inkling-attnv2-pool64",
+    "production_program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "restore_command": "bash $HOME/s52-window-20261212/serve_deck.sh $HOME/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib s52-restore"
+  },
+  "arms": {
+    "A": {
+      "label": "control (the deployed APU program, attention family q1/q2/q4, all LDS 0)",
+      "model": "inkling-apu-pool64-d3-rebased",
+      "deck": "$HOME/loom-decks/inkling-apu-pool64-d3-rebased.json",
+      "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+      "package": "$HOME/models/Inkling-attnv2-pool64",
+      "program": "$HOME/models/Inkling-attnv2-pool64/program/llm.loom",
+      "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+      "program_bytes": 8017381,
+      "model_json_sha256": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411",
+      "tokenizer_sha256": "440cd8cf3b7f6ba2dcd37e710aa2880e2a306306b2af2f075703177d84c2c8be",
+      "storage_sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+      "control_sha256": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+      "deck_sha256_note": "read back from the live unit's own --model path at preflight and in every round record; this file never substitutes for the read-back"
+    },
+    "B": {
+      "label": "treatment (arm A's program with the S52 LDS staging re-applied to g_ink_attn_split_span_q1)",
+      "status": "PUBLISHED-UNSTAGED",
+      "parametrised": true,
+      "program_repo": "tools/c2/s52-restore-20261212/patched.llm",
+      "sha_source": "tools/c2/s52-restore-20261212/SHA256SUMS",
+      "program_sha256": "bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501",
+      "sha_resolution_order": [
+        "cli --arm-b-sha",
+        "env S52_ARM_B_SHA",
+        "arms.B.program_sha256",
+        "sha_source"
+      ],
+      "box_program": "$HOME/models/Inkling-attnv2-pool64-s52q1lds/program/llm.loom",
+      "box_package": "$HOME/models/Inkling-attnv2-pool64-s52q1lds",
+      "deck": "$HOME/loom-decks/inkling-apu-pool64-s52q1lds.json",
+      "model": "inkling-apu-pool64-s52q1lds",
+      "fail_closed": "serve/measure on arm B refuses (exit 1, rec=refusal) unless the sha resolves, the file at box_program hashes to it, the non-program artifacts are sha-identical to arm A (G3 pool neutrality), and a PASSING serve-correctness record for that exact sha exists (C0, windowlib/verify_pre_registration.py)",
+      "program_bytes": 8018501,
+      "sha_recorded_in": [
+        "tools/c2/s52-restore-20261212/l2/plan.json arms.B.program_sha256 (sibling lane, branch s52/restore-20261212)",
+        "sha256 of tools/c2/s52-restore-20261212/patched.llm, computed 2026-12-12 in this worktree (identical)",
+        "tools/c2/s52-restore-20261212/SHA256SUMS (not written by the sibling yet; the resolution order still checks it first)"
+      ],
+      "stage_status": "the sibling authored the program in its worktree; the package and deck are not staged on strix-play yet (checked 2026-12-12: ~/models/Inkling-attnv2-pool64-s52q1lds and ~/loom-decks/inkling-apu-pool64-s52q1lds.json absent), so arm B still refuses to serve until they are staged and a C0 serve-correctness record exists"
+    }
+  },
+  "measurement": {
+    "rows": 4,
+    "series": {
+      "S1": {
+        "role": "decision",
+        "shape": "4 x 192K decode (the shape apu-profile-20261212 traced: 4 rows, the four fitted 191,996-token prompts, max_tokens 256)",
+        "pairs_required": 16,
+        "prompts": "prompts-4x192k.json",
+        "prompts_sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+        "max_tokens": 256,
+        "temperature": 1.0,
+        "row_value": "decode_ms_tok = 1000 * gen_s / usage.completion_tokens (first-to-last content chunk); round value = median of the 4 rows; re-derived by analyze.py from rows[], never trusted from the record",
+        "per_row": {
+          "ok_must_be": true,
+          "finish_allowed": [
+            "stop",
+            "length"
+          ],
+          "cached_min": 180000,
+          "ttft_max_s": 600,
+          "completion_min": 1
+        },
+        "per_round": {
+          "wall_max_s": 900,
+          "process_timeout_s": 900
+        },
+        "schedule": "strict adjacency: pair i = round A_i immediately followed by round B_i, each behind its own serve; 16 pairs back-to-back, round gap 10 s, no arm block longer than one round",
+        "budget_minutes": 240,
+        "max_rejected_rounds_per_arm": 2
+      },
+      "S2": {
+        "role": "sign-agreement (advisory; never the decision statistic)",
+        "shape": "short-context single-row decode: the pinned 2k prompt, max_tokens 256",
+        "pairs_required": 1,
+        "pairs_max": 4,
+        "prompts": "shortprompts.json",
+        "prompts_sha256": "5cfb58ec3c60bd3ddad9ef12385d54df416573b2d6eaa80ff6db416339e40fa9",
+        "max_tokens": 256,
+        "temperature": 1.0,
+        "per_row": {
+          "ok_must_be": true,
+          "finish_allowed": [
+            "stop",
+            "length"
+          ],
+          "completion_min": 1
+        },
+        "per_round": {
+          "wall_max_s": 900,
+          "process_timeout_s": 900
+        },
+        "schedule": "fired after the S1 block and only when arm B exists; each short pair is served A-side then B-side, exactly like an S1 pair",
+        "rule": "the window requires sign(S2) == sign(S1) for CONFIRMED; a disagreement is reported as SIGN-DIVERGENCE and downgrades the verdict to an investigation, it does not void the S1 measurement"
+      }
+    },
+    "gap_s": 10,
+    "context_capacity": 196608
+  },
+  "statistic": {
+    "script": "analyze.py (the only interpreter of data/records.jsonl; the driver measures and records, it never verdicts)",
+    "d_i": "d_i = value(A_i) - value(B_i) over pairs whose two rounds are both valid",
+    "P1_size": "median(d) > 0 AND median(d) / median(value(A)) >= bar",
+    "P2_sign": "count(d_i > 0) >= k(n); k(16) = 13 (exact one-sided binomial p = 0.0106); for n > 16 the smallest k with P(X >= k | n, 0.5) <= 0.01; ties count neither way",
+    "bar": {
+      "default": 0.05,
+      "adjustment_rule": "the apu-spanl1-lds-20261203 rule: if arm A's own within-arm MAD/median > 0.025 the bar rises to min(0.10, max(0.05, 2 * mad_ratio)); it is only re-derivable from >= 16 valid arm-A rounds, so in this window's strict-adjacency schedule the default 0.05 stands unless work/bar-decision.json is written and committed before pair 9's B round"
+    },
+    "verdict_scheme": "prereg-v2",
+    "verdicts": "PENDING (no S1 pairs) | INSUFFICIENT (0 < n < 16) | FAIL-GATES (a G1-G4 gate fails) | NULL (|median gain| < 2.5 %, falsifier a) | NO-SIGN (sign < k, falsifier c) | OUT-OF-BAND (median outside the band, falsifier b) | CONFIRMED",
+    "port_of": "the statistic functions are ported verbatim from tools/c2/apu-spanl1-lds-20261203/gate_spanl1.py (median, binom_sf, k_for, recompute_round_value, the bar rule); analyze.py --selftest runs them on that window's records and must reproduce its published RESULT and verdict PASS \u2014 the anti-inversion proof"
+  },
+  "prediction": {
+    "statement": "restoring the S52 LDS staging on q1 removes 15.0-28.0 % of the 4 x 192K decode wall; point prediction -19.1 % (trace-derived) with the row-15 measurement -24.2 % as the second anchor",
+    "band_pct": [
+      15.0,
+      28.0
+    ],
+    "derivation": {
+      "trace": "apu-profile-20261212: g_ink_attn_split_span_q1 = 94.78 ms of the 138.05 ms step (68.66 %), moving 12.58 GB at 132.75 GB/s (72 % of the 184 GB/s hot rate, 51.9 % of the 256 GB/s model rate)",
+      "q1_at_184GBps": "12.58 GB / 184 GB/s = 68.37 ms -> step 111.64 ms -> -19.1 % on the step (the s52-audit figure: -27.9 % on the kernel, 1.24x on the step)",
+      "q1_at_256GBps": "12.58 GB / 256 GB/s = 49.14 ms -> step 92.41 ms -> -33.1 % (physical ceiling if the staging alone closed the whole gap)",
+      "row15": "lean-kernel ledger row 15 (2026-12-05): the same lever on the pre-rebase lineage measured -24.2 % wall, 16/16 paired, p = 1.5e-05",
+      "floor": "15.0 % = the trace figure (19.1 %) with the lever firing at 78 % of the modelled gain; still 6x the 2.5 % within-session noise floor",
+      "ceiling": "28.0 % = above both predictions, below the 33.1 % physical ceiling; above it the pairing or the model is wrong, not the lever over-delivering"
+    }
+  },
+  "falsifiers": {
+    "a_null": "|median gain| < 2.5 % -> NULL: the effect is inside the within-session repeatability band (AGENTS trap 21), the prediction is falsified",
+    "b_band": "median gain outside [15.0 %, 28.0 %] -> OUT-OF-BAND: the direction may hold but the magnitude model is falsified",
+    "c_sign": "count(d_i > 0) < k(16) = 13 of 16 -> NO-SIGN: the direction is not established at p <= 0.01",
+    "d_gates": "any G1-G4 gate failing -> FAIL-GATES (no measurement verdict is issued)",
+    "e_s2": "sign(S2) != sign(S1) -> SIGN-DIVERGENCE (advisory downgrade, see series S2)"
+  },
+  "gates": {
+    "G1_SHA": "program sha read-back per round: every round record carries the sha256 read from the live unit's own --model deck -> package -> program/llm.loom, and it equals that round's arm pin (plus deck sha256 and memory_bytes 64gib); a round without a matching read-back is recorded invalid and never counted",
+    "G2_PAIRING": "pairing: 16 pairs, each pair index carrying exactly one valid A round and one valid B round written by the same pair transaction; no duplicate pair index, no orphan arm round; >= 16 required",
+    "G3_POOL": "pool: every round record carries pool_before/pool_after; arm B's committed bytes at every S1 round within +/- 5 % of arm A's (the S52 lever changes LDS usage inside a kernel, not the pool allocation), the pool limit is 64 GiB in every record, and the arm-B package's storage.loom is sha-identical to arm A's",
+    "G4_RESTORE": "restore: a rec=restore + rec=verify-live pair exists after the last measured round (and after the abort test), reading back program sha c8ab834b... through the production deck, /v1/models non-empty, one real completion, both units active, /dev/kfd held only by the unit's MainPID; the EXIT trap produces the same evidence on every exit path",
+    "precommit": "PRECOMMIT.json anchors the protocol commit; every record must postdate its precommit_committed_utc (the two-step pre-registration of apu-spanl1-deploy-20261205)"
+  },
+  "rehearsal": {
+    "contract": "docs/WINDOW-LOAD-REHEARSAL.md C0/C1/C2/C3 + tools/serve_deck.sh --probe-only",
+    "poller": "windowlib/registration_poll.py (the one shared implementation; staged from tools/c2/windowlib/, never re-implemented)",
+    "c0_auditor": "windowlib/verify_pre_registration.py (run by the driver before serving arm B; NEVER-PROBED/KNOWN-NOT-SERVABLE refuse)",
+    "performed_2026-12-12": "arm A served twice (the variant did not exist yet): serve --what A --probe-only in the measured tree plus the abort-test tree; records in records/",
+    "abort_test": "driver.py --abort-test in $HOME/s52-window-20261212-abort: serve, then exit the run before any measured round, proving the EXIT trap restores and verifies (trap 46: a GPU fault is a STOP with no retry, so the restore path is proven before it is needed)"
+  },
+  "restore": {
+    "deck": "$HOME/loom-decks/inkling-apu-pool64-d3-rebased.json",
+    "model": "inkling-apu-pool64-d3-rebased",
+    "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "capture_first": "the driver copies /etc/systemd/system/loom-serve-apu.service and loom-pool-guard-apu.service to data/restore/ before touching them (the hard fallback if serve_deck.sh's own restore does not verify)",
+    "checks": [
+      "program sha c8ab834b... read back from the production deck -> package path",
+      "deck path is the production deck",
+      "registration ready, 0 compile errors, readyz 200",
+      "/v1/models lists inkling-apu-pool64-d3-rebased",
+      "loom-serve-apu and loom-pool-guard-apu both active",
+      "/dev/kfd held only by the serve unit's MainPID",
+      "one real completion (17 x 23 -> 391)",
+      "dmesg fault-line count <= the captured baseline (trap 46: a new GPU fault line is a STOP, never a retry)"
+    ]
+  }
+}
