@@ -1,7 +1,8 @@
 # apu-swa1p-20261212 — 1-page SWA LDS staging (bench7)
 
-L1 owner: **L1** (APU bench), dispatched 2026-12-12. Branch `bench7/swa1p-20261212` at
-`62941c634c282a90082a4ecd7714f617f3aabbef` (worktree `/home/austinsr/wt/bench7`).
+L1 owner: **L1** (APU bench), dispatched 2026-12-12. Branch `bench7/swa1p-20261212` forked from
+`main@56d06ed51a11d2b5fe3ae7cd4eba7324ab0a5492` (worktree `/home/austinsr/wt/bench7`); this
+lane's commit is `b3fc8f3` (this file) plus the window commits that follow.
 
 This lane executes `tools/c2/swa-lds-staging-20261211/HANDOFF.md`: the 8-page build spent L1 and
 the compile gate but not the window, and the handoff specifies the **1-page / 4,608 B rebuild** —
