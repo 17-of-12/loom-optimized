@@ -51,6 +51,9 @@ $SSH "mkdir -p $HOSTDIR/windowlib"
 scp -q "$SHARED_WINDOWLIB" austinsr@192.168.6.143:$HOSTDIR/windowlib/registration_poll.py
 $SSH "chmod +x $HOSTDIR/serve_deck.sh $HOSTDIR/windowlib/registration_poll.py"
 $SSH "sha256sum $HOSTDIR/serve_deck.sh $HOSTDIR/windowlib/registration_poll.py"
+# fail closed: a staged copy without the shared flock is a pre-lock fork (docs/50 row 116)
+$SSH "grep -q 'flock -n 9' $HOSTDIR/serve_deck.sh" || { echo "FATAL: staged serve_deck.sh has no shared lock"; exit 1; }
+$SSH "test -f $HOSTDIR/windowlib/registration_poll.py" || { echo "FATAL: staged windowlib/registration_poll.py missing"; exit 1; }
 $SSH "ls -la $HOSTDIR && sha256sum $HOSTDIR/plan.json $HOSTDIR/gate_c1.py $HOSTDIR/spanwin_c1.py"
 
 echo "== 3. arm B package: production package + one swapped program file"
