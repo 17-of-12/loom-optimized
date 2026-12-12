@@ -1,0 +1,25 @@
+{
+ "campaign": "tools/c2/c2-register-20261211",
+ "part": "G3 pool-neutrality: the pool arithmetic arm-B leaves untouched",
+ "date": "2026-12-11",
+ "claim": "arm-B is pool-neutral: the same pool arg that production serves today (3,355,440 at the 64gib shape) applies to arm-B unchanged, so G3 compares arm-B pool GiB against the arm-A baseline measured at the same shape.",
+ "evidence": {
+  "assume_range_unchanged": {
+   "fact": "every line containing 4194304 is identical between base c8ab834b and arm-B (13 lines each; normalized multiset diff empty)",
+   "document": "docs/APU-POOL-CEILING-REVISIT-20261206.md: the bound is range(%pool_arg, 16, 4194304) at the registration-gating sites; 4,194,304 positions x 16,384 B = exactly 64 GiB; the cap is the program's own 2^22 assumption (raised from 2^21 on 2026-12-03), not a host limit (121.6 GiB RAM, 124.5 GiB GTT)"
+  },
+  "storage_unchanged": {
+   "fact": "box storage.loom sha256 5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f (stock fp8kv) is served by arm-B unchanged; @llm_storage is the sole producer of the persistent arena",
+   "arena_at_production_shape": "pool 3,355,440 -> pool_bytes 54,975,528,960 (16 planes x 1,024 B); 4 rows x row_stride 174,260,736 = 697,042,944 private; arena_bytes = 55,672,571,904 (51.85 GiB) — every input unchanged by arm-B, so the arena span is identical to production"
+  },
+  "materializer_budget_inputs_unchanged": {
+   "fact": "the partA TARGET/059 probe (tools/c2/apu-bench-20261210/records/partA-divisor.json, cell p8-64) proved the materialized pool arg is 3,355,440 at --memory_bytes 64gib with the production package (program c8ab834b, storage 5133094f, deck rows 4 / context 196608 / draft_depth 3); the budget depends on the persistent geometry (rows, context, pool plane math, drafter planes 2 x pool x 2,048 B) — none of which arm-B changes",
+   "drafting": "deck-3 (drafting=1) drafter allocations scale with pool inside @llm_storage (unchanged function); arm-B touches no @llm_dflash_* command (identical allocation sets, verified in records/allocation-check.json)"
+  },
+  "command_scratch_is_not_pool": {
+   "fact": "the only allocation delta is the plain->init conversion of the pre-existing dead %cnt256 command-scratch allocation (same size 256 B, same align 256, per-execution, not part of the persistent cache arena); base usage verified: the %cnt256 command values are allocated but passed to zero kernel.launch sites (grep: only the two alloca lines; the other two %cnt256 occurrences are a kernel-parameter of the removed dead def g_moe_bucket_split256)"
+  }
+ },
+ "conclusion": "no new persistent buffer, no storage change, no assume-range change, no deck change => the materializer computes the same pool arg for arm-B; the window-lane pool check (G3) re-confirms it at /v1/status rather than re-measuring a ceiling",
+ "residual": "if the materializer's budget model counted per-launch workgroup scratch or dead defs into the package budget (it does not, per the partA probe's arithmetic on the identical program shape), the pool arg would shift — the G3 identical-pool-GiB gate catches any such shift before speed measurement"
+}

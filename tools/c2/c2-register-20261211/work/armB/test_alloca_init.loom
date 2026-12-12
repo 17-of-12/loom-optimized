@@ -1,0 +1,23 @@
+target.decl @device
+// C2 arm-B build probe (v3): 256-byte zero payload, same size/align as base %cnt256.
+config.decl @tt : %value: index where [range(%value, 1, 8192)]
+
+kernel.def export("g_probe") @g_probe(%tt: index) {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%v: buffer) {
+  %zero = index.constant 0 : offset
+  %view = buffer.view %v[%zero] : buffer -> view<64xi32>
+  %x = view.load %view[0] : view<64xi32> -> i32
+  view.store %x, %view[0] : i32, view<64xi32>
+  kernel.return
+}
+
+command.def public target(@device) @probe() launch(%arena: buffer) {
+  %tt = config.get @tt : index
+  %c1 = index.constant 1 : index
+  %cnt = buffer.alloca.init<global> align(256) bytes("00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000") : buffer
+  kernel.launch @g_probe[%c1](%cnt) : [index](buffer)
+  command.return
+}

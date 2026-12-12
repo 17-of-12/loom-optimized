@@ -1,0 +1,47 @@
+{
+ "campaign": "tools/c2/c2-register-20261211",
+ "part": "trap 52 / docs-50 row 109 allocation check: arm-B vs production c8ab834b",
+ "date": "2026-12-11",
+ "method": {
+  "per_command_scratch": "brace-matched command bodies in both programs; every buffer.alloca / buffer.alloca.init classified by (space, align, size operand, init/plain); multisets compared per command",
+  "persistent_storage": "box storage.loom sha read back; @llm_storage arithmetic evaluated at the production shape (rows 4, context 196608, pool 3355440, pins 0, drafting 1, span_capacity 8192)",
+  "per_launch_scratch": "in-kernel allocas of the replaced kernels vs the merged kernel",
+  "assume_set": "all lines containing 4194304 in base vs arm-B, normalized multiset diff"
+ },
+ "per_command_scratch_diff": {
+  "@llm_prep_q8_0g_q4_0s": "IDENTICAL (0 allocas)",
+  "@llm_advance": "84 allocas both; exactly one line differs: ('global', 256, '%count_size', 'plain') base=5 armB=4 and ('global', 256, bytes-payload, 'init') armB=1 — the pre-existing dead %cnt256 allocation converted plain->init, same size operand, same space, same alignment. No allocation added, removed, or resized.",
+  "@llm_verify": "90 allocas both; the same single plain->init conversion of the dead %cnt256 allocation",
+  "@llm_dflash_warm": "IDENTICAL (7 allocas)",
+  "@llm_dflash_propose": "IDENTICAL (36 allocas)",
+  "@llm_prep_f32e_bf16c": "IDENTICAL (0 allocas)",
+  "conclusion": "per-execution command-scratch allocation sets are unchanged in count, sizes, and alignments; the only delta is the initialization mechanism of an allocation that already existed and was already dead"
+ },
+ "persistent_storage": {
+  "storage_loom_sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+  "identity": "stock fp8kv storage (docs/KVINT8-APU-AB.md, docs/APU-KVINT8-CLEAN-20261202.md: 5133094f); arm-B serves this file unchanged",
+  "arena_at_production_shape": {
+   "row_stride": 174260736,
+   "private_4_rows": 697042944,
+   "pool_bytes_16_planes": 54975528960,
+   "arena_bytes": 55672571904,
+   "note": "arena_bytes = private_origin + private, exactly the value recorded as allocation 1 by @llm_storage; arm-B changes none of the inputs (rows, context, pool, pins, drafting, span_capacity), so the arena span is identical to production"
+  }
+ },
+ "per_launch_scratch": {
+  "g_ink_moe_topk_lv": "no in-kernel allocas (base line 107059)",
+  "g_moe_bucket_split128i": "one workgroup alloc: %lds_bytes = 5120, align 16 (base line 65701-65702)",
+  "g_moe_route_bucket_split128i": "one workgroup alloc: %lds_bytes = 5120, align 16 (merged file line 79-80) — identical to the bucket it replaces; no global scratch in either",
+  "conclusion": "per-launch scratch footprint of the merged kernel equals the bucket kernel's and is strictly less than the two-kernel pair's; peak concurrent scratch cannot grow, and the pair runs as one launch instead of two"
+ },
+ "assume_set": {
+  "base_lines_with_4194304": 13,
+  "armB_lines_with_4194304": 13,
+  "normalized_multiset_diff": "empty (ASSUME SET IDENTICAL)",
+  "note": "the five registration-gating range(%pool_arg, 16, 4194304) sites documented in docs/APU-POOL-CEILING-REVISIT-20261206.md are among them; arm-B touches none"
+ },
+ "residual_risk_and_backstop": {
+  "risk": "the only unproven runtime behavior is the per-command-execution re-initialization of an alloca.init<global> buffer (SDK 0.3.0 docs: 'other spaces initialize independently per invocation'; the op itself is proven parseable and codegenable by the box-SDK probe at work/armB/test_alloca_init.loom). If a future SDK changed that semantic, cnt_done could be non-zero on a later command execution and S1 routing would corrupt — but cnt_done is self-reset to 0 at the end of every merged-kernel run, and the window lane runs a no-drafting smoke before any measurement, so a corruption would surface immediately, before any number is recorded.",
+  "backstop": "window-lane step 1b serve probe (register + smoke completion + journal clean) precedes the pool test and every cell; the C1 trap-52 failure mode (mismatched program/storage pair wedging the iGPU) is excluded because storage.loom is the stock 5133094f file, byte-identical to what the unit serves today"
+ }
+}

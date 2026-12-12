@@ -1,0 +1,63 @@
+{
+ "campaign": "tools/c2/c2-register-20261211",
+ "part": "arm-B APU program build (c8ab834b base + merged route kernel)",
+ "date": "2026-12-11",
+ "host": "repo host (no APU access this lane; build + static verification only; runtime verification is the window lane)",
+ "base": {
+  "file": "/home/user/projects/inkling/tmp/reproduce/apu/llm.loom",
+  "sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+  "identity": "production APU program of package Inkling-attnv2-pool64 (records/partA-divisor.json cell p8-64); 110227 lines",
+  "sha_reverified_at_build": true
+ },
+ "inputs": {
+  "merged_kernel": {
+   "file": "tools/c2/c2-route-20261210/work/g_moe_route_bucket_split128i.loom",
+   "sha256": "8b9a7cbaaa1e129183783d880a07cf8305e4a56e0472d0b1c92bad96237262c2",
+   "verification": "c2-route L1 bridge: 5/5 PASS both amdgpu:gfx1151 and amdgpu:gfx1201, SDK 0.3.0; merged topk (S0, grid [tokens], 128 thr) + bucket split128i (S1, grid [ceil(max_tiles,1)], 256 thr) + S2/S3 combine/dn; cnt_done i32 in scratch, self-reset at end of each run; lv_info optional"
+  },
+  "dead_defs_census": {
+   "file": "tools/c2/c2-route-20261210/work/defs_census.json",
+   "source": "loom-kernel-diff.py --json A=A census of the production program; 14 dead-MoE defs, zero launch sites each"
+  }
+ },
+ "surgery": {
+  "a_pair_sites": {
+   "rule": "each of the 96 live gemm-branch pair sites (48 in @llm_advance: topk_lv then bucket_split128i; 48 in @llm_verify: topk then bucket_split128i) replaced by one kernel.launch @g_moe_route_bucket_split128i[%t](%t, %zero_i32, %max_tiles, %rlogits, %m_rb_N, %m_dns_N, %ids, %wts, %info, %tile_info, %tile_info64, %split_meta, %cnt128, %cnt64, %rowmap, %pos, %cnt256)",
+   "annotation": "[index](index, i32, index, buffer, view<128xf32>, view<128xf32>, buffer x14)",
+   "matches": {"total": 96, "advance": 48, "verify": 48, "command_range_check": "48 in base lines 67536-86990, 48 in 86996-105197"},
+   "per_site_names": "bias/dn_scale SSA names (%m_rb_N/%m_dns_N, N=0..47) taken from the pair's own lines; blocks 44-47 alias bias and dn_scale on one SSA in both families, preserved verbatim"
+  },
+  "b_dead_defs_removed": {
+   "count": 14,
+   "names": ["g_ink_moe_gu_nvfp4_w1_k2304_r4", "g_moe_bucket", "g_moe_bucket_split", "g_moe_bucket_split256", "g_moe_bucket_split3", "g_moe_combine", "g_moe_combine_sorted", "g_moe_combine_sorted_f16", "g_moe_dn_nvfp4_q8_k1152_r2", "g_moe_gu_nvfp4_fused_sc_q8_k2304_r2", "g_moe_route", "g_moe_route_tr", "g_moe_route_tr_live", "g_moe_wscale"],
+   "residual_live_references": 0,
+   "note": "removal is optional for correctness (dead code); done because the prereg spec asks for it and the census proves zero launch sites"
+  },
+  "c_kernel_def_inserted": {
+   "rule": "merged kernel def inserted verbatim (byte-identical substring check passed) before the first command.def",
+   "verified_verbatim": true
+  },
+  "d_cnt256_init": {
+   "rule": "in @llm_advance and @llm_verify: the pre-existing (dead) '%cnt256 = buffer.alloca<global> align(256) %count_size : buffer' becomes '%cnt256 = buffer.alloca.init<global> align(256) bytes(\"<256 zero bytes hex>\") : buffer'",
+   "count": 2,
+   "reason": "the merged kernel's cnt_done is guaranteed 0 at the first dispatch of every command execution; SDK 0.3.0 alloca.init semantics ('other spaces initialize independently per invocation') give a fresh zeroed buffer per command run; the kernel self-resets cnt_done at the end of every run so the one-time zero is sufficient",
+   "ssa_id_unchanged": true,
+   "size_unchanged": true,
+   "alignment_unchanged": 256
+  }
+ },
+ "output": {
+  "file": "work/armB/llm.armB.loom",
+  "sha256": "b3690433fabb6219f15bac49d9c5a23e708588d0b18aa95183a4d93359591f36",
+  "lines": 107461,
+  "build_script": "work/armB/build_armb.py (deterministic; re-runs reproduce the sha; all step counts asserted)",
+  "post_build_checks": "36/36 PASS (96 merged launches, 0 bucket launches, 48 dead topk_lv sites, 96 solo topk sites, 2 alloca.init, 1 kernel def, 14 defs gone, 0 live references to the 14 names)"
+ },
+ "compile_check": {
+  "tool": "SDK 0.3.0 loom-compile (/tmp/w030 wheel, repo host), --target=amdgpu:gfx1151 --root=@g_moe_route_bucket_split128i",
+  "armB": "RC=0, artifact 13304 bytes, zero diagnostics (full-module parse, symbol resolution, structure, and command type-check)",
+  "base_control": "same invocation on the base program (root @g_moe_bucket_split128i): RC=0, artifact 9192 bytes",
+  "negative_control": "one merged-launch annotation broken (view<128xf32> -> view<129xf32>) -> error [TYPE/001] at the launch line (65391:245), RC=1; proves the kernel-root compile type-checks the commands, so the clean RC=0 above is a real full-module type check, not parse-only",
+  "residual": "full command-program codegen (loomc_cmd_program_product_build) runs at registration on the APU (the CLI rejects command roots by design); a registration compile failure is a clean pre-measurement failure mode, not a wedge"
+ }
+}

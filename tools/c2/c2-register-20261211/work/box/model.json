@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "model": {
+    "id": "inkling-2-mini-swift-loom",
+    "name": "Inkling-2-Mini Swift (NVFP4 + Q8_0 on AMD Loom)"
+  },
+  "programs": {
+    "source": {
+      "inputs": [
+        {
+          "path": "program/prepare.loom",
+          "data": [
+            {
+              "path": "weights.loom",
+              "origin": "@document/weights.loom"
+            },
+            {
+              "path": "head_weights.loom",
+              "origin": "@document/head_weights.loom"
+            },
+            {
+              "path": "llm_config.json",
+              "origin": "@document/llm_config.json"
+            }
+          ],
+          "origin": "@document/program/prepare.loom"
+        },
+        {
+          "path": "program/control.loom",
+          "origin": "@document/program/control.loom"
+        },
+        {
+          "path": "program/storage.loom",
+          "origin": "@document/program/storage.loom"
+        },
+        {
+          "path": "program/service.loom",
+          "origin": "@document/program/service.loom"
+        },
+        {
+          "path": "program/vision_prepare.loom",
+          "origin": "@document/program/vision_prepare.loom"
+        },
+        {
+          "path": "program/vision_control.loom",
+          "origin": "@document/program/vision_control.loom"
+        }
+      ],
+      "libraries": [
+        {
+          "path": "program/llm.loom",
+          "origin": "@document/program/llm.loom"
+        },
+        {
+          "path": "program/vision_stages.loom",
+          "origin": "@document/program/vision_stages.loom"
+        },
+        {
+          "path": "program/vision_encoder.loom",
+          "origin": "@document/program/vision_encoder.loom"
+        }
+      ]
+    }
+  },
+  "services": {
+    "chat": {
+      "kind": "text",
+      "version": 1,
+      "components": {
+        "image": {
+          "version": 1
+        }
+      }
+    }
+  },
+  "variants": {
+    "gguf": {
+      "services": {
+        "chat": {
+          "programs": [
+            "source"
+          ],
+          "config": {
+            "llm.card": true,
+            "llm.logits": false
+          },
+          "parameters": {
+            "model": {
+              "files": [
+                {
+                  "path": "weights/Inkling-2-Mini-Swift-nvfp4-q8.gguf",
+                  "format": "gguf",
+                  "origin": "@document/weights/Inkling-2-Mini-Swift-nvfp4-q8.gguf"
+                }
+              ]
+            },
+            "draft": {
+              "files": [
+                {
+                  "path": "weights/dspark-Inkling-2-Mini-Swift-q8.gguf",
+                  "format": "gguf",
+                  "origin": "@document/weights/dspark-Inkling-2-Mini-Swift-q8.gguf"
+                }
+              ]
+            },
+            "vision": {
+              "files": [
+                {
+                  "path": "weights/mmproj-Inkling-2-Mini-Swift-f16.gguf",
+                  "format": "gguf",
+                  "origin": "@document/weights/mmproj-Inkling-2-Mini-Swift-f16.gguf"
+                }
+              ]
+            }
+          },
+          "tokenizers": {
+            "text": {
+              "path": "tokenizer.json",
+              "origin": "@document/tokenizer.json"
+            }
+          }
+        }
+      }
+    }
+  },
+  "presets": {
+    "chat": {
+      "service": "chat",
+      "variant": "gguf",
+      "programs": "source",
+      "execution": {
+        "rows": 4,
+        "context_capacity": 262144,
+        "prefill_capacity": 4096,
+        "max_tokens": 8192,
+        "draft_depth": 3
+      }
+    }
+  },
+  "origins": {
+    "document": {
+      "kind": "url",
+      "url": "https://huggingface.co/datayoda/Inkling-2-Mini-Swift-loom/resolve/89b4f592b26b1569c3b6134334ae5b0d84cdc68f/"
+    }
+  }
+}
