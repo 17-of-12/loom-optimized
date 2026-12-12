@@ -1,0 +1,21 @@
+{
+ "record_type": "serve-correctness",
+ "arm": "B",
+ "program_sha256": "bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501",
+ "status": "PASS",
+ "utc": "2026-12-12T16:36:24Z",
+ "producer": "driver.py phase_serve",
+ "evidence": [
+  {
+   "probe": {
+    "rc": 0,
+    "ok": true,
+    "tail": "backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-s52-b.20261212T163549Z\n         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-s52-b.20261212T163549Z\n--- new serve ExecStart:\nExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-s52q1lds.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402\n--- new guard ExecStart:\nExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-s52q1lds --interval 20 --min-mem-available-gib 10\nregistration=ready after 12.1s (model inkling-apu-pool64-s52q1lds; compilation: commands=289 kernels=4642 errors=0)\nready t=12s\nstatus ctx/commands/kernels/errors/pool_limit_bytes: 196608 289 4642 0 68719476736\ncompletion probe: 17 x 23 -> '391'\nprobe-only: arm served and verified; restoring the pre-s52-b units\nOK-PROBE: inkling-apu-pool64-s52q1lds loaded, verified (registration ready + completion 391), production restored\nREVERTING to the pre-s52-b units"
+   },
+   "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-s52q1lds.json",
+   "deck_sha256": "08a0fc65e77b0a58470d41e50689034d8516ba9672219da97da77445d27c1b62",
+   "model": "inkling-apu-pool64-s52q1lds",
+   "restore_verified": true
+  }
+ ]
+}
