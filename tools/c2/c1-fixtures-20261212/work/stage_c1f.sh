@@ -72,7 +72,19 @@ STALE=$STALE_B_SHA
 [ -d \$PKG ] || { echo 'arm-B package missing; rebuild expected (cp -a production)'; cp -a \$HOME/models/Inkling-attnv2-pool64 \$PKG; echo 'rebuilt from production'; exit 0; }
 CUR=\$(sha256sum \$PKG/program/llm.loom | cut -d' ' -f1)
 echo \"existing arm-B program: \$CUR\"
-[ \"\$CUR\" = \"\$STALE\" ] || { echo 'FATAL: arm-B program is neither the stale bbdd8e01 pin nor absent; manual review required'; exit 1; }
+# The three states this staging accepts: the stale wedged pin bbdd8e01 (the case it exists to
+# repair), the pre-registered repaired program e47eac5e already in place (an idempotent re-run
+# after the lane's own staging — without this the shipped fix can never be re-staged), or no
+# package at all (handled above by the cp -a rebuild).
+if [ \"\$CUR\" != \"\$STALE\" ] && [ \"\$CUR\" != \"$PLAN_B_SHA\" ]; then
+  echo \"FATAL: arm-B program is neither the stale bbdd8e01 pin nor the pre-registered $PLAN_B_SHA nor absent; manual review required\"
+  exit 1
+fi
+if [ \"\$CUR\" = \"\$STALE\" ]; then
+  echo 'carries the stale bbdd8e01 pin: replacing it with the repaired program'
+else
+  echo 'already carries the pre-registered repaired program: idempotent re-stage, re-verifying and re-copying'
+fi
 # everything except the program file must be byte-identical to the production package
 DIFF=\$(diff -rq -x 'llm.loom' -x 'model.json.lock' \$HOME/models/Inkling-attnv2-pool64 \$PKG || true)
 if [ -n \"\$DIFF\" ]; then
