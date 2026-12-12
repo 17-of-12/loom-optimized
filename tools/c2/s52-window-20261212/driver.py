@@ -347,13 +347,18 @@ def phase_preflight(args):
     if not checks["device"]["only_unit"]:
         problems.append("/dev/kfd held by more than the serve unit's MainPID")
     if checks["readback"]:
+        # the non-program artifacts, at their real relative paths inside the package
+        rel = {"model_json_sha256": "model.json", "tokenizer_sha256": "tokenizer.json",
+               "storage_sha256": "program/storage.loom"}
         for f, want in (("model_json_sha256", plan["arms"]["A"]["model_json_sha256"]),
                         ("tokenizer_sha256", plan["arms"]["A"]["tokenizer_sha256"]),
                         ("storage_sha256", plan["arms"]["A"]["storage_sha256"])):
             pkg = checks["readback"]["package"]
-            got = cb.sha256_file(os.path.join(pkg, os.path.basename(
-                {"model_json_sha256": "model.json", "tokenizer_sha256": "tokenizer.json",
-                 "storage_sha256": "program/storage.loom"}[f])))
+            path = os.path.join(pkg, rel[f])
+            if not os.path.exists(path):
+                problems.append("arm A %s missing at %s" % (f, path))
+                continue
+            got = cb.sha256_file(path)
             if got != want:
                 problems.append("arm A %s on box %s != pin %s" % (f, got[:12], want[:12]))
     for path, key in ((PROMPTS_S1, "S1"), (PROMPTS_S2, "S2")):
