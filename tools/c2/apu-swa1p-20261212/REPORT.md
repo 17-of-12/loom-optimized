@@ -9,9 +9,10 @@ the compile gate but not the window, and the handoff specifies the **1-page / 4,
 the residency-correct budget — then a 127K-class window. Every statement below comes from the
 files in this directory; nothing is copied from the parent lane's report without being labelled.
 
-**Status: blocks 1–3 (compile/residency, allocation, L1) and the emulator block are complete and
-passed; the window kit is built, staged and abort-tested (§6). The measured window is RUNNING
-since `2026-12-12T04:24:09Z` (pid 1970714 on strix-play, `$HOME/apu-swa1p-20261212`).**
+**Status: COMPLETE. Blocks 1–3 (compile/residency, allocation, L1) and the emulator block passed.
+The abort test and the measured window both ran and both produced full artefacts. Gate verdict:
+`FAIL` — n = 16 pairs, median ratio **1.0027** (improvement **−0.27 %**), bar 0.975. The APU is
+back on the production deck (restore verified). See §6.3.**
 
 ## 0. Artifacts and the lineage proof
 
@@ -218,7 +219,8 @@ Recorded here, before the measured block, and this is the only place the shape/b
   127K-class; interval **[−5.7 %, −1.1 %]**; per-kernel `g_ink_attn_split_swa` HAL device time
   **−40 % … −55 %**. Falsifiers F1–F4 inherited unchanged, plus the parent's new rule: the
   **new stop rule** (a *positive* per-kernel line retires LDS staging for this kernel) and the
-  §4 instruction-count tax above.
+  §4 instruction-count tax above. **Outcome (§6.3): measured −0.27 % — F1 (|delta| ≤ 1 %) and F3
+  (median outside the interval) both fire; the prediction is refuted at this shape.**
 - **F2 instrument.** the HAL dispatch-events table row for `g_ink_attn_split_swa` (no per-kernel
   profiler exists on the APU — `profile.c:633 UNIMPLEMENTED`). Collected while arm B is served and
   again at the restore serve, so the A/B per-kernel pair exists.
@@ -295,21 +297,56 @@ subscript against `plan.json` now passes), `run_window_swa1p.sh --abort-test` ru
 **two** rounds before the SIGTERM (it ran one), and both Python files are `ruff --select F,E9`
 clean.
 
-### 6.3 Measured window
+### 6.3 Measured window — verdict **FAIL** (n = 16, ratio 1.0027, −0.27 %)
 
-Started `2026-12-12T04:24:09Z` in `$HOME/apu-swa1p-20261212` (pid 1970714) with the same driver
-digest the abort test ran (`spanwin_swa1p.py 64f681f9b322…`, `gate_swa1p.py 04dad20d49d8…`,
-`run_window_swa1p.sh 1d131a5b4fab…`). Result is written to `work/results-window/` and summarised
-here when the gate renders.
+Window `2026-12-12T04:24:09Z → 05:00:31Z` (36 min 22 s), pid 1970714, `$HOME/apu-swa1p-20261212`,
+run by the same driver digest the abort test ran (`spanwin_swa1p.py 64f681f9b322…`,
+`gate_swa1p.py 04dad20d49d8…`, `run_window_swa1p.sh 1d131a5b4fab…`). Full artefacts in
+`work/results-window/` (`GATE.txt`, `records.json`, `rounds.jsonl`, `state.json`,
+`bar-decision-{A,B}.json`, `rehearsal.json`, `prompts-{A,B}.json`, `restore/`, the 32
+`rounds/*/summary-*.json` + sampler CSVs, `window.log`, `window-run.out`).
 
-**Known gap, stated before the result:** the driver implements the wall/decode statistic and the
-gate, but not the **F2 instrument** (the `g_ink_attn_split_swa` row of the HAL dispatch-events
-table), which needs `--device_profiling_mode=dispatch-events,executable-metadata
+| | arm A (deployed `c8ab834b`) | arm B (`variant1p` `f38d9917`) |
+|---|---|---|
+| valid rounds | 16 / 16 (0 refused) | 16 / 16 (0 refused) |
+| `decode_ms_tok` min / **median** / max | 99.945 / **100.930** / 104.094 | 100.047 / **101.203** / 102.949 |
+| suspect rounds (>25 % from own median) | none | none |
+| published before the other arm was served | `bar-decision-A.json` 04:41:53Z | `bar-decision-B.json` 05:00:13Z |
+
+```
+GATE apu-swa1p-20261212  verdict=FAIL
+reason: n=16, median ratio 1.0027 > bar 0.975 (improvement -0.27%)
+```
+
+Every non-statistic gate check passes and is recorded: provenance (all 45 records carry
+`spanwin_swa1p.py`), `arms_verified` A `c8ab834b…` / B `f38d9917…` both matching the plan, the
+row-116 arm-B rehearsal (`present/loaded/restored/before_first_measured_round` all true —
+`rehearsal.json`: 17.7 s to `registration=ready`, then restored to `c8ab834b` in 14.6 s),
+completeness (16 announced, 16 rounds, no duplicates, no refusals on either arm) and
+`restore_check` pass at 05:00:31Z.
+
+**What the number means.** The window's own spread is the finding, not just the median:
+arm A's 16 rounds span 99.945–104.094 ms/token (4.1 % wide) and arm B's span
+100.047–102.949 (2.9 % wide); the two medians differ by **0.27 %**, i.e. well inside one arm's
+own round-to-round noise and inside the 1 % band the parent's **F1** falsifier defines as
+"transfer dead". Against the pre-registered prediction (point −3.1 %, interval
+[−5.7 %, −1.1 %]) the measurement is **outside** the interval, so **F1 and F3 both fire**, the
+0.975 bar is not cleared, and the parent's stop rule applies: at the 1-page budget the LDS
+transfer costs instructions (+1.9 %, §4) and buys nothing measurable in wall/decode on this
+kernel. The lane's recommendation is therefore the one the handoff itself named as the
+alternative — **fusion at the priced bound, not LDS staging** — and staging for
+`g_ink_attn_split_swa` retires at this budget unless a shape in the −40 % load-cut regime
+(>196K, where the sibling S52 measured −48.6 % device time) is put in front of it.
+
+**Known gap, stated rather than claimed:** the **F2 instrument** (the `g_ink_attn_split_swa` row
+of the HAL dispatch-events table) was not collected by this driver. It needs
+`--device_profiling_mode=dispatch-events,executable-metadata
 --device_profiling_flush_interval_ms=5 --print_device_statistics` on the serve line — different
-serve flags from the production arms, so it cannot be collected from the measured serves
-retroactively. The `apu-refprofile-20261206` lane is the precedent for how it is collected (its
-own session per arm, tables diffed by `diff_tables.py`). It is recorded here rather than claimed,
-and scheduled as a separate profiling session once the measured window lands.
+serve flags from the production arms — so it cannot be recovered from the measured serves
+retroactively; `tools/c2/apu-refprofile-20261206` is the precedent for running it as its own
+session per arm (`diff_tables.py` on the two tables). Since the wall result is a `FAIL` with the
+per-kernel question answered by F1/F3, the F2 read is a follow-up, not a blocker; filed as an
+investigation so it survives this lane.
 
 ## Friction
 
@@ -328,3 +365,15 @@ and scheduled as a separate profiling session once the measured window lands.
   as an *input* file (`unrecognised file: …hsaco`), and the `--source=main` recipe documented in
   the parent lane is wrong. Both cost a cycle to discover; the correct command line now lives in
   this lane (`work/compile-probe/base.log`) and should be folded into the skill.
+- **F2 instrument not implemented by the driver.** The plan names the HAL dispatch-events row as
+  the per-kernel instrument but the driver only implements the wall/decode statistic and the gate,
+  and the profiling flags change the serve line, so the measurement cannot be recovered from the
+  window that ran. Either the plan drops the instrument for windows without profiling, or the
+  driver grows an `f2-profile` phase (serve with the profiling flags, one round, dump, restore).
+- **`decode_ms_tok` has two meanings in this repo's tooling and only one is bound to the record.**
+  `burstn.py` reports `aggregate_tok_s_wall` (completion ÷ wall: 2.188 tok/s for the arm-A warm
+  round, because the 468 s wall is dominated by prefill) and per-session `tok_s` (9.629 tok/s,
+  the decode-only rate). The pre-registered statistic is the per-row `1000·gen_s/completion`
+  (103.857 ms/token there), which is what the gate uses — but a reader comparing this lane's
+  numbers against another lane's "decode tok/s" can silently compare the wrong pair. The skill
+  should name one of them per metric.

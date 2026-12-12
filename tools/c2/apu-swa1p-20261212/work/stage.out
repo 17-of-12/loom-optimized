@@ -1,0 +1,71 @@
+== 0. the arm-B program file we are about to stage (/home/austinsr/wt/bench7/tools/c2/apu-swa1p-20261212/variant1p.loom)
+local arm-B llm.loom: f38d9917efbe6df4f40a46f2179eaae63ccfc8d62cf5036a7c584c0a6ae8b809
+== 1. live production program/storage/deck must be arm A
+live production llm.loom: c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3
+live production storage.loom: 5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f
+live production deck: 6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07
+active
+active
+== 2. window trees on the box
+selftest bad_provenance     want=FAIL           got=FAIL           ok
+selftest restore_failed     want=FAIL           got=FAIL           ok
+  staged /home/austinsr/apu-swa1p-20261212:
+burstn.py
+gate_swa1p.py
+plan.json
+run_window_swa1p.sh
+serve_deck.sh
+spanwin_swa1p.py
+selftest bad_provenance     want=FAIL           got=FAIL           ok
+selftest restore_failed     want=FAIL           got=FAIL           ok
+  staged /home/austinsr/apu-swa1p-20261212-abort:
+burstn.py
+gate_swa1p.py
+plan.json
+run_window_swa1p.sh
+serve_deck.sh
+spanwin_swa1p.py
+== 3. arm B package: production package + one swapped program file (row 117 staging)
+  cp -a $HOME/models/Inkling-attnv2-pool64 -> /home/austinsr/models/Inkling-attnv2-pool64-swa1p (18G; parameter is a symlink and stays one)
+  staged copy verified
+arm-B program on box: f38d9917efbe6df4f40a46f2179eaae63ccfc8d62cf5036a7c584c0a6ae8b809
+arm-B storage: 5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f (identical to arm A)
+  program/control.loom identical across arms (ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd)
+  program/prepare.loom identical across arms (3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb)
+  program/service.loom identical across arms (5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db)
+== 4. arm B deck (derived from the production deck: distinct model id, absolute path)
+deck written: /home/austinsr/loom-decks/inkling-apu-pool64-swa1p.json name: inkling-apu-pool64-swa1p model.path: /home/austinsr/models/Inkling-attnv2-pool64-swa1p/model.json
+9feda33adfd595091a751be496c4368e314861b063da4159b7a9b8f22ae89645  /home/austinsr/loom-decks/inkling-apu-pool64-swa1p.json
+== staged. Final readback:
+measured window dir:
+burstn.py
+gate_swa1p.py
+plan.json
+run_window_swa1p.sh
+serve_deck.sh
+spanwin_swa1p.py
+abort window dir:
+burstn.py
+gate_swa1p.py
+plan.json
+run_window_swa1p.sh
+serve_deck.sh
+spanwin_swa1p.py
+arm-B package:
+control.loom
+llm.loom
+llm.loom.pre-armb.20261207T105049Z
+llm.loom.pre-armb.20261207T105049Z.sha256
+llm.loom.pre-bfcache.20261206T000443Z
+llm.loom.pre-bfcache.20261206T000443Z.sha256
+program shas:
+c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3  /home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom
+f38d9917efbe6df4f40a46f2179eaae63ccfc8d62cf5036a7c584c0a6ae8b809  /home/austinsr/models/Inkling-attnv2-pool64-swa1p/program/llm.loom
+decks:
+inkling-apu-pool64-d3-rebased.json
+inkling-apu-pool64-swa1p.json
+service:
+active
+active
+STAGE OK
+rc=0

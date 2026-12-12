@@ -1,0 +1,16 @@
+[Unit]
+Description=loom-serve-apu pool guard (pin/trim/restart supervisor for inkling-apu-agent-v2)
+Documentation=file:///home/austinsr/loom03/tools/loom-pool-guard.py
+After=loom-serve-apu.service
+Wants=loom-serve-apu.service
+
+[Service]
+Type=simple
+User=austinsr
+WorkingDirectory=/home/austinsr/loom03
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
