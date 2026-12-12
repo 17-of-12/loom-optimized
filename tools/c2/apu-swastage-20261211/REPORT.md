@@ -120,3 +120,40 @@ smaller share of the step, so the e2e effect scales with its share, not with the
   `programs/variant.loom` in the C1 worktree, with the corrected files alongside it
   (`variant-l1/_dbg/_x.loom`) and no note in `programs/` saying which one was deployed. The
   investigation `376de3c1` covers the wedge itself.
+
+## Adjudication: the deployed storage.loom double write (2026-12-12)
+
+Investigation `1c382c17` is closed: the conditional branch is the legal semantics, the
+table arity is right, and the checker was modeling the table wrong.
+
+**Runtime contract (verified against hrx-system, tree `54b42d1d` on casper).** The host
+materializer for this ABI is `loom_serve_text_storage_initialize` in
+`loom/src/loom/serve/service/text/storage.c`, reached from `loom_serve_text_prepare`
+(`service/text/source.c`) with the five prepare-result buffers. It maps the
+`N * 24`-byte allocations buffer **once** and reads record `i` at offset `i * 24`,
+validating each of the 11 final records
+(`LOOM_SERVE_TEXT_STORAGE_ALLOCATION_COUNT = 11`, `service/text/storage.h`) and
+allocating/validating every region from the *final* records — recurrent slots and cache
+regions are checked against `allocations[i].length` as it stands after the program ran.
+There is no per-call / append-only path for this contract (the append-only `storage`
+preparation export in `runtime/program/preparation.c` is a different ABI that this file
+does not call). A conditional re-write of a slot is therefore a last-write-wins *size
+override*, not a second row.
+
+**Verdict on `5133094f`.** 13 `@allocation` call sites = 11 distinct slots = the declared
+`view<11x3xi64>`. Slot 5 is written unconditionally with `%span_floor` and re-written
+inside `scf.if %logits_on` with `%logit_total` — the idiom that lets the 8192-span token
+region grow a full-vocab f32 row per slot when logits are exported. The deployed APU
+`model.json` (`/home/austinsr/models/Inkling-attnv2-pool64/model.json`) sets
+`llm.logits: false`, so the running `loom-serve-apu` executes the single-write path
+only; even with logits on the host would materialize slot 5 at the final (larger) size.
+The deployed file is correct and was not touched (service running — hands off).
+
+**Fix (this commit).** `allocation-check.py` now models the table as final state:
+rows are grouped by slot, wildcard slots (the zero-init `scf.for %i`) cover the table
+for gap purposes, `STORAGE_ROW_COUNT` fires only when *distinct* slots exceed the
+declared arity, `STORAGE_SLOT_GAP` reports out-of-range or never-written slots, and the
+report gains `slot_final` / `overrides` fields so the override is auditable instead of
+flagged. New positive control "builder storage, conditional override" locks the idiom
+in; `--selftest` is green (12 controls, including the dropped-row negative).
+`gates/storage-check-pool64-production.json` regenerated: **PASS, zero findings**.

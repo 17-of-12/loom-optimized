@@ -609,10 +609,21 @@ def check_storage(program: str, storage_path: str) -> list[dict]:
 # A 0.3 storage program is code: `func.def @allocation(%records, %slot, %bytes, %clear)`
 # writes rows into `%allocations` (`buffer.alloca<...>` sized `N x 24` bytes, viewed as
 # `view<Nx3xi64>`, with `index.assume %slot [range(%slot, 0, N-1)]`), and every
-# `func.call @allocation(%allocations, %cK, %bytes, %clear)` declares one root. The same
-# file also declares the KV geometry (`%kv_position_bytes`, `%plane_count`, `%pool`) and
-# the arena (`%arena_bytes`). Everything the program may address has to be inside what
-# the storage declares -- that is the "billed arena" half of the check (AGENTS trap 52).
+# `func.call @allocation(%allocations, %cK, %bytes, %clear)` writes one slot of the
+# table. The same file also declares the KV geometry (`%kv_position_bytes`,
+# `%plane_count`, `%pool`) and the arena (`%arena_bytes`). Everything the program may
+# address has to be inside what the storage declares -- that is the "billed arena" half
+# of the check (AGENTS trap 52).
+#
+# Runtime contract (verified 2026-12-12 against hrx-system, tree 54b42d1d):
+# `loom_serve_text_storage_initialize` in `loom/src/loom/serve/service/text/storage.c`
+# maps the N*24-byte result buffer ONCE and reads record i at offset `i * 24` -- the
+# host materializes the FINAL table state (LOOM_SERVE_TEXT_STORAGE_ALLOCATION_COUNT =
+# 11 records). A conditional re-write of a slot that was already written is therefore a
+# last-write-wins SIZE OVERRIDE, not a new row: row-count and slot-gap invariants apply
+# to DISTINCT slots, and per-slot overrides are reported (slot_final / overrides) rather
+# than flagged. This is the idiom the deployed pool64 storage.loom (sha 5133094f) uses
+# for the llm.logits expansion of slot 5 (span_floor -> span_floor + per-slot vocab row).
 
 BUILDER_ALLOCATION = re.compile(
     r"func\.call\s+@(\w+)\s*\(\s*(%[\w.]+)\s*,\s*(%[\w.]+|\d+)\s*,\s*"
@@ -791,7 +802,16 @@ def program_arena_span(program_path: str) -> int | None:
 
 def check_builder_storage(storage_path: str, program_path: str | None = None,
                           seeds: dict[str, int] | None = None) -> dict:
-    """Storage-internal invariants + the arena span the program can address."""
+    """Storage-internal invariants + the arena span the program can address.
+
+    The table is modeled as FINAL STATE, the way the host materializer reads it
+    (last-write-wins per slot; see the contract note above the parser): a slot
+    written by several `@allocation` calls -- e.g. a baseline write followed by a
+    conditional rewrite -- occupies one row, with the last write in program order
+    winning. Wildcard slots (loop variables such as the zero-init `scf.for %i`) are
+    treated as covering the whole table for gap purposes, since a sweep loop is the
+    builder idiom for initializing every slot.
+    """
     text = open(storage_path, encoding="utf-8", errors="replace").read()
     prog = Program(storage_path, text)
     st = parse_builder_storage(prog)
@@ -801,24 +821,49 @@ def check_builder_storage(storage_path: str, program_path: str | None = None,
     for key, t in st["tables"].items():
         n = t["arity"] or 0
         rows = t["rows"]
-        tables[key] = {"arity": n, "rows": [
-            {"slot": r["slot"],
-             "slot_value": vals.get(r["slot"]) if str(r["slot"]).startswith("%") else r["slot"],
-             "bytes_name": r["bytes"],
-             "bytes": vals.get(r["bytes"]) if str(r["bytes"]).startswith("%")
-             else int(r["bytes"]) if str(r["bytes"]).isdigit() else None,
-             "line": r["line"]} for r in rows]}
-        if len(rows) != n:
-            out.append(finding("STORAGE_ROW_COUNT", "storage.allocation",
-                               f"{os.path.basename(storage_path)}:{key}",
-                               f"`{key}` is declared for {n} slots but {len(rows)} "
-                               f"`@allocation` rows are written to it"))
-        slots = sorted(int(r["slot_value"]) for r in tables[key]["rows"]
-                       if r["slot_value"] is not None)
-        if slots and slots != list(range(n)):
-            out.append(finding("STORAGE_SLOT_GAP", "storage.allocation",
-                               f"{os.path.basename(storage_path)}:{key}",
-                               f"`{key}` slots are {slots}, expected 0..{n - 1}"))
+        row_reports = []
+        concrete: dict[int, list[dict]] = {}
+        wildcards = 0
+        for r in rows:
+            slot = r["slot"]
+            sv = (vals.get(slot) if str(slot).startswith("%")
+                  else int(slot) if str(slot).isdigit() else None)
+            entry = {"slot": slot,
+                     "slot_value": sv,
+                     "bytes_name": r["bytes"],
+                     "bytes": vals.get(r["bytes"]) if str(r["bytes"]).startswith("%")
+                     else int(r["bytes"]) if str(r["bytes"]).isdigit() else None,
+                     "line": r["line"]}
+            row_reports.append(entry)
+            if sv is None:
+                wildcards += 1
+            else:
+                concrete.setdefault(sv, []).append(entry)
+        tables[key] = {"arity": n, "rows": row_reports,
+                       "wildcard_rows": wildcards,
+                       "slot_final": {str(s): {"line": w[-1]["line"],
+                                               "bytes_name": w[-1]["bytes_name"],
+                                               "bytes": w[-1]["bytes"]}
+                                      for s, w in sorted(concrete.items())},
+                       "overrides": {str(s): [e["line"] for e in w]
+                                     for s, w in sorted(concrete.items())
+                                     if len(w) > 1}}
+        where = f"{os.path.basename(storage_path)}:{key}"
+        if len(concrete) > n:
+            out.append(finding("STORAGE_ROW_COUNT", "storage.allocation", where,
+                               f"`{key}` is declared for {n} slots but "
+                               f"{len(concrete)} distinct slots are written to it"))
+        out_of_range = sorted(s for s in concrete if not 0 <= s < n)
+        uncovered = (sorted(s for s in range(n) if s not in concrete)
+                     if wildcards == 0 else [])
+        if out_of_range or uncovered:
+            detail = []
+            if out_of_range:
+                detail.append(f"slots {out_of_range} are outside 0..{n - 1}")
+            if uncovered:
+                detail.append(f"slots {uncovered} are never written")
+            out.append(finding("STORAGE_SLOT_GAP", "storage.allocation", where,
+                               f"`{key}`: {'; '.join(detail)}"))
     arena = None
     for t in tables.values():
         for r in t["rows"]:
@@ -1079,6 +1124,23 @@ command.def public target(@device) @x() launch(%tokens: buffer, %arena: buffer) 
         print(f"[{'ok' if good else 'BAD'}] {label:44s} {r['result']:4s} {codes}")
 
     storage_case("control: builder storage, 3 rows", builder_ok, program_ok, "PASS")
+    # The deployed pool64 idiom: a slot is written unconditionally, then conditionally
+    # re-written with a larger size (llm.logits expansion). Final-state semantics make
+    # this ONE row with a size override -- must PASS with an override recorded.
+    builder_override = builder_ok.replace(
+        "  func.call @allocation(%allocations, %c2, %c4_i64, %c0_i64)"
+        " : (buffer, index, i64, i64)\n",
+        "  func.call @allocation(%allocations, %c2, %c4_i64, %c0_i64)"
+        " : (buffer, index, i64, i64)\n"
+        "  %flag = scalar.constant 1 : i64\n"
+        "  %flagged = scalar.cmpi ne, %flag, %c0_i64 : i64\n"
+        "  %big = scalar.constant 65536 : i64\n"
+        "  scf.if %flagged {\n"
+        "    func.call @allocation(%allocations, %c2, %big, %c0_i64)"
+        " : (buffer, index, i64, i64)\n"
+        "  }\n")
+    storage_case("control: builder storage, conditional override", builder_override,
+                 program_ok, "PASS")
     dropped = builder_ok.replace(
         "  func.call @allocation(%allocations, %c2, %c4_i64, %c0_i64)"
         " : (buffer, index, i64, i64)\n", "")
