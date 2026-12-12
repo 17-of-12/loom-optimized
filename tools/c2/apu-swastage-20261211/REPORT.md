@@ -108,6 +108,14 @@ smaller share of the step, so the e2e effect scales with its share, not with the
 - `sconv1_swa_kv_prep` (named by the wall-time model as an un-staged sibling) does not exist in
   `c8ab834b`; the shipped swa conv family is `g_ink_sconv_{stat,add_stat,commit}_c1024`. Filed
   with pi-dispatch so the model text can be corrected or the mapping stated.
+  **Erratum (2026-12-12, investigation db4ceae9-81c7-4482-b0e8-a79a5e0ac5f5): this finding is
+  wrong.** The name is the `AT` §1 census abbreviation of a real, launched kernel:
+  `g_ink_sconv1_swa_kv_prep_store` (`kernel.def` `base.loom:42116`, **80 launch sites** in
+  `c8ab834b`), the exact sibling of `g_ink_attn_split_swa` (`base.loom:42873`, 80 sites). The
+  family enumeration was a grep over the `g_ink_sconv_{stat,add_stat,commit}` names and missed the
+  launched `g_ink_sconv1_*` family (`g_ink_sconv1_swa_kv_prep_store`, `g_ink_sconv1_stat_add_c2304`,
+  `g_ink_sconv_kv_swa_tiled` — 80 sites each). `docs/WALL-TIME-MODEL-20261211.md` now names the
+  full kernel and states the mapping.
 - The **deployed** `storage.loom` for `Inkling-attnv2-pool64` (`5133094f…`, copied to
   `evidence/storage.loom.pool64-production`) declares its allocation table as `view<11x3xi64>`
   (11 rows, `index.assume %slot [range(%slot, 0, 10)]`) but contains **13** `@allocation` calls,

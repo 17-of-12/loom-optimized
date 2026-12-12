@@ -55,7 +55,7 @@ For one step, `wall ≈ Σ_kernels max(bytes_k / BW(k), issue_k / ISSUE) + F_k`,
 
 ## 5. Levers that act on the winning quantity
 
-1. **Finish the read-path program — stage the remaining attention kernels into LDS.** `g_ink_attn_split_swa` and `sconv1_swa_kv_prep` (40.2 launches/step each, `AT` §1; 4,314 µs/step and 107.4 µs/launch, `AP`:34) are the un-staged siblings of the shipped `span_l1` kernel: S52 is the transfer evidence (−24.2 %, 16/16, shipped) and `AT` §5 the arithmetic (−48.6 % kernel → e2e 8 × 1.697 ms, +35.7 %).
+1. **Finish the read-path program — stage the remaining attention kernels into LDS.** `g_ink_attn_split_swa` and `g_ink_sconv1_swa_kv_prep_store` (the `AT` §1 census row abbreviates the second as `sconv1_swa_kv_prep`; 40.2 launches/step each, `AT` §1; 4,314 µs/step and 107.4 µs/launch, `AP`:34) are the un-staged siblings of the shipped `span_l1` kernel: S52 is the transfer evidence (−24.2 %, 16/16, shipped) and `AT` §5 the arithmetic (−48.6 % kernel → e2e 8 × 1.697 ms, +35.7 %).
 2. **Weight bytes per token.** S53 is the second winner and it is a bytes lever; the isolating experiment is named and un-run (`S53`): `llm.rebase-fp8.loom` vs `llm.rebase-fp8.honest.loom` inside one package, one weight policy. Until it runs, ×1.2797 cannot be spent as a patch claim.
 3. **Residency without an instruction story** — cut VGPR to raise resident subgroups/SIMD, which is what raises the deliverable rate in §1's formula (`AP` §3 converts it: 10 subgroups × ~2 lines ≈ 2.5 KB → 30-90 GB/s vs 44 GB/s measured). C1 buys this by accident; see §6.
 4. **Launch fusion, capped and priced at 5-11 %** (`AT` §5): `C2R` exists with L1 5/5 and a pre-registered window; its price comes from the census, not from the emulator.
@@ -152,7 +152,7 @@ Items 1–7 of §7 stand, anchor-verified (run `unknowns_check.py`). One item is
 
 ### The new prediction — LDS staging of the remaining attention kernels (§5 lever #1)
 
-The bench lane is building exactly this: stage `g_ink_attn_split_swa` and `sconv1_swa_kv_prep`
+The bench lane is building exactly this: stage `g_ink_attn_split_swa` and `g_ink_sconv1_swa_kv_prep_store`
 into LDS, the un-staged siblings of the shipped `span_l1` kernel. From the model's own arithmetic
 (record `lds-staging-prediction-20261211.json`, every input cited to a committed record):
 
@@ -163,7 +163,7 @@ into LDS, the un-staged siblings of the shipped `span_l1` kernel. From the model
   §1's two arms) and 143.4–189.3 ms/tok at 192K (S52). split_swa is window-bounded: its absolute
   cost is unchanged at 192K, but the 192K step is larger, so the fraction shrinks.
 * **Interval: −1.1 % to −5.7 %** across the two anchor shapes (lower = 192K slow arm, split_swa
-  only; upper = 127K fast arm with `sconv1_swa_kv_prep`'s whole 160.8–1,005 µs/step cut as well).
+  only; upper = 127K fast arm with `g_ink_sconv1_swa_kv_prep_store`'s whole 160.8–1,005 µs/step cut as well).
 * **Bar consequence:** at the 2.5 % bar every shipped window uses, a 192K-shape window does not
   pass on this arithmetic (max −2.16 %); a 127K-shape window passes only with the fast wall arm
   and the full V2-class cut. Measure at 127K-class shapes or pre-register a lower bar, or the
