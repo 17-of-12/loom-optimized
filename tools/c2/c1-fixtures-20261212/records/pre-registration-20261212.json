@@ -1,0 +1,97 @@
+{
+ "record": "c1-fixtures-20261212 pre-registration (the L2 window round: repaired C1 arm B)",
+ "date": "2026-12-12",
+ "written_before_any_serve": "yes \u2014 this record is written after staging (files only) and before the first serve of arm B (the probe-only rehearsal, which the handoff runs, not this lane); no arm-B data exists",
+ "supersedes": "tools/c2/c1-relbias-20261210/records/pre-registration-20261211.json (arm B bbdd8e01 \u2014 wedged, DEPLOY-FAILED, docs/50 row 116)",
+ "window": "apu-c1relbias-20261212 (fresh box tree; the 20261210 tree keeps its DEPLOY-FAILED records)",
+ "plan_file": "/home/austinsr/wt/c1f/tools/c2/c1-fixtures-20261212/work/window/plan.json",
+ "plan_sha256": "2a37365f31198e6d905ac0eb6d619bfc8e27169ad146ce0d76e9808371321ba2",
+ "plan_version": 3,
+ "gate_file": "/home/austinsr/wt/c1f/tools/c2/c1-fixtures-20261212/work/window/gate_c1.py",
+ "gate_sha256": "c5955ad3112ab984a67e849df66cf1f7ef11a99856d471e9ee032e9fdabb3767",
+ "gate_selftest": "python3 gate_c1.py --selftest -> see selftest entry below (re-run in the handoff local gates)",
+ "arms": {
+  "A_control": {
+   "model": "inkling-apu-pool64-d3-rebased",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-d3-rebased.json",
+   "package": "$HOME/models/Inkling-attnv2-pool64",
+   "program_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "note": "the deployed APU production program, verified live 2026-12-12 (staging step 1)"
+  },
+  "B_treatment": {
+   "model": "inkling-apu-pool64-c1relbias",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-c1relbias.json (re-derived from d3-rebased; deck sha 2026-12-12: b975eddc816b414a26827ca8163a44089b487d2d0d480abc9734fbc498db6d5d)",
+   "package": "$HOME/models/Inkling-attnv2-pool64-c1relbias",
+   "program_sha256": "e47eac5ee9a3c571dbabfddde9b91e0ea3cb9b7dbf338c847780dba5fed735f3",
+   "note": "the REPAIRED C1 program (was bbdd8e01, wedged). The rel-bias slab is merged into the %rel_bias buffer at offset 65536 (no separate %slab buffer). Verified on the box 2026-12-12 after staging: sha e47eac5ee9a3... in $HOME/models/Inkling-attnv2-pool64-c1relbias/program/llm.loom; the rest of the 18 GB package verified byte-identical to the production package apart from that file."
+  }
+ },
+ "evidence_for_armB": {
+  "allocation_check": {
+   "script": "tools/c2/apu-swastage-20261211/allocation-check.py (committed, L4 tree)",
+   "program": "the PACKAGE'S program (== programs/variant-l1.loom, sha e47eac5ee9a3...; the on-box file sha is verified equal at staging step 3)",
+   "result": "PASS",
+   "finding_counts": {},
+   "stats": {
+    "kernels": 232,
+    "commands": 6,
+    "funcs": 0,
+    "allocas": 326,
+    "command_parameters": 3093,
+    "launch_sites": 9057,
+    "views": 4756
+   },
+   "record": "records/allocation-check-20261212.json"
+  },
+  "l1_matrix": {
+   "layout": "merged-relbias-65536",
+   "verdict": "PASS: 12/12 shapes; pm/pl/po diffs EXACT; producer slab NEAR(stable<=2.697e-07 <= 4e-6); head [0,65536) of producer output untouched (0 sentinel violations)",
+   "n_diff_per_shape": {
+    "dense-p128": 1873,
+    "dense-p2048": 15537,
+    "q1-long": 15776,
+    "q1-short": 173,
+    "q2-long": 31549,
+    "q4-long": 63262,
+    "span-4tok": 147,
+    "span-far": 61749,
+    "swa-long": 15589,
+    "swa-short": 3847,
+    "swa-span-long": 497505,
+    "swa-span-short": 154
+   },
+   "diff_verdicts": "pm/pl/po EXACT on all 12 shapes",
+   "max_stable_rel": 2.696648000682258e-07,
+   "record": "records/l1-matrix-20261212.json",
+   "old_matrix_regression": "the same dual-layout checker reproduces the old 20261210 matrix exactly (OVERALL PASS)"
+  },
+  "fixture_layout": "merged-relbias-65536: variant/rel_bias.raw = table(65536 B) ++ slab; the attention spec drops the separate slab input; the producer output slab.raw is 65536+slab_bytes with the kernel writing at offset 65536 and the head left as the init sentinel (0 violations measured)"
+ },
+ "rehearsal": {
+  "what": "probe-only load rehearsal of the treatment arm (L4 contract, docs/50 row 116)",
+  "how": "spanwin_c1.py --phase probe --what B: serve_deck.sh --probe-only $HOME/loom-decks/inkling-apu-pool64-c1relbias.json inkling-apu-pool64-c1relbias 64gib c1-probe-B \u2014 serve arm B, poll /v1/status registration fail-fast (windowlib/registration_poll.py), one real completion, restore production, verify",
+  "budget": "~5 min",
+  "measured_rounds": 0,
+  "record": "rec=probe in data/rounds.jsonl (ignored by the gate)",
+  "on_failure": "stop before the window: the treatment arm cannot load; no measured rounds are spent (this is the fix for the two consecutive windows that lost their treatment arm to load-time failures)"
+ },
+ "prediction": {
+  "source": "docs/WALL-TIME-MODEL-20261211.md \u00a76 (read back verbatim)",
+  "text": "Predicted verdict: FAIL. median(d)/median(A) = +0.4 %, interval \u22120.7 % \u2026 +1.6 %, ~9/16 pairs positive (k = 13 needed); P(PASS) \u2248 0.15, P(INSUFFICIENT via the suspect-round exclusion) \u2248 0.10.",
+  "role": "the window falsifies the model explicitly: a PASS with >= 13/16 positive pairs falsifies the document's \u00a74 ordering (instructions on the softmax recurrence are priced on gfx1151 too); |\u0394| <= 0.5 % is the cleanest confirmation"
+ },
+ "statistic": {
+  "d_i": "decode_ms_tok(A_i) - decode_ms_tok(B_i); decode_ms_tok = median over the 4 rows of 1000*gen_s/completion",
+  "bar": 0.025,
+  "bar_fixed": true,
+  "pass_rule": "PASS iff n>=16 (after suspect exclusion), median(d)>0, median(d)/median(A)>=0.025, count(d_i>0)>=k(n) with k(16)=13 (exact one-sided p=0.0106)",
+  "verdicts": [
+   "PASS",
+   "FAIL",
+   "INSUFFICIENT (n<16)",
+   "DEPLOY-FAILED (arm B never valid)"
+  ]
+ },
+ "falsifier": "the wall-time model predicts FAIL (verbatim in 'prediction'). A PASS with >=13/16 positive pairs falsifies the document's ordering in a named way; |\u0394| <= 0.5 % is the cleanest confirmation. The window falsifies the model explicitly, not the lever.",
+ "boundaries": "this lane: no card, no service, no deploy \u2014 staging (files only) + rehearsal spec only. The rehearsal and the window run in the handoff."
+}

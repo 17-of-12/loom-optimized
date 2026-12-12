@@ -1,0 +1,286 @@
+{
+  "campaign": "c1-fixtures-20261212",
+  "date": "2026-12-12",
+  "what": "L1 matrix re-run on the REPAIRED C1 program (rel-bias slab merged into the %rel_bias buffer at offset 65536)",
+  "program": {
+    "sha256": "e47eac5ee9a3c571dbabfddde9b91e0ea3cb9b7dbf338c847780dba5fed735f3",
+    "id": "e47eac5e",
+    "note": "was uncommitted in the c1 worktree; L2 commits it here"
+  },
+  "toolchain": {
+    "loom_compile": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile",
+    "args": "--format=amdgpu-hsaco --target=amdgpu:gfx1151 --root=@<kernel>",
+    "repro_check": "recompiling base g_ink_attn_split from base.loom (c8ab834b) reproduces the registered base sha 01d929655ef3cb06c8eae59ff18ced53680ffacf17f1f0cad95d3b1469569928 exactly"
+  },
+  "hsaco": {
+    "g_ink_attn_split": "ad411b2d716364f45f0743ff776951f598e9e05523f738dc87d782726a15e18f",
+    "g_ink_attn_split_swa": "22b37a9f78ccdf7df95a81347fac1377919b3172b512fe19ce2b7f093e778ed3",
+    "g_ink_attn_rel_slab": "4ead3783500b1f54637c0d6f54ddc87d3e8d835aa097cc73088b78b3911e1776",
+    "g_ink_attn_split_swa_span": "46c45466d4554feda68245230ba8af8075cac7b8cbda3abae225f7d89f7b4896",
+    "g_ink_attn_rel_slab_log2": "41b93cfe300efdeb788bf0b888ffa405ce68c89d71ce5d7be04caefedcadfe87",
+    "g_ink_attn_split_span_q2": "d14f5780dc13bbebe279c84de7e0f630bd9a19fd1b799c19e9613ca4a07ee598",
+    "g_ink_attn_split_span": "290ce95207caba2cf9a604e575c312ae424684f58d7f78210d7a592957200a99",
+    "g_ink_attn_split_span_q1": "5dbfaa2b336e61ceb0478c6f3862910c77e4780db5dcbc76ba78ffc51945feee",
+    "g_ink_attn_split_span_q4": "1b7f6a5db0967e777273c0fa68bf818dfb006afbfee08c3ad55f459c7fb20dcc"
+  },
+  "fixtures": {
+    "layout": "merged-relbias-65536",
+    "rel_bias": "variant: table(65536 B) ++ slab(t*24*1024*4 B); base: table only",
+    "producer_output": "slab.raw, size_bytes = 65536 + slab_bytes, init 90; repaired kernel writes the slab at offset 65536 (%cslab_base), head stays sentinel",
+    "slab_provenance": "old separate slab.raw from the c1 fixtures 20261210, verified against golden by the old matrix (max stable 2.70e-07)",
+    "checker": "work/check_l1.py \u2014 dual layout; the slab offset is DETECTED FROM THE PRODUCER OUTPUT SIZE (slab_bytes -> 0; 65536+slab_bytes -> 65536), chosen over a fixture field because it is self-describing in the very file the producer writes",
+    "old_matrix_regression": "same checker re-run on the old c1 fixtures 20261210: OVERALL PASS, 12/12, all diffs EXACT, max stable 2.697e-07, layout detected old-separate-slab"
+  },
+  "matrix": {
+    "shapes": {
+      "dense-p128": {
+        "kernel": "g_ink_attn_split",
+        "producer": "g_ink_attn_rel_slab",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 1873,
+        "n_checked": 3072,
+        "slab_verdict": "NEAR(stable=1.928e-07)",
+        "max_stable_rel": 1.9281943291210764e-07,
+        "max_abs": 9.5367431640625e-07,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=1.928e-07)"
+      },
+      "dense-p2048": {
+        "kernel": "g_ink_attn_split",
+        "producer": "g_ink_attn_rel_slab",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 15537,
+        "n_checked": 24576,
+        "slab_verdict": "NEAR(stable=1.876e-07)",
+        "max_stable_rel": 1.8760171510810217e-07,
+        "max_abs": 1.430511474609375e-06,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=1.876e-07)"
+      },
+      "q1-long": {
+        "kernel": "g_ink_attn_split_span_q1",
+        "producer": "g_ink_attn_rel_slab_log2",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 15776,
+        "n_checked": 24576,
+        "slab_verdict": "NEAR(stable=1.517e-07)",
+        "max_stable_rel": 1.5174487138897034e-07,
+        "max_abs": 1.430511474609375e-06,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=1.517e-07)"
+      },
+      "q1-short": {
+        "kernel": "g_ink_attn_split_span_q1",
+        "producer": "g_ink_attn_rel_slab_log2",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 173,
+        "n_checked": 264,
+        "slab_verdict": "NEAR(stable=1.090e-07)",
+        "max_stable_rel": 1.0901446604075325e-07,
+        "max_abs": 9.5367431640625e-07,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=1.090e-07)"
+      },
+      "q2-long": {
+        "kernel": "g_ink_attn_split_span_q2",
+        "producer": "g_ink_attn_rel_slab_log2",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 31549,
+        "n_checked": 49152,
+        "slab_verdict": "NEAR(stable=1.705e-07)",
+        "max_stable_rel": 1.704829218634056e-07,
+        "max_abs": 1.1920928955078125e-06,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=1.705e-07)"
+      },
+      "q4-long": {
+        "kernel": "g_ink_attn_split_span_q4",
+        "producer": "g_ink_attn_rel_slab_log2",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 63262,
+        "n_checked": 98304,
+        "slab_verdict": "NEAR(stable=2.102e-07)",
+        "max_stable_rel": 2.1020586349544125e-07,
+        "max_abs": 1.9073486328125e-06,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=2.102e-07)"
+      },
+      "span-4tok": {
+        "kernel": "g_ink_attn_split_span",
+        "producer": "g_ink_attn_rel_slab",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 147,
+        "n_checked": 240,
+        "slab_verdict": "NEAR(stable=1.064e-07)",
+        "max_stable_rel": 1.0644343070193978e-07,
+        "max_abs": 9.5367431640625e-07,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=1.064e-07)"
+      },
+      "span-far": {
+        "kernel": "g_ink_attn_split_span",
+        "producer": "g_ink_attn_rel_slab",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 61749,
+        "n_checked": 98304,
+        "slab_verdict": "NEAR(stable=2.223e-07)",
+        "max_stable_rel": 2.2229427675947037e-07,
+        "max_abs": 1.9073486328125e-06,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=2.223e-07)"
+      },
+      "swa-long": {
+        "kernel": "g_ink_attn_split_swa",
+        "producer": "g_ink_attn_rel_slab",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 15589,
+        "n_checked": 24576,
+        "slab_verdict": "NEAR(stable=1.898e-07)",
+        "max_stable_rel": 1.8975866596017556e-07,
+        "max_abs": 1.430511474609375e-06,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=1.898e-07)"
+      },
+      "swa-short": {
+        "kernel": "g_ink_attn_split_swa",
+        "producer": "g_ink_attn_rel_slab",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 3847,
+        "n_checked": 6144,
+        "slab_verdict": "NEAR(stable=1.437e-07)",
+        "max_stable_rel": 1.4371754790954876e-07,
+        "max_abs": 1.430511474609375e-06,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=1.437e-07)"
+      },
+      "swa-span-long": {
+        "kernel": "g_ink_attn_split_swa_span",
+        "producer": "g_ink_attn_rel_slab",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 497505,
+        "n_checked": 789504,
+        "slab_verdict": "NEAR(stable=2.697e-07)",
+        "max_stable_rel": 2.696648000682258e-07,
+        "max_abs": 2.86102294921875e-06,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=2.697e-07)"
+      },
+      "swa-span-short": {
+        "kernel": "g_ink_attn_split_swa_span",
+        "producer": "g_ink_attn_rel_slab",
+        "layout": "merged-relbias-65536",
+        "slab_offset": 65536,
+        "runs_ok": true,
+        "inputs_identical": true,
+        "diff": {
+          "pm.raw": "EXACT",
+          "pl.raw": "EXACT",
+          "po.raw": "EXACT"
+        },
+        "n_diff_slab": 154,
+        "n_checked": 240,
+        "slab_verdict": "NEAR(stable=1.192e-07)",
+        "max_stable_rel": 1.1915633676564974e-07,
+        "max_abs": 9.5367431640625e-07,
+        "slab_head_sentinel_violations": 0,
+        "fixture_tail_vs_golden": "NEAR(stable=1.192e-07)"
+      }
+    },
+    "max_stable_rel": 2.696648000682258e-07,
+    "tol_stable": 4e-06,
+    "n_diff_values_identical_to_old_matrix": true
+  },
+  "verdict": "PASS: 12/12 shapes; pm/pl/po diffs EXACT; producer slab NEAR(stable<=2.697e-07 <= 4e-6); head [0,65536) of producer output untouched (0 sentinel violations)",
+  "evidence": [
+    "work/results-l1/<shape>.log",
+    "work/results-l1/<shape>.json"
+  ]
+}
