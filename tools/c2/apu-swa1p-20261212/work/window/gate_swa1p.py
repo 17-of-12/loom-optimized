@@ -77,9 +77,20 @@ def duplicate_indices(recs, arm):
     return dups
 
 
+def find_plan(data_dir, plan_path=None):
+    """The plan lives next to the driver (the c2 convention); a data dir that carries its own
+    copy wins. Falling back silently to `no plan` would weaken every plan-derived check, so an
+    unfound plan is an error, not a default."""
+    for cand in [p for p in (plan_path, os.path.join(data_dir, "plan.json"),
+                             os.path.join(HERE, "plan.json")) if p]:
+        if os.path.exists(cand):
+            return cand
+    raise SystemExit("gate: no plan.json found (looked in %s and next to the gate)" % data_dir)
+
+
 def evaluate(data_dir, plan_path=None):
-    plan_path = plan_path or os.path.join(data_dir, "plan.json")
-    plan = json.load(open(plan_path)) if os.path.exists(plan_path) else None
+    plan_path = find_plan(data_dir, plan_path)
+    plan = json.load(open(plan_path))
     recs = load(data_dir)
     checks = {}
     lines = []

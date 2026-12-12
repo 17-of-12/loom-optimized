@@ -145,11 +145,13 @@ def readback():
     ex = next((l[len("ExecStart="):].strip() for l in txt.splitlines()
                if l.startswith("ExecStart=")), None)
     out["execstart"] = ex
-    kv = dict()
+    kv = {}
     for tok in (ex or "").split():
-        for key in ("--model=", "--memory_bytes=", "--device=", "--pool_backing="):
-            if tok.startswith(key):
-                kv[key.strip("-")] = tok[len(key):].split(",")[0]
+        if "=" not in tok or not tok.startswith("--"):
+            continue
+        name, _, val = tok.partition("=")
+        kv[name.lstrip("-")] = val.split(",")[0]
+    out["flags"] = kv
     deck = kv.get("model")
     out["deck_path"] = deck
     out["memory_bytes"] = kv.get("memory_bytes")

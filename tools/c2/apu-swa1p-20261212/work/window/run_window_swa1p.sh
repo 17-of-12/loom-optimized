@@ -42,7 +42,7 @@ run_gate() {
   [ "$GATED" = 1 ] && return 0
   GATED=1
   log "GATE"
-  $PY gate_swa1p.py --data data >>"$WLOG" 2>&1 || log "gate rc=$? (GATE.txt written)"
+  $PY gate_swa1p.py --data data >/dev/null 2>>"$WLOG" || log "gate rc=$? (GATE.txt written)"
 }
 
 restore_now() {
@@ -54,8 +54,8 @@ restore_now() {
   fi
   RESTORED=1
   log "RESTORE PATH (window exit=$rc)"
-  $PY $WIN --phase serve --what restore >>"$WLOG" 2>&1
-  if $PY $WIN --phase restore-check >>"$WLOG" 2>&1; then
+  $PY $WIN --phase serve --what restore >/dev/null 2>>"$WLOG"
+  if $PY $WIN --phase restore-check >/dev/null 2>>"$WLOG"; then
     log "restore verified (serve_deck.sh path)"
   else
     log "serve_deck.sh restore did not verify -> HARD FALLBACK (snapshot units from data/restore/)"
@@ -66,7 +66,7 @@ restore_now() {
     sleep 60
     sudo -n systemctl restart loom-pool-guard-apu
     sleep 20
-    if $PY $WIN --phase restore-check >>"$WLOG" 2>&1; then
+    if $PY $WIN --phase restore-check >/dev/null 2>>"$WLOG"; then
       log "restore verified (hard fallback)"
     else
       log "FATAL: restore unverified - production state NOT confirmed; manual intervention required"
@@ -80,17 +80,17 @@ trap 'restore_now 130; exit 130' INT TERM
 
 log "=== apu-swa1p-20261212 window start (mode=$MODE rounds=$ROUNDS pid $$, $(date -u +%FT%TZ)) ==="
 log "preflight"
-$PY $WIN --phase preflight >>"$WLOG" 2>&1 || { log "preflight FAILED"; exit 1; }
+$PY $WIN --phase preflight >/dev/null 2>>"$WLOG" || { log "preflight FAILED"; exit 1; }
 log "snapshot"
-$PY $WIN --phase snapshot >>"$WLOG" 2>&1 || { log "snapshot FAILED"; exit 1; }
+$PY $WIN --phase snapshot >/dev/null 2>>"$WLOG" || { log "snapshot FAILED"; exit 1; }
 log "serve A"
-$PY $WIN --phase serve --what A >>"$WLOG" 2>&1 || { log "serve A FAILED"; exit 1; }
+$PY $WIN --phase serve --what A >/dev/null 2>>"$WLOG" || { log "serve A FAILED"; exit 1; }
 log "fit-warm A"
-timeout -k 60 2400 $PY $WIN --phase fit-warm --arm A >>"$WLOG" 2>&1 || { log "fit-warm A FAILED"; exit 1; }
+timeout -k 60 2400 $PY $WIN --phase fit-warm --arm A >/dev/null 2>>"$WLOG" || { log "fit-warm A FAILED"; exit 1; }
 
 if [ "$MODE" = abort ]; then
   log "abort test: two counted rounds, then SIGTERM to the window process"
-  $PY $WIN --phase round --arm A --index 1 >>"$WLOG" 2>&1 || log "round A01 invalid (recorded)"
+  $PY $WIN --phase round --arm A --index 1 >/dev/null 2>>"$WLOG" || log "round A01 invalid (recorded)"
   sleep "${SWA1P_ABORT_SLEEP:-30}"
   log "sending SIGTERM to $$ (the trap must restore and gate)"
   kill -TERM "$$"
@@ -98,24 +98,24 @@ if [ "$MODE" = abort ]; then
 fi
 
 log "block A ($ROUNDS rounds)"
-SWA1P_ROUNDS=$ROUNDS $PY $WIN --phase block --arm A >>"$WLOG" 2>&1 || { log "block A FATAL (rc=$?)"; exit 1; }
+SWA1P_ROUNDS=$ROUNDS $PY $WIN --phase block --arm A >/dev/null 2>>"$WLOG" || { log "block A FATAL (rc=$?)"; exit 1; }
 log "bar-decision A (published before arm B is served)"
-$PY $WIN --phase bar-decision --arm A >>"$WLOG" 2>&1 || { log "bar-decision A FAILED"; exit 1; }
+$PY $WIN --phase bar-decision --arm A >/dev/null 2>>"$WLOG" || { log "bar-decision A FAILED"; exit 1; }
 
 log "serve B --probe-only (arm-B rehearsal, docs/50 row 116)"
-$PY $WIN --phase serve --what B --probe-only >>"$WLOG" 2>&1 || { log "arm B rehearsal FAILED"; exit 1; }
+$PY $WIN --phase serve --what B --probe-only >/dev/null 2>>"$WLOG" || { log "arm B rehearsal FAILED"; exit 1; }
 log "serve B (measured)"
-$PY $WIN --phase serve --what B >>"$WLOG" 2>&1 || { log "serve B FAILED"; exit 1; }
+$PY $WIN --phase serve --what B >/dev/null 2>>"$WLOG" || { log "serve B FAILED"; exit 1; }
 log "fit-warm B"
-timeout -k 60 2400 $PY $WIN --phase fit-warm --arm B >>"$WLOG" 2>&1 || { log "fit-warm B FAILED"; exit 1; }
+timeout -k 60 2400 $PY $WIN --phase fit-warm --arm B >/dev/null 2>>"$WLOG" || { log "fit-warm B FAILED"; exit 1; }
 log "block B ($ROUNDS rounds)"
-SWA1P_ROUNDS=$ROUNDS $PY $WIN --phase block --arm B >>"$WLOG" 2>&1 || { log "block B FATAL (rc=$?)"; exit 1; }
+SWA1P_ROUNDS=$ROUNDS $PY $WIN --phase block --arm B >/dev/null 2>>"$WLOG" || { log "block B FATAL (rc=$?)"; exit 1; }
 log "bar-decision B"
-$PY $WIN --phase bar-decision --arm B >>"$WLOG" 2>&1 || { log "bar-decision B FAILED"; exit 1; }
+$PY $WIN --phase bar-decision --arm B >/dev/null 2>>"$WLOG" || { log "bar-decision B FAILED"; exit 1; }
 
 log "final restore"
-$PY $WIN --phase serve --what restore >>"$WLOG" 2>&1 || { log "final restore serve FAILED"; exit 1; }
-$PY $WIN --phase restore-check >>"$WLOG" 2>&1 || { log "final restore-check FAILED"; exit 1; }
+$PY $WIN --phase serve --what restore >/dev/null 2>>"$WLOG" || { log "final restore serve FAILED"; exit 1; }
+$PY $WIN --phase restore-check >/dev/null 2>>"$WLOG" || { log "final restore-check FAILED"; exit 1; }
 RESTORED=1
 run_gate
 log "=== window complete ==="
