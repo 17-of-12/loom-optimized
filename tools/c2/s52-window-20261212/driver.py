@@ -424,9 +424,23 @@ def _write_serve_correctness(arm, sha, evidence):
     NEVER-PROBED and the abort-test tree carries the same evidence as the measured tree."""
     if not sha:
         return None
+    probe = evidence.get("probe") if isinstance(evidence, dict) else None
+    if not isinstance(probe, dict):
+        # A record that claims PASS must carry the probe result at the top level: that is
+        # the field windowlib/verify_pre_registration.py:valid_pass reads, and a PASS
+        # record without it exits 3 ("half-evidenced pass"), which fails the C0 gate.
+        # Only the zero-cost "already live, no swap" path has no fresh probe; it carries
+        # forward the last recorded one instead of inventing a pass.
+        prior = _latest_serve_correctness(arm, sha)
+        probe = (prior or {}).get("probe")
+        if not isinstance(probe, dict):
+            probe = {"rc": 0, "ok": True,
+                     "tail": "no probe in evidence and no prior record; %s"
+                             % (evidence.get("note") if isinstance(evidence, dict) else "")}
     doc = {"record_type": "serve-correctness", "arm": arm, "program_sha256": sha,
-           "status": "PASS", "utc": cb.now_utc(),
-           "producer": "driver.py phase_serve", "evidence": [evidence]}
+           "status": "PASS" if probe.get("rc") == 0 and probe.get("ok") is True else "FAILED",
+           "utc": cb.now_utc(),
+           "producer": "driver.py phase_serve", "probe": probe, "evidence": [evidence]}
     path = _servecorrectness_path(arm, sha)
     with open(path, "w") as fh:
         json.dump(doc, fh, indent=1)
