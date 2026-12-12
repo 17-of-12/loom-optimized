@@ -50,7 +50,17 @@ LOCAL_B_SHA=$(sha256sum "$D/../programs/variant-l1.loom" | cut -d' ' -f1)
 echo "== 2. fresh window tree on the box (L4 scripts + shared serve_deck.sh + poller)"
 [ -f "$SHARED_SERVE_DECK" ] || { echo "FATAL: shared serve_deck.sh missing at $SHARED_SERVE_DECK"; exit 1; }
 [ -f "$SHARED_WINDOWLIB" ] || { echo "FATAL: shared poller missing at $SHARED_WINDOWLIB"; exit 1; }
-$SSH "test ! -e $HOSTDIR" || { echo "FATAL: $HOSTDIR already exists on the box; refusing to mix two windows' data (remove it manually if intentional)"; exit 1; }
+# An existing tree is only dangerous when it holds a previous window's data. A tree with no data/
+# is a staging re-run (a previous run stopped after staging, before measuring), so it is archived
+# as $HOSTDIR.pre-stage.<stamp> and restaged instead of refusing forever.
+if ! $SSH "test ! -e $HOSTDIR"; then
+  if $SSH "test -e $HOSTDIR/data"; then
+    echo "FATAL: $HOSTDIR already holds a previous window's data/; refusing to mix two windows (archive it manually)"; exit 1
+  fi
+  STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+  $SSH "mv $HOSTDIR $HOSTDIR.pre-stage.$STAMP" || { echo "FATAL: could not archive the data-less $HOSTDIR"; exit 1; }
+  echo "existing data-less tree archived as $HOSTDIR.pre-stage.$STAMP"
+fi
 $SSH "mkdir -p $HOSTDIR"
 scp -q "$D/window/spanwin_c1.py" "$D/window/gate_c1.py" "$D/window/plan.json" "$D/window/run_window_c1.sh" \
     austinsr@192.168.6.143:$HOSTDIR/
