@@ -19,8 +19,15 @@ committed record) and:
      beyond the noise floor;
   4. compares the model's expected outcome with the observed one and flags consistency.
 
-    python3 lever_axis.py            # batch: all five closed lanes, print flags
+    python3 lever_axis.py            # batch: all seven lanes, print flags
     python3 lever_axis.py --check-one LANE   # one lane; exit 1 = wall prediction REFUSED
+
+The five closed lanes (GGM, M16, LCP, SPL, NTH) are joined in 2026-12-12 by SWA1P (the
+measured rank-1 prediction: the LDS-staging window) and C2V2 (the load-gated fusion window:
+v1 died at load, v2 passed the probe-only rehearsal, wall unmeasured). Two new flag classes:
+a bytes-axis lane whose observed wall delta lands outside its pre-committed interval is
+flagged PREDICTION REFUTED (the falsifier fired as pre-registered), and a lane that carries
+a load_failure record is flagged on loadability, the axis the model does not price.
 
 Exit codes: 0 all verified and flags as expected; 2 a cited number did not recompute.
 """
@@ -135,12 +142,77 @@ def verify(lane: dict) -> None:
             fail(f"NTH: nt_faster {d['sign_test']['nt_faster']} != 2")
         if d["verdict"] != "ROLLBACK":
             fail(f"NTH: verdict {d['verdict']} != ROLLBACK")
+    elif lane["lane"] == "SWA1P":
+        d = load("tools/c2/apu-swa1p-20261212/records/window-measured.json")
+        s = d["statistic"]
+        close(s["improvement_pct"], -0.2705, 0.0005, "SWA1P improvement_pct")
+        close(s["ratio"], 1.002705, 0.00005, "SWA1P median ratio")
+        if s["n_pairs"] != 16:
+            fail(f"SWA1P: n_pairs {s['n_pairs']} != 16")
+        if s["bar_max_ratio"] != 0.975:
+            fail(f"SWA1P: bar {s['bar_max_ratio']} != 0.975")
+        close(s["arm_a"]["median"], 100.93, 0.005, "SWA1P arm-A median")
+        close(s["arm_b"]["median"], 101.203, 0.005, "SWA1P arm-B median")
+        if d["verdict"] != "FAIL":
+            fail(f"SWA1P: verdict {d['verdict']} != FAIL")
+        f = d["falsifiers"]
+        if not f["F1"].startswith("FIRED"):
+            fail(f"SWA1P: F1 no longer FIRED: {f['F1']}")
+        if not f["F3"].startswith("FIRED"):
+            fail(f"SWA1P: F3 no longer FIRED: {f['F3']}")
+        if lane["observed"].get("wall_pct") is not None:
+            close(lane["observed"]["wall_pct"], s["improvement_pct"], 0.0005,
+                  "SWA1P claim vs record improvement_pct")
+        m = load("tools/c2/apu-swa1p-20261212/records/emulator-mix.json")
+        db, dv = m["deep/base"], m["deep/variant"]
+        if db["derived"]["global_load_total"] != 155136:
+            fail(f"SWA1P: deep base loop loads {db['derived']['global_load_total']} != 155136")
+        if dv["derived"]["global_load_total"] != 56832:
+            fail(f"SWA1P: deep variant loop loads {dv['derived']['global_load_total']} != 56832")
+        cut = (dv["derived"]["global_load_total"] - db["derived"]["global_load_total"]) \
+              / db["derived"]["global_load_total"] * 100
+        close(cut, -63.37, 0.01, "SWA1P deep load cut pct")
+        if db["wave_instructions"] != 3059712 or dv["wave_instructions"] != 3117568:
+            fail("SWA1P: deep wave-instructions moved off 3,059,712 -> 3,117,568")
+        p = load("tools/c2/swa-lds-staging-20261211/records/emulator-mix.json")
+        pv = p["deep/variant"]["global_load_mnemonics"]
+        if pv["global_load_b128"] + pv["global_load_b64"] != 56832:
+            fail("SWA1P: the 8-page sibling's load cut no longer equals the 1-page cut (56,832)")
+        rep = (ROOT / "tools/c2/swa-lds-staging-20261211/REPORT.md").read_text()
+        if "residency from 16 subgroups/SIMD to 3" not in rep:
+            fail("SWA1P: parent REPORT no longer carries the 16 -> 3 residency cliff")
+        pr = load("tools/c2/model-20261211/records/lds-staging-prediction-20261211.json")
+        close(pr["arithmetic"]["point_127k_pct"], -3.11, 0.01, "SWA1P prediction point (127K)")
+    elif lane["lane"] == "C2V2":
+        c2 = (ROOT / "tools/c2/apu-c2-20261211/REPORT.md").read_text()
+        if "rc 4, not ok, 921.7 s" not in c2:
+            fail("C2V2: apu-c2 REPORT no longer carries the v1 serve failure (rc 4, 921.7 s)")
+        if "not representable in a portable command schedule" not in c2:
+            fail("C2V2: apu-c2 REPORT no longer carries the code-12 registration text")
+        if "948 kernels" not in c2 or '"errors": 0' not in c2:
+            fail("C2V2: apu-c2 REPORT no longer carries v1's 0-errors / 948-kernels compile block")
+        v = load("tools/c2/c2-counter-20261212/records/verify-v2-20261212.json")
+        if v["content_audit"]["alloca_init_ops"] != 0:
+            fail(f"C2V2: v2 alloca.init ops {v['content_audit']['alloca_init_ops']} != 0")
+        if not v["subject"]["sha256"].startswith("3e9165f7"):
+            fail("C2V2: v2 program sha no longer 3e9165f7…")
+        pre = (ROOT / "tools/c2/c2-register-20261211/APU-WINDOW-PREREG-v2.md").read_text()
+        if "ready t=12s registration=ready" not in pre:
+            fail("C2V2: PREREG-v2 no longer carries the 12 s rehearsal result")
+        if "17 x 23" not in pre or "391" not in pre:
+            fail("C2V2: PREREG-v2 no longer carries the completion probe 17x23 -> 391")
+        rb = (ROOT / "tools/c2/c2-counter-20261212/records/box-rehearsal-readback-20261212.txt").read_text()
+        if "3e9165f75fe23f0aa59e6163df7a2d80f5b66d0563bc93adb23bab2dd56002dc" not in rb:
+            fail("C2V2: box readback no longer carries the v2 program sha")
     else:
         fail(f"{lane['lane']}: no verify leg written for this lane — add one or the claim is unbound")
 
 
 def classify(lane: dict) -> str:
     """The axis the lever's wall prediction is keyed to."""
+    keyed = lane.get("prediction_keyed_on")
+    if keyed:
+        return keyed
     axes = lane["axes_acting_on"]
     if lane["wall_prediction_quoted"] and "instructions" in axes and lane["instruction_delta_pct"]:
         return "instructions"
@@ -155,7 +227,13 @@ def classify(lane: dict) -> str:
 def apply_rule(lane: dict) -> dict:
     """The model's rule, applied. Returns the verdict on the lane's wall prediction."""
     axes = lane["axes_acting_on"]
-    quotes_instr = bool(lane["wall_prediction_quoted"]) and lane["instruction_delta_pct"] not in (None, 0.0)
+    keyed = lane.get("prediction_keyed_on")
+    if keyed is not None:
+        quotes_instr = keyed == "instructions" and bool(lane["wall_prediction_quoted"]) \
+            and lane["instruction_delta_pct"] not in (None, 0.0)
+    else:
+        quotes_instr = bool(lane["wall_prediction_quoted"]) \
+            and lane["instruction_delta_pct"] not in (None, 0.0)
     e45 = lane["e45_statement"] is not None
     out = {"axes": axes, "primary": classify(lane), "refused": False, "expected": None,
            "flag": None}
@@ -224,6 +302,20 @@ def main() -> int:
         elif r["refused"] and not obs["null"]:
             print("   FLAG: refused prediction but the wall moved — the E45 rule would have been "
                   "wrong here; investigate before trusting the ranking.")
+            flags += 1
+        iv = lane.get("predicted_interval_pct")
+        obs_pct = obs.get("wall_pct")
+        if iv and obs_pct is not None and not (iv[0] <= obs_pct <= iv[1]):
+            print(f"   FLAG: PREDICTION REFUTED at the measured shape — observed {obs_pct:+.4f}% "
+                  f"is outside the pre-committed interval [{iv[0]}%, {iv[1]}%]; the falsifier fired "
+                  f"as pre-registered (F1 + F3 for this lane). The interval that misses stays a miss.")
+            flags += 1
+        if lane.get("load_failure"):
+            print("   FLAG: loadability — the axis the model does not price. The model prices a "
+                  "kernel's cost, not whether the program can be loaded at all: v1 died at "
+                  "registration (code 12, buffer.alloca.init unrepresentable) 921.7 s into serve, "
+                  "after 0 compile errors; v2 passed the probe-only rehearsal (12 s, probe 391). "
+                  "The wall is still unmeasured, and no model quantity predicted either death.")
             flags += 1
         print()
     print(f"summary: {len(lanes)} lanes verified against committed records; {flags} flagged.")

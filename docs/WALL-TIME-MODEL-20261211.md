@@ -105,6 +105,48 @@ armed. §8's closing clause ("let tonight's C1 window settle whether the 10 → 
 route is worth anything on its own") is stale: the window settled nothing, and the residency route
 is open.
 
+### SWA staging window (2026-12-12): the rank-1 prediction is REFUTED
+
+The bench lane ran the prediction's own pre-registered shape. Window `apu-swa1p-20261212`,
+2026-12-12 04:24:09Z → 05:00:31Z: 4 × 127,000 tokens (127K-class), `max_tokens` 256, context
+capacity 196,608, 16 adjacent pairs, bar 0.975. Arm B = the 1-page rebuild (`f38d9917…`,
+workgroup buffer 4,608 B): the 8-page build the prediction inherited from (36,864 B) cut the
+same loads but took residency 16 → 3 subgroups/SIMD, so the bench lane re-budgeted to 1 page,
+which keeps residency at 16 — and the emulator confirms the load cut does not depend on the
+budget: deep-shape loop global loads 155,136 → 56,832 (**−63.37 %**, bit-identical to the
+8-page variant's 40,448 b128 + 16,384 b64), wave-instructions +1.9 % (3,059,712 → 3,117,568),
+L1 byte-identical at near and deep, launch ABI unchanged (command_parameters 3,093 /
+launch_sites 9,057 both arms).
+
+**Measured −0.27 %** (arm A 100.930 vs arm B 101.203 ms/tok medians, ratio 1.0027, n = 16,
+0 suspects; `window-measured.json`, GATE.txt sha `28c9031c…`). Against the pre-committed
+point (−3.1 % at 127K-class) and interval [−5.7 %, −1.1 %]: **F1 fired** (|Δ| = 0.27 % ≤ 1 %)
+**and F3 fired** (−0.27 % outside the interval). The rank-1 prediction is **REFUTED at the
+shape it pre-registered itself, with the number**. The axis moved on its own priced quantity —
+63.4 % of the deep shape's loop loads, at unchanged residency — and the wall did not. The
+interval that misses stays a miss; this row is not softenable. F2 (the per-kernel device-time
+falsifier) was not collected by the driver — recorded, not filled in: whether `split_swa`'s
+device time moved is still open, and so is the attribution of the null.
+
+**Re-rank 2–5 — by the pre-committed F1 consequence, not by re-derivation.** F1 said: "lever
+#1 has no measured support left, and it ranks below the fusion lever (#4, census-priced 5–11 %,
+C2R pre-registered with L1 5/5)."
+
+| former | lever | state after 2026-12-12 |
+|---|---|---|
+| #1 | LDS staging (split_swa + sconv1_swa_kv_prep) | **REFUTED** (−0.27 %, F1+F3); no measured support left; retired from the top |
+| #2 | weight bytes per token (S53 decomposition) | open; the isolating p40 build is named and un-run; the bytes term moved against the winner (+1.021 ms/tok handicap) |
+| #3 | residency (VGPR cut; C1 route) | still untested: v1 died at load (ABI drift, item 8); the repaired arm `e47eac5e` is staged and pre-registered (c1-fixtures-20261212, plan v3), not yet windowed; LCP's null remains its only measured point |
+| #4 | launch fusion (C2/C2R; census-priced 5–11 %) | **the new #1** — the only kernel lever left with a census price, an L1 pass, a pre-registered window and no refuting measurement; v1 died at load, v2 `3e9165f7` passed the probe-only rehearsal (12 s, probe 391, full-size burst 0 errors); the 16-pair window is pre-registered and pending |
+| #5 | do not fund (instruction axis; cache hints) | unchanged |
+
+The new #1 is **launch fusion (former #4)**, and it holds that rank only because F1
+pre-committed the inversion — it is a price, not a measurement. No kernel lever besides the
+already-shipped S52 has a positive wall datum on this part. If the fusion window and the
+repaired C1 window both come back below their bars, the honest conclusion is the null: this
+programme's remaining headroom is in the serving / program tier — S53 is the evidence, its
+×1.2797 going against its own weight-bytes term — not in the kernels.
+
 ### Score table (full version with citations: `tools/c2/model-20261211/SCORE.md`)
 
 | # | claim | prediction | what happened | verdict |
@@ -122,6 +164,9 @@ is open.
 | 11 | §3 NTH "~190× further" | 5.783/0.03 ≈ 190 | 192.8× | **HELD** |
 | 12 | §6 falsifier armed | PASS ≥13/16 falsifies ordering | no PASS exists | **UNTESTED** |
 | 13 | §8 "tonight's window settles residency" | window settles the route | window closed DEPLOY-FAILED; route unsettled | **REFUTED** (stale sentence, corrected above) |
+| 14 | §5 lever #1 / Status "The new prediction": LDS staging of split_swa + sconv1_swa_kv_prep | point −3.1 % @127K-class, interval [−5.7 %, −1.1 %]; F1/F3 pre-committed | 2026-12-12 window at the pre-registered 127K-class shape: 16/16 pairs, **−0.27 %** (ratio 1.0027, bar 0.975), F1 FIRED, F3 FIRED; axis moved (deep loop loads −63.37 %, L1 byte-identical, residency 16) | **REFUTED** (with the number; not softenable) |
+| 15 | implicit window premise (item 8 concedes): L1-EXACT + 0 compile errors ⇒ the arm loads | a clean program is deployable | two of the last three treatment arms died at load time: C1 v1 (200 ABI_DRIFT findings → OOB first completion, `DATA_LOSS(15)`, wedge) and C2 v1 (0 errors / 948 kernels, then registration code 12, rc 4 after 921.7 s). Instrument: the probe-only rehearsal, now standard (C2 v2: 12 s, probe 391; SWA1P arm B: ready) | **REFUTED** — loadability is unpriced; unknown item 9 |
+| 16 | the C2 fusion window (PREREG-v2; arm B `3e9165f7`) | census price of a dispatch removal (~5–11 %); gate: no-regression (median ratio ≤ 1.0) | v1 died at load; v2 loaded and rehearsed; window pre-registered, not yet measured | **UNTESTED** — a census bound, not a measurement; now the rank-1 kernel lever (row 14) |
 
 ### The two executable invariants
 
@@ -131,13 +176,24 @@ is open.
   without an E45 statement**. Over the five closed lanes it flags all four that came back null
   (GGM, M16, LCP: instruction-axis lever, no E45 statement, prediction refused, observed null;
   SPL: axis moved 0 at the deployed shape) and NTH as the axis the model does not price (rank 7).
+  As of 2026-12-12 it covers seven lanes: the five closed ones plus SWA1P (the measured rank-1
+  prediction) and C2V2 (the load-gated fusion window). Two new flag classes: a lane whose
+  observed delta lands outside its pre-committed interval is flagged **PREDICTION REFUTED**
+  (SWA1P: −0.2705 % outside [−5.7 %, −1.1 %], F1 + F3 fired as pre-registered), and a lane
+  carrying a load-failure record is flagged on **loadability**, the axis the model does not
+  price (C2V2: v1 code-12 at registration, v2 probe-only rehearsal). All seven lanes verify
+  against their records and seven flag.
   `--check-one LANE` exits 1 on a refused claim, so a future lane can be gated before it buys a
   card window.
 * `unknowns_check.py` — asserts §7's unknowns list against tree anchors (recompute legs for the
   GGM byte pair, the M16 control drift, the SPL dead-workgroup ticks; text legs for SC §8, AP §3,
   the 640 GB/s peak, the S53 isolating experiment's un-run status, O50 row 96, the S52 pair
-  correction). All seven items are accurate against the tree as of 2026-12-11. The completeness
-  leg caught what §7/§8 predate and is recorded below as item 8.
+  correction). All items are accurate against the tree. As of 2026-12-12 the list carries nine
+  items: item 8 (the C1 arm-B wedge; root cause since named — the launch-ABI drift of
+  `apu-swastage-20261211` job 1, the repaired arm `e47eac5e` staged and pre-registered but not
+  yet windowed) and item 9 (loadability, with its instrument and change classes). The
+  completeness leg now has two legs: the C1 window outcome and the SWA1P window outcome
+  (REFUTED at its pre-registered shape) — both absorbed below.
 
 ### Revised unknowns list
 
@@ -149,6 +205,30 @@ Items 1–7 of §7 stand, anchor-verified (run `unknowns_check.py`). One item is
    datum: C1 was to be the residency route's test (10 → 16 subgroups/SIMD), and LCP's 37 % → 75 %
    null remains its only measured point. Until an arm-B package serves at 192K, the residency
    route is untested on this part.
+
+9. **Loadability.** The model prices a kernel's cost, not whether the program can be loaded at
+   all. Two of the last three treatment arms died at load time, after L1 and compile passed:
+   C1 v1 (`bbdd8e01`) inserted a `%slab` buffer into the launch ABI with all 80 call sites in
+   the old order — every binding shifted one from index 9 (allocation-check: 200 ABI_DRIFT
+   findings), the kernel read `%pm` as the KV arena, out-of-bounds on the first completion
+   (`DATA_LOSS(15)`, the wedge of item 8) — and C2 v1 (`b3690433`) expressed the merged
+   kernel's counter zero-init as `buffer.alloca.init<global>`, which compiles with 0 errors
+   (948 kernels) and then fails at registration: code 12, "not representable in a portable
+   command schedule", surfaced 921.7 s into serve polling. No model quantity predicted either
+   death, and the L1 / compile / emulator chain — the model's whole evidence chain — is silent
+   on it. *Instrument:* the **probe-only rehearsal**, now standard (swa1p §5, gate check
+   `arm_b_rehearsal`; c2-counter Step 0; c1-fixtures handoff): serve the treatment deck with
+   the window's own protocol, poll `/v1/status` until registration ready|failed (fail
+   immediately on `failed`, capture the message verbatim), run the completion probe
+   (17 × 23 → 391), restore and verify — before any measured round. C2 v1's death would have
+   cost ~5 minutes instead of a 49-minute window. Offline, before the box:
+   `allocation-check.py --compare` (launch-ABI drift, no GPU) and the G4 census. *The class of
+   change that makes it likely:* (a) a **new allocation** entering the command schedule (a
+   `buffer.alloca` with init semantics, a new `command.parameter`) — a plain workgroup buffer
+   that leaves the command ABI byte-identical loads fine (SWA1P: +1 alloca, +3 views,
+   `command_parameters` 3,093 and `launch_sites` 9,057 unchanged); (b) a **new IR op** with no
+   op-table case in the portable command schedule (code 12's class); (c) a **new or reordered
+   launch argument** (C1 v1: an ABI insertion not moved in lockstep at every call site).
 
 ### The new prediction — LDS staging of the remaining attention kernels (§5 lever #1)
 
@@ -178,3 +258,43 @@ into LDS, the un-staged siblings of the shipped `span_l1` kernel. From the model
 Stated before the bench window runs; an interval that misses stays a miss. Claim vocabulary:
 `unsupported` until the window runs — this is a prediction from the model's own arithmetic, not a
 measurement.
+
+### Verdict on the new prediction (2026-12-12): REFUTED
+
+The window ran the pre-registered 127K-class shape and measured **−0.27 %** (16/16 pairs, ratio
+1.0027, bar 0.975) against the point −3.1 % / interval [−5.7 %, −1.1 %]. **F1 fired, F3 fired;
+the rank-1 prediction is REFUTED at the shape it pre-registered itself.** The prediction text
+above is unchanged — an interval that misses stays a miss — and the consequences are the
+pre-committed ones: the re-rank in "SWA staging window" above, and score-table row 14. F2 was
+not collected by the driver; the per-kernel attribution of the null stays open. The shape rule
+the 192K bar-consequence implies is stated below.
+
+### Shape rule for future measurement windows (2026-12-12)
+
+The arithmetic that priced the SWA lever says |Δ(s)| = cut · kernel_time(s) · pass-through /
+wall_base(s). `split_swa` is window-bounded — 4,314 µs/step at every context (40 launches/step,
+AP §2) — so its absolute delta is context-invariant while the wall base grows (54.9–80.1 ms/step
+at 127K-class, AP §1; 143.4–189.3 ms/tok at 192K-class, S52): the effect shrinks with context
+(−3.1 % → −1.3 %), and at the deployed 192K-class shape the lever's best case — −2.16 %
+including the sconv bound — is below the fixed 2.5 % bar. A 127K-class window therefore tests
+the largest version of a window-bounded lever; this one read null there, which is the strongest
+null the shape arithmetic allows.
+
+**The rule.** Choose the measurement shape by the arithmetic **before** spending the window.
+Compute the predicted fraction at each candidate shape. If the lever acts on a context-invariant
+(window-bounded) fixed cost, measure at the **smallest context that still proxies the deployed
+deck's regime** — same deck, pool ceiling, kernel mix, occupancy tier (on this deck: 4 rows,
+127K-class, capacity 196,608) — and pre-register the shape with the prediction and the bar,
+stating the deployed-shape consequence explicitly. If the predicted fraction at the deployed
+shape is below the bar, a window at the deployed shape is **under-powered by construction**:
+re-shape or re-bar it pre-registration. Do not run the deployed shape to "confirm" a null the
+arithmetic already gives — that spends a card window on a design decision.
+
+**Where 127K-class misleads.** (1) When the touched cost **scales with context** — an S52-class
+KV-bytes lever cuts per-step bytes that grow with context, so numerator and denominator scale
+together and the fraction is roughly context-invariant: a 127K null does not bound the
+deployed-shape outcome, and a 127K win underprices it. (2) When the **regime changes with
+context** — a grid/occupancy tier, a pool ceiling, or a code path differs between the shapes
+(SPL's axis moved 0 at ctx 196,608 and −24.1 % at ctx 256: the same lever, live at one shape
+and inert at the other): then only the deployed 192K-class shape answers the question, because
+127K misprices both the benefit and the risk.

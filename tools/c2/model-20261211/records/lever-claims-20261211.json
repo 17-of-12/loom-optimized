@@ -1,18 +1,22 @@
 {
- "record": "model-20261211 lever-claim extraction for the five closed lanes cited by docs/WALL-TIME-MODEL-20261211.md §2",
+ "record": "model-20261211 lever-claim extraction for the five closed lanes cited by docs/WALL-TIME-MODEL-20261211.md \u00a72 (2026-12-12: SWA1P and C2V2 added)",
  "date": "2026-12-11",
  "purpose": "Each lane's lever, the axis it acts on, the wall prediction it quoted (if any), the E45 statement (if any), and the observed wall outcome. Every number carries a citation to a committed record; lever_axis.py recomputes the cited numbers and fails by name on any mismatch.",
- "model_rule": "docs/WALL-TIME-MODEL-20261211.md §1: an instruction cut reaches the wall only if it changes bytes_k, or if the kernel already runs at its deliverable rate so the issue pole binds (E45), or if it removes a dispatch. §4 ranks predictors: 1 bytes+tier, 2 device time of the touched kernel, 3 occupancy, 4 dispatches, 5 instructions (guard only), 6 tick span (refuted), 7 L2 hit rate (no instrument).",
+ "model_rule": "docs/WALL-TIME-MODEL-20261211.md \u00a71: an instruction cut reaches the wall only if it changes bytes_k, or if the kernel already runs at its deliverable rate so the issue pole binds (E45), or if it removes a dispatch. \u00a74 ranks predictors: 1 bytes+tier, 2 device time of the touched kernel, 3 occupancy, 4 dispatches, 5 instructions (guard only), 6 tick span (refuted), 7 L2 hit rate (no instrument).",
  "lanes": [
   {
    "lane": "GGM",
    "campaign": "tools/c2/apu-ggu-window-20261209",
    "device": "gfx1151",
    "lever": "N=128 tiling + inlined dequant on the m128i prefill kernel g_moe_ggu_nvfp4_fused_sc_f16o_k2304_m128i",
-   "axes_acting_on": ["instructions", "bytes", "lds"],
+   "axes_acting_on": [
+    "instructions",
+    "bytes",
+    "lds"
+   ],
    "axes_detail": {
     "instructions": "dispatched wave-instructions 14,459,072 -> 11,845,696 (-18.074%)",
-    "bytes": "global_load_b128 165,888 -> 82,944 (the lever moved bytes too - §7.1)",
+    "bytes": "global_load_b128 165,888 -> 82,944 (the lever moved bytes too - \u00a77.1)",
     "lds": "36,864 -> 55,296 B (worse); VGPR 152 -> 232 (occupancy unchanged, under limit)"
    },
    "instruction_delta_pct": -18.074,
@@ -29,21 +33,24 @@
     "instr_pct": "tools/c2/apu-ggu-window-20261209/records/instr-mix.json:totals.pct_vs_base.n128_inline",
     "global_load_b128": "tools/c2/apu-ggu-window-20261209/records/instr-mix.json:mnemonics.base.global_load_b128 / mnemonics.n128_inline.global_load_b128",
     "verdict_text": "tools/c2/apu-ggu-window-20261209/RESULT.md (Verdict paragraph + Step 1)"
-   }
+   },
+   "prediction_keyed_on": "instructions"
   },
   {
    "lane": "M16",
    "campaign": "tools/c2/moe16-win-20261127",
    "device": "gfx1201 (casper)",
    "lever": "MoE M=16 row tile: chain wave work x0.74 (per kernel gu x0.79, dn x0.65)",
-   "axes_acting_on": ["instructions"],
+   "axes_acting_on": [
+    "instructions"
+   ],
    "axes_detail": {
     "instructions": "chain wave work x0.74; gu kernel work x0.79, dn x0.65"
    },
    "instruction_delta_pct": -26.0,
-   "wall_prediction_quoted": "pre-registered -5% WIN bar on the chain; emulator predicted per-kernel order dn, gu, rs (inkling RESULTS.md §46)",
+   "wall_prediction_quoted": "pre-registered -5% WIN bar on the chain; emulator predicted per-kernel order dn, gu, rs (inkling RESULTS.md \u00a746)",
    "e45_statement": null,
-   "e45_note": "the record states the opposite: the card's gu/dn are not wave-issue-bound (inkling §46 title; results.json verdict NEUTRAL with controls gate FAILS)",
+   "e45_note": "the record states the opposite: the card's gu/dn are not wave-issue-bound (inkling \u00a746 title; results.json verdict NEUTRAL with controls gate FAILS)",
    "observed": {
     "wall_stat": "chain -2.010% mean paired, 6/6 slots negative but controls gate FAILS -> NEUTRAL vs the -5% WIN bar; touched gu kernel itself +0.26% (t64 mean) / -0.48% (t256 mean) vs x0.79 predicted",
     "verdict": "NEUTRAL",
@@ -53,17 +60,23 @@
     "per_kernel": "tools/c2/moe16-win-20261127/evidence/results.json:slots[].per_kernel.gu.delta_pct",
     "chain_mean": "tools/c2/moe16-win-20261127/evidence/results.json:mean_rel_delta_pct",
     "verdict": "tools/c2/moe16-win-20261127/evidence/results.json:verdict",
-    "synthesis": "inkling:kernel-autotune/RESULTS.md §46"
-   }
+    "synthesis": "inkling:kernel-autotune/RESULTS.md \u00a746"
+   },
+   "prediction_keyed_on": "instructions"
   },
   {
    "lane": "LCP",
    "campaign": "tools/c2/apu-night-20261210 (jobB) + tools/c2/loop-ctrl-par-20261210",
    "device": "gfx1151",
    "lever": "parallel two-dispatch fusion of the loop_ctrl chain (g_ink_ctrl_par + g_ink_ctrl_apply replacing S1+S2+S3)",
-   "axes_acting_on": ["instructions", "bytes", "dispatches", "occupancy"],
+   "axes_acting_on": [
+    "instructions",
+    "bytes",
+    "dispatches",
+    "occupancy"
+   ],
    "axes_detail": {
-    "instructions": "wave-instr par/base 0.7605 at t>=4 (-23.95%; the 0.5919 headline was the t=1 branch - ERRATUM §1)",
+    "instructions": "wave-instr par/base 0.7605 at t>=4 (-23.95%; the 0.5919 headline was the t=1 branch - ERRATUM \u00a71)",
     "bytes": "bytes/token/plane 1,263,104 -> 1,226,240 (-2.9%)",
     "dispatches": "launches 3 -> 2",
     "occupancy": "per-WG span 18,433 -> 4,097; occupancy 37% -> 75%"
@@ -71,7 +84,7 @@
    "instruction_delta_pct": -23.95,
    "wall_prediction_quoted": "a 1:1 instruction-to-time reading of 0.761 would predict approx +31% speed (jobB-card-window.json:emulator_comparison.statement)",
    "e45_statement": null,
-   "e45_note": "no deliverable-rate claim; ERRATUM §3 kills the tick instrument arithmetically",
+   "e45_note": "no deliverable-rate claim; ERRATUM \u00a73 kills the tick instrument arithmetically",
    "observed": {
     "wall_stat": "-0.43% paired median (paired_median_time_improvement -0.00425), 6/16 favour the variant, exact p = 0.4545, INCONCLUSIVE",
     "verdict": "INCONCLUSIVE",
@@ -81,15 +94,19 @@
     "wall": "tools/c2/apu-night-20261210/records/jobB-card-window.json:summary",
     "instr_ratio": "tools/c2/apu-night-20261210/records/jobB-card-window.json:emulator_comparison",
     "census": "tools/c2/loop-ctrl-par-20261210/records/census.json:per_token_per_plane",
-    "erratum": "tools/c2/loop-ctrl-par-20261210/records/ERRATUM-20261211.md §1, §3"
-   }
+    "erratum": "tools/c2/loop-ctrl-par-20261210/records/ERRATUM-20261211.md \u00a71, \u00a73"
+   },
+   "prediction_keyed_on": "instructions"
   },
   {
    "lane": "SPL",
    "campaign": "tools/c2/apu-splitctx-20261210",
    "device": "gfx1151 (emulator preset; no card window)",
    "lever": "context-bounded splits in the span kernel: grid z 256 -> min(ceil(context/8), 256)",
-   "axes_acting_on": ["dispatches", "instructions"],
+   "axes_acting_on": [
+    "dispatches",
+    "instructions"
+   ],
    "axes_detail": {
     "dispatches": "workgroups 8,192 -> 1,024 at ctx 256 (-87.5%); 8,192 -> 4,096 at ctx 1,024 (-50%); unchanged at ctx >= 8,192",
     "instructions": "wave-instructions -24.1% at ctx 256, -4.3% at ctx 1,024, 0 at ctx 8,192 and 196,608"
@@ -107,14 +124,17 @@
     "emulator_table": "tools/c2/apu-splitctx-20261210/records/emulator-table.json:shapes.ctx196608",
     "tick_span": "tools/c2/apu-splitctx-20261210/records/tick-span.json:shapes",
     "findings": "tools/c2/apu-splitctx-20261210/FINDINGS.md (The signal)"
-   }
+   },
+   "prediction_keyed_on": null
   },
   {
    "lane": "NTH",
    "campaign": "tools/c2/nt-hint-20261210",
    "device": "gfx1201 (casper, R9700)",
    "lever": "th:TH_LOAD_NT non-temporal cache hints on the dn kernel; the L2-eviction thesis",
-   "axes_acting_on": ["cache_path"],
+   "axes_acting_on": [
+    "cache_path"
+   ],
    "axes_detail": {
     "cache_path": "NT hints on the dn kernel; identical opcode histogram -> zero instruction change",
     "instructions": "0 (identical opcode histogram)"
@@ -122,7 +142,7 @@
    "instruction_delta_pct": 0.0,
    "wall_prediction_quoted": "the L2-eviction thesis: a wall win expected from the cache-path change (records/PREGISTER.md)",
    "e45_statement": null,
-   "e45_note": "n/a: not an instruction lever; the model has no priced predictor for the cache path (§4 rank 7: no usable instrument, one datum, negative)",
+   "e45_note": "n/a: not an instruction lever; the model has no priced predictor for the cache path (\u00a74 rank 7: no usable instrument, one datum, negative)",
    "observed": {
     "wall_stat": "-5.783% paired median (NT slower), 2/16 favour NT, one-sided p = 0.99974, ROLLBACK (2.3x the 2.5% floor, wrong direction)",
     "verdict": "ROLL BACK",
@@ -130,7 +150,79 @@
    },
    "citations": {
     "verdict": "tools/c2/nt-hint-20261210/results/verdict.json",
-    "result_text": "tools/c2/nt-hint-20261210/records/RESULT.md (Verdict + §2 table)"
+    "result_text": "tools/c2/nt-hint-20261210/records/RESULT.md (Verdict + \u00a72 table)"
+   },
+   "prediction_keyed_on": "cache_path"
+  },
+  {
+   "lane": "SWA1P",
+   "campaign": "tools/c2/apu-swa1p-20261212 (build: tools/c2/swa-lds-staging-20261211)",
+   "device": "gfx1151",
+   "lever": "1-page LDS staging of g_ink_attn_split_swa (depth 1, workgroup buffer 4,608 B, residency kept 16 subgroups/SIMD; the 8-page 36,864 B parent build cut the same loads but took residency 16 -> 3 and was never windowed)",
+   "axes_acting_on": [
+    "bytes",
+    "lds",
+    "instructions"
+   ],
+   "axes_detail": {
+    "bytes": "loop global loads (deep shape, emulator) 155,136 -> 56,832 (-63.37%); bit-identical to the 8-page variant's cut (40,448 b128 + 16,384 b64); L1 byte-identical at near and deep",
+    "lds": "workgroup buffer 4,608 B, tier 16, no limiting resource (compile report); LDS ops 0 -> 196,608 (deep)",
+    "instructions": "wave-instructions +1.9% (deep 3,059,712 -> 3,117,568) - the instruction tax, not the prediction basis; launch ABI unchanged (command_parameters 3,093, launch_sites 9,057 both arms)"
+   },
+   "instruction_delta_pct": 1.9,
+   "prediction_keyed_on": "bytes",
+   "wall_prediction_quoted": "the model's own arithmetic (lds-staging-prediction-20261211.json): point -3.1% wall at 127K-class decode, interval [-5.7%, -1.1%]; the lane pre-registered the 127K-class shape (4 x 127,000, capacity 196,608) because a 192K window is under-powered by construction (max -2.16% < 2.5% bar)",
+   "e45_statement": null,
+   "e45_note": "the prediction assumes the S52 bytes-tier transfer (V2-class kernel cut -48.6%, pass-through 1.0), not the E45 issue pole; F2 (the per-kernel device-time falsifier) was not collected by the driver",
+   "predicted_interval_pct": [
+    -5.7,
+    -1.1
+   ],
+   "observed": {
+    "wall_stat": "-0.27% paired median (improvement_pct -0.2705, median ratio 1.0027), n = 16 pairs, arm A 100.930 vs arm B 101.203 ms/tok, 0 suspects, bar 0.975, verdict FAIL; F1 FIRED (|delta| 0.27% <= 1% - transfer dead), F3 FIRED (outside the predicted [-5.7%, -1.1%] interval)",
+    "verdict": "FAIL",
+    "null": false,
+    "wall_pct": -0.2705
+   },
+   "citations": {
+    "window": "tools/c2/apu-swa1p-20261212/records/window-measured.json:statistic,falsifiers",
+    "emulator": "tools/c2/apu-swa1p-20261212/records/emulator-mix.json:deep/{base,variant}",
+    "parent_8page": "tools/c2/swa-lds-staging-20261211/records/emulator-mix.json:deep/variant + REPORT.md (residency 16 -> 3 at 36,864 B)",
+    "prediction": "tools/c2/model-20261211/records/lds-staging-prediction-20261211.json:arithmetic"
+   }
+  },
+  {
+   "lane": "C2V2",
+   "campaign": "tools/c2/apu-c2-20261211 (window) + tools/c2/c2-counter-20261212 (v2 build + box rehearsal readback)",
+   "device": "gfx1151",
+   "lever": "C2 route-bucket launch fusion: merged g_moe_route_bucket_split128i (96 launches) replacing the route+bucket pair (bucket 0 in v2), +2 g_cnt256_zero zero-init launches (1 WG x 64 threads, 256 B) - the dispatch-axis lever (model §5, lever #4)",
+   "axes_acting_on": [
+    "dispatches",
+    "instructions"
+   ],
+   "axes_detail": {
+    "dispatches": "the merged kernel removes the separate bucket dispatch per fused site; +2 one-workgroup zero-init launches, program-ordered before the first merged launch in @llm_advance and @llm_verify",
+    "instructions": "the merged route kernel raises wave-instructions ~2.1x (model §4 rank-5 note) - the axis the window does not price"
+   },
+   "instruction_delta_pct": null,
+   "prediction_keyed_on": "dispatches",
+   "wall_prediction_quoted": "census price only: a dispatch removal is priced at ~5-11% of the step (AT #5); the window's speed gate is no-regression (median ratio <= 1.0) - no wall-% prediction was pre-registered",
+   "e45_statement": null,
+   "e45_note": "n/a: dispatch-axis lever; the census (AT §1) is the instrument, not the emulator",
+   "load_failure": {
+    "v1": "arm-B v1 b3690433 (2x buffer.alloca.init<global> for the merged kernel's workgroup scratch) compiled with 0 errors (948 kernels) and failed at registration: code 12 'source operation buffer.alloca.init is not representable in a portable command schedule'; serve rc 4 after 921.7 s; the 2026-12-12 window closed DEPLOY-FAILED with zero B rounds",
+    "v2": "arm-B v2 3e9165f7 (plain alloca byte-identical to base + 2x kernel.launch @g_cnt256_zero) passed the probe-only rehearsal on 2026-12-12: registration ready in 12 s, 0 compile errors, completion probe 17x23 -> 391, full-size burst 192,011 tokens 0 errors, production restored and verified",
+    "instrument": "probe-only rehearsal (the window's own serve/restore protocol, one probe round before any measured round; now standard) + allocation-check.py --compare (launch-ABI drift, offline) + the G4 census (launch/argument/def counts)"
+   },
+   "observed": {
+    "wall_stat": "no wall delta: v1 never loaded; v2 loaded and was rehearsed; the 16-pair window (PREREG-v2, arm B 3e9165f7, bar median ratio <= 1.0) is pre-registered and not yet measured",
+    "verdict": "UNMEASURED (window pending; v1 DEPLOY-FAILED at load)",
+    "null": true
+   },
+   "citations": {
+    "v1_failure": "tools/c2/apu-c2-20261211/REPORT.md #5 (code-12 text, rc 4 921.7 s, 0 errors / 948 kernels, 2 alloca.init)",
+    "v2_verify": "tools/c2/c2-counter-20261212/records/verify-v2-20261212.json (alloca_init_ops 0, 2 zero-init launches, build rerun sha 3e9165f7)",
+    "v2_rehearsal": "tools/c2/c2-register-20261211/APU-WINDOW-PREREG-v2.md (Treatment-deck load rehearsal) + tools/c2/c2-counter-20261212/records/box-rehearsal-readback-20261212.txt"
    }
   }
  ]

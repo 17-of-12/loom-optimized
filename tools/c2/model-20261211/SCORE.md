@@ -20,6 +20,9 @@ from the cited records via `lever_axis.py` and `unknowns_check.py` in this direc
 | 11 | §3 NTH: a pure cache-path change moved the wall ~190× further than the −18 % instruction cut | 5.783 / 0.03 ≈ 190 | 5.783 / 0.03 = 192.8× (`verdict.json` pooled gain vs GGM pooled median) | **HELD** (arithmetic) |
 | 12 | §6 falsifier: a PASS with ≥13/16 would falsify §4's ordering and oblige a qN-only attribution arm | the falsifier is armed | no PASS exists — zero B rounds (row 1) | **UNTESTED** (falsifier did not fire) |
 | 13 | §8: "let tonight's C1 window settle whether the 10 → 16 subgroups/SIMD route is worth anything on its own" | the window settles the residency route | the window closed DEPLOY-FAILED before arm B served; the route is unsettled | **REFUTED** as a forward-looking claim — the window settled nothing; the Status section of the model doc corrects the sentence |
+| 14 | §5 lever #1 / Status "The new prediction": LDS staging of split_swa + sconv1_swa_kv_prep | point −3.1 % at 127K-class, interval [−5.7 %, −1.1 %] at the pre-registered shape; F1 (|Δ| ≤ 1 % ⇒ lever #1 has no measured support left and ranks below fusion) and F3 (outside interval ⇒ falsified) pre-committed | 2026-12-12 window at the pre-registered 127K-class shape: 16/16 pairs, **−0.27 %** (improvement_pct −0.2705, median ratio 1.0027 vs bar 0.975, arm A 100.930 vs arm B 101.203 ms/tok, 0 suspects). The axis moved on its own priced quantity: deep-shape loop global loads 155,136 → 56,832 (−63.37 %, bit-identical to the 8-page variant's cut), wave-instructions +1.9 %, L1 byte-identical at near and deep, launch ABI unchanged, residency kept at 16 (the 8-page 36,864 B build the prediction inherited took residency 16 → 3 and was re-budgeted to 1 page, `f38d9917…`). **F1 FIRED, F3 FIRED**; F2 (per-kernel device time) not collected by the driver | **REFUTED** (with the number, at the pre-registered shape; the interval that misses stays a miss) |
+| 15 | implicit window premise (item 8 concedes): L1-EXACT + 0 compile errors ⇒ the arm loads | a clean program is deployable | two of the last three treatment arms died at load time, after L1 and compile passed: C1 v1 `bbdd8e01` (all 80 call sites in the old launch-ABI order → 200 ABI_DRIFT findings → OOB first completion, `DATA_LOSS(15)`, iGPU wedge) and C2 v1 `b3690433` (0 compile errors, 948 kernels, then registration code 12 "not representable in a portable command schedule", rc 4 after 921.7 s). Instrument now standard: the probe-only rehearsal (C2 v2: ready in 12 s, completion probe 391; SWA1P arm B: ready) | **REFUTED** — loadability is the axis the model does not price; unknown item 9 |
+| 16 | the C2 fusion window (PREREG-v2; arm B `3e9165f7`) | census price of a dispatch removal (≈5–11 %); gate: no-regression (median ratio ≤ 1.0) | v1 died at load; v2 loaded and was rehearsed; the 16-pair window is pre-registered and not yet measured | **UNTESTED** — a census bound, not a measurement; the fusion lever is now the rank-1 kernel lever (row 14) |
 
 ## The C1 row, stated plainly
 
@@ -32,15 +35,22 @@ UNTESTED. It stays untested; no one may quote the gate's FAIL as a confirmation 
 
 ## What the scripts caught
 
-* `lever_axis.py` over the five closed lanes: GGM, M16 and LCP each quote an instruction delta as
+* `lever_axis.py` over the seven lanes: GGM, M16 and LCP each quote an instruction delta as
   a wall prediction with no E45 statement → wall prediction REFUSED, expected null, observed null —
   the four nulls (with SPL's axis-moved-0) would all have been flagged before the card window was
   bought. NTH is flagged as the axis the model does not price (rank 7): it moved the wall −5.78 %
-  in the wrong direction with no instrument that could have seen it coming.
-* `unknowns_check.py` over §7: items 1–7 all accurate against the tree (anchors recomputed, the
-  S53 isolating experiment still un-run, O50 row 96 still open, the S52 pair correction present).
-  The completeness leg caught what §7/§8 predate: the C1 DEPLOY-FAILED outcome and the arm-B wedge
-  — recorded as new unknown item 8 in the model doc's Status section.
+  in the wrong direction with no instrument that could have seen it coming. As of 2026-12-12 two
+  more lanes join: **SWA1P** — the measured rank-1 prediction, flagged **PREDICTION REFUTED**
+  (observed −0.2705 % outside the pre-committed [−5.7 %, −1.1 %] interval; F1 + F3 fired as
+  pre-registered) — and **C2V2** — the load-gated fusion window, flagged on **loadability**,
+  the axis the model does not price (v1 died at registration with code 12; v2 passed the
+  probe-only rehearsal; the 16-pair window is pending). All seven verify against their records;
+  all seven flag.
+* `unknowns_check.py`: all nine unknowns items accurate against the tree (1–7 as before; 8 the
+  C1 arm-B wedge, root cause since named — the launch-ABI drift of `apu-swastage-20261211` job 1,
+  the repaired arm `e47eac5e` staged and pre-registered but not yet windowed; 9 loadability, with
+  its instrument and change classes). Two completeness legs, both green: the C1 DEPLOY-FAILED
+  outcome and the SWA1P REFUTED outcome are both absorbed in the model doc's Status section.
 
 ## The new prediction (LDS staging, §5 lever #1)
 
@@ -58,3 +68,16 @@ From the model's own arithmetic (record `lds-staging-prediction-20261211.json`, 
   fire, predictor 1 needs the E45 precondition for staging too; F3 paired median outside
   [−5.7 %, −1.1 %] → the arithmetic is wrong; F4 staging below the bar while fusion lands at its
   census-priced bound → ranks 1 and 4 invert.
+### Verdict (2026-12-12): REFUTED, with the number
+
+Row 14. The bench lane ran the pre-registered 127K-class shape and measured **−0.27 %**
+(16/16 pairs, ratio 1.0027, bar 0.975) against the point −3.1 % / interval [−5.7 %, −1.1 %].
+Both pre-committed falsifiers fired (F1: |Δ| = 0.27 % ≤ 1 %; F3: −0.27 % outside the
+interval). F2 (per-kernel device time) was not collected by the driver; the attribution of
+the null stays open. Consequences are the pre-committed ones: the re-rank 2–5 in the model
+doc's Status section (the new #1 is the fusion lever, former #4, by price — census 5–11 %,
+L1 5/5, window pending — not by measurement), and the shape rule for future windows stated
+there (windows are shaped by the arithmetic before they are bought: a window-bounded lever's
+effect shrinks with context, so it is tested at the smallest context that proxies the
+deployed regime — and a window at the deployed 192K-class shape was under-powered by
+construction, the lever's best case −2.16 % below the fixed 2.5 % bar).

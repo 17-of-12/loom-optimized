@@ -3,16 +3,17 @@
 
 docs/WALL-TIME-MODEL-20261211.md §7 lists what the model does not explain. A stale unknowns
 list is how a model becomes folklore: an item that the tree has since resolved (or that the
-tree has moved past) keeps being quoted as open. This script asserts every §7 item against
+tree has moved past) keeps being quoted as open. This script asserts every unknowns item (1-9 of the model doc's revised list) against
 the anchors in records/unknowns-anchors-20261211.json:
 
   * "contains"      — the cited file still carries the cited text;
   * "recompute"     — the cited JSON field still equals the cited value;
   * "campaign_subset" — every tools/c2 directory referencing the pattern is in the allowed
                         set; a NEW directory re-checks the item by name (fail-closed);
-  * completeness    — the C1 window outcome (DEPLOY-FAILED, arm B wedged the iGPU) postdates
-                        §7/§8; the model doc must carry a Status section that absorbs it, or
-                        the doc is stale against its own tree.
+  * completeness    — outcomes that postdate §7/§8 and the model doc must absorb: the C1
+                        window (DEPLOY-FAILED, arm B wedged the iGPU) and, from 2026-12-12, the
+                        SWA1P window (rank-1 prediction REFUTED at its pre-registered shape,
+                        F1 + F3 fired, -0.27%). A missing Status-section absorption is stale.
 
     python3 unknowns_check.py          # assert all items + completeness
 Exit codes: 0 all accurate; 2 a named item is stale or an anchor is missing.
@@ -100,31 +101,34 @@ def main() -> int:
         else:
             print(f"item {iid}: accurate — {claim}")
 
-    # completeness leg: the C1 window outcome postdates §7/§8 and must be absorbed.
-    comp = data["completeness"]["c1_window"]
-    p = resolve(comp["path"])
-    if not p.exists():
-        fail(f"completeness: C1 window report missing at {comp['path']}")
-    text = p.read_text()
-    for must in comp["must_contain"]:
-        if must not in text:
-            fail(f"completeness: C1 window report no longer carries {must!r} — the outcome moved; re-read it")
+    # completeness leg: outcomes that postdate §7/§8 and the model doc must absorb.
     doc = resolve("docs/WALL-TIME-MODEL-20261211.md").read_text()
-    missing = [m for m in comp["model_doc_must_then_contain"] if m not in doc]
-    if missing:
-        stale.append(("completeness", "C1 window outcome absorbed into the model doc",
-                      [f"model doc lacks {m!r} — §8 still reads as if the window were pending"
-                       for m in missing]))
-        print("completeness: STALE — the C1 window closed DEPLOY-FAILED but the model doc "
-              f"lacks {missing}")
-    else:
-        print("completeness: accurate — the model doc's Status section absorbs the C1 "
-              "DEPLOY-FAILED outcome and marks the numeric prediction UNTESTED")
+    for name, comp in data["completeness"].items():
+        if name == "note":
+            continue
+        p = resolve(comp["path"])
+        if not p.exists():
+            fail(f"completeness[{name}]: outcome record missing at {comp['path']}")
+        text = p.read_text()
+        for must in comp["must_contain"]:
+            if must not in text:
+                fail(f"completeness[{name}]: outcome record no longer carries {must!r} "
+                     f"— the outcome moved; re-read it")
+        missing = [m for m in comp["model_doc_must_then_contain"] if m not in doc]
+        if missing:
+            stale.append((f"completeness[{name}]",
+                          f"{name} outcome absorbed into the model doc",
+                          [f"model doc lacks {m!r}" for m in missing]))
+            print(f"completeness[{name}]: STALE — the outcome is recorded but the model doc "
+                  f"lacks {missing}")
+        else:
+            print(f"completeness[{name}]: accurate — the model doc's Status section absorbs "
+                  f"the {name} outcome")
 
     if stale:
         print(f"\n{len(stale)} item(s) stale; revise the list before the next lane quotes it.")
         return 2
-    print("\nall §7 items accurate against the tree; completeness leg green.")
+    print("\nall unknowns items accurate against the tree; completeness legs green.")
     return 0
 
 
