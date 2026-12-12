@@ -485,6 +485,22 @@ def phase_serve(args):
         return 0
     if what == "B":
         record({"rec": "deploy_failed", "utc": now_utc(), "detail": tail[-1500:]})
+        # Gate G1 requires a record (round or refusal) for every announced index.
+        # A serve-B failure means block B will never run, so backfill refusals for
+        # B01..B16 now, mirroring phase_block's not-run backfill. Without this the
+        # gate sees 16 absent B indices, reports FAIL, and the plan's DEPLOY-FAILED
+        # verdict is unreachable in exactly the case it exists to describe
+        # (observed in the apu-c1-20261211 window).
+        for i in range(1, 17):
+            name = "B%02d" % i
+            if [r for r in load_records()
+                if r.get("rec") in ("round", "refusal") and r.get("round") == name
+                and r.get("pair_index") >= 1]:
+                continue
+            record({"rec": "refusal", "round": name, "arm": "B", "pair_index": i,
+                    "utc": now_utc(),
+                    "reason": "not run: arm B serve/deploy failed before block B",
+                    "valid": False, "reject_reasons": ["not run"]})
     return 1
 
 

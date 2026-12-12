@@ -155,51 +155,60 @@ class Gate:
 
     def check_g1_plan(self):
         """Every announced round index is present (as a round, or refused); nothing unannounced,
-        no duplicate round records."""
+        no duplicate round records. Tracks its own failure list so its PASS/FAIL header
+        reflects G1 alone (a later check must not be able to flip it)."""
+        failures = []
         for name in sorted(self.announced_names()):
             rounds = [r for r in self.rounds() if r.get("round") == name]
             refusals = [r for r in self.records if r.get("rec") == "refusal"
                         and r.get("round") == name]
             if len(rounds) > 1:
-                self.fail("G1: %d round records for %s" % (len(rounds), name))
+                failures.append("G1: %d round records for %s" % (len(rounds), name))
             if not rounds and not refusals:
-                self.fail("G1: round %s absent (no record at all)" % name)
+                failures.append("G1: round %s absent (no record at all)" % name)
             elif len(rounds) == 1:
                 self.add("  %-6s %s complete%s" % (rounds[0].get("arm"), name,
                                                    " after %d refusal(s)" % len(refusals)
                                                    if refusals else ""))
         extra = sorted({r.get("round") for r in self.rounds()} - self.announced_names())
         for name in extra:
-            self.fail("G1: unannounced round %s" % name)
-        return not self.failures
+            failures.append("G1: unannounced round %s" % name)
+        self.failures.extend(failures)
+        return not failures
 
     def check_g2_validity(self):
         """Every round record recomputes valid exactly as flagged; the read-back program sha and
         model match the arm; the recorded round value recomputes."""
+        # Own failure list: the shared self.failures already holds G1's failures by the
+        # time this runs, so `not self.failures` would render G2 as FAIL with zero G2
+        # failure lines (observed in the apu-c1-20261211 window: 16 G1 failures, all 16
+        # arm-A rounds recomputed clean, G2 header printed FAIL).
+        failures = []
         arms = self.plan["arms"]
         for rec in self.rounds():
             name, arm = rec.get("round"), rec.get("arm")
             valid, reasons = recompute_validity(rec, self.plan)
             if rec.get("valid") is not valid:
-                self.fail("G2: %s claims valid=%r but recompute says %r (%s)"
-                          % (name, rec.get("valid"), valid, "; ".join(reasons[:4])))
+                failures.append("G2: %s claims valid=%r but recompute says %r (%s)"
+                                % (name, rec.get("valid"), valid, "; ".join(reasons[:4])))
             sha = rec.get("program_sha256")
             want = arms.get(arm, {}).get("program_sha256")
             if sha != want:
-                self.fail("G2: %s program_sha256 %s... != arm %s declared %s..."
-                          % (name, str(sha)[:12], arm, str(want)[:12]))
+                failures.append("G2: %s program_sha256 %s... != arm %s declared %s..."
+                                % (name, str(sha)[:12], arm, str(want)[:12]))
             if rec.get("model") != arms.get(arm, {}).get("model"):
-                self.fail("G2: %s model %r != arm %s model %r"
-                          % (name, rec.get("model"), arm, arms.get(arm, {}).get("model")))
+                failures.append("G2: %s model %r != arm %s model %r"
+                                % (name, rec.get("model"), arm, arms.get(arm, {}).get("model")))
             mv = recompute_round_value(rec)
             rv = _num(rec.get("decode_ms_tok"))
             if mv is None:
-                self.fail("G2: %s has no computable round value" % name)
+                failures.append("G2: %s has no computable round value" % name)
             elif rv is None or abs(rv - mv) > max(0.5, 0.001 * mv):
-                self.fail("G2: %s decode_ms_tok %s != recomputed %.3f" % (name, rv, mv))
+                failures.append("G2: %s decode_ms_tok %s != recomputed %.3f" % (name, rv, mv))
             elif valid:
                 self.add("  %-6s %s valid (recomputed ok)" % (arm, name))
-        return not self.failures
+        self.failures.extend(failures)
+        return not failures
 
     def valid_rounds(self, arm):
         out = []
@@ -244,11 +253,12 @@ class Gate:
         """The bar is FIXED at the plan's pre-registered 2.5 % floor (plan.json
         statistic.bar.fixed = true). G4 verifies the plan says so and reports arm A's
         own variance for information only - nothing here can move the bar."""
+        failures = []
         rule = self.plan["statistic"]["bar"]
         self.bar = _num(rule["default"])
         if rule.get("fixed") is not True or self.bar != 0.025:
-            self.fail("G4: plan.json bar is not the pre-registered fixed 0.025 (got %r, fixed=%r)"
-                      % (self.bar, rule.get("fixed")))
+            failures.append("G4: plan.json bar is not the pre-registered fixed 0.025 (got %r, fixed=%r)"
+                            % (self.bar, rule.get("fixed")))
         avals = [v for v in (_num(r.get("decode_ms_tok")) for r in self.valid_rounds("A"))
                  if v is not None]
         if len(avals) >= 16:
@@ -259,10 +269,40 @@ class Gate:
         else:
             self.add("  bar: fixed %s (arm A has %d valid rounds; variance not reported)"
                      % (self.bar, len(avals)))
-        return not self.failures
+        self.failures.extend(failures)
+        return not failures
+
+    def _serve_b_failed_shape(self):
+        """The serve-B-failed-before-block-B data shape: the ONLY failures are G1's
+        'round B## absent (no record at all)' for every B01..B16 (no A-side failures,
+        no other G2/G4 failures), a deploy_failed record is present as deployment
+        evidence, and therefore no per-index B records exist at all. Pre-fix
+        spanwin_c1.py recorded only rec=deploy_failed on a serve-B failure and never
+        backfilled per-index refusals, so real recorded data has exactly this shape
+        (apu-c1-20261211 window) - and the plan's DEPLOY-FAILED verdict must describe
+        it, not FAIL. A record-deletion tamper (no deploy_failed evidence) still FAILs."""
+        if not self.failures:
+            return False
+        if not any(r.get("rec") == "deploy_failed" for r in self.records):
+            return False
+        missing = {"B%02d" % i for i in range(1, 17)}
+        for f in self.failures:
+            if not (f.startswith("G1: round ") and f.endswith(" absent (no record at all)")):
+                return False
+            name = f.split()[2]
+            if name not in missing:
+                return False
+            missing.discard(name)
+        return not missing  # every B index exactly once; implies zero B records
 
     def verdict(self):
         if self.failures:
+            if self._serve_b_failed_shape():
+                self.result = {"verdict": "DEPLOY-FAILED",
+                               "reason": "arm B produced no valid rounds; serve B failed "
+                                         "before block B (no per-index B records, "
+                                         "deploy_failed record present)"}
+                return "DEPLOY-FAILED"
             self.result = {"verdict": "FAIL",
                            "reason": "; ".join(self.failures[:4])}
             return "FAIL"
@@ -446,6 +486,12 @@ def synth_window(case):
                      "valid": False, "reject_reasons": ["synthetic"]} for i in range(1, 17)]
         recs.append({"rec": "deploy_failed", "utc": "2026-12-03T20:10:00Z",
                      "detail": "synthetic: arm B never came up ready"})
+    elif case == "deploy_failed_no_b_records":
+        # serve B failed before block B and (pre-fix spanwin) NO per-index B record
+        # was ever written: the 16 G1 missing-B failures must not mask the plan's
+        # DEPLOY-FAILED verdict, and the G2/G4 headers must not leak the G1 failures
+        recs = a + [{"rec": "deploy_failed", "utc": "2026-12-03T20:10:00Z",
+                     "detail": "synthetic: serve B failed, no per-index B records"}]
     elif case == "tie_not_counted":
         for i in (4, 8, 12):                # exact ties count for neither side
             _set_round_value(b, "B", i, 200.0)
@@ -480,12 +526,20 @@ CASES = [
     ("insufficient_n", "INSUFFICIENT"),
     ("suspect_drops_below_16", "INSUFFICIENT"),
     ("deploy_failed", "DEPLOY-FAILED"),
+    ("deploy_failed_no_b_records", "DEPLOY-FAILED"),
     ("tie_not_counted", "PASS"),
     ("bad_sha_readback", "FAIL"),
     ("n17_k15_fail", "FAIL"),
     ("invalid_flagged", "FAIL"),
     ("deploy_failed_then_success", "PASS"),
 ]
+
+# rendered-text markers each case's gate text must contain (per-check header hygiene:
+# a G1-only failure set must not flip the G2/G4 headers to FAIL)
+HEADER_MARKERS = {
+    "deploy_failed_no_b_records": ("[PASS] G2_VALIDITY", "[PASS] G4_BAR"),
+    "deploy_failed": ("[PASS] G1_PLAN", "[PASS] G2_VALIDITY"),
+}
 
 
 def selftest(verbose=True):
@@ -503,6 +557,11 @@ def selftest(verbose=True):
                 json.dump(content, fh)
         v, text = render_gate_text(plan, recs, tmp)
         ok = (v == expected)
+        for marker in HEADER_MARKERS.get(case, ()):
+            if marker not in text:
+                ok = False
+                if verbose:
+                    print("   missing header marker: %s" % marker)
         ok_all = ok_all and ok
         if verbose:
             print("== case %-24s expected %-14s got %-14s %s"
