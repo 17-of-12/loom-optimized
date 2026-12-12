@@ -417,6 +417,7 @@ def phase_fit_warm(args):
     # one warm round per arm, never counted, never refit
     if not args.skip_warm:
         round_dir = os.path.join(DATA, "rounds", "%s-warm" % arm)
+        os.makedirs(round_dir, exist_ok=True)   # burstn writes the sampler csv + summary here
         sm = b.run_round(URL_BASE(), PLAN["arms"][arm]["model"],
                          [("s%d" % (i + 1), s["key"], s["text"], s["tokens"])
                           for i, s in enumerate(doc["sessions"])],
