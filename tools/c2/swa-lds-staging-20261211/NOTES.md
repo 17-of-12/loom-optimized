@@ -20,8 +20,8 @@ python3 $D/patch_swa_staging.py $D/base.loom $D/variant.loom \
   --expect-sha256 c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3
 
 # 2. L0: compile both arms (~90 s each)
-$P/loom-compile $D/base.loom   --target=amdgpu:gfx1151 --format=amdgpu-hsaco -o $D/base_swa.hsaco
-$P/loom-compile $D/variant.loom --target=amdgpu:gfx1151 --format=amdgpu-hsaco -o $D/variant_swa.hsaco
+$P/loom-compile $D/base.loom   --target=amdgpu:gfx1151 --format=amdgpu-hsaco --root=@g_ink_attn_split_swa --output=$D/base_swa.hsaco
+$P/loom-compile $D/variant.loom --target=amdgpu:gfx1151 --format=amdgpu-hsaco --root=@g_ink_attn_split_swa --output=$D/variant_swa.hsaco
 
 # 3. allocation checker: standalone + compare (the C1 wedge guard; ~40 s each)
 S=/home/user/projects/loom-optimized/tools/c2/apu-swastage-20261211

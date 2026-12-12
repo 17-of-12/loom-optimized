@@ -29,7 +29,7 @@ below 14, stop and report** (the prediction's precondition has failed).
 ## 2. Gate sequence (all local, no card, ~20 min measured for the 8-page build)
 
 1. `python3 patch_swa_staging.py base.loom variant1p.loom --expect-sha256 c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3`
-2. `loom-compile variant1p.loom --target=amdgpu:gfx1151 --format=amdgpu-hsaco` → residency check (§1).
+2. `loom-compile variant1p.loom --target=amdgpu:gfx1151 --format=amdgpu-hsaco --root=@g_ink_attn_split_swa` → residency check (§1).
 3. `allocation-check.py` standalone + `--compare base.loom variant1p.loom` → 0 findings both,
    `command_parameters` / launch sites identical (the C1 wedge guard).
 4. `python3 run_l1.py near` and `python3 run_l1.py deep` with the 1-page hsaco → byte-identical

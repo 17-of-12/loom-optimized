@@ -23,7 +23,7 @@ No card was used. All measurements are local (this box), on the committed progra
 | variant program | `variant.loom`, sha256 `b535c262798a0d326e696f41b452933c56a80ffb9c668aa24d9af9ff46d659e2` |
 | patcher | `patch_swa_staging.py` (fail-closed: base sha pin, exact-line anchors, SSA-name collision scan, brace balance, single-loop-body guard) |
 | L1 runner | `run_l1.py` (bridge `run_swa_pair.sh` + `gen_swa_inputs.py` from `lean-kernel:scripts/rocjitsu-qual/loom-bridge/`, same grid for both arms) |
-| compiled | `base_swa.hsaco` sha256 `04f304d87170190a1796051b2246b8e3082448777d5b37c5018c0e470c9d235e` · `variant_swa.hsaco` sha256 `7889590d479a2100c3a853065351a473c98406437884f09e7449400d1c96253f` (target `amdgpu:gfx1151`, `--format=amdgpu-hsaco`) |
+| compiled | `base_swa.hsaco` sha256 `fd7f6c3259d175e49c17f2804492838ea59b68931b4450a3fc8804c37b31875b` · `variant_swa.hsaco` sha256 `34cb611d221d978712b98d6f26af5ef807e1d431968a19ed5de9626f80d2e4fc` (target `amdgpu:gfx1151`, `--format=amdgpu-hsaco`) |
 
 ## 1. The port (mechanical record)
 
@@ -51,7 +51,7 @@ The flat 29-line key loop (lines 42907–42936 of `base.loom`) is replaced by a 
 
 | gate | base | variant |
 |---|---|---|
-| `loom-compile --target=amdgpu:gfx1151 --format=amdgpu-hsaco` | OK, 9.2 KB | OK, 9.2 KB |
+| `loom-compile --target=amdgpu:gfx1151 --format=amdgpu-hsaco --root=@g_ink_attn_split_swa` | OK, 9.2 KB | OK, 9.2 KB |
 | resources (compile report) | SGPR/VGPR 35/56, LDS 0 B, resident 16 subgroups/SIMD (100 %, `max_waves`) | SGPR/VGPR 36/60, LDS **36,864 B**, resident **3 subgroups/SIMD (18 %, `amdgpu.lds`)** |
 | `allocation-check.py` (standalone) | PASS, 0 findings, 326 allocas | PASS, **0 findings**, 327 allocas (+1 workgroup buffer), 4,742 views (+3) |
 | `allocation-check.py --compare base variant` | — | PASS, 0 findings; `command_parameters` 3,093 / launch sites 9,057 **identical** → launch ABI unchanged (the C1 wedge guard: this class of change is the one that wedged the card; the guard passes) |
