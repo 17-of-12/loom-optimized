@@ -1,0 +1,103 @@
+bundle: bundle/step4x192k.irpf
+bytes: 48830899
+finalized=true sessions=1 producers=amd-gpu functions=635 dispatchEvents=445660 queueEvents=13270 executableTraces=0 counterSamples=0 dropped=[] failedSessions=0
+format=HRX native profile · IRPF 2.0 unit=ns origin=49923771449223 start=0.0 end=858696817443.1 span=858696817443.1 ns
+dispatches=445660 codeObjects=635 waves=0 intervals=0 counters=0 eventCounters=0 hostCalls=0 markers=0 decoderEvents=0
+warning: HRX native profile (IRPF 2.0). Dispatch names, workgroup counts and sizes are the producer's own records.
+warning: Timestamps are raw device ticks converted to elapsed nanoseconds using the device timestamp frequency (99810000 Hz). Only relative timing within this capture is meaningful.
+warning: Coverage is unknown from a native dispatch stream alone: wave occupancy, ISA hotspots and hardware counters are not part of these IRPF bundles.
+
+== per-kernel (443 distinct kernels, 445660 records, 856168.601463 ms total) ==
+kernel                             family             n     total_ms    mean_ms     p50_ms     min_ms     max_ms    share
+g_ink_attention_flash2_far         other           1504   394587.789    262.359    250.960      2.462    663.777   46.09%
+g_moe_ggu_nvfp4_fused_sc_f16o_k2304_m128i other           8272    75542.913      9.132      9.155      4.180     11.024    8.82%
+g16_ink_attn_split_listed          attention       1504    70628.847     46.961     46.752      0.005    154.614    8.25%
+g_gemm_q8_0_store_m256             prefill_gemm   55272    56016.175      1.013      0.692      0.140      3.007    6.54%
+g_ink_attention_flash2_swa         attention       7520    39463.556      5.248      5.774      2.960      6.870    4.61%
+g_moe_gdn_nvfp4_sc_f16o_k1152_m128i other           8272    37600.763      4.546      4.546      2.105      5.759    4.39%
+g_ink_attention_flash2_ts2         attention       1504    37484.759     24.923     23.086      4.278     78.967    4.38%
+g_ink_attention_flash2_partial     attention       1504    25983.544     17.276     17.403      0.041     40.035    3.03%
+g_ink_moe_combine_sconv_add_tiled  other           9024    10685.394      1.184      1.175      0.609      1.475    1.25%
+g_moe_ggu_nvfp4_fused_sc_f16o_k2304_s64i other           8272    10477.753      1.267      1.281      0.559      1.999    1.22%
+g_ink_ctrl_apply_pre               other          18048     9667.008      0.536      0.528      0.277      0.723    1.13%
+g_ink_concat_rms_f16_lv            other          13320     7263.955      0.545      0.515      0.508      0.767    0.85%
+g_moe_ggu_q8_0_fused_f16o_k2304_m128i other            752     6933.829      9.221      9.240      4.427      9.890    0.81%
+g_moe_gdn_nvfp4_sc_f16o_k1152_s64i other           8272     6063.693      0.733      0.740      0.380      1.218    0.71%
+g_ink_rms_norm_plane_f16_lv        norm_conv      20165     5125.489      0.254      0.249      0.242      0.530    0.60%
+g_ink_sconv_add_stat_c2304_tiled   other           7520     4728.490      0.629      0.623      0.339      2.592    0.55%
+g_ink_mix2_q4_lv                   other           4440     4652.374      1.048      1.029      1.007      1.287    0.54%
+g_gemm_bf16_store_m128_n64         other          18048     4341.373      0.241      0.232      0.100      0.452    0.51%
+g_ink_qr_prep_lv                   norm_conv       8880     3643.911      0.410      0.404      0.371      0.614    0.43%
+g_moe_gdn_q8_0_f16o_k1152_m128i    other            752     3379.449      4.494      4.495      2.153      4.956    0.39%
+... 423 further kernels in the CSV
+
+== family rollup ==
+attention      28220 records    177425.708 ms   20.72%
+combine         9024 records        52.054 ms    0.01%
+gemv            6756 records       127.588 ms    0.01%
+lm_head          212 records         1.698 ms    0.00%
+metadata         188 records         0.430 ms    0.00%
+moe             2352 records       192.446 ms    0.02%
+norm_conv      75629 records      9161.756 ms    1.07%
+other         252577 records    606855.441 ms   70.88%
+prefill_gemm   61472 records     59249.707 ms    6.92%
+quantize        9230 records      3101.773 ms    0.36%
+
+== attention, per kernel x grid ==
+kernel                                       grid      n     total_ms    mean_ms     min_ms     max_ms      first_start
+g16_ink_attn_split_listed            Not recorded   1504    70628.847     46.961      0.005    154.614     2164299929.9
+g_ink_attention_flash2_swa          49152 × 8 × 1   7520    39463.556      5.248      2.960      6.870     2005094319.2
+g_ink_attention_flash2_ts2          49152 × 8 × 1   1504    37484.759     24.923      4.278     78.967     2159097445.1
+g_ink_attention_flash2_partial      98304 × 8 × 1   1504    25983.544     17.276      0.041     40.035     2163671175.2
+g16_ink_attn_split_listed_swa        Not recorded   7520     2329.565      0.310      0.004      0.569     2008536218.8
+g_ink_attention_flash2_partial_swa  98304 × 8 × 1   7520     1382.683      0.184      0.047      0.697     2008366937.2
+g_ink_attn_split_swa_span            384 × 8 × 64    840      130.840      0.156      0.131      0.459   855214874110.8
+g_attention_fallback_list             256 × 1 × 1    188       11.404      0.061      0.053      0.210     1998391543.9
+g_ink_attn_split_swa_span            192 × 8 × 64     80        8.864      0.111      0.076      0.395   858420748522.2
+g_ink_attn_split_swa                  96 × 8 × 64     40        1.647      0.041      0.038      0.043   858647634675.9
+
+== raw chunk scan (bundle records, not the import view) ==
+raw: magic IRPF v2.0, header 24 B, declared length 48830899 B (file 48830899 B)
+raw: 3022 records
+type family                  records      payload_B    dropped      trunc  queues  streams  queues
+1    session                       1              0          0          0       0        0  
+2    command-buffers              18            864          0          0       1        1  none
+2    devices                       2             80          0          0       1        1  none
+2    dispatch-events             212       39218080          0          0       1        1  0
+2    executable-code-object-loads      635          25400          0          0       1        1  none
+2    executable-code-objects      635        7631984          0          0       1        1  none
+2    executable-functions        635          55205          0          0       1        1  none
+2    executables                 635          25400          0          0       1        1  none
+2    queue-events                243        1380080          0          0       2        2  0,4
+2    queues                        5            120          0          0       5        5  0,1,2,3,4
+3    session                       1              0          0          0       0        0  
+
+== per-queue ==
+queue                  n      first_start         last_end          span_ns           sum_ns         union_ns     busy%  overlaps
+HRX queue 0       445660              0.0   858696817443.1   858696817443.1   856168601462.7   856168601462.7    99.71%         0
+  445660 dispatches, 41 distinct busy bursts (>=1 ms idle splits), 0 overlapping pairs
+  burst   374747103506.7 ->   807815449764.6 ns  156342 records  busy   432959.404 ms
+  burst     9011303376.4 ->   374745673509.7 ns  233412 records  busy   365573.712 ms
+  burst   836432341158.2 ->   855204779040.2 ns    6725 records  busy    18767.856 ms
+  burst   815358694559.7 ->   823385351808.4 ns    2202 records  busy     8025.463 ms
+  burst   807829733774.2 ->   815348344093.8 ns    2202 records  busy     7517.417 ms
+
+== inter-dispatch gaps (whole capture) ==
+coverage: span 858696.817443 ms, dispatched 856168.601463 ms, union 856168.601463 ms, not-a-dispatch 2528.215980 ms (0.2944% of span)
+445659 inter-dispatch gaps, total 2528215980.4 ns (2528.215980 ms)
+min 320.6 ns  p1 360.7  p50 601.1  p90 681.3  p99 721.4  max 862613525.7 ns
+    < 1 us:  444945 gaps     239817092.5 ns    9.49% of idle
+   < 10 us:     148 gaps        499549.1 ns    0.02% of idle
+  < 100 us:     275 gaps       6443723.1 ns    0.25% of idle
+    < 1 ms:     251 gaps      75061406.7 ns    2.97% of idle
+   < 10 ms:       7 gaps      34963781.2 ns    1.38% of idle
+  < 100 ms:      31 gaps    1107138212.6 ns   43.79% of idle
+     < 1 s:       2 gaps    1064292215.2 ns   42.10% of idle
+    >= 1 s:       0 gaps            -0.0 ns   -0.00% of idle
+  largest gap    862613525.7 ns  after g_prep_q8_0g_q4_0s (end 1135740667.3) -> g_token_info (start 1998354193.0)
+  largest gap    201678689.5 ns  after g_prep_f32e_bf16c (end 932857288.8) -> g_prep_q8_0g_q4_0s (start 1134535978.4)
+  largest gap     97445736.9 ns  after g_dsp_head_select_commit (end 836334895421.3) -> g_token_info (start 836432341158.2)
+  largest gap     68260505.0 ns  after g_prep_f32e_bf16c (end 796964853.2) -> g_prep_f32e_bf16c (start 865225358.2)
+  largest gap     67601873.6 ns  after g_prep_f32e_bf16c (end 865242470.7) -> g_prep_f32e_bf16c (start 932844344.3)
+
+wrote analysis/all_kernels.csv (443 rows)

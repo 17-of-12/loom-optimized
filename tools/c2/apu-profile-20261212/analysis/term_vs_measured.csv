@@ -1,0 +1,8 @@
+term,model_bytes_per_step,measured_ms_in_step,measured_gbs,model_ms_at_256gbs,model_ms_at_184gbs,measured_over_model256,pct_of_step_time,pct_of_model_bytes,kernels
+kv global,12582240256,94.820880,132.695,49.149376,68.381741,0.5183,68.685,55.256,g_ink_attn_split_span_q1 + _q4 + g_dsp_attn_split_full_v2
+kv SWA,671088640,6.871136,97.668,2.621440,3.647221,0.3815,4.977,2.947,g_ink_attn_split_swa_span + g_ink_attn_combine(+_swa) + swa sconv/kv_store
+experts,7389326336,23.499809,314.442,28.864556,40.159382,1.2283,17.023,32.451,g_ink_moe_gu/dn_nvfp4_* + g_moe_gu/dn_q8_0_* + g_ink_moe_topk/combine
+dense,1783716864,10.069611,177.139,6.967644,9.694113,0.6919,7.294,7.833,g_mv_*/g_pmv_*/g_gemm_* + g_ink_ctrl_apply + rms_norm/mix/qr/concat
+head,259754976,2.323094,111.814,1.014668,1.411712,0.4368,1.683,1.141,g_head_mv_* + g_token_info + g_dsp_head_*
+recurrent,46006272,0.286023,160.848,0.179712,0.250034,0.6283,0.207,0.202,g_ink_sconv* (excluding the swa ones counted under kv SWA)
+activations,38645952,0.000000,,0.150961,0.210032,,0.000,0.170,(no kernels of their own: written by the kernels above)

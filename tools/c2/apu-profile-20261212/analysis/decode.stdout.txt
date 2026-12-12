@@ -1,0 +1,85 @@
+bundle: bundle/step4x192k.irpf
+bytes: 48830899
+finalized=true sessions=1 producers=amd-gpu functions=635 dispatchEvents=445660 queueEvents=13270 executableTraces=0 counterSamples=0 dropped=[] failedSessions=0
+format=HRX native profile · IRPF 2.0 unit=ns origin=49923771449223 start=0.0 end=858696817443.1 span=858696817443.1 ns
+dispatches=445660 codeObjects=635 waves=0 intervals=0 counters=0 eventCounters=0 hostCalls=0 markers=0 decoderEvents=0
+warning: HRX native profile (IRPF 2.0). Dispatch names, workgroup counts and sizes are the producer's own records.
+warning: Timestamps are raw device ticks converted to elapsed nanoseconds using the device timestamp frequency (99810000 Hz). Only relative timing within this capture is meaningful.
+warning: Coverage is unknown from a native dispatch stream alone: wave occupancy, ISA hotspots and hardware counters are not part of these IRPF bundles.
+window: 31332 of 445660 dispatch records
+
+== per-kernel (443 distinct kernels, 31332 records, 856168.601463 ms total) ==
+kernel                             family             n     total_ms    mean_ms     p50_ms     min_ms     max_ms    share
+g_ink_attention_flash2_far         other           1504   394587.789    262.359    250.960      2.462    663.777   46.09%
+g_moe_ggu_nvfp4_fused_sc_f16o_k2304_m128i other           8272    75542.913      9.132      9.155      4.180     11.024    8.82%
+g16_ink_attn_split_listed          attention       1504    70628.847     46.961     46.752      0.005    154.614    8.25%
+g_gemm_q8_0_store_m256             prefill_gemm   55272    56016.175      1.013      0.692      0.140      3.007    6.54%
+g_ink_attention_flash2_swa         attention       7520    39463.556      5.248      5.774      2.960      6.870    4.61%
+g_moe_gdn_nvfp4_sc_f16o_k1152_m128i other           8272    37600.763      4.546      4.546      2.105      5.759    4.39%
+g_ink_attention_flash2_ts2         attention       1504    37484.759     24.923     23.086      4.278     78.967    4.38%
+g_ink_attention_flash2_partial     attention       1504    25983.544     17.276     17.403      0.041     40.035    3.03%
+g_ink_moe_combine_sconv_add_tiled  other           9024    10685.394      1.184      1.175      0.609      1.475    1.25%
+g_moe_ggu_nvfp4_fused_sc_f16o_k2304_s64i other           8272    10477.753      1.267      1.281      0.559      1.999    1.22%
+g_ink_ctrl_apply_pre               other          18048     9667.008      0.536      0.528      0.277      0.723    1.13%
+g_ink_concat_rms_f16_lv            other          13320     7263.955      0.545      0.515      0.508      0.767    0.85%
+g_moe_ggu_q8_0_fused_f16o_k2304_m128i other            752     6933.829      9.221      9.240      4.427      9.890    0.81%
+g_moe_gdn_nvfp4_sc_f16o_k1152_s64i other           8272     6063.693      0.733      0.740      0.380      1.218    0.71%
+g_ink_rms_norm_plane_f16_lv        norm_conv      20165     5125.489      0.254      0.249      0.242      0.530    0.60%
+g_ink_sconv_add_stat_c2304_tiled   other           7520     4728.490      0.629      0.623      0.339      2.592    0.55%
+g_ink_mix2_q4_lv                   other           4440     4652.374      1.048      1.029      1.007      1.287    0.54%
+g_gemm_bf16_store_m128_n64         other          18048     4341.373      0.241      0.232      0.100      0.452    0.51%
+g_ink_qr_prep_lv                   norm_conv       8880     3643.911      0.410      0.404      0.371      0.614    0.43%
+g_moe_gdn_q8_0_f16o_k1152_m128i    other            752     3379.449      4.494      4.495      2.153      4.956    0.39%
+g_ink_sconv_kv_swa_tiled           other           7520     3282.458      0.436      0.435      0.193      0.627    0.38%
+g_row_scale_f16_live_lv            quantize        8880     3044.045      0.343      0.344      0.290      1.601    0.36%
+g_ink_mix4_concat_rms_f16_lv       other           2220     2771.313      1.248      1.225      1.216      2.649    0.32%
+g_ink_mix3_concat_rms_f16_lv       other           2220     2354.827      1.061      1.040      1.031      1.306    0.28%
+g16_ink_attn_split_listed_swa      attention       7520     2329.565      0.310      0.308      0.004      0.569    0.27%
+... 418 further kernels in the CSV
+
+== family rollup ==
+attention      28220 records    177425.708 ms   20.72%
+combine         9024 records        52.054 ms    0.01%
+gemv            6756 records       127.588 ms    0.01%
+lm_head          212 records         1.698 ms    0.00%
+metadata         188 records         0.430 ms    0.00%
+moe             2352 records       192.446 ms    0.02%
+norm_conv      75629 records      9161.756 ms    1.07%
+other         252577 records    606855.441 ms   70.88%
+prefill_gemm   61472 records     59249.707 ms    6.92%
+quantize        9230 records      3101.773 ms    0.36%
+
+== attention, per kernel x grid ==
+kernel                                       grid      n     total_ms    mean_ms     min_ms     max_ms      first_start
+g_ink_attn_split_swa_span            384 × 8 × 64    840      130.840      0.156      0.131      0.459   855214874110.8
+g_ink_attn_split_swa_span            192 × 8 × 64     80        8.864      0.111      0.076      0.395   858420748522.2
+g_ink_attn_split_swa                  96 × 8 × 64     40        1.647      0.041      0.038      0.043   858647634675.9
+
+== per-queue ==
+queue                  n      first_start         last_end          span_ns           sum_ns         union_ns     busy%  overlaps
+HRX queue 0        31332   855214874110.8   858696817443.1     3481943332.3     3442497184.6     3442497184.6    98.87%         0
+  31332 dispatches, 4 distinct busy bursts (>=1 ms idle splits), 0 overlapping pairs
+  burst   855214874110.8 ->   858407992014.8 ns   27273 records  busy     3174.307 ms
+  burst   858514555265.0 ->   858696817443.1 ns    2723 records  busy      179.888 ms
+  burst   858420453401.5 ->   858499953211.1 ns    1281 records  busy       78.742 ms
+  burst   858500955876.2 ->   858510550345.7 ns      55 records  busy        9.560 ms
+
+== inter-dispatch gaps (window) ==
+coverage: span 3481.943332 ms, dispatched 3442.497185 ms, union 3442.497185 ms, not-a-dispatch 39.446148 ms (1.1329% of span)
+31331 inter-dispatch gaps, total 39446147.7 ns (39.446148 ms)
+min 360.7 ns  p1 360.7  p50 601.1  p90 681.3  p99 721.4  max 12461386.6 ns
+    < 1 us:   31234 gaps      17140687.3 ns   43.45% of idle
+   < 10 us:      46 gaps        136619.6 ns    0.35% of idle
+  < 100 us:      27 gaps        439194.5 ns    1.11% of idle
+    < 1 ms:      21 gaps       4260675.3 ns   10.80% of idle
+   < 10 ms:       2 gaps       5007584.4 ns   12.69% of idle
+  < 100 ms:       1 gaps      12461386.6 ns   31.59% of idle
+     < 1 s:       0 gaps            -0.0 ns   -0.00% of idle
+    >= 1 s:       0 gaps            -0.0 ns   -0.00% of idle
+  largest gap     12461386.6 ns  after g_dsp_kv_store_swa (end 858407992014.8) -> g_token_info (start 858420453401.5)
+  largest gap      4004919.3 ns  after g_dsp_head_select_commit (end 858510550345.7) -> g_token_info (start 858514555265.0)
+  largest gap      1002665.1 ns  after g_dsp_kv_store_swa (end 858499953211.1) -> g_dsp_prepare (start 858500955876.2)
+  largest gap       800641.2 ns  after g_dsp_kv_store_swa (end 858646681544.9) -> g_token_info (start 858647482186.2)
+  largest gap       359152.4 ns  after g_dsp_kv_store_swa (end 857981313686.0) -> g_dsp_prepare (start 857981672838.4)
+
+wrote analysis/decode_kernels.csv (443 rows)

@@ -1,0 +1,116 @@
+# APU per-dispatch device profile - apu-profile-20261212
+bundle     bundle/step4x192k.irpf  48830899 bytes
+           sha256 0cd4266cfb3a3961e070d3e63147686c28861deb57246de1efaff956926d6c93
+           (logs/bundle.measure.txt carries the sha the window driver recorded)
+dump       analysis/decode_dispatches.csv  31332 dispatch records, 98 distinct kernels,
+           3442.497172 ms of device time = the decode window (reader run: analysis/decode.stdout.txt)
+           analysis/all_kernels.csv  the reader's per-kernel table over the WHOLE bundle (443 kernels,
+           445,660 dispatches, 856,168.601463 ms). Note: the reader prints the bundle-wide
+           table even in --window mode and analysis/decode_kernels.csv is the same file, so the
+           window-scoped per-kernel numbers are the ones this script generates
+serve      loom-serve 0.3.0, device amdgpu://id/000000e200000080ae8bb2b429a187f4
+           deck inkling-apu-pool64-d3-rebased.json, program c8ab834b, memory_bytes=64gib
+           --device_profiling_mode=dispatch-events,executable-metadata,queue-events
+           --device_profiling_output=/tmp/step.irpf --device_profiling_flush_interval_ms=200
+workload   4 rows x [191996, 191971, 191996, 191996] tokens, 32 completion tokens/row,
+           round wall 857.326 s (capture.py + prompts.json of apu-4x192k-20261203)
+
+step model   anchor g_ink_attn_split_span_q1: 192 launches / 8 global-attention visits per
+             step = 24 steps. Three independent cross-checks:
+             g_ink_moe_gu_nvfp4_w1_q8o_k2304_r4       1056 = 1056/44 = 24 steps
+             g_ink_moe_dn_nvfp4_w1_k1152_r4           1056 = 1056/44 = 24 steps
+             g_ink_ctrl_apply                         2304 = 2304/96 = 24 steps
+             g_ink_attn_combine                       1152 = 1152/48 = 24 steps
+             (i) 192 steps, which the reader derives from 1 anchor/step, is impossible:
+                 1056/192 = 5.5 expert launches per step; 24 is the only divisor of all
+                 four counts above. The reader's own candidate list agrees that 8 is a
+                 real candidate (normalised MAD 1:0.1171 8:0.1394 2:0.1449 3:0.1600
+                 16:0.1646, analysis/decode_step12.stdout.txt).
+(ii)   the reader's own per-step table analysis/decode_steps.csv was produced with --per-step 8:
+             this table carries the same record count for 24/24 steps and every sum_ms
+             matches to within 0.000002 ms (float formatting only). 89 leading records
+             (4.890131 ms) precede the first anchor launch and belong to no step,
+             which is how the reader treats them too.
+(iii) 920 g_ink_attn_split_swa_span launches vs 40 x 24 = 960: the short steps at the end
+             of the round (rows finish at different tokens) launch fewer, as expected.
+
+== the 24 decode steps ==
+  # class           recs       sum_ms      span_ms   busy%  glob%  <50us   maxgap    reader_ms
+  0 4row-t4         1281   140.006172   140.902695  99.364  66.97   1087    193.3   140.006172
+  1 4row-t4         1281   138.864523   139.728745  99.382  67.49   1087    162.5   138.864523
+  2 4row-t4         1281   138.750624   139.617794  99.379  68.05   1087    152.0   138.750626
+  3 4row-t4         1281   137.374050   138.241850  99.372  68.21   1088    155.5   137.374051
+  4 4row-t4         1281   140.121150   140.984581  99.388  67.43   1087    152.5   140.121150
+  5 4row-t4         1281   140.573609   141.452850  99.378  68.22   1087    166.2   140.573610
+  6 4row-t4         1281   137.337382   138.207554  99.370  69.22   1088    152.3   137.337381
+  7 4row-t4         1281   136.242261   137.195221  99.305  69.16   1087    231.5   136.242260
+  8 4row-t4         1281   139.165212   140.048232  99.369  67.66   1087    163.7   139.165214
+  9 4row-t4         1281   138.355434   139.248893  99.358  69.15   1088    174.7   138.355435
+ 10 4row-t4         1281   135.968421   136.841389  99.362  69.92   1087    156.2   135.968420
+ 11 4row-t4         1281   136.483479   137.319958  99.391  68.89   1086    110.9   136.483479
+ 12 4row-t4         1281   138.050975   138.929967  99.367  68.69   1086    152.4   138.050977
+ 13 4row-t4         1281   136.871696   137.762479  99.353  68.78   1088    166.0   136.871696
+ 14 4row-t4         1281   137.637911   138.535568  99.352  69.44   1087    178.2   137.637912
+ 15 4row-t4         1281   138.638253   139.506011  99.378  68.59   1085    151.0   138.638253
+ 16 4row-t4         1281   137.349763   138.229446  99.364  68.21   1088    158.7   137.349765
+ 17 4row-t16        1347   166.121549   167.039515  99.450  67.69   1134    155.4   166.121551
+ 18 4row-t16        1408   262.561946   263.736610  99.555  65.69   1172    359.2   262.561948
+ 19 4row-t16        1408   214.085642   215.069201  99.543  58.75   1181    167.7   214.085643
+ 20 4row-t16        1342   182.673600   195.945687  93.227  59.29   1135  12461.4   182.673600
+ 21 2row-t16        1347    91.055204    96.853772  94.013  59.17   1135   4004.9    91.055205
+ 22 2row-t8         1359   126.933932   128.513576  98.771  61.10   1169    800.6   126.933934
+ 23 1row-nogemv     1255    46.384250    47.083539  98.515  52.88   1157     18.6    46.384250
+
+== representative step #12 (4row-t4: 17 of 24 steps have this shape,
+   135.968421 .. 140.573609 ms; this is the median-duration one) ==
+kernel                                     n           ms   %step           model B     GB/s   @256 ms   @184 ms   vs256  byte source
+g_ink_attn_split_span_q1                   8    94.779721  68.66%    12,582,240,256   132.75 49.149376 68.381741   0.519  rows x 191,989.75 ctx tokens x 2 fp8 planes x 1,024 B
+g_ink_moe_gu_nvfp4_w1_q8o_k2304_r4        44    13.412724   9.72%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_ink_moe_dn_nvfp4_w1_k1152_r4            44     6.134295   4.44%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_ink_attn_split_swa_span                 40     5.614227   4.07%       671,088,640   119.53  2.621440  3.647221   0.467  rows x 1,024 window x 2 f16 planes x 2,048 B
+g_moe_gu_q8_0_fused_q8_k2304_r2            4     2.372227   1.72%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_head_mv_t4_q8                            1     2.269232   1.64%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_pmv_q8_0_k2304_t4_q8_r1_m3              28     2.037792   1.48%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_pmv_q8_0_k2304_t4_q8_r1_m5              20     1.921731   1.39%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_mv_q8_0_k3072_t4_q8_r1                  48     1.675864   1.21%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_moe_dn_q8_0_q8_k1152_r2                  4     1.005751   0.73%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_ink_attn_combine                        48     1.005431   0.73%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_mv_q8_0_k2304_t4_q8_r1                  56     0.816391   0.59%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_mv_bf16_k4608_t4_r1                     96     0.533775   0.39%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_ink_ctrl_apply                          96     0.459714   0.33%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+g_ink_rms_norm_plane_q8f                 109     0.426730   0.31%                 -                                       n/a per-kernel - see analysis/term_vs_measured.csv
+(46 further kernels)                     635     3.585372   2.60%
+
+== byte-model terms vs measured device time, step #12 (4row-t4) ==
+kv global      12,582,240,256 B   94.820880 ms   132.69 GB/s  @256  49.149376 ms @184  68.381741 ms    68.69% of step time    55.26% of model bytes
+kv SWA            671,088,640 B    6.871136 ms    97.67 GB/s  @256   2.621440 ms @184   3.647221 ms     4.98% of step time     2.95% of model bytes
+experts         7,389,326,336 B   23.499809 ms   314.44 GB/s  @256  28.864556 ms @184  40.159382 ms    17.02% of step time    32.45% of model bytes
+dense           1,783,716,864 B   10.069611 ms   177.14 GB/s  @256   6.967644 ms @184   9.694113 ms     7.29% of step time     7.83% of model bytes
+head              259,754,976 B    2.323094 ms   111.81 GB/s  @256   1.014668 ms @184   1.411712 ms     1.68% of step time     1.14% of model bytes
+recurrent          46,006,272 B    0.286023 ms   160.85 GB/s  @256   0.179712 ms @184   0.250034 ms     0.21% of step time     0.20% of model bytes
+activations        38,645,952 B    0.000000 ms      n/a GB/s  @256   0.150961 ms @184   0.210032 ms     0.00% of step time     0.17% of model bytes
+TOTAL          22,770,779,296 B  138.050975 ms   164.94 GB/s  @256  88.948357 ms @184 123.754235 ms
+
+== KV-kernel duration vs batch width M (rows per launch) ==
+M comes from grid_x / 96 lanes; bytes/launch are the model's own geometry, so the
+GB/s column is measured time against model bytes, one launch at a time.
+kernel                           M     n n_work      min_ms      p50_ms      max_ms   model B/launch     GB/s    ms/row  GB/s/row
+g_ink_attn_split_span_q1         4   168    144   11.300952   11.817293   12.409498    1,572,780,032   133.09  2.954323     33.27
+g_ink_attn_split_span_q1         2    16     16    3.949504    5.830678    6.307945      786,390,016   134.87  2.915339     67.44
+g_ink_attn_split_span_q1         1     8      8    2.870213    3.062018    3.289931      393,195,008   128.41  3.062018    128.41
+g_ink_attn_split_span_q4         4   168     24   13.258431   13.614508   15.775333    1,572,780,032   115.52  3.403627     28.88
+g_ink_attn_split_span_q4         2    16      8    4.744535    5.257469    6.066847      786,390,016   149.58  2.628735     74.79
+g_ink_attn_split_swa_span        4   840    840    0.130808    0.138904    0.459393       16,777,216   120.78  0.034726     30.20
+g_ink_attn_split_swa_span        2    80     80    0.075664    0.118385    0.394950        8,388,608    70.86  0.059192     35.43
+
+             M=4 vs M=1 for g_ink_attn_split_span_q1: 11.817293 ms vs 3.062018 ms = 3.8593x for 4x the bytes; per-row ratio 0.9648
+             (the 20261203 single-row capture is the M=1 side; this round confirms it)
+
+== small launches (the AT apu-timing-20261202 dispatch-overhead question) ==
+1row-nogemv   n= 1  mean step   46.384250 ms  <50us: 1157.0/step,  11.406632 ms/step (24.59% of step)
+2row-t16      n= 1  mean step   91.055204 ms  <50us: 1135.0/step,   8.641537 ms/step (9.49% of step)
+2row-t8       n= 1  mean step  126.933932 ms  <50us: 1169.0/step,  11.356856 ms/step (8.95% of step)
+4row-t16      n= 4  mean step  206.360684 ms  <50us: 1155.5/step,  12.203506 ms/step (5.91% of step)
+4row-t4       n=17  mean step  138.105348 ms  <50us: 1087.1/step,   8.132935 ms/step (5.89% of step)
+(AT measured the isolated-launch floor at 24.8 us for a 1-token gemv and sized the
+ removable-by-fusion cost at 6.8 ms/step at 1K and 1.7 ms/step at 10K.)
