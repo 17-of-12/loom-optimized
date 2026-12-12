@@ -683,15 +683,19 @@ def phase_block(args):
 
 
 def phase_bar_decision(args):
-    """The C1 bar is FIXED at plan.json's pre-registered 2.5 % floor. This phase only
-    records arm A's variance for information (the gate reads plan.json, not this file)."""
+    """Record arm A's own spread before any arm-B round exists, so the arm-A variance the
+    gate pairs against is on record and cannot be chosen afterwards. The bar itself is read
+    from plan.json by the gate (C2: median ratio B/A <= 1.0, fixed); this file is the
+    arm-A side of that pairing, never a second source of truth."""
     avals = [r["decode_ms_tok"] for r in load_records()
              if r.get("arm") == "A" and r.get("rec") == "round" and r.get("valid")
              and isinstance(r.get("decode_ms_tok"), (int, float))]
     rule = PLAN["statistic"]["bar"]
-    bar = float(rule["default"])
+    bar = float(rule["max_ratio"] if "max_ratio" in rule else rule["default"])
     doc = {"utc": now_utc(), "arm": "A", "n": len(avals), "bar": bar,
-           "rule": "fixed at the pre-registered 2.5 % floor (plan.json statistic.bar.fixed)"}
+           "rule": "fixed in plan.json (statistic.bar.fixed=%s, max_ratio=%s): the C2 bar is "
+                   "median ratio B/A <= 1.0, not the c1 2.5 %% floor"
+                   % (rule.get("fixed"), rule.get("max_ratio"))}
     if len(avals) >= 16:
         med = median(avals)
         mad = median([abs(v - med) for v in avals])
