@@ -1,0 +1,55 @@
+Box readback — read-only SSH verification of the arm-B v2 treatment-deck rehearsal receipts
+2026-12-12, lane c2-counter-20261212, from the repo host, `ssh -o BatchMode=yes -o ConnectTimeout=15 austinsr@192.168.6.143`.
+No writes, no unit restarts, no requests to the served model. Purpose: the v2 lane's record
+(armB-v2-build.json) claims a rehearsal that served the c2route deck with v2, probed, ran a
+full-size burst, and restored production. Every claim below is verified against the box itself.
+
+== c2route program (expect 3e9165f7...) ==
+3e9165f75fe23f0aa59e6163df7a2d80f5b66d0563bc93adb23bab2dd56002dc  /home/austinsr/models/Inkling-attnv2-pool64-c2route/program/llm.loom
+== c2route program dir (v1 backup) ==
+-rw-r--r-- 1 austinsr austinsr 7869117 Dec 11 21:54 llm.loom
+-rw-r--r-- 1 austinsr austinsr 7869466 Dec 11 20:05 llm.loom.pre-v2.20261212T025448Z
+(+ the pre-armb/pre-bfcache/pre-spanl1deploy history entries)
+== v1 backup sha (expect b3690433...) ==
+b3690433fabb6219f15bac49d9c5a23e708588d0b18aa95183a4d93359591f36  /home/austinsr/models/Inkling-attnv2-pool64-c2route/program/llm.loom.pre-v2.20261212T025448Z
+== deploy-backups c2v2 ==
+/home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-c2v2-rehearsal-restore.20261212T030032Z
+/home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-c2v2-rehearsal.20261212T025453Z
+/home/austinsr/deploy-backups/loom-serve-apu.service.pre-c2v2-rehearsal-restore.20261212T030032Z
+/home/austinsr/deploy-backups/loom-serve-apu.service.pre-c2v2-rehearsal.20261212T025453Z
+/home/austinsr/deploy-backups/shas.pre-c2v2-rehearsal-restore.20261212T030032Z
+/home/austinsr/deploy-backups/shas.pre-c2v2-rehearsal.20261212T025453Z
+== production program (expect c8ab834b...) ==
+c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3  /home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom
+== rehearsal artifacts on box (mtime 21:56-21:58 local = 02:56-02:58Z) ==
+$HOME/apu-c2-20261211/data/rehearsal/: all-c2v2-rehearsal.json, prompts-c2v2-rehearsal.json,
+requests-c2v2-rehearsal.jsonl, samples-c2v2-rehearsal-r1.csv, summary-c2v2-rehearsal-r1.json
+== units ==
+active
+active
+
+== box summary-c2v2-rehearsal-r1.json (the full-size smoke round) ==
+"tag": "c2v2-rehearsal", "round": "r1", "model": "inkling-apu-pool64-c2route", "max_tokens": 64,
+"temperature": 1.0, "context_capacity": 196608, "concurrency": 1, "wall_s": 151.89,
+"started_utc": "2026-12-12T02:56:13Z", "finished_utc": "2026-12-12T02:58:45Z",
+"requests_ok": 1, "requests_error": 0, "prompt_tokens_total": 192011, "cached_tokens_total": 0,
+"completion_tokens_total": 64,
+"ttft_s": {"c2v2-rehearsal-s1": 149.782}, "decode_tok_s": {"c2v2-rehearsal-s1": 15.71},
+"pool_before": {"limit": 68719476736, "committed": 20975075328, "registrations": ["ready"]},
+"pool_after":  {"limit": 68719476736, "committed": 27283308544, "registrations": ["ready"]},
+"meminfo_min_kb_during_run": 95307396, "pool_max_committed_during_run": 27283308544, "samples_taken": 31,
+requests: [{"ok": true, "session": "c2v2-rehearsal-s1", "ttft": 149.782, "gen_s": 2.101, "chunks": 33,
+"tok_s": 15.71, "finish": "length", "usage": {"prompt": 192011, "completion": 64, "cached": 0},
+"wall": 151.882, "measured_prompt_tokens": 191996, "round": "r1"}]
+(cross-check: field-for-field identical to the committed tools/c2/c2-register-20261211/records/armB-v2-rehearsal-burst.json)
+
+== production state after the rehearsal restore (read-only HTTP) ==
+/v1/models -> exactly one model: inkling-apu-pool64-d3-rebased (context_length 196608)
+/v1/status -> "id": "inkling-apu-pool64-d3-rebased", ..., "registration": "ready"
+
+Verdict of the readback: the rehearsal happened as recorded — v2 staged (02:54Z), served with the
+treatment deck (pre-c2v2-rehearsal.20261212T025453Z), the full-size burst round ran 02:56:13Z-
+02:58:45Z with 0 errors and registration "ready" throughout, production restored
+(pre-c2v2-rehearsal-restore.20261212T030032Z), production program c8ab834b live and ready,
+both units active. The v1 failure mode (registration: failed, code 12) is not reproducible on
+v2: the v2 program passed the same registration path in 12 s during the rehearsal.

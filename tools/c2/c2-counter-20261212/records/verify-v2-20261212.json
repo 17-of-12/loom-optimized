@@ -1,0 +1,49 @@
+{
+ "campaign": "tools/c2/c2-counter-20261212",
+ "part": "independent re-verification of arm-B v2 (3e9165f7) — build, compile, content, constraint source",
+ "date": "2026-12-12",
+ "host": "repo host only (no card, no service, no deploy; one read-only SSH readback of strix-play, see box-rehearsal-readback-20261212.txt)",
+ "subject": {
+  "program": "tools/c2/c2-register-20261211/work/armB/llm.armB.v2.loom",
+  "sha256": "3e9165f75fe23f0aa59e6163df7a2d80f5b66d0563bc93adb23bab2dd56002dc",
+  "lines": 107477,
+  "commit": "e8cd317 (c2/counter lane fast-forwarded its worktree branch onto it)",
+  "supersedes": "arm-B v1 b3690433fabb6219f15bac49d9c5a23e708588d0b18aa95183a4d93359591f36 (build_armb.py) — the program the 2026-12-12 C2 window served and that failed registration"
+ },
+ "build_rerun": {
+  "command": "python3 tools/c2/c2-register-20261211/work/armB/build_armb_v2.py /tmp/armb-v2-rerun.loom (timeout 300)",
+  "input_pins_rechecked": {
+   "base_program": "/home/user/projects/inkling/tmp/reproduce/apu/llm.loom sha256 c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3 (the script aborts on mismatch)",
+   "merged_kernel": "tools/c2/c2-route-20261210/work/g_moe_route_bucket_split128i.loom sha256 8b9a7cbaaa1e129183783d880a07cf8305e4a56e0472d0b1c92bad96237262c2",
+   "dead_defs_census": "tools/c2/c2-route-20261210/work/defs_census.json (14 dead-MoE names)"
+  },
+  "result": "all post-build checks PASS (96 merged launches, 2 zero-init launches, 0 bucket_split128i launches, 48 topk_lv, 96 topk, 2 plain cnt256, 0 alloca.init, 1 merged def, 1 zero def, 14 defs gone, 0 live refs, zero-init precedes first merged launch in both commands)",
+  "reproduced_sha256": "3e9165f75fe23f0aa59e6163df7a2d80f5b66d0563bc93adb23bab2dd56002dc",
+  "byte_identical_to_committed": "cmp /tmp/armb-v2-rerun.loom <committed v2> -> identical"
+ },
+ "compile_checks": {
+  "tool": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile (hrx_loom 0.3.0 = the box's SDK), --target=amdgpu:gfx1151",
+  "merged_root": "--root=@g_moe_route_bucket_split128i -> RC=0, artifact 13304 bytes (record claim: RC=0, 13304 B — MATCH)",
+  "zero_root": "--root=@g_cnt256_zero -> RC=0, artifact 9176 bytes (record claim: RC=0, 9176 B — MATCH)",
+  "base_control": "base program --root=@g_moe_bucket_split128i -> RC=0, artifact 9192 bytes (matches the v1 record's base control)",
+  "negative_control_A": "zero-init launch annotation broken [index](buffer)->[index](i32) under merged root -> RC=1, error [TYPE/001] at 65003:57 AND 84419:57 ('arguments[0]' type buffer does not match 'type annotation' type i32) (record claim: TYPE/001 at the launch line, RC=1 — MATCH)",
+  "negative_control_B": "zero-kernel body store to undefined SSA %cv->%cvv under zero root -> RC=1, error [PARSE/001] undefined SSA value '%cvv' at 63473:22 (record claim: PARSE/001 at 63473:22, RC=1 — MATCH)",
+  "note": "kernel-root compiles type-check the whole module (negative controls prove the inserted lines are really checked) but do NOT run the command-program schedule build; that build runs at registration on the box. The rehearsal (records/armB-v2-build.json, box readback) is the live proof the code-12 rejection is gone."
+ },
+ "content_audit": {
+  "alloca_init_ops": 0,
+  "plain_cnt256_allocas": "2 (lines 65002 @llm_advance, 84418 @llm_verify); the line '  %cnt256 = buffer.alloca<global> align(256) %count_size : buffer' occurs 2x in the base and 2x in v2 — byte-identical to base, %count_size = index.constant 256 at 64997/84413",
+  "zero_init_launches": "2: line 65003 (after alloc 65002, before first merged launch 65406) in @llm_advance (48 merged launches), line 84419 (after 84418, before 84804) in @llm_verify (48 merged launches)",
+  "launch_line": "kernel.launch @g_cnt256_zero[%c1](%cnt256) : [index](buffer); %c1 in scope at both insertion points (defs at 64886 / 84302, before the allocations)",
+  "zero_kernel_def": "lines 63463-63475, before the first command.def: 1 workgroup x 64 threads, view<64xi32> = 256 B = the whole %cnt256, no workgroup scratch, workgroups(1,1,1) workgroup_size(64,1,1)",
+  "v1_vs_v2_diff": "exactly the documented delta and nothing else: +13-line zero kernel def, 2x alloca.init->plain alloca, +2 zero-init launch lines (25 diff lines; 107461 -> 107477)"
+ },
+ "constraint_source": {
+  "engine_source": "/home/austinsr/prefix-src/hrx @ e2c41a7203 (git tag v0.3.0) — the exact SDK version the box runs",
+  "op_table": "loom/src/loom/target/arch/cmd/lower/schedule.c loom_cmd_schedule_source_action: the ONLY representable command-level ops are LOOM_OP_COMMAND_TIMESTAMP, LOOM_OP_KERNEL_LAUNCH, LOOM_OP_KERNEL_DISPATCH, LOOM_OP_BUFFER_ALLOCA; plus serial/concurrent composition, terminators (command.return/yield, kernel.launch.yield), and regionless LOOM_TRAIT_PURE|LOOM_TRAIT_TERMINATOR leaves (feed dispatch metadata only). Everything else returns IREE_STATUS_UNIMPLEMENTED 'source operation `%s` is not representable in a portable command schedule' — the live code-12 text of the v1 failure",
+  "why_alloca_init_is_not_lowered": "the command-program normalization pipeline (program_plan.c: canonicalize, cse, unroll-scf-for, inline-callables, canonicalize, licm, cse, symbol-dce) never runs materialize-buffer-constants; that pass exists and runs in the KERNEL pipeline only (target/pipeline.c:820) — which is why v1 compiled with 0 errors and still failed to load",
+  "no_host_zero_abi": "transients.c packs buffer.alloca roots into one issue-time slab; the layout carries ranges/alignment only, no initializer payload; runtime/command/ (program.c, hal_command_buffer.c) contains no memset/zero-fill of the transient slab — the host never zeroes command scratch",
+  "view_store_not_pure": "LOOM_TRAIT_PURE = 'no intrinsic memory or nondeterministic effects' (ir.h:776); view.store carries memory flags (ops/view/ops.h:158) so it is impure and cannot use the regionless-pure-leaf escape hatch — a plain view.store/buffer.fill/buffer.store_i8 at command entry is unrepresentable for the same reason as alloca.init",
+  "kernel_dispatch_is_for_decls": "kernel/ops.h:1193: kernel.dispatch dispatches a resolved kernel.entry.decl; in-program kernel.defs are invoked with kernel.launch — so the zero kernel must be a kernel.launch, no cheaper dispatch form exists"
+ }
+}
