@@ -14,7 +14,10 @@ export PRESET=gfx1151
 export HARNESS=$QUAL/guest/harness-gfx1151
 export QUAL
 RUN=/home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/run_bridge.sh
-D=/home/austinsr/wt/c1f/tools/c2/c1-fixtures-20261212
+# Campaign dir = parent of work/ (where this script lives); C1F_D overrides.
+# Never a hard-coded worktree: the old c1f path made the runner (and check_l1.py,
+# which inherited it) read another checkout's fixtures (investigation 2026-12-12).
+D="${C1F_D:-$(cd "$(dirname "$0")/.." && pwd)}"
 FIX=$D/work/fixtures
 TIMEOUT=${TIMEOUT:-900}
 RES=$D/work/results-l1

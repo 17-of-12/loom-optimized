@@ -43,3 +43,45 @@ needs the card). It re-gates locally, re-stages, runs the probe-only rehearsal (
 and only then runs the 16-pair window. Prediction to be falsified: **FAIL**,
 `median(d)/median(A) = +0.4 %`, interval −0.7 % … +1.6 %, ~9/16 pairs positive
 (`docs/WALL-TIME-MODEL-20261211.md` §6, verbatim in the pre-registration).
+
+## Payload provenance (2026-12-12, investigation fix)
+
+The L1 fixture **payload bytes** (`.raw` inputs/outputs, per-fixture `kernel.hsaco`,
+`golden/slab_golden.raw`) were never tracked in git — only the manifests/specs/logs and
+the derived records. They lived only in the `c1f` worktree
+(`/home/austinsr/wt/c1f`, branch `c1/fixtures-20261212`), which was **pruned on
+2026-12-12**, destroying the untracked bytes. Additionally, `check_l1.py` and
+`run_l1.sh` hard-coded that worktree path, so the L1 gate run from any other checkout
+silently checked the c1f tree (and would die with a raw `FileNotFoundError` once the
+c1f path disappeared).
+
+Fixed this date:
+
+1. `work/check_l1.py` + `work/run_l1.sh` now resolve the campaign dir from their own
+   file location (the checkout they belong to); `C1F_D`/`C1F_FIX`/`C1F_RES` still
+   override. `check_l1.py` gained a preflight that lists every missing payload file and
+   exits 2 (fail closed) instead of a traceback, and refuses to PASS an empty shape set.
+2. `records/payload-shas-20261212.json` — sha256 manifest of the payload bytes:
+   8 of the 12 shapes were **recovered** from `/tmp/c1cost/fixtures` (a separate
+cost-analysis scratch tree on the repo host); for those, every recovered file carries
+   size+sha256 plus a provenance flag (`verified-input` / `campaign-hsaco` where the
+   bytes match the tracked manifests' pre-registered shas; `c1cost-*` where the c1cost
+   copy differs or no campaign sha exists, with `campaign_sha256` recorded beside it).
+3. Durable copy of the recovered 8-shape tree:
+   `/home/open-terminal/backups/loom-c1-fixtures-20261212-payloads.tar` (1.84 GB raw
+tar, sha256 in the manifest). Too large to track in git.
+
+Verification: re-running `check_l1.py` over the recovered bytes reproduces the committed
+matrix field-for-field for all 8 shapes (slab `n_diff`/`max_abs`/`max_stable_rel`/
+`worst`/`worst_stable`, diff verdicts, run logs, base-output non-sentinel counts — 0
+mismatches vs `work/results-l1/*.json`).
+
+**Lost, unrecoverable on the estate:** `dense-p128`, `dense-p2048`, `span-4tok`,
+`span-far` (no copy in any worktree, /tmp, or on the APU box 192.168.6.143). Their
+committed records (`records/l1-matrix-20261212.json`, `work/results-l1/*.json`) stand
+as the evidence. **Consequence for the handoff:** its 12-shape L1 gate now fails closed
+with a named missing-file list until those 4 shapes are regenerated
+(`run_l1.sh` on a gfx1151 emulator host, variant hsaco recompiled from
+`programs/variant-l1.loom` per `work/hsaco/variant/shas.json`). The pre-registered
+gate is deliberately unchanged — do not narrow the shape list to "make the handoff
+run".

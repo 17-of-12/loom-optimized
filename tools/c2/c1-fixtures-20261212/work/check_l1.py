@@ -29,7 +29,12 @@ import re
 import struct
 import sys
 
-D = os.environ.get("C1F_D", "/home/austinsr/wt/c1f/tools/c2/c1-fixtures-20261212")
+# Default to THIS checkout: the campaign dir is the parent of work/ (where this
+# file lives). Never a hard-coded worktree: a path into some other worktree made
+# the gate silently check another checkout's fixtures and print OVERALL: PASS
+# (investigation 2026-12-12: c1f worktree run reported PASS from bench8).
+_HERE = os.path.dirname(os.path.abspath(__file__))
+D = os.environ.get("C1F_D", os.path.dirname(_HERE))
 FIX = os.environ.get("C1F_FIX", os.path.join(D, "work", "fixtures"))
 RES = os.environ.get("C1F_RES", os.path.join(D, "work", "results-l1"))
 SLAB_BASE = 65536
@@ -118,8 +123,54 @@ def slab_stable_check(slabf, golden, pos, r16f, tabf, sttol=4e-6):
             "worst": worst, "worst_stable": worst_st}
 
 
+def preflight(shapes):
+    """Fail closed with a named list of missing files instead of a raw
+    FileNotFoundError from whichever worktree happens to hold the bytes."""
+    if not os.path.isdir(FIX):
+        print("FATAL: fixture tree not found at %s — run run_l1.sh in this checkout "
+              "(or point C1F_FIX at a tree that has the .raw payloads); the L1 "
+              "gate fails closed" % FIX)
+        sys.exit(2)
+    if not shapes:
+        print("FATAL: no shapes found under %s; refusing to PASS an empty matrix" % FIX)
+        sys.exit(2)
+    missing = []
+    for name in shapes:
+        bdir = os.path.join(FIX, name, "base")
+        vdir = os.path.join(FIX, name, "variant")
+        gdir = os.path.join(FIX, name, "golden")
+        for p in (os.path.join(bdir, "manifest.json"), os.path.join(bdir, "spec.json"),
+                  os.path.join(vdir, "spec.json"), os.path.join(vdir, "spec_producer.json"),
+                  os.path.join(gdir, "slab_golden.raw")):
+            if not os.path.exists(p):
+                missing.append(p)
+        for adir, spath in ((bdir, os.path.join(bdir, "spec.json")),
+                            (vdir, os.path.join(vdir, "spec_producer.json")),
+                            (vdir, os.path.join(vdir, "spec.json"))):
+            if not os.path.exists(spath):
+                continue
+            sp = json.load(open(spath))
+            hs = sp.get("hsaco")
+            if hs and not os.path.exists(os.path.join(adir, hs)):
+                missing.append(os.path.join(adir, hs))
+            for a in sp["args"]:
+                if a.get("type") == "buffer" and not os.path.exists(os.path.join(adir, a["file"])):
+                    missing.append(os.path.join(adir, a["file"]))
+    if missing:
+        uniq = sorted(set(missing))
+        print("FATAL: %d fixture payload file(s) missing from %s; the L1 gate fails "
+              "closed (payloads for this checkout were never regenerated — see "
+              "NOTES.md 'Payload provenance')" % (len(uniq), FIX))
+        for p in uniq[:40]:
+            print("  missing: %s" % p)
+        if len(uniq) > 40:
+            print("  ... and %d more" % (len(uniq) - 40))
+        sys.exit(2)
+
+
 def main():
     shapes = sys.argv[1:] or sorted(os.listdir(FIX))
+    preflight(shapes)
     summary = []
     for name in shapes:
         all_pass = True
