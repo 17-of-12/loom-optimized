@@ -23,6 +23,7 @@ WIN=spanwin_swa1p.py
 WLOG=data/window.log
 MODE=measured
 ROUNDS=${SWA1P_ROUNDS:-16}
+SWA1P_ABORT_ROUNDS=${SWA1P_ABORT_ROUNDS:-2}   # the plan's abort test: two rounds, then SIGTERM
 while [ $# -gt 0 ]; do
   case "$1" in
     --abort-test) MODE=abort ;;
@@ -89,16 +90,19 @@ log "fit-warm A"
 timeout -k 60 2400 $PY $WIN --phase fit-warm --arm A >/dev/null 2>>"$WLOG" || { log "fit-warm A FAILED"; exit 1; }
 
 if [ "$MODE" = abort ]; then
-  log "abort test: two counted rounds, then SIGTERM to the window process"
-  $PY $WIN --phase round --arm A --index 1 >/dev/null 2>>"$WLOG" || log "round A01 invalid (recorded)"
-  sleep "${SWA1P_ABORT_SLEEP:-30}"
+  log "abort test: $SWA1P_ABORT_ROUNDS counted rounds, then SIGTERM to the window process"
+  for i in $(seq 1 "$SWA1P_ABORT_ROUNDS"); do
+    $PY $WIN --phase round --arm A --index "$i" >/dev/null 2>>"$WLOG" \
+      || log "round A$(printf %02d "$i") invalid (recorded)"
+    [ "$i" -lt "$SWA1P_ABORT_ROUNDS" ] && sleep 5
+  done
   log "sending SIGTERM to $$ (the trap must restore and gate)"
   kill -TERM "$$"
   exit 0   # the trap runs first; this line only runs if the trap's handler returns
 fi
 
 log "block A ($ROUNDS rounds)"
-SWA1P_ROUNDS=$ROUNDS $PY $WIN --phase block --arm A >/dev/null 2>>"$WLOG" || { log "block A FATAL (rc=$?)"; exit 1; }
+$PY $WIN --phase block --arm A --rounds "$ROUNDS" >/dev/null 2>>"$WLOG" || { log "block A FATAL (rc=$?)"; exit 1; }
 log "bar-decision A (published before arm B is served)"
 $PY $WIN --phase bar-decision --arm A >/dev/null 2>>"$WLOG" || { log "bar-decision A FAILED"; exit 1; }
 
@@ -109,7 +113,7 @@ $PY $WIN --phase serve --what B >/dev/null 2>>"$WLOG" || { log "serve B FAILED";
 log "fit-warm B"
 timeout -k 60 2400 $PY $WIN --phase fit-warm --arm B >/dev/null 2>>"$WLOG" || { log "fit-warm B FAILED"; exit 1; }
 log "block B ($ROUNDS rounds)"
-SWA1P_ROUNDS=$ROUNDS $PY $WIN --phase block --arm B >/dev/null 2>>"$WLOG" || { log "block B FATAL (rc=$?)"; exit 1; }
+$PY $WIN --phase block --arm B --rounds "$ROUNDS" >/dev/null 2>>"$WLOG" || { log "block B FATAL (rc=$?)"; exit 1; }
 log "bar-decision B"
 $PY $WIN --phase bar-decision --arm B >/dev/null 2>>"$WLOG" || { log "bar-decision B FAILED"; exit 1; }
 
