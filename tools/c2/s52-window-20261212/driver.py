@@ -418,6 +418,22 @@ def _servecorrectness_path(arm, sha):
     return os.path.join(RECORDS_DIR, "serve-correctness-%s-%s.json" % (arm, sha[:12]))
 
 
+def _write_serve_correctness(arm, sha, evidence):
+    """The C0 artifact windowlib/verify_pre_registration.py reads. Every successful serve of
+    an arm writes one (probe-only or not), so a rehearsed arm never goes back to
+    NEVER-PROBED and the abort-test tree carries the same evidence as the measured tree."""
+    if not sha:
+        return None
+    doc = {"record_type": "serve-correctness", "arm": arm, "program_sha256": sha,
+           "status": "PASS", "utc": cb.now_utc(),
+           "producer": "driver.py phase_serve", "evidence": [evidence]}
+    path = _servecorrectness_path(arm, sha)
+    with open(path, "w") as fh:
+        json.dump(doc, fh, indent=1)
+    log("serve-correctness record written for %s (%s) -> %s" % (arm, sha[:12], path))
+    return path
+
+
 def phase_serve(args):
     """serve --what A|B [--probe-only]  (--probe-only = the C2 load rehearsal)."""
     arm = args.what.upper()
@@ -456,6 +472,9 @@ def phase_serve(args):
         rec({"rec": "swap", "what": arm, "deck": deck, "model": model, "ok": True,
              "note": "already live, no swap", "live_sha256": rb["program_sha256"]})
         log("serve %s: already live (no swap)" % arm)
+        _write_serve_correctness(arm, sha, {"note": "already live, no swap",
+                                           "live_sha256": rb["program_sha256"],
+                                           "deck": deck, "deck_sha256": rb["deck_sha256"]})
         return 0
     if not os.path.exists(SERVE_DECK_SH):
         rec({"rec": "refusal", "why": "serve_deck.sh missing", "path": SERVE_DECK_SH})
@@ -484,19 +503,14 @@ def phase_serve(args):
         return 1
     rb2 = readback()
     if args.probe_only:
-        # serve_deck.sh --probe-only restored the pre-label units; verify the arm sha was
-        # seen while it was up and record the C0 artifact for that sha.
+        # serve_deck.sh --probe-only restored the pre-label units; the arm sha was seen while
+        # it was up — write the C0 artifact that windowlib/verify_pre_registration.py reads.
         if sha:
-            doc = {"record_type": "serve-correctness", "arm": arm, "program_sha256": sha,
-                   "status": "PASS", "utc": cb.now_utc(),
-                   "probe": {"rc": r.returncode, "ok": True, "tail": out[-1500:]},
-                   "evidence": [{"deck": deck, "deck_sha256": body["deck_sha256"],
-                                 "model": model,
-                                 "poller": "windowlib/registration_poll.py",
-                                 "restore_verified": "OK-PROBE" in out}]}
-            with open(_servecorrectness_path(arm, sha), "w") as fh:
-                json.dump(doc, fh, indent=1)
-            log("serve-correctness record written for %s (%s)" % (arm, sha[:12]))
+            _write_serve_correctness(arm, sha, {"probe": {"rc": r.returncode, "ok": True,
+                                                          "tail": out[-1500:]},
+                                                "deck": deck, "deck_sha256": body["deck_sha256"],
+                                                "model": model,
+                                                "restore_verified": "OK-PROBE" in out})
         return 0
     if spec.get("program_sha256") and rb2["program_sha256"] != spec["program_sha256"]:
         rec({"rec": "swap_bad_readback", "what": arm, "live": rb2["program_sha256"],
@@ -663,7 +677,7 @@ def _verify_production(args=None):
     """The restore evidence (plan.json restore.checks), recorded as rec=verify-live."""
     plan = PLAN
     rb = readback()
-    st = cb.http_json(plan["service"]["url"] + "/v1/status", timeout=20)
+    st = cb.http_json("/v1/status", timeout=20)   # cb.http_json prepends plan service.url
     reg = errs = None
     listed = False
     for m in st.get("data", []):
