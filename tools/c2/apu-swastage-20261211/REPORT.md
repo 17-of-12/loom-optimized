@@ -96,7 +96,7 @@ smaller share of the step, so the e2e effect scales with its share, not with the
   from the compiler is nothing at all. `allocation-check.py` exists now; the gate still has to
   call it.
 - `docs/WALL-TIME-MODEL-20261211.md` §5 names `sconv1_swa_kv_prep`, which is not a kernel name in
-  the program it is targeting (filed as an investigation).
+  the program it is targeting (investigation `db4ceae9`).
 - `allocation-check.py`'s `program_arena_span` takes the **max over all definitions** of
   `pool_hi x planes x position_bytes`, so a program with several KV geometries reports the
   largest one (549,755,813,888 B for `c8ab834b`, from a 32-plane/4,096 B geometry, not the swa
@@ -114,8 +114,8 @@ smaller share of the step, so the e2e effect scales with its share, not with the
   and writes slot `%c5` **twice** — once unconditionally with `%span_floor` (3,200 B) and again
   inside `scf.if %logits_on { … }` with `%logit_total`. With logits on, one declared row is
   double-booked; the checker reports it (`STORAGE_ROW_COUNT`, `STORAGE_SLOT_GAP`). Needs the
-  storage owner's adjudication (table arity vs. the conditional branch), so it is filed rather
-  than patched from this lane.
+  storage owner's adjudication (table arity vs. the conditional branch), so it is filed
+  (investigation `1c382c17`) rather than patched from this lane.
 - C1's `variant.loom` (`bbdd8e01`) — the file that was served and wedged the iGPU — is still the
   `programs/variant.loom` in the C1 worktree, with the corrected files alongside it
   (`variant-l1/_dbg/_x.loom`) and no note in `programs/` saying which one was deployed. The
