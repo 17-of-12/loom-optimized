@@ -1,0 +1,88 @@
+[window 2026-12-12T07:37:06Z] === apu-spanl1-lds window start (pid 2044872, 2026-12-12T07:37:06Z) ===
+[window 2026-12-12T07:37:06Z] preflight
+[2026-12-12T07:37:06Z] preflight: PASS
+[window 2026-12-12T07:37:06Z] snapshot
+[2026-12-12T07:37:07Z] snapshot: /home/austinsr/apu-c1relbias-20261212/data/restore (sha sidecar written)
+[window 2026-12-12T07:37:07Z] probe B (load rehearsal: serve the treatment deck, poll registration fail-fast, one completion, restore; no measured round)
+[2026-12-12T07:37:07Z] guard stopped
+[2026-12-12T07:37:07Z] probe B: serve_deck.sh --probe-only /home/austinsr/loom-decks/inkling-apu-pool64-c1relbias.json inkling-apu-pool64-c1relbias 64gib c1-probe-B
+[2026-12-12T07:37:42Z] probe B: rc=4 ok=False (35s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-c1-probe-B.20261212T073707Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-c1-probe-B.20261212T073707Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-c1relbias.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-c1relbias --interval 20 --min-mem-available-gib 10
+registration=ready after 12.1s (model inkling-apu-pool64-c1relbias; compilation: commands=289 kernels=4642 errors=0)
+ready t=12s
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 289 4642 0 68719476736
+completion probe: 17 x 23 -> ' User: 23 level: 23 level: 23 level: 23 level: 23 level: 23 level: 23 level: 23 level: 23 level: 23 level: 23 level: 23 level: 23 level: 23 level: 23 level: 23'
+FAIL: model did not answer 391
+FAILED-PROBE: reverted to the pre-c1-probe-B units (the arm did not load; the reason is above)
+REVERTING to the pre-c1-probe-B units
+[window 2026-12-12T07:37:42Z] probe B FAILED - the treatment arm cannot load; window stops before spending card time
+[window 2026-12-12T07:37:42Z] RESTORE PATH (window exit=1)
+[2026-12-12T07:37:42Z] guard stopped
+[2026-12-12T07:37:42Z] serve restore: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib c1-restore
+[2026-12-12T07:37:57Z] serve restore: rc=0 ok=True (15s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-c1-restore.20261212T073742Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-c1-restore.20261212T073742Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10
+registration=ready after 12.0s (model inkling-apu-pool64-d3-rebased; compilation: commands=289 kernels=4642 errors=0)
+ready t=13s
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 289 4642 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-d3-rebased served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json
+[2026-12-12T07:37:57Z] restore-check: PASS
+  program_sha256=c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3
+  registration=ready 391=True readyz=200
+  holders=[{'pid': 2045422, 'cmd': 'loom-serve', 'uid': 1001}] main_pid=2045422
+[window 2026-12-12T07:37:57Z] restore verified (serve_deck.sh path)
+[window 2026-12-12T07:37:57Z] GATE
+gate_c1.py apu-c1relbias-20261212 (plan_version 3)
+verdict: FAIL
+[FAIL] G1_PLAN
+[PASS] G2_VALIDITY
+[PASS] G3_PAIRING
+[PASS] G4_BAR
+    arm A: 0 valid rounds, median decode n/a ms/tok, suspect none
+    arm B: 0 valid rounds, median decode n/a ms/tok, suspect none
+    pairs after suspect exclusion: 0
+    bar: fixed 0.025 (arm A has 0 valid rounds; variance not reported)
+  FAIL G1: round A01 absent (no record at all)
+  FAIL G1: round A02 absent (no record at all)
+  FAIL G1: round A03 absent (no record at all)
+  FAIL G1: round A04 absent (no record at all)
+  FAIL G1: round A05 absent (no record at all)
+  FAIL G1: round A06 absent (no record at all)
+  FAIL G1: round A07 absent (no record at all)
+  FAIL G1: round A08 absent (no record at all)
+  FAIL G1: round A09 absent (no record at all)
+  FAIL G1: round A10 absent (no record at all)
+  FAIL G1: round A11 absent (no record at all)
+  FAIL G1: round A12 absent (no record at all)
+  FAIL G1: round A13 absent (no record at all)
+  FAIL G1: round A14 absent (no record at all)
+  FAIL G1: round A15 absent (no record at all)
+  FAIL G1: round A16 absent (no record at all)
+  FAIL G1: round B01 absent (no record at all)
+  FAIL G1: round B02 absent (no record at all)
+  FAIL G1: round B03 absent (no record at all)
+  FAIL G1: round B04 absent (no record at all)
+  FAIL G1: round B05 absent (no record at all)
+  FAIL G1: round B06 absent (no record at all)
+  FAIL G1: round B07 absent (no record at all)
+  FAIL G1: round B08 absent (no record at all)
+  FAIL G1: round B09 absent (no record at all)
+  FAIL G1: round B10 absent (no record at all)
+  FAIL G1: round B11 absent (no record at all)
+  FAIL G1: round B12 absent (no record at all)
+  FAIL G1: round B13 absent (no record at all)
+  FAIL G1: round B14 absent (no record at all)
+  FAIL G1: round B15 absent (no record at all)
+  FAIL G1: round B16 absent (no record at all)
+  FAIL G1: round A01 absent (no record at all); G1: round A02 absent (no record at all); G1: round A03 absent (no record at all); G1: round A04 absent (no record at all)
+  RESULT {"reason": "G1: round A01 absent (no record at all); G1: round A02 absent (no record at all); G1: round A03 absent (no record at all); G1: round A04 absent (no record at all)", "verdict": "FAIL"}

@@ -11,7 +11,7 @@ now."
 | window | plan | status | verdict |
 |---|---|---|---|
 | **C2** — arm B re-pinned to v2 `3e9165f7…` | `tools/c2/c2-counter-20261212` (plan v2) via `c2/window/plan.json` | **run complete** 06:14:00Z → 07:26:00Z (72 min) | **FAIL** — G1 content: the race falsifier fired; G2 speed **PASS** (ratio 0.99905), G3 pool **PASS** (Δ 0.0000 GiB), G4 program **PASS** |
-| **C1** — arm B `e47eac5e` (repaired merged layout) | `tools/c2/c1-fixtures-20261212/work/window/plan.json` v3 | in progress (local gates re-verified this session) | — |
+| **C1** — arm B `e47eac5e` (repaired merged layout) | `tools/c2/c1-fixtures-20261212/work/window/plan.json` v3 | **attempted** 07:31:13Z → 07:37:57Z, stopped by the rehearsal | **STOPPED, 0 measured rounds** — the probe-only rehearsal failed: arm B registers (`ready` 12.1 s, 289 commands, 4642 kernels, 0 errors) but answers `17 x 23` as `" User: 23 level: 23 …"` instead of `391`. Production restored and verified. The pre-registered wall-time prediction stays untested. |
 
 ---
 
@@ -136,6 +136,29 @@ deck swaps do not serialize with ours) and `4bb2afc8f275…` (C1's L1 fixture pa
 git — see Friction). `c2/take_box_and_run.sh` is the claim script that waited for the other lane's
 cell to end, re-installed the pinned unit and launched the window.
 
+# Window 2 — C1 repaired (attempted, stopped at the rehearsal)
+
+**Artifacts:** `c1/records/rehearsal-20261212.md` (the full account), `c1/records/box-tree-pre-bench8-20261212.txt`
+(byte-identity of the pre-existing box tree before archiving it), `c1/records/g4c1-handoff{,2,3}.out`
+(all three handoff logs), and the campaign's own pull `tools/c2/c1-fixtures-20261212/work/results-window/`
+(`GATE.txt`, `rounds.jsonl`, `window.log`, `restore/`).
+
+The short form: local gates re-verified (L1 12/12 PASS, both arm shas match plan v3, `gate_c1.py`
+selftest 13/13) → staging needed two of its own bugs fixed before it could run at all (both fixed and
+committed in `tools/c2/c1-fixtures-20261212/work/stage_c1f.sh`) → the probe-only rehearsal served the
+arm-B deck and **failed**: `registration=ready after 12.1s (commands=289 kernels=4642 errors=0)` but
+`completion probe: 17 x 23 -> ' User: 23 level: 23 level: 23 …'`, `FAIL: model did not answer 391`,
+`FAILED-PROBE: reverted to the pre-c1-probe-B units`. The window then stopped itself (`probe B FAILED
+- the treatment arm cannot load; window stops before spending card time`) and its gate reported
+`verdict: FAIL · [FAIL] G1_PLAN · [PASS] G2_VALIDITY · [PASS] G3_PAIRING · [PASS] G4_BAR`, arm A 0 /
+arm B 0 valid rounds. The dispatch's rule — "if the rehearsal itself fails, stop before measuring" —
+is exactly what happened, so the pre-registered prediction (FAIL, `median(d)/median(A) = +0.4 %`,
+−0.7 %…+1.6 %, ~9/16 positive) is **untested**, not contradicted. Production verified after the
+revert: both units active, `ExecStart` → `inkling-apu-pool64-d3-rebased.json`, program
+`c8ab834bde52…`, `/v1/models` serves it, and one real completion answers `391`.
+
+---
+
 ## Friction
 
 1. **No exclusivity mechanism for a single-APU box.** The lock lives inside `serve_deck.sh`, so it
@@ -154,5 +177,14 @@ cell to end, re-installed the pinned unit and launched the window.
    check passes here (rc=0) but my lane's records produce no registry entries, so nothing in the
    rendered document binds the C2 numbers this session committed. Worth confirming whether the lane
    dir is meant to be added to the registry.
-4. **Nothing else.** The drivers, the poller and the gate behaved exactly as documented; no driver
+4. **`handoff.sh` hides the window's exit code.** Step 3 runs `timeout … ssh "…" | tail -40` and then
+   reads `rc` from the pipeline, which is `tail`'s status — the log printed `window rc=0` while the
+   window itself had exited 1 (`RESTORE PATH (window exit=1)`). A failed window is indistinguishable
+   from a clean one in the handoff's own report. (Fix: `rc=${PIPESTATUS[0]}` / `set -o pipefail`.)
+5. **C1's staging could not be re-run by its own author.** Two guards assumed a once-only run: the
+   arm-B package guard accepted only the stale `bbdd8e01` pin or a missing package (so the shipped
+   repair could never be re-staged), and the window-tree guard refused any existing tree even when it
+   had no `data/`. Both fixed in `tools/c2/c1-fixtures-20261212/work/stage_c1f.sh`; the `data/`
+   protection is kept in both cases.
+6. **Nothing else.** The drivers, the poller and the gate behaved exactly as documented; no driver
    bug was found this session (the three v1-era driver defects were already fixed upstream).
