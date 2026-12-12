@@ -1,4 +1,13 @@
-#!/bin/bash
+#!/usr/bin/env bash
+# SUPERSEDED: see SUPERSEDED.md beside this file. The S52 window of record is
+# tools/c2/s52-window-20261212/, which pins the deck the box actually serves and was rehearsed
+# (probe-only + abort test) on strix-play. This harness pins inkling-apu-pool64.json, which the
+# service stopped running when it moved to the d3-rebased deck; running it would either STOP on
+# registration drift or measure the wrong program set.
+echo "run_window: SUPERSEDED by tools/c2/s52-window-20261212/ (see l2/SUPERSEDED.md)" >&2
+exit 3
+
+# ---- retained body, unreachable (reference only) ----
 # run_window.sh — the apu-s52q1-lds-20261212 window, in protocol order (PLAN.md v2).
 #
 #   preflight -> snapshot -> serve A -> warm A -> block A (16) -> bar decision
