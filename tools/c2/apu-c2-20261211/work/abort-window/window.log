@@ -1,0 +1,88 @@
+[window 2026-12-12T01:06:25Z] === apu-c2-20261211 window start (pid 1896884, 2026-12-12T01:06:25Z) ===
+[window 2026-12-12T01:06:25Z] preflight
+[2026-12-12T01:06:25Z] preflight: PASS
+[window 2026-12-12T01:06:25Z] snapshot
+[2026-12-12T01:06:26Z] snapshot: /home/austinsr/apu-c2-20261211-abort/data/restore (sha sidecar written)
+[window 2026-12-12T01:06:26Z] serve A
+[2026-12-12T01:06:26Z] guard stopped
+[2026-12-12T01:06:26Z] serve A: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib c2-A
+[2026-12-12T01:06:40Z] serve A: rc=0 ok=True (15s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-c2-A.20261212T010626Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-c2-A.20261212T010626Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10
+ready t=12s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 289 4642 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-d3-rebased served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json
+[window 2026-12-12T01:06:40Z] warm A
+[2026-12-12T01:06:40Z] arm A: fitted 4 prompts, tokens [191996, 191996, 191996, 191996], shas ['6e1307931d', '155b171156', '87c5f0354d', '9a540a02d3']
+[2026-12-12T01:06:40Z] budget epoch stamped: 2026-12-12T01:06:40Z
+[2026-12-12T01:06:40Z] arm A: warm round (tag c2A-warm) — this is the prefill; not counted
+[2026-12-12T01:21:14Z] arm A: warm done wall=874.0s ttft=[829.385, 839.816, 835.769, 840.083] cached=[0, 0, 0, 0]
+[window 2026-12-12T01:21:14Z] block A
+[2026-12-12T01:21:14Z] A01: attempt 1 (225 min left in budget)
+[2026-12-12T01:22:25Z] A02: attempt 1 (224 min left in budget)
+[2026-12-12T01:23:35Z] A03: attempt 1 (223 min left in budget)
+[2026-12-12T01:24:45Z] A04: attempt 1 (222 min left in budget)
+[2026-12-12T01:25:54Z] A05: attempt 1 (221 min left in budget)
+[2026-12-12T01:27:04Z] A06: attempt 1 (220 min left in budget)
+[2026-12-12T01:28:14Z] A07: attempt 1 (218 min left in budget)
+[2026-12-12T01:29:22Z] A08: attempt 1 (217 min left in budget)
+[2026-12-12T01:30:31Z] A09: attempt 1 (216 min left in budget)
+[2026-12-12T01:31:39Z] A10: attempt 1 (215 min left in budget)
+[2026-12-12T01:32:49Z] A11: attempt 1 (214 min left in budget)
+[2026-12-12T01:33:58Z] A12: attempt 1 (213 min left in budget)
+[2026-12-12T01:35:07Z] A13: attempt 1 (212 min left in budget)
+[2026-12-12T01:36:17Z] A14: attempt 1 (210 min left in budget)
+[2026-12-12T01:37:27Z] A15: attempt 1 (209 min left in budget)
+[2026-12-12T01:38:38Z] A16: attempt 1 (208 min left in budget)
+[2026-12-12T01:39:48Z] block A: 16/16 valid rounds
+[window 2026-12-12T01:39:48Z] bar decision (arm A variance only; written before any B round)
+Traceback (most recent call last):
+  File "/home/austinsr/apu-c2-20261211-abort/spanwin_c2.py", line 966, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/austinsr/apu-c2-20261211-abort/spanwin_c2.py", line 962, in main
+    return fn(args)
+  File "/home/austinsr/apu-c2-20261211-abort/spanwin_c2.py", line 692, in phase_bar_decision
+    bar = float(rule["default"])
+                ~~~~^^^^^^^^^^^
+KeyError: 'default'
+[window 2026-12-12T01:39:48Z] bar-decision FAILED
+[window 2026-12-12T01:39:48Z] RESTORE PATH (window exit=1)
+[2026-12-12T01:39:48Z] guard stopped
+[2026-12-12T01:39:48Z] serve restore: serve_deck.sh /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json inkling-apu-pool64-d3-rebased 64gib c2-restore
+[2026-12-12T01:40:02Z] serve restore: rc=0 ok=True (15s)
+backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-c2-restore.20261212T013948Z
+         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-c2-restore.20261212T013948Z
+--- new serve ExecStart:
+ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402
+--- new guard ExecStart:
+ExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-d3-rebased --interval 20 --min-mem-available-gib 10
+ready t=12s registration=ready
+status ctx/commands/kernels/errors/pool_limit_bytes: 196608 289 4642 0 68719476736
+completion probe: 17 x 23 -> '391'
+OK: inkling-apu-pool64-d3-rebased served at --memory_bytes=64gib from /home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json
+[2026-12-12T01:40:03Z] restore-check: PASS
+  program_sha256=c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3
+  registration=ready 391=True readyz=200
+  holders=[{'pid': 1908839, 'cmd': 'loom-serve', 'uid': 1001}] main_pid=1908839
+[window 2026-12-12T01:40:03Z] restore verified (serve_deck.sh path)
+[window 2026-12-12T01:40:03Z] GATE
+gate_c2.py apu-c2-20261211 (plan_version 1)
+verdict: DEPLOY-FAILED
+[FAIL] G1_CONTENT
+[PASS] G2_SPEED
+[FAIL] G3_POOL
+[FAIL] G4_PROGRAM
+    arm A: 16 valid rounds, median decode 144.870 ms/tok, suspect none
+    arm B: 0 valid rounds, median decode n/a ms/tok, suspect none
+    pairs after suspect exclusion: 0 (rule needs 16)
+    statistic: not computable (arm B produced no valid rounds; deploy_failed=False swap_B_failed=False)
+  FAIL G4_PROGRAM: no g4_audit record: the live arm-B program was never audited during the window
+  FAIL G1_CONTENT: no arm-B content record at the pre-registered temperature 1.0: the content pair was never taken
+  FAIL G3_POOL: missing pool data (arm A samples 48, arm B samples 0)
+  RESULT {"g2": "DEPLOY-FAILED", "gates": {"G1_CONTENT": "FAIL", "G2_SPEED": "PASS", "G3_POOL": "FAIL", "G4_PROGRAM": "FAIL"}, "verdict": "DEPLOY-FAILED"}
