@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import difflib
 import hashlib
 import json
 import os
@@ -65,6 +66,8 @@ PIN = {
     "package": f"{HOME}/models/Inkling-attnv2-pool64",
     "program": f"{HOME}/models/Inkling-attnv2-pool64/program/llm.loom",
     "prepare": f"{HOME}/models/Inkling-attnv2-pool64/program/prepare.loom",
+    "prepare_sha": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+    "prepare_bytes": 19508,
     "from_sha": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
     "from_bytes": 8017381,
     "to_sha": "bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501",
@@ -73,6 +76,10 @@ PIN = {
     "arm_b_program": f"{HOME}/models/Inkling-attnv2-pool64-s52q1lds/program/llm.loom",
     "staging_record": f"{HERE}/staging-armB-bad809057596.json",
     "deck": f"{HOME}/loom-decks/inkling-apu-pool64-d3-rebased.json",
+    # the deck the S52 window built for arm B (commit 0f75804); it differs from the deck above in
+    # `name` and `model.path` only — the preflight records that diff so the choice is checkable
+    "arm_b_deck": f"{HOME}/loom-decks/inkling-apu-pool64-s52q1lds.json",
+    "arm_b_deck_sha": "08a0fc65e77b0a58470d41e50689034d8516ba9672219da97da77445d27c1b62",
     "deck_sha": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
     "model": "inkling-apu-pool64-d3-rebased",
     "model_json_sha": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411",
@@ -415,6 +422,19 @@ DRAFTER_SEMANTICS = (
     "draft_depth 3 without re-running it. Verdict compared arm-B vs live instead of assumed.")
 
 
+def deck_diff_text() -> str:
+    """Unified diff of the served deck vs the arm-B deck, both normalised to sorted JSON."""
+    def pretty(path: str) -> list[str]:
+        try:
+            with open(path) as fh:
+                return json.dumps(json.load(fh), indent=1, sort_keys=True).splitlines()
+        except Exception as exc:                                  # noqa: BLE001
+            return [f"<unreadable: {exc}>"]
+    return "\n".join(difflib.unified_diff(pretty(PIN["deck"]), pretty(PIN["arm_b_deck"]),
+                                           fromfile=f"live:{PIN['deck']}",
+                                           tofile=f"armB:{PIN['arm_b_deck']}", lineterm=""))
+
+
 def drafter_preflight(program: str, deck: str) -> dict:
     """lean-kernel AGENTS 'Updating the ledger' step 2 — a direct program swap runs it by hand."""
     if not os.path.isfile(PIN["drafter_preflight"]):
@@ -464,6 +484,10 @@ def cmd_preflight(args) -> int:
                         f"deck name={deck.get('name')} model.path={(deck.get('model') or {}).get('path')}"))
     checks.append(check("deck_draft_depth", deck.get("definition", {}).get("draft_depth") == 3,
                         f"draft_depth={deck.get('definition', {}).get('draft_depth')} (row 18: 3)"))
+    ab_deck_sha = sha256_file(PIN["arm_b_deck"])
+    checks.append(check("arm_b_deck_sha", ab_deck_sha == PIN["arm_b_deck_sha"],
+                        f"{PIN['arm_b_deck']} = {ab_deck_sha} vs the window's "
+                        f"{PIN['arm_b_deck_sha']} (the route the window served arm B with)"))
     mj = sha256_file((deck.get("model") or {}).get("path", "/nonexistent"))
     checks.append(check("model_json_sha", mj == PIN["model_json_sha"], f"{mj} vs {PIN['model_json_sha']}"))
     # the staged arm-B package: every recorded entry
@@ -473,6 +497,11 @@ def cmd_preflight(args) -> int:
                         f"{os.path.basename(PIN['staging_record'])}; "
                         f"mismatches={pkg.get('mismatches')}"))
     arm_b_sha = sha256_file(PIN["arm_b_program"])
+    prep_sha, prep_bytes = sha256_file(PIN["prepare"]), bytes_of(PIN["prepare"])
+    checks.append(check("prepare_loom_matches_ledger_pin",
+                        prep_sha == PIN["prepare_sha"] and prep_bytes == PIN["prepare_bytes"],
+                        f"{prep_sha} ({prep_bytes} B) vs row 17's pin {PIN['prepare_sha']} "
+                        f"({PIN['prepare_bytes']} B)"))
     checks.append(check("arm_b_program_is_to_sha", arm_b_sha == PIN["to_sha"],
                         f"{arm_b_sha} ({bytes_of(PIN['arm_b_program'])} B) vs {PIN['to_sha']} "
                         f"({PIN['to_bytes']} B)"))
@@ -512,7 +541,8 @@ def cmd_preflight(args) -> int:
         "to": {"program": PIN["arm_b_program"], "sha256": PIN["to_sha"], "bytes": PIN["to_bytes"],
                "model": PIN["model"], "evidence": PIN["evidence"],
                "also_staged_at": PIN["arm_b_package"]},
-        "deck": {"path": PIN["deck"], "sha256": PIN["deck_sha"], "model": PIN["model"]},
+        "deck": {"path": PIN["deck"], "sha256": PIN["deck_sha"], "model": PIN["model"],
+                 "arm_b_deck": {"path": PIN["arm_b_deck"], "sha256": ab_deck_sha}},
         "unit": PIN["unit"], "guard": PIN["guard_unit"], "memory_bytes": PIN["memory_bytes"]},
         "checks": checks, "arm_b_package": {k: v for k, v in pkg.items() if k != "rows"},
         "arm_b_package_rows": pkg.get("rows"),
@@ -525,6 +555,7 @@ def cmd_preflight(args) -> int:
                  "serve_exec_start": exec_start(PIN["unit"]),
                  "guard_exec_start": exec_start(PIN["guard_unit"]),
                  "serve_unit": unit_info(PIN["unit"]), "guard_unit": unit_info(PIN["guard_unit"])}}
+    doc["deck_diff"] = deck_diff_text()
     doc["decision"] = "PASS" if not [c for c in checks if c["status"] == "FAIL"] else "FAIL"
     path = R.write("preflight.json", doc)
     for c in checks:
@@ -637,8 +668,10 @@ def cmd_deploy(args) -> int:
     doc["swap"] = {"rc": rc, "out": out[:200], "live_sha256": live_sha, "live_bytes": live_bytes,
                    "live_matches_to_sha": live_sha == PIN["to_sha"],
                    "prepare_sha256_after": sha256_file(PIN["prepare"]),
-                   "prepare_unchanged": sha256_file(PIN["prepare"]) == pre["live"].get("prepare_sha256")
-                   if pre["live"].get("prepare_sha256") else None}
+                   "prepare_matches_ledger_pin": sha256_file(PIN["prepare"]) == PIN["prepare_sha"],
+                   "prepare_expected_sha256": PIN["prepare_sha"],
+                   "prepare_bytes": bytes_of(PIN["prepare"]),
+                   "prepare_expected_bytes": PIN["prepare_bytes"]}
     if live_sha != PIN["to_sha"]:
         restore(ep, "post-swap program sha mismatch"); ep.done = True
         raise SystemExit("deploy: live program after mv != to_sha — restored")
@@ -794,12 +827,14 @@ def cmd_soak(args) -> int:
                                     "reference_is_cached_rounds": True}}
     failed = None
     for rnd in range(1, int(args.rounds) + 1):
+        before_utc = utc()
         before = memory_snapshot()
         salt = hashlib.sha256(f"{R.runid}:{rnd}".encode()).hexdigest()[:12]
         print(f"round {rnd} start salt={salt}", flush=True)
         run = run_round(model, prompts, salt)
         run["memory_before"] = before
-        run["before_utc"] = utc()
+        run["started_utc"] = before_utc          # when the round's requests were fired
+        run["before_utc"] = before_utc
         ver = round_verdict(model, pid_at_deploy, before)
         run["verify"] = ver
         run["round"] = rnd
