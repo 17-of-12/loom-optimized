@@ -316,7 +316,7 @@ input, so the rate is only as good as that count.
 
 | term | charged bytes/step | rate | state |
 |---|---|---|---|
-| global KV | 12,582,240,256 | **132.695 GB/s** (kernel `g_ink_attn_split_span_q1` alone: 132.75) | measured — KV bytes are fixed by ctx x dtype, so the rate is real |
+| global KV | 12,582,240,256 | **132.695 GB/s** (kernel `g_ink_attn_split_span_q1` alone: 132.75) | measured — KV bytes are fixed by ctx x dtype, so the rate is real. **2026-12-13:** real, but not a ceiling: the kernel spends ~15-19 % of its instructions in software fp8 decode on gfx1151, which has no fp8 conversion instruction, so an issue-limited kernel would show exactly this rate. Use it to price the term, not to bound the memory system (`research/FP8-EMULATION-AUDIT-20261213.md`) |
 | KV, SWA term | 671,088,640 | **97.668 GB/s** | measured |
 | experts | 7,389,326,336 | 314.442 GB/s | **not a rate** — above any physical ceiling, so the byte count is wrong (`account.py:23` flags "no cross-session expert dedup (worst case)"); the byte charge that *is* consistent with 184 GB/s is 4.32 GB/step, i.e. the model charges 1.71x the traffic it can show |
 | dense | 1,783,716,864 | 177.139 GB/s | measured |
