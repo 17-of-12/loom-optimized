@@ -684,6 +684,8 @@ def main():
     ap.add_argument("--records", help="path to data/records.jsonl (or rounds.jsonl)")
     ap.add_argument("--plan", help="plan.json for those records (default: this window's)")
     ap.add_argument("--out", help="where to write the report (default: <records dir>/GATE.txt)")
+    ap.add_argument("--force", action="store_true",
+                    help="write the report even when the path is tracked (it is a committed record)")
     ap.add_argument("--quiet", action="store_true")
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--prior-window", default=PRIOR_WINDOW_DEFAULT,
@@ -706,6 +708,20 @@ def main():
         print("\n".join(lines))
     out_path = args.out or os.path.join(os.path.dirname(os.path.abspath(args.records)),
                                         "GATE.txt")
+    # A committed GATE.txt is a record, and this analyzer used to overwrite it in place: running it
+    # on the committed records re-rendered the file with a relative "records:" path, which is a
+    # diff in a file nobody meant to edit (measured 2026-12-13 by the orchestrator, restored with
+    # git checkout). The house guard refuses rather than rewriting a tracked path; --out or
+    # --force says where it may write instead.
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))))
+        from tools.writesafety import refuse_if_tracked
+        refuse_if_tracked(out_path, what="the gate report", force=bool(args.force))
+    except ImportError:
+        pass
+    except SystemExit:
+        raise
     with open(out_path, "w") as fh:
         fh.write("\n".join(lines) + "\n")
     v = out.get("verdict")
