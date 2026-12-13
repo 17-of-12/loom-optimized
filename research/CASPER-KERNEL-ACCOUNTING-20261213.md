@@ -66,3 +66,37 @@ Three testable differences, in order of how cheap they are to settle:
 
 None of these is a kernel. Given that our last two kernel designs were refuted and the two attention variants
 just measured null, configuration is where the remaining 1.43x most plausibly lives.
+
+## The 164.36 is undrafted — and the configuration we serve is not
+
+The window's own PLAN (`tools/c2/attnvar-window-20261213/PLAN.md:32-37`) says it plainly: every arm,
+including stock, ran on the **`draft_depth 0`** deck (`deploy-fp8-4x192k-big.draft0.json`, sha `50b7453c`),
+"so every arm — including the stock arm — runs undrafted. The production service is found under the drafted
+`inkling-4x192k-agent` deck". The reference's R9700 table is likewise **drafting off**: their presets carry no
+`draft_depth`, and their APU four-stream row is explicitly labelled "(drafting off)".
+
+So the 1.43x is **undrafted against undrafted** — like-for-like, and our drafting is not in that number at all.
+"Speculative decoding and still slower" is not what the data says.
+
+What the data does say is more uncomfortable:
+
+| row | drafting | ours | theirs | ratio |
+|---|---|---|---|---|
+| casper 4 streams @ 4x32K | **both off** | 164.36 | 235.1 | 0.699 |
+| casper single-stream short | ours on (Nov-30), theirs off | 97.5 | 106.4 | 0.916 |
+| APU 4 streams @ 4x32K | both off | 69.85-70.41 | 124.3 | 0.56-0.60 |
+| APU single-row decode at depth | both on | — | — | 1.05-1.09x behind |
+
+**Our undrafted baseline is 1.4-1.8x behind. Our drafted baseline is close to parity.** Drafting is not a
+bonus on top of a competitive kernel set; it is currently doing the work that would otherwise show as a gap.
+
+And the consequence for reporting: **we have never measured our own production four-stream.** The live service
+runs `draft_depth 2`; ledger row 10 measured the drafted arm at **1.49x** the undrafted median on the
+draft195b shape. If that transfers to a 4x32K four-stream window, production throughput is ~164 x 1.4-1.5 =
+**230-245 tok/s**, i.e. roughly their undrafted 235 — while we hold 196,608 context per session against their
+131,072.
+
+That transfer is an assumption, not a result. It is also the single cheapest measurement on the board: run the
+same 16-adjacent-pair protocol on the **live drafted deck** with no swap at all, and we learn whether
+production is at parity or 1.4x behind. Quoting 164.36 as "our four-stream number" answers a question about a
+configuration we do not serve.
