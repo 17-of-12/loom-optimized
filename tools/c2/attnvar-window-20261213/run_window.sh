@@ -60,10 +60,15 @@ print(json.dumps({"mclk": sys.argv[1], "temp_junction_C": sys.argv[2],
 }
 
 wait_ready() {
-  local i code
+  local i mid
   for i in $(seq 1 90); do
-    code=$(curl -s -o /dev/null -w "%{http_code}" -m 5 "http://127.0.0.1:$PORT/v1/models" || true)
-    if [ "$code" = "200" ]; then mark "ready after $((i * 10))s"; return 0; fi
+    mid=$(curl -s -m 5 "http://127.0.0.1:$PORT/v1/models" | python3 -c 'import json, sys
+try:
+    d = json.load(sys.stdin)
+    print(d["data"][0]["id"] if d.get("data") else "")
+except Exception:
+    print("")' 2>/dev/null || true)
+    if [ -n "$mid" ]; then mark "ready after $((i * 10))s (model $mid)"; return 0; fi
     sleep 10
   done
   return 1
@@ -93,7 +98,8 @@ EOF
 # Verify the service now running under the given arm's pinned drop-in:
 # program sha, prepare sha, unit active, model id, real completion.
 verify_arm() { # <A|B|C|PROD>
-  local arm=$1 model exp_sha act_sha mid
+  local arm=$1
+  local model exp_sha act_sha mid
   case $arm in PROD) model=$MODEL_PROD ;; *) model=$MODEL_WINDOW ;; esac
   exp_sha=$(pin "program_sha.$arm")
   act_sha=$(python3 - "$DROPIN" <<'EOF'
@@ -121,7 +127,9 @@ EOF
 }
 
 swap_arm() { # <A|B|C|PROD>
-  local arm=$1 f=$W/dropins/dropin_$arm.conf sha
+  local arm=$1
+  local f=$W/dropins/dropin_$arm.conf
+  local sha
   sha=$(pin "dropin_sha.$arm")
   [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$sha" ] || { mark "REFUSING: dropin $arm sha mismatch vs pins.json — not touching the unit"; return 1; }
   mark "SWAP $arm: install dropin + restart"
@@ -142,8 +150,13 @@ swap_arm() { # <A|B|C|PROD>
 
 run_slot() { # <cycle> <arm>
   local cycle=$1 arm=$2
-  local label=$(printf 'c%02d_%s' "$cycle" "$arm")
+  local label
+  label=$(printf 'c%02d_%s' "$cycle" "$arm")
   mark "RUN $label start (cycle $cycle, arm $arm)"
+  if ! swap_arm "$arm"; then
+    mark "CRITICAL: swap $arm failed — halting window (service state unknown)"
+    exit 1
+  fi
   local pre post rc=0 t0 t1
   pre=$(gpu_state); t0=$(date +%s)
   timeout 900 python3 "$BIN/workload.py" "$label" --model "$MODEL_WINDOW" \
