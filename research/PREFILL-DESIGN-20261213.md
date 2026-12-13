@@ -65,3 +65,54 @@ lane's ratchet-invariant `o/l` comparison, and it is the reason D1 is the smalle
 4. L1: expect max_abs 0.
 5. Only then a card window, which is the *first* prefill window this programme would have run — every
    window to date has been decode.
+
+## Outcome (2026-12-13): D1 refuted, and the three refutations together find the wall
+
+D1 was built, compiled and measured (`tools/c2/flash2-pgring-20261213/`, commit `644cd37`). It is
+**bit-identical** — `max_abs` exactly 0 on all four outputs at all three shapes, every oracle row
+sha-identical — and it is **slower at every shape**: +12.5 % ticks at the reduced shape, **+6.73 %** at
+4,096 tokens, **+7.07 %** at 8,192.
+
+**The design's premise was wrong, and the measurement says why.** The per-iteration page recompute is
+**scalar-pipeline work on a wave-uniform 64-bit index**, so it lives in SGPRs — `s_mul_i32`,
+`s_mul_hi_u32`, `s_and` — and runs alongside the vector pipe at almost no cost. The "13-15 ops" in the
+proposal above counted scalar ops as if they competed with vector work. Hoisting them into LDS traded
+free SGPR arithmetic for **VGPR** pressure: 238 → **240** VGPR, which crosses an allocation cliff and
+makes the backend materialise **9 full-loop spill slots** (36 B). The churn is visible as
+`scratch_load/store` +9.47 M each and `v_mov_b32_e32` **+75.9 M** — 77 % of the total delta — against
+the ≈−31 M instructions the recompute cost. The ring's own reads are a clean 1:1 swap.
+
+## The wall the three refutations describe
+
+| attempt | VGPR | occupancy | outcome | mechanism of loss |
+|---|---|---|---|---|
+| base (`arm_f_small` far) | 238 | 37 % | — | — |
+| 64-key tile | 238 → **208** | 37 % → **43 %** | +3.4 % instr, +12.5 % ticks | working set parks in per-wave **scratch** |
+| page ring | 238 → **240** | 37 % | +2.4..+10.4 % instr, **+6.7..+7.1 % ticks** | crosses the allocation cliff, **9 spill slots** |
+
+Both directions lose. Going *down* in registers buys occupancy and pays scratch; going *up* by two pays
+spills. **240 VGPR is a hard wall** — the 768-workitem workgroup needs 6 resident waves per SIMD,
+workgroup-atomically, 24 waves over 4 SIMDs, and that is not tunable from the kernel body. The base
+body is a local optimum in its own neighbourhood, and no perturbation of it is going to pay.
+
+## What that means for the 2x
+
+The reference's far kernel differs from ours mainly in **view width (64 vs 32 keys) and KV element type
+(f16 vs fp8)** — and tile width is now refuted on our side at equal representation. So the most likely
+reading is that **the 2x prefill gap is the f16 KV trade, not the kernel structure**: f16 needs no
+per-element `vector.extf` in the inner loop and can afford the wide tile because each element is
+already the right width for the MMA.
+
+That trade is not available to us without giving back the depth row (the representation is chosen at
+registration) and without standing up an f16 arena that wedged this box twice (AGENTS trap 46).
+
+## The design directions that remain, in order of what they cost
+
+1. **Reduce the per-element conversion cost inside fp8** — count `vector.extf` in the far mix and see
+   whether the conversion can be done per tile rather than per element. Cheap to measure, no register
+   pressure added.
+2. **Two-pass far**: pass one computes QK scores to global, pass two does softmax·V. Halves the live
+   working set and so escapes the 240-VGPR wall entirely, at the cost of writing and re-reading the
+   score tile. This is the first candidate that changes the *structure* rather than perturbing it, and
+   it is the only one that can plausibly move a register-walled kernel.
+3. **f16 KV for prefill only** — not available: one representation per registration, plus trap 46.
