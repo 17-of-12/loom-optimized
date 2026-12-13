@@ -1,0 +1,67 @@
+{
+  "kind": "rows-scoping/compile-static",
+  "date": "2026-12-13",
+  "question": "static shape of g_ink_attn_split_span_q1 from the deployed program (registers, occupancy tier, limiting resource, LDS)",
+  "program": {
+    "path": "/home/user/projects/inkling/tmp/reproduce/apu/llm.loom",
+    "sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+    "note": "deployed production program, 8,017,381 B"
+  },
+  "toolchain": {
+    "loom_compile": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile",
+    "sdk": "0.3.0",
+    "command": "loom-compile llm.loom --target=amdgpu:gfx1151 --root=@g_ink_attn_split_span_q1 --compile-report=details --compile-report-output=q1.report.json ; second pass with --format=amdgpu-hsaco > work/q1.hsaco"
+  },
+  "hsaco": {
+    "path": "tools/c2/rows-scoping-20261213/work/q1.hsaco",
+    "sha256": "9619538e579368a8033ea66abe16b9261a61261898cdc2aeb5bd98c6d573157a",
+    "size_bytes": 33776,
+    "cross_check": "bit-exact match of the registered base/kernel sha in tools/c2/c1-fixtures-20261212/work/fixtures/q1-short/base/manifest.json (hsaco_sha256.base/kernel = 9619538e...)"
+  },
+  "report": {
+    "path": "tools/c2/rows-scoping-20261213/q1.report.json",
+    "sha256": "72bfaf3b1687de0af266f2a0e8671c765e7b7e2d2e376a7455891ffcaab25d4d"
+  },
+  "static_shape": {
+    "vgpr": 82,
+    "vgpr_peak_live": 81,
+    "sgpr": 64,
+    "sgpr_peak_live": 66,
+    "workgroup_size": [96, 1, 1],
+    "waves_per_workgroup": 3,
+    "occupancy_percent": 100,
+    "limiting_resource": "max_waves",
+    "occupancy_tier": {
+      "required_tier": 1,
+      "best_tier": 16,
+      "current_tier": 16,
+      "max_subgroups_per_simd": 16,
+      "resident_subgroups_per_simd": 16,
+      "launchable": true
+    },
+    "spills": {
+      "allocation_spill_count": 0,
+      "materialized_spill_storage_bytes": 0
+    },
+    "memory_bytes": {
+      "local_bytes": 0,
+      "private_bytes": 0
+    },
+    "static_instruction_mix": {
+      "global_load_count": 38,
+      "global_store_count": 8,
+      "global_load_byte_count": 272,
+      "global_store_byte_count": 80,
+      "local_memory_count": 14,
+      "vector_alu_count": 2744,
+      "scalar_alu_count": 517,
+      "matrix_count": 0,
+      "mfma_count": 0
+    }
+  },
+  "notes": [
+    "occupancy tier 16 = 16 resident waves per SIMD (full); the kernel is wave-limited, not register-, LDS- or spill-limited",
+    "LDS allocation is 0 bytes (memory.local_bytes); the 14 static local_memory_count instructions carry no local allocation and the runtime lds family count is 17 per workgroup (see emulator-rows-20261213.json)",
+    "no MFMA/matrix units: the dot products are shuffle-reduce scalar/vector ALU"
+  ]
+}

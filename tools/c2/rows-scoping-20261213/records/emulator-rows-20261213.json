@@ -1,0 +1,78 @@
+{
+  "kind": "rows-scoping/emulator-rows",
+  "date": "2026-12-13",
+  "question": "does adding rows to q1 add workgroups, or only iterations inside workgroups (row-blind grid)?",
+  "kernel": "g_ink_attn_split_span_q1",
+  "hsaco": "9619538e579368a8033ea66abe16b9261a61261898cdc2aeb5bd98c6d573157a (compiled from program c8ab834b, see compile-static-20261213.json)",
+  "emulator": {
+    "driver": "/home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/run_bridge.sh",
+    "qual": "/home/austinsr/rocjitsu-venus",
+    "preset": "gfx1151",
+    "harness": "/home/austinsr/rocjitsu-venus/guest/harness-gfx1151",
+    "device": "AMD Radeon Graphics arch=gfx1151 cus=16 wave=32 lds_kb=64 global_mem_gi=51.5",
+    "counter_extractor": "/home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/extract_counters.py"
+  },
+  "fixture": {
+    "generator": "tools/c2/rows-scoping-20261213/work/gen_rows_fixture.py",
+    "generator_sha256_16": "7d6a59191166e775",
+    "shape": "R rows, 1,024 stored keys per row (65 pages of 16), query token at in-row position 1024; pool = R*1040 positions, blocks = R*65, layer 0, ctx 1,024",
+    "n_pages": 65,
+    "s_eff": 64,
+    "pg_chunk": 2,
+    "split_page_counts": "splits 0..31: 2 pages, split 32: 1 page, splits 33..63: 0 pages (total 65)",
+    "kv_bytes_per_row_per_layer": "1040 positions x 2048 B (K+V, 8 KV groups x 128 x 2 planes) = 2,129,920 B; GQA 24 query heads / 8 KV groups (kernel body: kpg[ri,hf,kh,c,c0], kh = grid.y = KV group)",
+    "spec_sha256_16": {
+      "rows4-active": "01270c30ba958f52",
+      "rows4-prod": "69323fc27c62ffdb",
+      "rows8-active": "00dfd6ce6170f0c1",
+      "rows8-prod": "eacbedb635751486"
+    },
+    "note": "two launch shapes per row count: active = grid x = R (only working WGs); prod = grid x = 96R, 1 length-1 span per row + 95 zero-length packets per row (the live production shape, see trace below)"
+  },
+  "trace_grid_evidence": {
+    "source": "tools/c2/apu-profile-20261212/analysis/decode_dispatches.csv",
+    "q1_dispatch_grids": [
+      {"grid": "384 x 8 x 64", "count": 168, "rows": 4, "avg_ms": 10.314},
+      {"grid": "192 x 8 x 64", "count": 16, "rows": 2, "avg_ms": 5.200},
+      {"grid": "96 x 8 x 64", "count": 8, "rows": 1, "avg_ms": 3.066}
+    ],
+    "conclusion": "grid x = 96 x rows, linear in rows",
+    "sub_ms_dispatches": "16 of the 384x8x64 dispatches are 3.0-3.3 us (all-dormant steps: 196,608 WGs x 2 metadata loads + return); the 152 real ones average 11.399 ms (median 11.806 ms) = 94.78 ms / 8 layers"
+  },
+  "runs": {
+    "rows4-active": {"grid": [4, 8, 64], "spans_arg": 4, "pool": 4160, "rc": 0,
+      "workgroups": 2048, "waves_per_workgroup": 3, "wave_instructions": 15653856,
+      "wall_seconds_host_sim": 0.983422367,
+      "families": {"scalar": 2244288, "vector": 10864320, "matrix": 0, "lds": 34752, "global": 265920, "control": 2244576, "other": 0},
+      "unique_mnemonics": 76, "sgprs": 106, "vgprs": 88},
+    "rows4-prod": {"grid": [384, 8, 64], "spans_arg": 384, "pool": 4160, "rc": 0,
+      "workgroups": 196608, "waves_per_workgroup": 3, "wave_instructions": 46005216,
+      "wall_seconds_host_sim": 14.2751276,
+      "families": {"scalar": 12750528, "vector": 20203200, "matrix": 0, "lds": 34752, "global": 6102720, "control": 6914016, "other": 0},
+      "unique_mnemonics": 76, "sgprs": 106, "vgprs": 88},
+    "rows8-active": {"grid": [8, 8, 64], "spans_arg": 8, "pool": 8320, "rc": 0,
+      "workgroups": 4096, "waves_per_workgroup": 3, "wave_instructions": 31307712,
+      "wall_seconds_host_sim": 1.89326189,
+      "families": {"scalar": 4488576, "vector": 21728640, "matrix": 0, "lds": 69504, "global": 531840, "control": 4489152, "other": 0},
+      "unique_mnemonics": 76, "sgprs": 106, "vgprs": 88},
+    "rows8-prod": {"grid": [768, 8, 64], "spans_arg": 768, "pool": 8320, "rc": 0,
+      "workgroups": 393216, "waves_per_workgroup": 3, "wave_instructions": 92010432,
+      "wall_seconds_host_sim": 26.2398751,
+      "families": {"scalar": 25501056, "vector": 40406400, "matrix": 0, "lds": 69504, "global": 12205440, "control": 13828032, "other": 0},
+      "unique_mnemonics": 76, "sgprs": 106, "vgprs": 88}
+  },
+  "derived": {
+    "wave_instructions_x2": {"prod": 2.0, "active": 2.0},
+    "families_all_x2": true,
+    "per_active_wg_wave_instructions": {"rows4": 7643.48, "rows8": 7643.48},
+    "per_active_wg_families": {"scalar": 1095.84, "vector": 5304.84, "lds": 16.97, "global": 129.84, "control": 1095.98},
+    "per_dormant_wg_wave_instructions": {"rows4": 156.0, "rows8": 156.0},
+    "per_dormant_wg_families": {"scalar": 54.0, "vector": 48.0, "lds": 0.0, "global": 30.0, "control": 24.0},
+    "dormant_wg_share": {"workgroups": "194560/196608 = 99.0%", "wave_instructions": "30351360/46005216 = 65.97% (rows4-prod); identical for rows8-prod"},
+    "kv_bytes_per_active_wg_fixture": 4160.0,
+    "kv_bytes_per_row_per_layer_fixture": 2129920,
+    "note": "kv_bytes_per_row_per_layer = 512 active WGs x 4160 B = 1040 positions x 2048 B = 65 pages x 32,768 B; the 8 head-group WGs x 64 split WGs partition (pages x KV groups) so each position's 2,048 B of KV is read exactly once per row per layer"
+  },
+  "harness_log_quirk": "throughput.log 'grid' field = spec grid x * block x (4 -> [384,8,64]); the 'workgroups' field is the true product and matches spec grid x 8 x 64 in all four runs",
+  "wall_seconds_caveat": "wall_seconds is host simulation time of the rocjitsu emulator (docs/19 sec 4), not a hardware timing; rows8-prod/rows4-prod = 1.84x, not 2x"
+}
