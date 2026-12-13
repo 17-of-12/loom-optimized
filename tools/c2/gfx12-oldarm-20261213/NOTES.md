@@ -14,30 +14,27 @@
 
 ## What this settles
 
-1. **Our patching is real and measurable: +24 %** (164.36 against 132.06) on the workload we care about. Two
-   years of claim-free work now has a control arm.
+1. **Our patching is real and measurable: +24 %** (164.36 against 132.06). The programme now has a control arm.
 2. **It is not the gap.** The reference is still 1.43x above our patched build and 1.78x above the base we
-   inherited. Roughly: 24 % from our work, 43 % still in the generation gap, and the remaining variance in
-   shape/context differences.
+   inherited: roughly 24 % from our work, 43 % still in the generation gap.
 3. **The inherited base was slow.** Upstream's own report at the revision we forked said 84.6 tok/s four-stream
-   on Strix Halo; their next build said 124.3 and their RDNA4 one 235.1. We started from the slow end and
+   on Strix Halo; their next build said 124.3 and their RDNA4 one 235.1. We started at the slow end and
    recovered a quarter of it ourselves.
 
-## How the arm was made servable (three defects, all pre-existing)
+## How the arm was made servable (three pre-existing defects)
 
-The package would not register on the current SDK as found. Each failure was a real, nameable defect:
+The package would not register on the current SDK as found:
 
-| failure | cause | fix applied to the scratch copy |
+| failure | cause | fix in the scratch copy |
 |---|---|---|
-| `SYMBOL/014: '@publish_epoch' has 14 args, but the selected symbol has 13` | the package ships the **fixed** `service.loom` (`a390abcf`, ledger row 11) paired with the **old** `control.loom` (`7a1f2079`) — a half-applied publisher fix | copied the paired `control.loom` `ebe653e0` from the fp8kv package |
-| `unable to open weights.loom` | scratch copy omitted the typed parameter descriptor | copied it |
-| `unable to open tokenizer.json` | same | copied it |
+| `SYMBOL/014: '@publish_epoch' has 14 args, but the selected symbol has 13` | it ships the **fixed** `service.loom` (`a390abcf`, ledger row 11) paired with the **old** `control.loom` (`7a1f2079`) — a half-applied publisher fix | copied the paired `control.loom` `ebe653e0` from the fp8kv package |
+| `unable to open weights.loom` | omitted from the scratch copy | copied |
+| `unable to open tokenizer.json` | same | copied |
 
-Scratch package: `/home/austinsr/deploy/oldgfx12-scratch` (program files copied, `parameter/` symlinked to the
-17 GB checkpoint — no weight duplication). Deck: `/home/austinsr/draft195/arm-docs/deploy-gfx12-old-d0.json`.
+Scratch package `/home/austinsr/deploy/oldgfx12-scratch` (program files copied, `parameter/` symlinked to the
+17 GB checkpoint — no weight duplication). Deck `/home/austinsr/draft195/arm-docs/deploy-gfx12-old-d0.json`.
 
 ## Restore
 
 Drop-in restored from `/home/austinsr/deploy/10-variant.conf.pre-oldarm.20261213T231157Z` (sha `7c5804bf…`),
-unit restarted, ready in 15 s, model `inkling-4x192k-agent` serving, program `113c95b7`, probe `RESTORED` /
-`stop`. Production is on the deployed program.
+unit restarted, ready in 15 s, model `inkling-4x192k-agent` serving, program `113c95b7`, probe `RESTORED`/`stop`.
