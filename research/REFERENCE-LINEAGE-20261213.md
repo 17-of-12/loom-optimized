@@ -112,3 +112,52 @@ that is a rewrite-scale choice, not another lane.
 fragments and do not compile standalone (`FAILED_PRECONDITION`), so the control requires registering their
 package — which is also the only way to measure 235.1 on our own card. The checkpoint they need is already on
 the box: `/opt/loom/Inkling-2-Mini/parameter/Inkling-2-Mini-UD-Q4_K_XL.gguf`.
+
+## Where we actually downloaded from (from the lock file, then verified by hash)
+
+`/opt/loom/Inkling-2-Mini-gfx12/model.json.lock` records the origin:
+
+```json
+"document": { "requested": { "kind": "url",
+  "url": "https://huggingface.co/loom-fun/unsloth-Inkling-2-Mini-loom/resolve/277f099b5003b725e099d48caa1a2c0db1f9b650/" } }
+```
+
+and `inkling/REPRODUCE.md:41` names the same revision. Fetching that URL's `program/llm.loom` gives
+**`edab6e69…`** — which is exactly `/opt/loom/Inkling-2-Mini/program/llm.loom` on casper. So:
+
+| stage | what | sha | bytes | measured by upstream |
+|---|---|---|---|---|
+| upstream original | `loom-fun/…Inkling-2-Mini-loom` @ **`9b1eedd`** | `becd5b9b…` | 3,366,684 | — (pre-DSpark, no draft path) |
+| **what we forked** | same repo @ **`277f099b`** (DSpark) | **`edab6e69…`** | 5,539,325 | **decode 42.7 / 39.6 / 29.6; prefill 1,179–1,282; 4-stream 84.6** |
+| our RDNA4 retarget | `work/llm.new.loom`, "frozen baseline" — **built locally, not downloaded** | `10d92c99…` | 6,024,883 | never measured upstream |
+| our deployed | descendant of the above + our patches | `113c95b7…` | 5,849,037 | **164.36** four-stream (our casper measurement) |
+| reference, Dec APU | `loom-fun/…Inkling-2-Mini-loom` (current) | `6b96631f…` | 11,256,595 | decode 71.9 / 61.7 / 51.3; prefill 2,225–2,694; **4-stream 124.3** |
+| reference, Dec R9700 | `loom-fun-staging/…-r9700` | `540ca170…` | 69 files | decode 106.4 / 97.6 / 83.1; prefill 3,061–3,812; **4-stream 235.1** |
+
+## So: did we inherit their deficits? Yes, measurably.
+
+Upstream's own report at the revision we forked claims **84.6 tok/s four-stream** (with 0 % drafted tokens
+accepted). Their next APU build — same hardware, same org, ten days later — measured **124.3**. So **the program
+we based on was already 1.47x behind upstream's own successor before we touched it**, and every deficit since
+compounds on that base: fork a Nov build (84.6) -> retarget to a card it was never written for -> patch it ->
+164 on the R9700, against a purpose-built December RDNA4 build at 235.1.
+
+The other answer to the question is that **the two documents that already knew this were never acted on**:
+`inkling/reference/inkling_loom_gfx1201_agent_handoff.md:9` says the original revision is `9b1eedd`, that
+`277f099b` changed `program/llm.loom`, and that "the old release may contain different kernels; download both
+source versions and compare hashes and Flash2 definitions before deciding whether a downgrade is worth testing."
+`inkling/KERNEL-PORT.md:17` did compare them at kernel level and found `_swa` and `_partial_swa` changed. So the
+comparison was made — and then we shipped on the newer, slower base anyway, with no record of the choice.
+
+## The experiment this makes available
+
+`/opt/loom/Inkling-2-Mini-gfx12` is on casper **with its weights**, and its program is `10d92c99` — our own
+RDNA4 retarget *before* our patches. Serving it and running the same four-stream workload isolates our patching
+from what we inherited, for the first time:
+
+- `10d92c99` vs `113c95b7` on the same card, same deck shape, same prompts -> what our patching actually bought.
+- Either against `540ca170` if that package is ever registered -> the generation gap.
+
+If `10d92c99` is close to 164, the patching bought nothing and the base is the problem. If it is far below 164,
+our patches recovered real ground and the remaining gap is the generation. Both are worth knowing and neither
+needs a new kernel.
