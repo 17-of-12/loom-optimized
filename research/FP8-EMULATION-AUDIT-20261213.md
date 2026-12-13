@@ -148,8 +148,15 @@ investigation.
 Casper's deck notes say "The drop-in therefore keeps 28gib and adds `--parameter_idle_ms=15000`", and
 the ledger's §391 ExecStart line says `--parameter_idle_ms=15000`. The live cmdline is
 `--memory_bytes=32256mib` with **no `--parameter_idle_ms`**, i.e. the documented default 0 ("disables
-automatic deactivation"). So the parameter bank is never deactivated on casper. Effect unmeasured;
-record corrected in AGENTS §1 and the ledger's dated note.
+automatic deactivation").
+
+**This one is a real trade, not obviously a defect.** The ledger already measured both sides: at 15,000 ms,
+idle weight slabs are released after 15 s quiet, and the next request pays a **6.25 s** re-activation for a
+2,000-token prompt against 0.18 s warm — "inside a deep round this is noise; for interactive use it is a
+real regression". At 0 ms nothing is ever released, so interactive stays warm and the automatic recovery
+path from a failed registration (which depends on idle release) is gone. Which is right depends on whether
+casper is serving interactive turns or deep rounds, and it is recorded here because no record states the
+live value at all.
 
 ## 7. What this asks for next
 
