@@ -51,3 +51,58 @@ defensible choice that **no record states**.
    or measurement that assumes warm repeats on casper is wrong. `docs/50` row 127 tracks the question.
 3. If prefix reuse is wanted on this host it has to be bought: fewer sessions, shorter context, or
    `draft_depth 0`. State which, and measure it.
+
+## Second round (same day): the 4,096 ceiling is a separate limit, not thrash
+
+The first round rotated four prompts, so capacity 2 evicting each before its repeat was one explanation.
+A second round repeated *the same prompt immediately*, which removes thrash entirely:
+
+| prompt tokens | first | immediate repeat | third |
+|---|---|---|---|
+| 3,916 | cached 0 | cached **0** | cached 0 |
+| 9,330 | cached 0 | cached **4,096** | — |
+| 11,961 (turn 1 of a growing chat) | cached 0 | — | — |
+| 11,979 (turn 2) | — | cached **4,096** | — |
+| 11,997 (turn 3) | — | cached **4,096** | — |
+| 12,704 | cached 0 | cached **4,096** | — |
+| 15,728 | cached 0 | cached **4,096** | cached 4,096 |
+
+Two facts, and the first corrects this note's earlier framing:
+
+1. **The cache captures at most 4,096 tokens per request**, at every length from 9.3K to 15.7K, on an
+   immediate repeat with nothing else competing. That is not thrash; it is a hard ceiling, and it equals
+   `prefill_capacity: 4096` exactly — the documented "maximum tokens admitted to one submission across all
+   active rows". A 3,916-token prompt caches **nothing**, consistent with capture happening only at
+   submission boundaries.
+2. Thrash is still real but is a *second* effect: with four rotating 31K prompts every hit was 0, because
+   capacity 2 cannot hold a four-session working set.
+
+So the honest current state: **on a growing agent conversation, each turn re-prefills (history − 4,096)
+tokens.** At 12K that is 66 % re-work; at 188K it is 98 %. Measured wall time for a turn-2 repeat was
+1.69 s against 2.49 s cold — a 32 % saving on a 12K prompt, and it does not grow with the prompt.
+
+## Why the November record disagrees, and why the deck cannot be trusted
+
+`/opt/loom/deploy-fp8-4x192k-big.json` — the deck ledger row 1 says was deployed with
+`prefix_cache_capacity: 8` — **carries `2` in that field today**, while its `options.notes` still argue for
+8 and cite probe 1c's 99.98 % cached / 0.19 s at 60 k. The live agent deck likewise carries 2. Ledger row 1
+records the deploy doc as sha `2521af2f…` with `prefix_cache_capacity: 8`; that file is no longer what is at
+that path. Either the value was applied by a drop-in that later changed, or the deck was rebuilt from an
+older template and kept the newer notes. This is the trap-44 class precisely: **a label that is not the
+shape, in the one file the deployment rule says to read.**
+
+Either way, probe 1c's 99.98 % is not reproducible from any deck on the host today, and today's ceiling is
+4,096. The two are not the same configuration.
+
+## Can it be fixed? Two one-field experiments, both reversible
+
+Neither is a code change; both are a deck field, a restart, and this same five-minute probe as the check.
+
+| experiment | change | what it tests | cost if it works |
+|---|---|---|---|
+| A | `prefill_capacity` 4096 -> 16384 | whether the 4,096 capture ceiling is submission-bounded (the exact coincidence says it is) | larger prefill submissions; prefill batching and fairness across four rows may change |
+| B | `prefix_cache_capacity` 2 -> 8 | whether endpoint count raises capture depth as probe 1c's notes imply | up to ~4.0-4.3 GiB at four sessions, against ~1.07 GiB spare in the live pool |
+
+A is the cheaper and more likely lever; B is the one the November record claims was measured. Do them one at
+a time, on a scratch deck, with the probe as the acceptance test, and roll back if registration or a
+four-session burst refuses.
