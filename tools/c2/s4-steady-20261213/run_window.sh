@@ -84,10 +84,19 @@ restore)
   LIVE_SHA=$(sudo -n sha256sum /etc/systemd/system/loom-serve-apu.service | awk '{print $1}')
   PRE_SHA=$(grep 'loom-serve-apu.service$' "$PRE/shas" | awk '{print $1}')
   [ "$LIVE_SHA" = "$PRE_SHA" ] || { echo "ABORT: restored unit sha $LIVE_SHA != pre-run $PRE_SHA"; exit 1; }
-  timeout ${RESTORE_TIMEOUT:-900} python3 "$POLL" --url "$URL" --model "$MEASURE_MODEL" \
+  # The served model id is the restored DECK's name, not the measured deck's name (an early
+  # version of this stage polled the measured id after restoring the d3 deck and timed out
+  # with `registration=missing` while the service was actually serving fine). Derive it from
+  # the live unit's own --model= deck so the poll can never ask for the wrong id.
+  DECK=$(grep -oE '^ExecStart=.*--model=[^ ]+' /etc/systemd/system/loom-serve-apu.service \
+         | sed -E 's/.*--model=([^ ]+).*/\1/')
+  [ -f "$DECK" ] || { echo "ABORT: restored ExecStart references missing deck $DECK"; exit 1; }
+  SRV_MODEL=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['name'])" "$DECK")
+  echo "restore: deck=$DECK model=$SRV_MODEL"
+  timeout ${RESTORE_TIMEOUT:-900} python3 "$POLL" --url "$URL" --model "$SRV_MODEL" \
       --timeout $(( ${RESTORE_TIMEOUT:-900} - 60 )) --interval 3 || {
         echo "ABORT: restored units did not reach registration ready"; exit 1; }
-  ANS=$(python3 - "$MEASURE_MODEL" "$URL" <<'PY'
+  ANS=$(python3 - "$SRV_MODEL" "$URL" <<'PY'
 import json,sys,urllib.request
 model,url=sys.argv[1],sys.argv[2]
 body={"model":model,"messages":[{"role":"user","content":"What is 17 x 23? Reply with only the number."}],
@@ -103,7 +112,7 @@ PY
     *) echo "ABORT: restore probe answered '$ANS' (expected 391)"; exit 1 ;;
   esac
   sudo -n systemctl restart loom-pool-guard-apu >/dev/null 2>&1
-  echo "RESTORE-OK model=$MEASURE_MODEL answer='391' serve_unit_sha256=$LIVE_SHA (== pre-run)"
+  echo "RESTORE-OK model=$SRV_MODEL answer='391' serve_unit_sha256=$LIVE_SHA (== pre-run)"
   ( cd "$CAM" && sha256sum pre-units/*.service && systemctl is-active loom-serve-apu \
       loom-pool-guard-apu )
   ;;
