@@ -103,12 +103,12 @@ verify_arm() { # <A|B|C|PROD>
   case $arm in PROD) model=$MODEL_PROD ;; *) model=$MODEL_WINDOW ;; esac
   exp_sha=$(pin "program_sha.$arm")
   act_sha=$(python3 - "$DROPIN" <<'EOF'
-import hashlib, json, re, sys
+import hashlib, json, os, re, sys
 src = open(sys.argv[1]).read()
 m = re.search(r'--model=(\S+)', src)
 if not m:
     sys.exit("cannot parse --model= from " + sys.argv[1])
-path = json.load(open(m.group(1)))["model"]["path"] + "/program/llm.loom"
+path = os.path.dirname(json.load(open(m.group(1)))["model"]["path"]) + "/program/llm.loom"
 h = hashlib.sha256()
 with open(path, "rb") as f:
     for c in iter(lambda: f.read(1 << 20), b""):
