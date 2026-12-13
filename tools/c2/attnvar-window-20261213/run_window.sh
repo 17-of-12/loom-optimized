@@ -37,7 +37,12 @@ START_EPOCH=$(date +%s)
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 mark() { echo "=== $(ts) $*" | tee -a "$LOG"; }
-pin() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$PINS" "$1"; }
+pin() { python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+for k in sys.argv[2].split("."):
+    d = d[k]
+print(d)' "$PINS" "$1"; }
 
 gpu_state() {
   local mclk temp vram faults pid

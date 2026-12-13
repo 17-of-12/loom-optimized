@@ -32,7 +32,7 @@ SHA_PROD_DROPIN=7c5804bf71b47ffae61ea261207eb6ea41af7a128eaf6a99b898ee4077e0f302
 # their integrity is proven by scp-verification against the pre-measurement
 # commit on the dispatch box (recorded in REPORT.md).
 SHA_WORKLOAD=960dc56dc2d8f3198825f985a272b8454c5b64faf408f596d6f93311fcb9f713
-SHA_DRIVER=c91e085aa0b84d04de01d74bb10c2d0a52fd9fe1099622d58d35fde48900d0c9
+SHA_DRIVER=18b8d9bf505d9b0ef017bb078ac2850b382480cd7ea32b353d94b1308426c658
 SHA_CALIBRATE=f4955746b5d7afc9099c5917cb1393627ca4cc448b0fd499020ccba0b90b6453
 SHA_ANALYZE=cd12f6276fdf1abe879b80bccb2b7282bcccbb7217a7f04b8851aa74437625e0
 
@@ -42,7 +42,12 @@ say() { echo "[preflight] $*" | tee -a "$LOG"; }
 die() { echo "[preflight] REFUSING: $*" | tee -a "$LOG" >&2; exit 1; }
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 check() { [ "$2" = "$3" ] || die "$1 — expected $2, got $3"; say "ok: $1 = $3"; }
-pin() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$PINS" "$1"; }
+pin() { python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+for k in sys.argv[2].split("."):
+    d = d[k]
+print(d)' "$PINS" "$1"; }
 
 say "=== preflight start: $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
 [ -f "$PINS" ] || die "PINS_MISSING — run setup_casper.sh first"
