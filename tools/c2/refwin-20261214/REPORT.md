@@ -53,3 +53,23 @@ started; model `inkling-4x192k-agent` serving, program `113c95b7` verified; `scr
   its own `model.json` and REPORT.md; not discoverable until registration.
 - `--device=task` compiles an `x86-avx512` target and fails on a sampling kernel first, hiding the
   real error until the GPU window.
+
+## Second attempt: ggml-org Inkling-2-Mini-NVFP4.gguf (new naming) — type check fails
+
+The ggml-org conversion (2026-11-25, 17,627,963,488 B) carries the new loop-controller names
+(`blk.6.loop_q_ctrl_down.weight`, `loop_k_ctrl_*`, `loop_v_ctrl_*`, `loop_ffn_ctrl_*`,
+`loop_msg_query.weight`) — the parameter-name error disappears. Registration then fails on a
+per-tensor type check:
+
+```
+{"code": 11, "message": "weight 'blk.0.attn_sink_proj.weight' requires 110592 bytes from
+ checkpoint source zero, but its entry has 58752"}
+```
+
+The reference program declares `view<24x2304xbf16>` for `attn_sink_proj` (24*2304*2 = 110,592 B;
+`program/dispatch/hooks_dense.loom:239,332`). The ggml-org NVFP4 file stores that tensor as
+GGML type 8 (Q8_0: 55296/256 = 216 blocks x 272 B = 58,752 B); the unsloth UD-Q4_K_XL file stores
+it as type 30 (bf16). So the reference program is pinned to the unsloth-style dynamic-quant layout
+per tensor while its naming is the new schema; no published GGUF observed here matches both.
+
+Window 2 restored production the same way (9 s downtime).
