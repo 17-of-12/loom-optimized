@@ -50,9 +50,20 @@ been quoting only the higher one.
 
 ## Where we actually stand
 
+> **Superseded in part — 2026-12-15 (lane W3-B; the rows below are kept exactly as written).** The
+> casper row's `0.699` puts our **4x33,390-token** number (`164.36`, the `attnvar-window-20261213`
+> baseline at `--max-new 16`) over the reference's **short-prompt** `c4_steady.py` figure
+> (`235.1`, re-measured `229.8` with the same script on 2026-12-14/15). Same harness now measures
+> ours at **218.8** vs the reference **229.8** → **0.952**
+> (`loom-optimized:tools/c2/refbase-20261215/c4-steady-ours-20261215.json`), and at 4x33K/256 the
+> reference's **201.97** aggregate is 3 concurrent streams at 40.69 plus one serialized solo session
+> at 80.08 while ours is 4 genuinely concurrent at ~40.97 — a per-stream tie
+> (`loom-optimized:tools/c2/refbase-20261215/w2a-ref256-window/REPORT.md`). The casper and prefill
+> rows change; the APU rows and the Nov-30 single-stream row are untouched by the correction.
+
 | row | ours | reference | ratio |
 |---|---|---|---|
-| **casper** 4 streams @ 4x32K, undrafted | **164.36** | **235.1** | **0.699 — 1.43x behind** |
+| **casper** 4 streams @ 4x32K, undrafted | **164.36** | **235.1** | **0.699 — 1.43x behind** *(ratio superseded 2026-12-15 — see the note above)* |
 | casper single-stream short, drafted (2026-11-30) | 97.5 | 106.4 | 0.916 — 1.09x behind |
 | casper prefill, incidental (31K tokens in ~7.05 s) | ~4,428 | 3,205 at 32K | **appears ahead — needs a proper measurement, not an incidental** |
 | APU 4 streams @ 4x32K | 69.85-70.41 | 96.8-124.3 | 0.56-0.72 |

@@ -1,0 +1,771 @@
+{
+ "window": "w3a-ref-fairpool-20261215 (lane W3-A)",
+ "question": "with a pool that holds all 4 sessions' 33K KV, does the reference R9700 beat our 164.36 tok/s at 4x33K max_new 256?",
+ "plan": {
+  "file": "PLAN.md",
+  "sha256": "acbb8eecd74bae2171d4c0676f2c1ae2f999b6ebac8f0d804e9dc6795dddbe96",
+  "pre_registered": "2026-12-14 23:30:03 -0500 (2026-12-15T04:30:03Z), before first measurement (driver start 04:31:50Z)"
+ },
+ "arm": {
+  "package": "loom-fun-staging/unsloth-Inkling-2-Mini-loom-r9700",
+  "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+  "checkpoint_sha256": "e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3",
+  "checkpoint_size_b": 17629760736,
+  "model_json_sha256": "81c47371aec3b190662cfbff361a354a98a2f9c92827fd0a7a54ef40a2768de6",
+  "served": "--preset=chat-r9700 --pool_backing=elastic --memory_bytes=32256mib --workers=8 completion_spin_ns=4294967295 --device_profiling_mode=dispatch-events (W2-A staging unchanged except pool policy)",
+  "pool_policy": "--pool_backing=elastic --memory_bytes=32256mib (identical to the attnvar baseline and production; W2-A had --pool_backing=fixed whose default = one context_capacity = 131072 positions shared across rows, holding only 3 of 4 sessions' 33K KV)"
+ },
+ "workload": {
+  "prompts_sha256": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+  "workload_py_sha256": "960dc56dc2d8f3198825f985a272b8454c5b64faf408f596d6f93311fcb9f713",
+  "shape": "4 sessions x 33390 prompt tokens, max_new 256, temperature 0.0, seed 7, streaming",
+  "metric": "aggregate decode tok/s = sum of per-session (completion_tokens-1)/(t_last-t_first)"
+ },
+ "baseline": {
+  "window": "attnvar-window-20261213 arm A (program 113c95b7..., undrafted deck 50b7453c...)",
+  "median_tok_s": 164.36,
+  "min_tok_s": 160.8,
+  "max_tok_s": 166.28,
+  "n": 16,
+  "structure": "4 truly concurrent streams (TTFT spread 0.003 s), per-stream ~40.97 tok/s, TTFT ~31.1 s, wall ~37.3 s",
+  "pool_policy": "--pool_backing=elastic --memory_bytes=32256mib",
+  "evidence": "tools/c2/attnvar-window-20261213/evidence/{ANALYZER-OUTPUT.txt,pins.json,runs/c*_A.*}"
+ },
+ "rounds": [
+  {
+   "label": "w3a_r01",
+   "status": "warm-up",
+   "rc": 0,
+   "aggregate_tok_s": 160.1985,
+   "wall_s": 52.0,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.027,
+   "ttft_s": [
+    45.62,
+    45.595,
+    45.594,
+    45.593
+   ],
+   "per_stream_tok_s": [
+    40.1005,
+    40.034,
+    40.0312,
+    40.0328
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r02",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 154.0739,
+   "wall_s": 52.6,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.023,
+   "ttft_s": [
+    45.953,
+    45.952,
+    45.951,
+    45.974
+   ],
+   "per_stream_tok_s": [
+    38.5018,
+    38.5025,
+    38.5041,
+    38.5655
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r03",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 157.4906,
+   "wall_s": 52.5,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.022,
+   "ttft_s": [
+    45.991,
+    45.99,
+    45.989,
+    46.011
+   ],
+   "per_stream_tok_s": [
+    39.3568,
+    39.3558,
+    39.3584,
+    39.4196
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r04",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 159.8927,
+   "wall_s": 52.4,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.024,
+   "ttft_s": [
+    46.016,
+    46.015,
+    46.037,
+    46.013
+   ],
+   "per_stream_tok_s": [
+    39.9546,
+    39.9586,
+    40.0237,
+    39.9558
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r05",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 159.7583,
+   "wall_s": 52.4,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.025,
+   "ttft_s": [
+    46.02,
+    46.019,
+    46.042,
+    46.017
+   ],
+   "per_stream_tok_s": [
+    39.9239,
+    39.9222,
+    39.99,
+    39.9222
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r06",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 157.3014,
+   "wall_s": 52.6,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.027,
+   "ttft_s": [
+    46.093,
+    46.068,
+    46.067,
+    46.066
+   ],
+   "per_stream_tok_s": [
+    39.3755,
+    39.3101,
+    39.3072,
+    39.3086
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r07",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 158.0263,
+   "wall_s": 52.5,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.023,
+   "ttft_s": [
+    46.013,
+    46.011,
+    46.01,
+    46.033
+   ],
+   "per_stream_tok_s": [
+    39.4893,
+    39.4899,
+    39.4902,
+    39.5569
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r08",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 156.9367,
+   "wall_s": 52.6,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.023,
+   "ttft_s": [
+    46.035,
+    46.034,
+    46.033,
+    46.056
+   ],
+   "per_stream_tok_s": [
+    39.2179,
+    39.2181,
+    39.2178,
+    39.2829
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r09",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 156.5017,
+   "wall_s": 52.6,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.026,
+   "ttft_s": [
+    46.041,
+    46.063,
+    46.039,
+    46.037
+   ],
+   "per_stream_tok_s": [
+    39.1097,
+    39.1746,
+    39.1083,
+    39.1091
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r10",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 158.6948,
+   "wall_s": 52.5,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.024,
+   "ttft_s": [
+    46.032,
+    46.031,
+    46.053,
+    46.029
+   ],
+   "per_stream_tok_s": [
+    39.6596,
+    39.6564,
+    39.7229,
+    39.6559
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r11",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 156.389,
+   "wall_s": 52.5,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.026,
+   "ttft_s": [
+    46.01,
+    46.033,
+    46.008,
+    46.007
+   ],
+   "per_stream_tok_s": [
+    39.0818,
+    39.1428,
+    39.0814,
+    39.083
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r12",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 156.7875,
+   "wall_s": 52.6,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.028,
+   "ttft_s": [
+    46.078,
+    46.052,
+    46.051,
+    46.05
+   ],
+   "per_stream_tok_s": [
+    39.2469,
+    39.1791,
+    39.1793,
+    39.1822
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r13",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 159.307,
+   "wall_s": 52.4,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.024,
+   "ttft_s": [
+    46.028,
+    46.026,
+    46.049,
+    46.025
+   ],
+   "per_stream_tok_s": [
+    39.8095,
+    39.8106,
+    39.8758,
+    39.8111
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r14",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 159.1462,
+   "wall_s": 52.5,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.025,
+   "ttft_s": [
+    46.031,
+    46.053,
+    46.029,
+    46.028
+   ],
+   "per_stream_tok_s": [
+    39.7699,
+    39.8357,
+    39.7708,
+    39.7698
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r15",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 154.6381,
+   "wall_s": 52.7,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.023,
+   "ttft_s": [
+    46.056,
+    46.055,
+    46.054,
+    46.077
+   ],
+   "per_stream_tok_s": [
+    38.6448,
+    38.6434,
+    38.6432,
+    38.7067
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r16",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 154.5646,
+   "wall_s": 52.7,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.023,
+   "ttft_s": [
+    46.042,
+    46.041,
+    46.04,
+    46.063
+   ],
+   "per_stream_tok_s": [
+    38.6245,
+    38.6262,
+    38.6252,
+    38.6887
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  },
+  {
+   "label": "w3a_r17",
+   "status": "measured",
+   "rc": 0,
+   "aggregate_tok_s": 159.5985,
+   "wall_s": 52.4,
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "cached_tokens_all_zero": true,
+   "page_fault_delta": 0,
+   "cls": "concurrent",
+   "ttft_spread_s": 0.025,
+   "ttft_s": [
+    46.023,
+    46.022,
+    46.045,
+    46.02
+   ],
+   "per_stream_tok_s": [
+    39.8832,
+    39.8808,
+    39.9518,
+    39.8827
+   ],
+   "tokens_per_session": [
+    256,
+    256,
+    256,
+    256
+   ],
+   "prompt_tokens": [
+    33390,
+    33390,
+    33390,
+    33390
+   ]
+  }
+ ],
+ "result": {
+  "n_measured": 16,
+  "n_concurrent": 16,
+  "n_serialized": 0,
+  "ref_median_tok_s": 157.396,
+  "ref_min_tok_s": 154.0739,
+  "ref_max_tok_s": 159.8927,
+  "ratio_vs_baseline": 0.9576,
+  "decision_rule": "ratio = median(ref CONCURRENT measured aggs)/164.36; <0.95 FALSIFIED-KEEP-OURS; >=1.05 REBASE-STANDS; else INCONCLUSIVE",
+  "verdict": "INCONCLUSIVE",
+  "detail": "ratio 0.9576 inside [0.95, 1.05): ref median 157.40 vs baseline 164.36",
+  "falsifiers": {
+   "card_fault": false,
+   "card_fault_rounds": [],
+   "drift_early_median": 158.625,
+   "drift_late_median": 156.895,
+   "drift": 0.0109,
+   "void": false,
+   "void_reason": null,
+   "underpowered": false,
+   "weak": false,
+   "missing_rounds": []
+  }
+ },
+ "structure_analysis": {
+  "concurrency": "16/16 measured rounds concurrent: TTFT spread 0.022-0.028 s (gate <= 1.0 s); the elastic pool held all 4 sessions' 33K KV in every round",
+  "ttft_s": {
+   "median": 46.031,
+   "min": 45.593,
+   "max": 46.093,
+   "note": "4-way prefill contention; W2-A 3-way concurrent was 35.9 s; ours was ~31.1 s"
+  },
+  "per_stream_tok_s": {
+   "median": 39.367,
+   "min": 38.5018,
+   "max": 40.1005,
+   "n": 68,
+   "ours_attnvar": 40.97,
+   "ratio_ref_over_ours": 0.961
+  },
+  "wall_all_4_sessions_s": {
+   "median": 52.5,
+   "min": 52.4,
+   "max": 52.7,
+   "ours_attnvar": 37.3,
+   "w2a_ref": 55.3
+  },
+  "w2a_comparison": {
+   "w2a_median_tok_s": 201.97,
+   "w2a_ratio": 1.2288,
+   "w2a_verdict": "REBASE-STANDS (3-concurrent + 1-serialized mixture)",
+   "w3a_median_tok_s": 157.4,
+   "w3a_ratio": 0.9576,
+   "w3a_verdict": "INCONCLUSIVE (16/16 truly concurrent)",
+   "serialization_artifact_tok_s": 44.57,
+   "interpretation": "W2-A's 1.23x aggregate edge was the fixed-pool serialization artifact; with a fair pool the reference is BELOW the baseline (-4.2%), per-stream concurrent rates slightly slower (0.961), and the 4-session batch wall still worse (52.5 s vs 37.3 s). W2-A's pre-registered prediction (~4x40 = ~160) is confirmed: measured 157.40."
+  }
+ },
+ "restore": {
+  "window_start": "2026-12-15T04:31:50Z",
+  "window_end": "2026-12-15T04:48:52Z",
+  "restore_final": {
+   "at": "2026-12-15T04:48:52Z",
+   "gpu": {
+    "mclk": "mclk clock level: 5: (1258Mhz)\n?",
+    "temp_junction_C": "junction) (C): 51\n?",
+    "vram_used_b": "Used Memory (B): 20765388800",
+    "gpu_page_faults_cum": 89,
+    "ExecMainPID": 2344975
+   },
+   "dropin_99_refwin": "absent",
+   "program_sha": "113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224",
+   "unit_active": "active",
+   "model_id": "inkling-4x192k-agent",
+   "verify_ok": true
+  },
+  "restore_final_sha256": "682ebae87613e0c4d7975b51bf5069c08826dd9fd95843aa02417f04f4238942",
+  "casper_serve_ready": "READY: models=1 probe=READY (scripts/casper-serve-ready.sh, run from venus 2026-12-15)",
+  "dropin_dir_after": [
+   "10-variant.conf",
+   "20-stop-timeout.conf"
+  ],
+  "models_endpoint": "inkling-4x192k-agent",
+  "page_faults_cumulative": {
+   "baseline": 89,
+   "after_window": 89,
+   "delta": 0
+  }
+ },
+ "artifacts_sha256": {
+  "PLAN_md": "acbb8eecd74bae2171d4c0676f2c1ae2f999b6ebac8f0d804e9dc6795dddbe96",
+  "analyze_w3a_py": "e95cfa6ed7dfa083796a5d7378733ccfb9557eff25c71260c694735d04d6618d",
+  "run_window_w3a_sh": "60229a0830f8daff9ebc96d37471832a8c165c306ef482027f59b227282eb1d5",
+  "driver_log": "d122896d03a1ce7c98dfc2e5708b4296541f9dc03d8769900af6b0c8fcb770a8",
+  "analysis_json": "1ccc93b650ceb88ed8d7042475d1ad7868e6296def212a2d2cd6c9db14f868e8",
+  "window_meta": "8fdb82958be5f906fb078f8d8af4ef616a8890c23c768d599cac4076141a215a",
+  "tables": "8da9599c782545bb2df9245092a520c7d362b6ec9a6c2f607d53645c3bd0111e",
+  "model_documents_contract": "e43ea315e7b447c7d70e496e3468d99d241b38bf7d0ca712c76fd02e9b902c71"
+ },
+ "meta": {
+  "window": "w3a-ref-fairpool-20261215",
+  "start_epoch": 1797309110,
+  "design": "17 rounds (round 1 warm-up discarded; rounds 2..17 measured); every round a fresh reference-service restart; 4x33K prompts, max_new 256, temperature 0.0, seed 7",
+  "arm": "REF-FAIR: reference package 540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e on Mainline checkpoint e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3, pool policy --pool_backing=elastic --memory_bytes=32256mib (baseline-identical; W2-A had --pool_backing=fixed default = one context_capacity shared across rows, which under-provisions 4x33K)",
+  "baseline": {
+   "window": "attnvar-window-20261213 arm A",
+   "program": "113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224",
+   "median_tok_s": 164.36,
+   "min_tok_s": 160.8,
+   "max_tok_s": 166.28,
+   "n": 16,
+   "pool_policy": "--pool_backing=elastic --memory_bytes=32256mib"
+  },
+  "pins": {
+   "prompts_sha": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c",
+   "workload_sha": "960dc56dc2d8f3198825f985a272b8454c5b64faf408f596d6f93311fcb9f713",
+   "model_json_sha": "81c47371aec3b190662cfbff361a354a98a2f9c92827fd0a7a54ef40a2768de6",
+   "prod_program_sha": "113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224"
+  },
+  "decision_rule": "ratio = median(ref CONCURRENT measured aggs)/164.36; <0.95 FALSIFIED-KEEP-OURS; >=1.05 REBASE-STANDS; else INCONCLUSIVE; concurrency gate TTFT spread <= 1.0 s; serialized rounds reported, excluded from the decision",
+  "hard_cap_s": 7200,
+  "stop_buffer_s": 900
+ }
+}

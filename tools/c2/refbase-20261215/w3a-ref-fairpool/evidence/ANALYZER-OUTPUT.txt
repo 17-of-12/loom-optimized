@@ -1,0 +1,36 @@
+== W3-A fair-pool reference window 2026-12-15 — analyzer output (frozen rule) ==
+arm REF-FAIR: reference package 540ca170... on Mainline checkpoint e6427665...
+pool policy: --pool_backing=elastic --memory_bytes=32256mib (baseline-identical)
+baseline: attnvar arm A 113c95b7... median 164.36 tok/s (n=16), not re-measured
+metric: aggregate decode tok/s = sum of per-session tok_s (attnvar definition)
+concurrency gate: TTFT spread <= 1.0 s; serialized rounds excluded from the decision
+
+rounds:
+  rnd  status     rc      cls              agg_tok_s  ttft_spread_s  pf_delta
+    1  warm-up    0       concurrent        160.20      0.027          0
+    2  measured   0       concurrent        154.07      0.023          0
+    3  measured   0       concurrent        157.49      0.022          0
+    4  measured   0       concurrent        159.89      0.024          0
+    5  measured   0       concurrent        159.76      0.025          0
+    6  measured   0       concurrent        157.30      0.027          0
+    7  measured   0       concurrent        158.03      0.023          0
+    8  measured   0       concurrent        156.94      0.023          0
+    9  measured   0       concurrent        156.50      0.026          0
+   10  measured   0       concurrent        158.69      0.024          0
+   11  measured   0       concurrent        156.39      0.026          0
+   12  measured   0       concurrent        156.79      0.028          0
+   13  measured   0       concurrent        159.31      0.024          0
+   14  measured   0       concurrent        159.15      0.025          0
+   15  measured   0       concurrent        154.64      0.023          0
+   16  measured   0       concurrent        154.56      0.023          0
+   17  measured   0       concurrent        159.60      0.025          0
+
+falsifiers: CARD_FAULT=False rounds=[]  DRIFT=0.0109 (conc early med 158.62, conc late med 156.89)  n_measured=16/16  n_concurrent=16  n_serialized=0  UNDERPOWERED=False WEAK=False
+WINDOW: CLEAN (no window falsifier fired)
+
+census: 16 concurrent, 0 serialized, 0 unclassifiable
+
+conc: median 157.40 tok/s (min 154.07, max 159.89) over 16 concurrent rounds
+ratio = 157.40 / 164.36 = 0.9576   (falsifier < 0.95 = 156.14 tok/s; rebase >= 1.05 = 172.58 tok/s)
+FINAL VERDICT: INCONCLUSIVE — ratio 0.9576 inside [0.95, 1.05): ref median 157.40 vs baseline 164.36
+written: evidence/analysis.json

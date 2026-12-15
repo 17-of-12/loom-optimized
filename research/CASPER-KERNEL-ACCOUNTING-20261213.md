@@ -4,6 +4,25 @@
 the reference). Answer: **no — the opposite, and the count is the wrong measure.** Their program and ours
 are different codebases, so the useful comparison is capability and configuration.
 
+> **Superseded in part — 2026-12-15 (lane W3-B, records correction pass; nothing below deleted).**
+> The `1.43x` / `164.36 vs 235.1` pairing this file quotes in three places is a **cross-harness**
+> ratio: `235.1` (and `229.8`, the reference re-measured with the same script on 2026-12-14/15) is
+> `loom-benchmark`'s short-prompt `c4_steady.py` number, while `164.36` is the
+> 4x33,390-token `attnvar-window-20261213` baseline at `--max-new 16`.
+> Same-harness numbers now exist and are committed:
+> our `c4_steady` **218.8** vs the reference **229.8** → **0.952**
+> (`loom-optimized:tools/c2/refbase-20261215/c4-steady-ours-20261215.json`; the `220.6` this
+> project's AGENTS used to quote is one of that run's three warmup passes), and at 4x33K/256 the
+> reference's **201.97** aggregate is 3 concurrent streams at 40.69 plus one **serialized** solo
+> session at 80.08 while our `164.36` is 4 genuinely concurrent streams at ~40.97 — per-stream
+> decode is a tie (40.69 vs 40.97, −0.7 %)
+> (`loom-optimized:tools/c2/refbase-20261215/w2a-ref256-window/REPORT.md`). Same workload, prefill:
+> ours **30.555 s** device-busy vs the reference's **39.728 s**
+> (`loom-optimized:tools/c2/refbase-20261215/w2c-our-attr/REPORT.md`). The file's actual thesis —
+> the kernel count is the wrong measure, the difference is configuration — is untouched; what is
+> retracted is the `0.699` ratio derived by putting a short-prompt reference number over a
+> 33K-token one.
+
 ## The programs
 
 | | ours (casper, `113c95b7`) | theirs (R9700, `loom-fun-staging/…-r9700`, `540ca170`) |
@@ -50,7 +69,8 @@ Their `chat-r9700` preset, read from `model.json`:
 **That table is the actual answer to the question.** The memory budget goes to different places: we spend it
 on 196K context and drafting; they spend it on 16 prefix endpoints and 4 checkpoints, with a 131K context and
 no drafting. Their measured 235.1 tok/s aggregate against our 164.36 is therefore not explained by a missing
-kernel family — both builds are complete for their own configuration.
+kernel family — both builds are complete for their own configuration. *(this pairing is superseded
+2026-12-15 — see the note at the top)*
 
 ## What this means for the next fortnight
 
@@ -82,7 +102,7 @@ What the data does say is more uncomfortable:
 
 | row | drafting | ours | theirs | ratio |
 |---|---|---|---|---|
-| casper 4 streams @ 4x32K | **both off** | 164.36 | 235.1 | 0.699 |
+| casper 4 streams @ 4x32K | **both off** | 164.36 | 235.1 | 0.699 *(superseded 2026-12-15 — see the note at the top: two harnesses; same-script 218.8 / 229.8 = 0.952)* |
 | casper single-stream short | ours on (Nov-30), theirs off | 97.5 | 106.4 | 0.916 |
 | APU 4 streams @ 4x32K | both off | 69.85-70.41 | 124.3 | 0.56-0.60 |
 | APU single-row decode at depth | both on | — | — | 1.05-1.09x behind |

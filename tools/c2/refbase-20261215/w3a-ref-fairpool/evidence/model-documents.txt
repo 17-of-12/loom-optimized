@@ -1,0 +1,32 @@
+# Fetched 2026-12-15T04:2xZ from https://rocm.github.io/hrx-system/loom/serving/model-documents/
+# Key paragraphs quoted in PLAN.md 'How the pool is sized' item 2:
+
+Cache addressability is serving policy, not a model field. Fixed backing
+reserves one context_capacity shared across the model's resident rows.
+Elastic backing derives each model's addressable page count from the selected
+backing pool's physical capacity and the source-declared bytes per cache page.
+An explicit memory_bytes budget can tighten that bound. There is no fixed
+per-model token quota: a model can address the pages that could fill the shared
+pool, without committing them or allocating a page directory for the entire
+range. If the backend cannot report physical capacity, registration requires
+an explicit pool budget instead of inventing a default.
+This bound uses total capacity, not a snapshot of currently free memory. The
+pool's memory_bytes policy separately bounds physical backing shared by every
+model, parameter bank, state allocation, and workspace using that pool. Source
+preparation validates its page geometry and native address arithmetic; native
+page IDs can address at most UINT32_MAX pages. Physical admission, not the
+logical address range, decides whether competing live demand fits. Offloaded
+histories release resident page IDs and do not consume that address space.
+
+---
+
+The shared pool can grow independently of the per-session context limit and
+per-submission token budget. Its token count must fit both host indexing and a signed 64-bit
+integer. Source preparation declares the page size and storage layout; the
+resulting pool must contain at most 4,294,967,295 physical pages, and each region
+must fit its declared allocation. These representation limits do not guarantee
+that every page can be backed within the server's physical memory budget.
+Logical capacity is not eagerly committed physical storage under elastic
+backing. Sessions grow by blocks; admission reserves their requested completion
+high-water. Shared prefixes can reference the same resident blocks. Changing
+deployment capacities requires a new registration; they are not process flags.

@@ -5,6 +5,19 @@ from? Answer: there are **four** published R9700 Loom artifacts, and the importa
 we are 1.45x behind is **the current generation of the same loom-skills generator that produced ours**. We are
 not being beaten by a different codebase; we are being beaten by the successor of our own.
 
+> **Superseded in part — 2026-12-15 (lane W3-B; nothing below deleted).** The `1.45x` (and the
+> `1.43x`/`1.47x` siblings it quotes) come from pairing `164.36` — our **4x33,390-token** baseline —
+> with `235.1`, the reference's **short-prompt** `c4_steady.py` figure. Measured with the same
+> script on 2026-12-15 ours is **218.8** against the reference's **229.8** → **0.952**
+> (`loom-optimized:tools/c2/refbase-20261215/c4-steady-ours-20261215.json`); at 4x33K/256 the
+> reference's **201.97** is 3 concurrent streams at 40.69 plus one serialized solo session at 80.08
+> while ours is 4 genuinely concurrent at ~40.97, i.e. per-stream decode is a tie
+> (`loom-optimized:tools/c2/refbase-20261215/w2a-ref256-window/REPORT.md`). The reference's own
+> 4x33K/256 number is also now published per session rather than as one aggregate — `238.72` from
+> `loom-optimized:tools/c2/refwin-20261214/REPORT.md`, reproduced as 229.8 on the short-prompt
+> script. The **lineage** this file establishes is unchanged; the ratios derived from mixing the two
+> measurement regimes are not.
+
 ## The published R9700 Loom references
 
 | source | what it is | status |
@@ -130,7 +143,7 @@ and `inkling/REPRODUCE.md:41` names the same revision. Fetching that URL's `prog
 | upstream original | `loom-fun/…Inkling-2-Mini-loom` @ **`9b1eedd`** | `becd5b9b…` | 3,366,684 | — (pre-DSpark, no draft path) |
 | **what we forked** | same repo @ **`277f099b`** (DSpark) | **`edab6e69…`** | 5,539,325 | **decode 42.7 / 39.6 / 29.6; prefill 1,179–1,282; 4-stream 84.6** |
 | our RDNA4 retarget | `work/llm.new.loom`, "frozen baseline" — **built locally, not downloaded** | `10d92c99…` | 6,024,883 | never measured upstream |
-| our deployed | descendant of the above + our patches | `113c95b7…` | 5,849,037 | **164.36** four-stream (our casper measurement) |
+| our deployed | descendant of the above + our patches | `113c95b7…` | 5,849,037 | **164.36** four-stream (our casper measurement) *(4x33K/256 regime; same-script short-prompt `c4_steady` on the same service measures **218.8** — `loom-optimized:tools/c2/refbase-20261215/c4-steady-ours-20261215.json`)* |
 | reference, Dec APU | `loom-fun/…Inkling-2-Mini-loom` (current) | `6b96631f…` | 11,256,595 | decode 71.9 / 61.7 / 51.3; prefill 2,225–2,694; **4-stream 124.3** |
 | reference, Dec R9700 | `loom-fun-staging/…-r9700` | `540ca170…` | 69 files | decode 106.4 / 97.6 / 83.1; prefill 3,061–3,812; **4-stream 235.1** |
 
