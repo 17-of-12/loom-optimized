@@ -1,0 +1,340 @@
+// W6-D standalone compile-iteration copy: helpers + the kernel only.
+// Extracted from casper-deployed.loom (sha256 113c95b7adade76d...). Helpers text-exact.
+
+func.def inline @g_gdn_slots(%origins: buffer, %row: index, %start32: i32, %layer_bytes: offset) -> (offset, offset, i1) {
+  %record_stride = index.constant 40 : offset
+  %bounded_row = index.assume %row [range(%row, 0, 2147483646)] : index
+  %record_offset = index.scale %bounded_row, %record_stride : index, offset -> offset
+  %records = buffer.view %origins[%record_offset] : buffer -> view<5xi64>
+  %read64 = view.load %records[0] : view<5xi64> -> i64
+  %write64 = view.load %records[1] : view<5xi64> -> i64
+  %fork64 = view.load %records[3] : view<5xi64> -> i64
+  %start64 = scalar.extui %start32 : i32 to i64
+  %at_fork = scalar.cmpi eq, %start64, %fork64 : i64
+  %reader64 = scf.select %at_fork, %read64, %write64 : i64
+  %reader_bound = scalar.assume %reader64 [range(%reader64, 0, 9223372036854775807)] : i64
+  %writer_bound = scalar.assume %write64 [range(%write64, 0, 9223372036854775807)] : i64
+  %reader_base = index.cast %reader_bound : i64 to offset
+  %writer_base = index.cast %writer_bound : i64 to offset
+  %reader = index.add %reader_base, %layer_bytes : offset
+  %writer = index.add %writer_base, %layer_bytes : offset
+  %zero32 = scalar.constant 0 : i32
+  %fresh = scalar.cmpi eq, %start32, %zero32 : i32
+  func.return %reader, %writer, %fresh : offset, offset, i1
+}
+
+func.def inline @g_gdn_span(%metadata: buffer, %spans: index, %span: index) -> (i1, index, i32, index, index) {
+  %zero = index.constant 0 : offset
+  %c16 = index.constant 16 : offset
+  %header = buffer.view %metadata[%zero] : buffer -> view<4xi32>
+  %count32 = view.load %header[0] : view<4xi32> -> i32
+  %count_bound = scalar.assume %count32 [range(%count32, 0, 8192)] : i32
+  %count = index.cast %count_bound : i32 to index
+  %active = index.cmp ult, %span, %count : index
+  %bounded_span = index.assume %span [lt(%span, %spans)] : index
+  %packets = buffer.view %metadata[%c16] : buffer -> view<[%spans]x9xi32>
+  %length32 = view.load %packets[%bounded_span, 0] : view<[%spans]x9xi32> -> i32
+  %start32 = view.load %packets[%bounded_span, 1] : view<[%spans]x9xi32> -> i32
+  %row32 = view.load %packets[%bounded_span, 3] : view<[%spans]x9xi32> -> i32
+  %first32 = view.load %packets[%bounded_span, 4] : view<[%spans]x9xi32> -> i32
+  %length_bound = scalar.assume %length32 [range(%length32, 0, 8192)] : i32
+  %row_bound = scalar.assume %row32 [range(%row32, 0, 2147483646)] : i32
+  %first_bound = scalar.assume %first32 [range(%first32, 0, 8191)] : i32
+  %length = index.cast %length_bound : i32 to index
+  %row = index.cast %row_bound : i32 to index
+  %first = index.cast %first_bound : i32 to index
+  %zero_index = index.constant 0 : index
+  %nonempty = index.cmp ugt, %length, %zero_index : index
+  %live = scalar.andi %active, %nonempty : i1
+  func.return %live, %length, %start32, %row, %first : i1, index, i32, index, index
+}
+
+kernel.def export("g_ink_sconv_stat_add_commit_c2304_t4") @g_ink_sconv_stat_add_commit_c2304_t4(%tokens: index, %spans: index) {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  %c9 = index.constant 9 : index
+  %grid_x = index.add %tokens, %spans : index
+  kernel.launch.config workgroups(%grid_x, %c9, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%tokens_arg: index, %spans_arg: index, %layer_arg: index, %chan_off_arg: index, %add_on_arg: i32,
+         %metadata: buffer, %info: buffer, %origins: buffer, %arena: buffer,
+         %cur: buffer, %weight: buffer, %res_in: buffer, %out: buffer, %cap: buffer) {
+// W6-D FK1-as-designed (DESIGN.md §5.1). BUILT FOR METRICS + REFUTATION ONLY — do not ship:
+// the conv arm (x < t) reads the arena reader slot and the commit arm (x >= t) writes the
+// arena writer slot in the SAME launch; g_gdn_slots makes reader == writer whenever
+// start != fork (the common decode regime), so the arms race on the history rows. See
+// NOTES-premises.md §3. The sound phase-1 kernel is g_ink_sconv_stat_add_c2304_t4 below.
+  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
+  %layer = index.assume %layer_arg [range(%layer_arg, 0, 47)] : index
+  // W6-D: the TARGET/005 fix DESIGN.md §6 names — the program's own assume convention
+  // (g_ink_sconvt_stat_add_c2304 :22136) before the index.cast to offset.
+  %chan_off_b = index.assume %chan_off_arg [range(%chan_off_arg, 0, 1048576)] : index
+  %chan_off = index.cast %chan_off_b : index to offset
+  %token_id = kernel.workgroup.id<x> : index
+  %thread_id = kernel.workitem.id<x> : index
+  %thread = index.assume %thread_id [range(%thread_id, 0, 255)] : index
+  %zero = index.constant 0 : offset
+  %c0_i32 = scalar.constant 0 : i32
+  %zero_f = scalar.constant 0.0 : f32
+  %c256 = index.constant 256 : index
+  %cC = index.constant 2304 : index
+  %use_add = scalar.cmpi ne, %add_on_arg, %c0_i32 : i32
+  %is_conv = index.cmp ult, %token_id, %tokens : index
+  scf.if %is_conv {
+  %token_a = index.assume %token_id [lt(%token_id, %tokens)] : index
+  %info_view_a = buffer.view %info[%zero] : buffer -> view<[%tokens]x4xi32>
+  %out_view_a = buffer.view %out[%zero] : buffer -> view<[%tokens]x2304xf32>
+  %ain_view_a = buffer.view %res_in[%zero] : buffer -> view<[%tokens]x2304xf32>
+  %live32_a = view.load %info_view_a[%token_a, 2] : view<[%tokens]x4xi32> -> i32
+  %span32_a = view.load %info_view_a[%token_a, 3] : view<[%tokens]x4xi32> -> i32
+  %live_a = scalar.cmpi ne, %live32_a, %c0_i32 : i32
+  %cblk_id_a = kernel.workgroup.id<y> : index
+  %cblk_off_a = index.mul %cblk_id_a, %c256 : index
+  %c_raw_a = index.add %thread, %cblk_off_a : index
+  %in_c_a = index.cmp ult, %c_raw_a, %cC : index
+  %go_a = scalar.andi %live_a, %in_c_a : i1
+  scf.if %go_a {
+    %ch_a = index.assume %c_raw_a [range(%c_raw_a, 0, 2303)] : index
+    %span_bound_a = scalar.assume %span32_a [range(%span32_a, 0, 8191)] : i32
+    %span_a = index.cast %span_bound_a : i32 to index
+    %active_a, %length_a, %start32_a, %row_a, %first_a = func.call @g_gdn_span(%metadata, %spans, %span_a) : (buffer, index, index) -> (i1, index, i32, index, index)
+    %layer_stride_a = index.constant 79872 : offset
+    %layer_bytes0_a = index.scale %layer, %layer_stride_a : index, offset -> offset
+    %layer_bytes_a = index.add %layer_bytes0_a, %chan_off : offset
+    %reader_a, %writer_a, %fresh_a = func.call @g_gdn_slots(%origins, %row_a, %start32_a, %layer_bytes_a) : (buffer, index, i32, offset) -> (offset, offset, i1)
+    %hist_view_a = buffer.view %arena[%reader_a] : buffer -> view<3x2304xf32>
+    %cur_view_a = buffer.view %cur[%zero] : buffer -> view<[%tokens]x2304xf32>
+    %w_view_a = buffer.view %weight[%zero] : buffer -> view<2304x4xf32>
+    %rel_value_a = index.sub %token_a, %first_a : index
+    %rel_a = index.assume %rel_value_a [range(%rel_value_a, 0, 8191)] : index
+      %w0_a = view.load %w_view_a[%ch_a, 0] : view<2304x4xf32> -> f32
+      %back0_a = index.constant 3 : index
+      %has_rel0_a = index.cmp uge, %rel_a, %back0_a : index
+      %has_tok0_a = index.cmp uge, %token_a, %back0_a : index
+      %has0_a = scalar.andi %has_rel0_a, %has_tok0_a : i1
+      %x0_a = scf.if %has0_a -> (f32) {
+        %src0_a = index.sub %token_a, %back0_a : index
+        %bsrc0_a = index.assume %src0_a [lt(%src0_a, %tokens)] : index
+        %v0_a = view.load %cur_view_a[%bsrc0_a, %ch_a] : view<[%tokens]x2304xf32> -> f32
+        scf.yield %v0_a : f32
+      } else {
+        %h0_a = scf.if %fresh_a -> (f32) {
+          scf.yield %zero_f : f32
+        } else {
+          %hk0a_a = index.constant 0 : index
+          %hk0b_a = index.add %hk0a_a, %rel_a : index
+          %hk0_a = index.assume %hk0b_a [range(%hk0b_a, 0, 2)] : index
+          %hv0_a = view.load %hist_view_a[%hk0_a, %ch_a] : view<3x2304xf32> -> f32
+          scf.yield %hv0_a : f32
+        }
+        scf.yield %h0_a : f32
+      }
+      %acc0_a = scalar.fmaf %w0_a, %x0_a, %zero_f : f32
+      %w1_a = view.load %w_view_a[%ch_a, 1] : view<2304x4xf32> -> f32
+      %back1_a = index.constant 2 : index
+      %has_rel1_a = index.cmp uge, %rel_a, %back1_a : index
+      %has_tok1_a = index.cmp uge, %token_a, %back1_a : index
+      %has1_a = scalar.andi %has_rel1_a, %has_tok1_a : i1
+      %x1_a = scf.if %has1_a -> (f32) {
+        %src1_a = index.sub %token_a, %back1_a : index
+        %bsrc1_a = index.assume %src1_a [lt(%src1_a, %tokens)] : index
+        %v1_a = view.load %cur_view_a[%bsrc1_a, %ch_a] : view<[%tokens]x2304xf32> -> f32
+        scf.yield %v1_a : f32
+      } else {
+        %h1_a = scf.if %fresh_a -> (f32) {
+          scf.yield %zero_f : f32
+        } else {
+          %hk1a_a = index.constant 1 : index
+          %hk1b_a = index.add %hk1a_a, %rel_a : index
+          %hk1_a = index.assume %hk1b_a [range(%hk1b_a, 0, 2)] : index
+          %hv1_a = view.load %hist_view_a[%hk1_a, %ch_a] : view<3x2304xf32> -> f32
+          scf.yield %hv1_a : f32
+        }
+        scf.yield %h1_a : f32
+      }
+      %acc1_a = scalar.fmaf %w1_a, %x1_a, %acc0_a : f32
+      %w2_a = view.load %w_view_a[%ch_a, 2] : view<2304x4xf32> -> f32
+      %back2_a = index.constant 1 : index
+      %has_rel2_a = index.cmp uge, %rel_a, %back2_a : index
+      %has_tok2_a = index.cmp uge, %token_a, %back2_a : index
+      %has2_a = scalar.andi %has_rel2_a, %has_tok2_a : i1
+      %x2_a = scf.if %has2_a -> (f32) {
+        %src2_a = index.sub %token_a, %back2_a : index
+        %bsrc2_a = index.assume %src2_a [lt(%src2_a, %tokens)] : index
+        %v2_a = view.load %cur_view_a[%bsrc2_a, %ch_a] : view<[%tokens]x2304xf32> -> f32
+        scf.yield %v2_a : f32
+      } else {
+        %h2_a = scf.if %fresh_a -> (f32) {
+          scf.yield %zero_f : f32
+        } else {
+          %hk2a_a = index.constant 2 : index
+          %hk2b_a = index.add %hk2a_a, %rel_a : index
+          %hk2_a = index.assume %hk2b_a [range(%hk2b_a, 0, 2)] : index
+          %hv2_a = view.load %hist_view_a[%hk2_a, %ch_a] : view<3x2304xf32> -> f32
+          scf.yield %hv2_a : f32
+        }
+        scf.yield %h2_a : f32
+      }
+      %acc2_a = scalar.fmaf %w2_a, %x2_a, %acc1_a : f32
+      %w3_a = view.load %w_view_a[%ch_a, 3] : view<2304x4xf32> -> f32
+      %back3_a = index.constant 0 : index
+      %has_rel3_a = index.cmp uge, %rel_a, %back3_a : index
+      %has_tok3_a = index.cmp uge, %token_a, %back3_a : index
+      %has3_a = scalar.andi %has_rel3_a, %has_tok3_a : i1
+      %x3_a = scf.if %has3_a -> (f32) {
+        %src3_a = index.sub %token_a, %back3_a : index
+        %bsrc3_a = index.assume %src3_a [lt(%src3_a, %tokens)] : index
+        %v3_a = view.load %cur_view_a[%bsrc3_a, %ch_a] : view<[%tokens]x2304xf32> -> f32
+        scf.yield %v3_a : f32
+      } else {
+        %h3_a = scf.if %fresh_a -> (f32) {
+          scf.yield %zero_f : f32
+        } else {
+          %hk3a_a = index.constant 3 : index
+          %hk3b_a = index.add %hk3a_a, %rel_a : index
+          %hk3_a = index.assume %hk3b_a [range(%hk3b_a, 0, 2)] : index
+          %hv3_a = view.load %hist_view_a[%hk3_a, %ch_a] : view<3x2304xf32> -> f32
+          scf.yield %hv3_a : f32
+        }
+        scf.yield %h3_a : f32
+      }
+      %acc3_a = scalar.fmaf %w3_a, %x3_a, %acc2_a : f32
+    %res_a = scalar.addf %x3_a, %acc3_a : f32
+    %sc_a = scalar.constant 0.4472135954999579 : f32
+    %y_a = scalar.mulf %res_a, %sc_a : f32
+    scf.if %use_add {
+      %ain_a = view.load %ain_view_a[%token_a, %ch_a] : view<[%tokens]x2304xf32> -> f32
+      %ys_a = scalar.addf %ain_a, %y_a : f32
+      view.store %ys_a, %out_view_a[%token_a, %ch_a] : f32, view<[%tokens]x2304xf32>
+    } else {
+      view.store %y_a, %out_view_a[%token_a, %ch_a] : f32, view<[%tokens]x2304xf32>
+    }
+  } else {
+    scf.if %in_c_a {
+      %chz_a = index.assume %c_raw_a [range(%c_raw_a, 0, 2303)] : index
+      scf.if %use_add {
+        %ainz_a = view.load %ain_view_a[%token_a, %chz_a] : view<[%tokens]x2304xf32> -> f32
+        %ys0_a = scalar.addf %ainz_a, %zero_f : f32
+        view.store %ys0_a, %out_view_a[%token_a, %chz_a] : f32, view<[%tokens]x2304xf32>
+      } else {
+        view.store %zero_f, %out_view_a[%token_a, %chz_a] : f32, view<[%tokens]x2304xf32>
+      }
+    }
+  }
+  
+  } else {
+  %span_id_b = index.sub %token_id, %tokens : index
+  %span_b = index.assume %span_id_b [lt(%span_id_b, %spans)] : index
+  %c16_b = index.constant 16 : offset
+  %c0_b = index.constant 0 : index
+  %c1_b = index.constant 1 : index
+  %c8_b = index.constant 8 : index
+  %c12_b = index.constant 12 : index
+  %c4_i32_b = scalar.constant 4 : i32
+  %active_b, %length_b, %start32_b, %row_b, %first_b = func.call @g_gdn_span(%metadata, %spans, %span_b) : (buffer, index, index) -> (i1, index, i32, index, index)
+  %cblk_id_b = kernel.workgroup.id<y> : index
+  %cblk_off_b = index.mul %cblk_id_b, %c256 : index
+  %c_raw_b = index.add %thread, %cblk_off_b : index
+  %in_c_b = index.cmp ult, %c_raw_b, %cC : index
+  %go_b = scalar.andi %active_b, %in_c_b : i1
+  scf.if %go_b {
+    %ch_b = index.assume %c_raw_b [range(%c_raw_b, 0, 2303)] : index
+    %records_b = buffer.view %metadata[%c16_b] : buffer -> view<[%spans]x9xi32>
+    %flags_b = view.load %records_b[%span_b, 6] : view<[%spans]x9xi32> -> i32
+    %spec_bits_b = scalar.andi %flags_b, %c4_i32_b : i32
+    %is_spec_b = scalar.cmpi ne, %spec_bits_b, %c0_i32 : i32
+    %cur_view_b = buffer.view %cur[%zero] : buffer -> view<[%tokens]x2304xf32>
+    scf.if %is_spec_b {
+      %c16_r_b = index.constant 16 : index
+      %in_r_b = index.cmp ult, %row_b, %c16_r_b : index
+      scf.if %in_r_b {
+        %rb_b = index.assume %row_b [range(%row_b, 0, 15)] : index
+        %ch_base_b = index.div %chan_off_b, %c12_b : index
+        %ch_abs_v_b = index.add %ch_base_b, %ch_b : index
+        %ch_abs_b = index.assume %ch_abs_v_b [range(%ch_abs_v_b, 0, 6655)] : index
+        %cap_v_b = buffer.view %cap[%zero] : buffer -> view<16x8x48x6656xf32>
+        %n_save_b = index.min %length_b, %c8_b : index
+        scf.for %j_b = [%c0_b to %n_save_b step %c1_b] {
+          %jb_b = index.assume %j_b [range(%j_b, 0, 7)] : index
+          %tk_v_b = index.add %first_b, %jb_b : index
+          %tk_b = index.assume %tk_v_b [lt(%tk_v_b, %tokens)] : index
+          %vv_b = view.load %cur_view_b[%tk_b, %ch_b] : view<[%tokens]x2304xf32> -> f32
+          view.store %vv_b, %cap_v_b[%rb_b, %jb_b, %layer, %ch_abs_b] : f32, view<16x8x48x6656xf32>
+        }
+      }
+    } else {
+      %layer_stride_b = index.constant 79872 : offset
+      %layer_bytes0_b = index.scale %layer, %layer_stride_b : index, offset -> offset
+      %layer_bytes_b = index.add %layer_bytes0_b, %chan_off : offset
+      %reader_b, %writer_b, %fresh_b = func.call @g_gdn_slots(%origins, %row_b, %start32_b, %layer_bytes_b) : (buffer, index, i32, offset) -> (offset, offset, i1)
+      %old_view_b = buffer.view %arena[%reader_b] : buffer -> view<3x2304xf32>
+      %new_view_b = buffer.view %arena[%writer_b] : buffer -> view<3x2304xf32>
+      %need0_b = index.constant 3 : index
+      %has0_b = index.cmp uge, %length_b, %need0_b : index
+      %val0_b = scf.if %has0_b -> (f32) {
+        %off0a_b = index.add %first_b, %length_b : index
+        %src0_b = index.sub %off0a_b, %need0_b : index
+        %bsrc0_b = index.assume %src0_b [lt(%src0_b, %tokens)] : index
+        %v0_b = view.load %cur_view_b[%bsrc0_b, %ch_b] : view<[%tokens]x2304xf32> -> f32
+        scf.yield %v0_b : f32
+      } else {
+        %o0_b = scf.if %fresh_b -> (f32) {
+          scf.yield %zero_f : f32
+        } else {
+          %hk0a_b = index.constant 0 : index
+          %hk0b_b = index.add %hk0a_b, %length_b : index
+          %hk0_b = index.assume %hk0b_b [range(%hk0b_b, 0, 2)] : index
+          %hv0_b = view.load %old_view_b[%hk0_b, %ch_b] : view<3x2304xf32> -> f32
+          scf.yield %hv0_b : f32
+        }
+        scf.yield %o0_b : f32
+      }
+      %need1_b = index.constant 2 : index
+      %has1_b = index.cmp uge, %length_b, %need1_b : index
+      %val1_b = scf.if %has1_b -> (f32) {
+        %off1a_b = index.add %first_b, %length_b : index
+        %src1_b = index.sub %off1a_b, %need1_b : index
+        %bsrc1_b = index.assume %src1_b [lt(%src1_b, %tokens)] : index
+        %v1_b = view.load %cur_view_b[%bsrc1_b, %ch_b] : view<[%tokens]x2304xf32> -> f32
+        scf.yield %v1_b : f32
+      } else {
+        %o1_b = scf.if %fresh_b -> (f32) {
+          scf.yield %zero_f : f32
+        } else {
+          %hk1a_b = index.constant 1 : index
+          %hk1b_b = index.add %hk1a_b, %length_b : index
+          %hk1_b = index.assume %hk1b_b [range(%hk1b_b, 0, 2)] : index
+          %hv1_b = view.load %old_view_b[%hk1_b, %ch_b] : view<3x2304xf32> -> f32
+          scf.yield %hv1_b : f32
+        }
+        scf.yield %o1_b : f32
+      }
+      %need2_b = index.constant 1 : index
+      %has2_b = index.cmp uge, %length_b, %need2_b : index
+      %val2_b = scf.if %has2_b -> (f32) {
+        %off2a_b = index.add %first_b, %length_b : index
+        %src2_b = index.sub %off2a_b, %need2_b : index
+        %bsrc2_b = index.assume %src2_b [lt(%src2_b, %tokens)] : index
+        %v2_b = view.load %cur_view_b[%bsrc2_b, %ch_b] : view<[%tokens]x2304xf32> -> f32
+        scf.yield %v2_b : f32
+      } else {
+        %o2_b = scf.if %fresh_b -> (f32) {
+          scf.yield %zero_f : f32
+        } else {
+          %hk2a_b = index.constant 2 : index
+          %hk2b_b = index.add %hk2a_b, %length_b : index
+          %hk2_b = index.assume %hk2b_b [range(%hk2b_b, 0, 2)] : index
+          %hv2_b = view.load %old_view_b[%hk2_b, %ch_b] : view<3x2304xf32> -> f32
+          scf.yield %hv2_b : f32
+        }
+        scf.yield %o2_b : f32
+      }
+      view.store %val0_b, %new_view_b[0, %ch_b] : f32, view<3x2304xf32>
+      view.store %val1_b, %new_view_b[1, %ch_b] : f32, view<3x2304xf32>
+      view.store %val2_b, %new_view_b[2, %ch_b] : f32, view<3x2304xf32>
+    }
+  }
+  
+  }
+  kernel.return
+}

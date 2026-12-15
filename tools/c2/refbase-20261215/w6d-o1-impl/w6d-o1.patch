@@ -1,0 +1,837 @@
+--- a/casper-deployed.loom
++++ b/casper-deployed.w6d-o1.loom
+@@ -20421,0 +20422,178 @@
++kernel.def export("g_ink_sconv_stat_add_c2304_t4") @g_ink_sconv_stat_add_c2304_t4(%tokens: index) {
++  %c1 = index.constant 1 : index
++  %c256 = index.constant 256 : index
++  %cblocks = index.constant 9 : index
++  kernel.launch.config workgroups(%tokens, %cblocks, %c1) workgroup_size(%c256, %c1, %c1) : index
++} launch(%tokens_arg: index, %spans_arg: index, %layer_arg: index, %chan_off_arg: index, %add_on_arg: i32,
++         %metadata: buffer, %info: buffer, %origins: buffer, %arena: buffer,
++         %cur: buffer, %weight: buffer, %res_in: buffer, %out: buffer) {
++// W6-D FK1-lite (the sound phase-1 shape): g_ink_sconv_stat_c2304's body verbatim plus the
++// removed g_ink_add's operation in-register. %add_on = 1 (40 attn-post + 48 ffn-post sites):
++// live tokens store res_in + conv, dead tokens store res_in + 0 — the exact pair of values the
++// separate stat (0 for dead) + add (a + b) launches produced, in the same order. %add_on = 0
++// (the 8 direct-write visits): store conv / 0, exactly g_ink_sconv_stat_c2304. The conv-state
++// commit stays the untouched, separately ordered g_ink_sconv_commit_cap_c2304 launch: the
++// arena reader-slot read and writer-slot write are NOT in this launch (NOTES-premises.md §3).
++// The fusion shape is the one the shipped advance band already runs
++// (g_ink_sconvt_stat_add_c2304, :22133).
++  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
++  %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
++  %layer = index.assume %layer_arg [range(%layer_arg, 0, 47)] : index
++  // W6-D: the TARGET/005 fix DESIGN.md §6 names — the program's own assume convention
++  // (g_ink_sconvt_stat_add_c2304 :22136) before the index.cast to offset.
++  %chan_off_b = index.assume %chan_off_arg [range(%chan_off_arg, 0, 1048576)] : index
++  %chan_off = index.cast %chan_off_b : index to offset
++  %token_id = kernel.workgroup.id<x> : index
++  %thread_id = kernel.workitem.id<x> : index
++  %thread = index.assume %thread_id [range(%thread_id, 0, 255)] : index
++  %zero = index.constant 0 : offset
++  %c0_i32 = scalar.constant 0 : i32
++  %zero_f = scalar.constant 0.0 : f32
++  %c256 = index.constant 256 : index
++  %cC = index.constant 2304 : index
++  %use_add = scalar.cmpi ne, %add_on_arg, %c0_i32 : i32
++
++  %token_s = index.assume %token_id [lt(%token_id, %tokens)] : index
++  %info_view_s = buffer.view %info[%zero] : buffer -> view<[%tokens]x4xi32>
++  %out_view_s = buffer.view %out[%zero] : buffer -> view<[%tokens]x2304xf32>
++  %ain_view_s = buffer.view %res_in[%zero] : buffer -> view<[%tokens]x2304xf32>
++  %live32_s = view.load %info_view_s[%token_s, 2] : view<[%tokens]x4xi32> -> i32
++  %span32_s = view.load %info_view_s[%token_s, 3] : view<[%tokens]x4xi32> -> i32
++  %live_s = scalar.cmpi ne, %live32_s, %c0_i32 : i32
++  %cblk_id_s = kernel.workgroup.id<y> : index
++  %cblk_off_s = index.mul %cblk_id_s, %c256 : index
++  %c_raw_s = index.add %thread, %cblk_off_s : index
++  %in_c_s = index.cmp ult, %c_raw_s, %cC : index
++  %go_s = scalar.andi %live_s, %in_c_s : i1
++  scf.if %go_s {
++    %ch_s = index.assume %c_raw_s [range(%c_raw_s, 0, 2303)] : index
++    %span_bound_s = scalar.assume %span32_s [range(%span32_s, 0, 8191)] : i32
++    %span_s = index.cast %span_bound_s : i32 to index
++    %active_s, %length_s, %start32_s, %row_s, %first_s = func.call @g_gdn_span(%metadata, %spans, %span_s) : (buffer, index, index) -> (i1, index, i32, index, index)
++    %layer_stride_s = index.constant 79872 : offset
++    %layer_bytes0_s = index.scale %layer, %layer_stride_s : index, offset -> offset
++    %layer_bytes_s = index.add %layer_bytes0_s, %chan_off : offset
++    %reader_s, %writer_s, %fresh_s = func.call @g_gdn_slots(%origins, %row_s, %start32_s, %layer_bytes_s) : (buffer, index, i32, offset) -> (offset, offset, i1)
++    %hist_view_s = buffer.view %arena[%reader_s] : buffer -> view<3x2304xf32>
++    %cur_view_s = buffer.view %cur[%zero] : buffer -> view<[%tokens]x2304xf32>
++    %w_view_s = buffer.view %weight[%zero] : buffer -> view<2304x4xf32>
++    %rel_value_s = index.sub %token_s, %first_s : index
++    %rel_s = index.assume %rel_value_s [range(%rel_value_s, 0, 8191)] : index
++      %w0_s = view.load %w_view_s[%ch_s, 0] : view<2304x4xf32> -> f32
++      %back0_s = index.constant 3 : index
++      %has_rel0_s = index.cmp uge, %rel_s, %back0_s : index
++      %has_tok0_s = index.cmp uge, %token_s, %back0_s : index
++      %has0_s = scalar.andi %has_rel0_s, %has_tok0_s : i1
++      %x0_s = scf.if %has0_s -> (f32) {
++        %src0_s = index.sub %token_s, %back0_s : index
++        %bsrc0_s = index.assume %src0_s [lt(%src0_s, %tokens)] : index
++        %v0_s = view.load %cur_view_s[%bsrc0_s, %ch_s] : view<[%tokens]x2304xf32> -> f32
++        scf.yield %v0_s : f32
++      } else {
++        %h0_s = scf.if %fresh_s -> (f32) {
++          scf.yield %zero_f : f32
++        } else {
++          %hk0a_s = index.constant 0 : index
++          %hk0b_s = index.add %hk0a_s, %rel_s : index
++          %hk0_s = index.assume %hk0b_s [range(%hk0b_s, 0, 2)] : index
++          %hv0_s = view.load %hist_view_s[%hk0_s, %ch_s] : view<3x2304xf32> -> f32
++          scf.yield %hv0_s : f32
++        }
++        scf.yield %h0_s : f32
++      }
++      %acc0_s = scalar.fmaf %w0_s, %x0_s, %zero_f : f32
++      %w1_s = view.load %w_view_s[%ch_s, 1] : view<2304x4xf32> -> f32
++      %back1_s = index.constant 2 : index
++      %has_rel1_s = index.cmp uge, %rel_s, %back1_s : index
++      %has_tok1_s = index.cmp uge, %token_s, %back1_s : index
++      %has1_s = scalar.andi %has_rel1_s, %has_tok1_s : i1
++      %x1_s = scf.if %has1_s -> (f32) {
++        %src1_s = index.sub %token_s, %back1_s : index
++        %bsrc1_s = index.assume %src1_s [lt(%src1_s, %tokens)] : index
++        %v1_s = view.load %cur_view_s[%bsrc1_s, %ch_s] : view<[%tokens]x2304xf32> -> f32
++        scf.yield %v1_s : f32
++      } else {
++        %h1_s = scf.if %fresh_s -> (f32) {
++          scf.yield %zero_f : f32
++        } else {
++          %hk1a_s = index.constant 1 : index
++          %hk1b_s = index.add %hk1a_s, %rel_s : index
++          %hk1_s = index.assume %hk1b_s [range(%hk1b_s, 0, 2)] : index
++          %hv1_s = view.load %hist_view_s[%hk1_s, %ch_s] : view<3x2304xf32> -> f32
++          scf.yield %hv1_s : f32
++        }
++        scf.yield %h1_s : f32
++      }
++      %acc1_s = scalar.fmaf %w1_s, %x1_s, %acc0_s : f32
++      %w2_s = view.load %w_view_s[%ch_s, 2] : view<2304x4xf32> -> f32
++      %back2_s = index.constant 1 : index
++      %has_rel2_s = index.cmp uge, %rel_s, %back2_s : index
++      %has_tok2_s = index.cmp uge, %token_s, %back2_s : index
++      %has2_s = scalar.andi %has_rel2_s, %has_tok2_s : i1
++      %x2_s = scf.if %has2_s -> (f32) {
++        %src2_s = index.sub %token_s, %back2_s : index
++        %bsrc2_s = index.assume %src2_s [lt(%src2_s, %tokens)] : index
++        %v2_s = view.load %cur_view_s[%bsrc2_s, %ch_s] : view<[%tokens]x2304xf32> -> f32
++        scf.yield %v2_s : f32
++      } else {
++        %h2_s = scf.if %fresh_s -> (f32) {
++          scf.yield %zero_f : f32
++        } else {
++          %hk2a_s = index.constant 2 : index
++          %hk2b_s = index.add %hk2a_s, %rel_s : index
++          %hk2_s = index.assume %hk2b_s [range(%hk2b_s, 0, 2)] : index
++          %hv2_s = view.load %hist_view_s[%hk2_s, %ch_s] : view<3x2304xf32> -> f32
++          scf.yield %hv2_s : f32
++        }
++        scf.yield %h2_s : f32
++      }
++      %acc2_s = scalar.fmaf %w2_s, %x2_s, %acc1_s : f32
++      %w3_s = view.load %w_view_s[%ch_s, 3] : view<2304x4xf32> -> f32
++      %back3_s = index.constant 0 : index
++      %has_rel3_s = index.cmp uge, %rel_s, %back3_s : index
++      %has_tok3_s = index.cmp uge, %token_s, %back3_s : index
++      %has3_s = scalar.andi %has_rel3_s, %has_tok3_s : i1
++      %x3_s = scf.if %has3_s -> (f32) {
++        %src3_s = index.sub %token_s, %back3_s : index
++        %bsrc3_s = index.assume %src3_s [lt(%src3_s, %tokens)] : index
++        %v3_s = view.load %cur_view_s[%bsrc3_s, %ch_s] : view<[%tokens]x2304xf32> -> f32
++        scf.yield %v3_s : f32
++      } else {
++        %h3_s = scf.if %fresh_s -> (f32) {
++          scf.yield %zero_f : f32
++        } else {
++          %hk3a_s = index.constant 3 : index
++          %hk3b_s = index.add %hk3a_s, %rel_s : index
++          %hk3_s = index.assume %hk3b_s [range(%hk3b_s, 0, 2)] : index
++          %hv3_s = view.load %hist_view_s[%hk3_s, %ch_s] : view<3x2304xf32> -> f32
++          scf.yield %hv3_s : f32
++        }
++        scf.yield %h3_s : f32
++      }
++      %acc3_s = scalar.fmaf %w3_s, %x3_s, %acc2_s : f32
++    %res_s = scalar.addf %x3_s, %acc3_s : f32
++    %sc_s = scalar.constant 0.4472135954999579 : f32
++    %y_s = scalar.mulf %res_s, %sc_s : f32
++    scf.if %use_add {
++      %ain_s = view.load %ain_view_s[%token_s, %ch_s] : view<[%tokens]x2304xf32> -> f32
++      %ys_s = scalar.addf %ain_s, %y_s : f32
++      view.store %ys_s, %out_view_s[%token_s, %ch_s] : f32, view<[%tokens]x2304xf32>
++    } else {
++      view.store %y_s, %out_view_s[%token_s, %ch_s] : f32, view<[%tokens]x2304xf32>
++    }
++  } else {
++    scf.if %in_c_s {
++      %chz_s = index.assume %c_raw_s [range(%c_raw_s, 0, 2303)] : index
++      scf.if %use_add {
++        %ainz_s = view.load %ain_view_s[%token_s, %chz_s] : view<[%tokens]x2304xf32> -> f32
++        %ys0_s = scalar.addf %ainz_s, %zero_f : f32
++        view.store %ys0_s, %out_view_s[%token_s, %chz_s] : f32, view<[%tokens]x2304xf32>
++      } else {
++        view.store %zero_f, %out_view_s[%token_s, %chz_s] : f32, view<[%tokens]x2304xf32>
++      }
++    }
++  }
++  kernel.return
++}
++
++
+@@ -67027 +67205,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_0, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_0, %ffn_inp) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: direct-write visit (no residual add): stat body with add_on=0, out=%ffn_inp;
++    // %res_in=%y2 is bound but never loaded (add_on=0). The commit launch below is untouched.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_0, %off_ap, %zero_i32, %metadata, %info, %origins, %arena, %y, %apconv_0, %y2, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -67068 +67248,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_0, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_0, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_0, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_0, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -67070 +67251,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -67272 +67453,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_1, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_1, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_1, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_1, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -67274 +67456,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -67314 +67496,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_1, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_1, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_1, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_1, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -67316 +67499,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -67518 +67701,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_2, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_2, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_2, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_2, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -67520 +67704,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -67560 +67744,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_2, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_2, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_2, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_2, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -67562 +67747,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -67764 +67949,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_3, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_3, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_3, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_3, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -67766 +67952,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -67806 +67992,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_3, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_3, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_3, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_3, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -67808 +67995,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -68010 +68197,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_4, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_4, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_4, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_4, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -68012 +68200,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -68052 +68240,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_4, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_4, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_4, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_4, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -68054 +68243,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -68291 +68480,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_5, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_5, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_5, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_5, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -68293 +68483,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -68333 +68523,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_5, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_5, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_5, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_5, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -68335 +68526,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -68540 +68731,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_6, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_6, %ffn_inp) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: direct-write visit (no residual add): stat body with add_on=0, out=%ffn_inp;
++    // %res_in=%y2 is bound but never loaded (add_on=0). The commit launch below is untouched.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_6, %off_ap, %zero_i32, %metadata, %info, %origins, %arena, %y, %apconv_6, %y2, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -68581 +68774,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_6, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_6, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_6, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_6, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -68583 +68777,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -68785 +68979,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_7, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_7, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_7, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_7, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -68787 +68982,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -68827 +69022,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_7, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_7, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_7, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_7, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -68829 +69025,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -69031 +69227,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_8, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_8, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_8, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_8, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -69033 +69230,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -69073 +69270,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_8, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_8, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_8, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_8, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -69075 +69273,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -69277 +69475,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_9, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_9, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_9, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_9, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -69279 +69478,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -69319 +69518,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_9, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_9, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_9, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_9, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -69321 +69521,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -69523 +69723,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_10, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_10, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_10, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_10, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -69525 +69726,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -69565 +69766,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_10, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_10, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_10, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_10, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -69567 +69769,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -69802 +70004,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_11, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_11, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_11, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_11, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -69804 +70007,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -69844 +70047,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_11, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_11, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_11, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_11, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -69846 +70050,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -70050 +70254,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_12, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_12, %ffn_inp) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: direct-write visit (no residual add): stat body with add_on=0, out=%ffn_inp;
++    // %res_in=%y2 is bound but never loaded (add_on=0). The commit launch below is untouched.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_12, %off_ap, %zero_i32, %metadata, %info, %origins, %arena, %y, %apconv_12, %y2, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -70091 +70297,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_12, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_12, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_12, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_12, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -70093 +70300,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -70295 +70502,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_13, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_13, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_13, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_13, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -70297 +70505,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -70337 +70545,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_13, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_13, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_13, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_13, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -70339 +70548,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -70541 +70750,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_14, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_14, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_14, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_14, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -70543 +70753,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -70583 +70793,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_14, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_14, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_14, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_14, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -70585 +70796,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -70787 +70998,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_15, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_15, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_15, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_15, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -70789 +71001,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -70829 +71041,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_15, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_15, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_15, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_15, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -70831 +71044,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -71033 +71246,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_16, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_16, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_16, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_16, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -71035 +71249,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -71075 +71289,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_16, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_16, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_16, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_16, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -71077 +71292,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -71312 +71527,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_17, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_17, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_17, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_17, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -71314 +71530,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -71354 +71570,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_17, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_17, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_17, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_17, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -71356 +71573,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -71658 +71875,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_18, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_18, %ffn_inp) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: direct-write visit (no residual add): stat body with add_on=0, out=%ffn_inp;
++    // %res_in=%y2 is bound but never loaded (add_on=0). The commit launch below is untouched.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_18, %off_ap, %zero_i32, %metadata, %info, %origins, %arena, %y, %apconv_18, %y2, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -71720 +71939,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_18, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_18, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_18, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_18, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -71722 +71942,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -72018 +72238,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_19, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_19, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_19, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_19, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -72020 +72241,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -72081 +72302,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_19, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_19, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_19, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_19, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -72083 +72305,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -72379 +72601,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_20, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_20, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_20, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_20, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -72381 +72604,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -72442 +72665,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_20, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_20, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_20, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_20, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -72444 +72668,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -72740 +72964,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_21, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_21, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_21, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_21, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -72742 +72967,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -72803 +73028,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_21, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_21, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_21, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_21, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -72805 +73031,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -73101 +73327,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_22, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_22, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_22, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_22, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -73103 +73330,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -73164 +73391,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_22, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_22, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_22, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_22, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -73166 +73394,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -73469 +73697,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_23, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_23, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_23, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_23, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -73471 +73700,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -73532 +73761,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_23, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_23, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_23, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_23, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -73534 +73764,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -73832 +74062,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_24, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_24, %ffn_inp) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: direct-write visit (no residual add): stat body with add_on=0, out=%ffn_inp;
++    // %res_in=%y2 is bound but never loaded (add_on=0). The commit launch below is untouched.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_24, %off_ap, %zero_i32, %metadata, %info, %origins, %arena, %y, %apconv_24, %y2, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -73894 +74126,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_24, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_24, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_24, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_24, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -73896 +74129,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -74192 +74425,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_25, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_25, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_25, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_25, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -74194 +74428,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -74255 +74489,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_25, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_25, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_25, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_25, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -74257 +74492,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -74553 +74788,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_26, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_26, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_26, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_26, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -74555 +74791,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -74616 +74852,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_26, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_26, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_26, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_26, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -74618 +74855,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -74914 +75151,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_27, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_27, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_27, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_27, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -74916 +75154,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -74977 +75215,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_27, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_27, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_27, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_27, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -74979 +75218,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -75275 +75514,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_28, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_28, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_28, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_28, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -75277 +75517,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -75338 +75578,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_28, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_28, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_28, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_28, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -75340 +75581,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -75641 +75882,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_29, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_29, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_29, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_29, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -75643 +75885,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -75704 +75946,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_29, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_29, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_29, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_29, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -75706 +75949,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -76008 +76251,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_30, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_30, %ffn_inp) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: direct-write visit (no residual add): stat body with add_on=0, out=%ffn_inp;
++    // %res_in=%y2 is bound but never loaded (add_on=0). The commit launch below is untouched.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_30, %off_ap, %zero_i32, %metadata, %info, %origins, %arena, %y, %apconv_30, %y2, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -76070 +76315,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_30, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_30, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_30, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_30, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -76072 +76318,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -76368 +76614,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_31, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_31, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_31, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_31, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -76370 +76617,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -76431 +76678,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_31, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_31, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_31, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_31, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -76433 +76681,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -76729 +76977,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_32, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_32, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_32, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_32, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -76731 +76980,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -76792 +77041,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_32, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_32, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_32, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_32, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -76794 +77044,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -77090 +77340,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_33, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_33, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_33, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_33, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -77092 +77343,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -77153 +77404,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_33, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_33, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_33, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_33, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -77155 +77407,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -77451 +77703,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_34, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_34, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_34, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_34, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -77453 +77706,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -77514 +77767,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_34, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_34, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_34, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_34, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -77516 +77770,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -77817 +78071,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_35, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_35, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_35, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_35, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -77819 +78074,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -77880 +78135,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_35, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_35, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_35, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_35, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -77882 +78138,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -78180 +78436,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_36, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_36, %ffn_inp) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: direct-write visit (no residual add): stat body with add_on=0, out=%ffn_inp;
++    // %res_in=%y2 is bound but never loaded (add_on=0). The commit launch below is untouched.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_36, %off_ap, %zero_i32, %metadata, %info, %origins, %arena, %y, %apconv_36, %y2, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -78242 +78500,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_36, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_36, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_36, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_36, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -78244 +78503,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -78540 +78799,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_37, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_37, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_37, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_37, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -78542 +78802,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -78603 +78863,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_37, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_37, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_37, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_37, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -78605 +78866,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -78901 +79162,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_38, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_38, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_38, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_38, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -78903 +79165,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -78964 +79226,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_38, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_38, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_38, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_38, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -78966 +79229,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -79262 +79525,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_39, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_39, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_39, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_39, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -79264 +79528,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -79325 +79589,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_39, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_39, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_39, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_39, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -79327 +79592,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -79623 +79888,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_40, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_40, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_40, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_40, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -79625 +79891,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -79686 +79952,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_40, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_40, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_40, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_40, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -79688 +79955,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -79991 +80258,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_41, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_41, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_41, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_41, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -79993 +80261,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -80054 +80322,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_41, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_41, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_41, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_41, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -80056 +80325,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -80260 +80529,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_42, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_42, %ffn_inp) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: direct-write visit (no residual add): stat body with add_on=0, out=%ffn_inp;
++    // %res_in=%y2 is bound but never loaded (add_on=0). The commit launch below is untouched.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_42, %off_ap, %zero_i32, %metadata, %info, %origins, %arena, %y, %apconv_42, %y2, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -80301 +80572,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_42, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_42, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_42, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_42, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -80303 +80575,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -80505 +80777,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_43, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_43, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_43, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_43, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -80507 +80780,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -80547 +80820,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_43, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_43, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_43, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_43, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -80549 +80823,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -80751 +81025,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_44, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_44, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_44, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_44, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -80753 +81028,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -80790 +81065,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_44, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_44, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_44, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_44, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -80792 +81068,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -80994 +81270,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_45, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_45, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_45, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_45, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -80996 +81273,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -81033 +81310,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_45, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_45, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_45, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_45, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -81035 +81313,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -81237 +81515,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_46, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_46, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_46, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_46, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -81239 +81518,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -81276 +81555,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_46, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_46, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_46, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_46, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -81278 +81558,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)
+@@ -81513 +81793,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_47, %off_ap, %metadata, %info, %origins, %arena, %y, %apconv_47, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_47, %off_ap, %one_i32, %metadata, %info, %origins, %arena, %y, %apconv_47, %x, %ffn_inp) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -81515 +81796,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %x, %y2, %ffn_inp) : [index](index, buffer, buffer, buffer)
+@@ -81552 +81833,3 @@
+-    kernel.launch @g_ink_sconv_stat_c2304[%t](%t, %spans, %slot_47, %off_fp, %metadata, %info, %origins, %arena, %y, %fpconv_47, %y2) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer)
++    // W6-D FK1-lite: stat+add of this site in ONE launch (was g_ink_sconv_stat_c2304 + g_ink_add);
++    // the commit launch below is untouched and stays ordered after it.
++    kernel.launch @g_ink_sconv_stat_add_c2304_t4[%t](%t, %spans, %slot_47, %off_fp, %one_i32, %metadata, %info, %origins, %arena, %y, %fpconv_47, %ffn_inp, %x) : [index](index, index, index, index, i32, buffer, buffer, buffer, buffer, buffer, view<36864xi8>, buffer, buffer)
+@@ -81554 +81836,0 @@
+-    kernel.launch @g_ink_add[%t](%t, %ffn_inp, %y2, %x) : [index](index, buffer, buffer, buffer)

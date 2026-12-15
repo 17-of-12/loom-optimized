@@ -1,0 +1,172 @@
+{
+ "generated_by": "compare_pair.py",
+ "controls": {
+  "d1": {
+   "dir": "bridge/d1-fp8-mut",
+   "expect": {
+    "expect_slots": [
+     "span0/head0/split0",
+     "span0/head1/split0",
+     "span0/head2/split0"
+    ],
+    "why": "the mutated byte is key 0's K for kv head 0; in mode 1 the three query heads that share kv head 0 (attn_tile.loom %decode_head0 = kvh*3 + r) are the only ones that read it"
+   },
+   "why": "the mutated byte is key 0's K for kv head 0; in mode 1 the three query heads that share kv head 0 (attn_tile.loom %decode_head0 = kvh*3 + r) are the only ones that read it",
+   "changed_slots": [
+    "span0/head0/split0",
+    "span0/head1/split0",
+    "span0/head2/split0"
+   ],
+   "matches_expectation": true,
+   "mutated_out_sha256": "20058e6e3dbd59a2615f1a67e3344cfa0d92894739a704fde8d7f4a9ae77b690",
+   "base_out_sha256": "20058e6e3dbd59a2615f1a67e3344cfa0d92894739a704fde8d7f4a9ae77b690",
+   "mutated_partial_sha256": "2088414f88fecf67ac38502406e8ca6aa43c475ea6950bf8c9ba7296fe3c09e6",
+   "base_partial_sha256": "d724b1a6369c70a15903437032549f0309cdd3d50724b9bad4eda053b1cff40e",
+   "mutated_state_sha256": "1bf5c0e6338ce429680de8c89806d69d86c55f3a93cf70585bc9bfd92396e4ea",
+   "base_state_sha256": "3b418cce664ce5c2cec27093cce0717bd72cd5668bb6dcf58ad0cbbc56ef5fd7",
+   "differs": true
+  },
+  "d2": {
+   "dir": "bridge/d2-fp8-mut",
+   "expect": {
+    "expect_slots": [
+     "span0/head0/split0",
+     "span0/head1/split0",
+     "span0/head2/split0"
+    ],
+    "why": "the byte sits in page 0, which only split 0 reads (split_blocks 1 -> wg z=0 owns block 0), and only the 3 query heads of kv head 0 read kv head 0's K"
+   },
+   "why": "the byte sits in page 0, which only split 0 reads (split_blocks 1 -> wg z=0 owns block 0), and only the 3 query heads of kv head 0 read kv head 0's K",
+   "changed_slots": [
+    "span0/head0/split0",
+    "span0/head1/split0",
+    "span0/head2/split0"
+   ],
+   "matches_expectation": true,
+   "mutated_out_sha256": "0a8dbaa9ce572435ff576f92c496a56837038d006ba396005a84cc8f96606b95",
+   "base_out_sha256": "0a8dbaa9ce572435ff576f92c496a56837038d006ba396005a84cc8f96606b95",
+   "mutated_partial_sha256": "48c25e1682fa110eeb1ec76787aaf270cbbec43f844b74d0ecab98c398f165c1",
+   "base_partial_sha256": "71dc3ab7f540df61e18f998e28cc6f3710c60b65950f11e1b02c618b9163b53c",
+   "mutated_state_sha256": "dc9472d18f757e7319afaa3fea2757cfedc4e3a34efd4b5066505888c9b750e1",
+   "base_state_sha256": "c728fdcb0771ad5c9fc0373e85b1b9c609877a615684f5e7726c1a492d87796b",
+   "differs": true
+  },
+  "d3": {
+   "dir": "bridge/d3-fp8-mut",
+   "expect": {
+    "expect_slots": [
+     "span0/head0/split0",
+     "span0/head1/split0",
+     "span0/head2/split0",
+     "span1/head0/split0",
+     "span1/head1/split0",
+     "span1/head2/split0"
+    ],
+    "why": "key 0 is in both spans' contexts, so the byte reaches the 3 query heads of kv head 0 in span 0 and in span 1 (6 slots of the 48)"
+   },
+   "why": "key 0 is in both spans' contexts, so the byte reaches the 3 query heads of kv head 0 in span 0 and in span 1 (6 slots of the 48)",
+   "changed_slots": [
+    "span0/head0/split0",
+    "span0/head1/split0",
+    "span0/head2/split0",
+    "span1/head0/split0",
+    "span1/head1/split0",
+    "span1/head2/split0"
+   ],
+   "matches_expectation": true,
+   "mutated_out_sha256": "20058e6e3dbd59a2615f1a67e3344cfa0d92894739a704fde8d7f4a9ae77b690",
+   "base_out_sha256": "20058e6e3dbd59a2615f1a67e3344cfa0d92894739a704fde8d7f4a9ae77b690",
+   "mutated_partial_sha256": "50580ea9e22256fd539477e8a78ee781a3b23b7b06d7b128d55c387da6dca02a",
+   "base_partial_sha256": "909f745c55b1dfcf168feaf4854ec199d82efc09b402f658c6006de37b4da7ba",
+   "mutated_state_sha256": "1bf5c0e6338ce429680de8c89806d69d86c55f3a93cf70585bc9bfd92396e4ea",
+   "base_state_sha256": "3b418cce664ce5c2cec27093cce0717bd72cd5668bb6dcf58ad0cbbc56ef5fd7",
+   "differs": true
+  },
+  "p2": {
+   "dir": "bridge/p2-fp8-mut",
+   "expect": {
+    "expect_heads": [
+     0,
+     1,
+     2
+    ],
+    "expect_rows": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "why": "attn_tile.loom:270 %head_div = wg_y/3 -> the byte reaches only the 3 query heads of kv head 0; and for a global layer attn_tile.loom:299 %kmin = select(%is_global, 0, %lo_shift) = 0, so every workgroup's key range starts at key 0 regardless of tile \u2014 hence all 24 rows, not the 16 rows of tile 0 (the first prediction said rows 0..15; the run and the source agree on rows 0..23)"
+   },
+   "why": "attn_tile.loom:270 %head_div = wg_y/3 -> the byte reaches only the 3 query heads of kv head 0; and for a global layer attn_tile.loom:299 %kmin = select(%is_global, 0, %lo_shift) = 0, so every workgroup's key range starts at key 0 regardless of tile \u2014 hence all 24 rows, not the 16 rows of tile 0 (the first prediction said rows 0..15; the run and the source agree on rows 0..23)",
+   "elements": 73728,
+   "bit_identical": false,
+   "n_differing": 9216,
+   "max_abs_diff": 0.0029114186763763428,
+   "max_abs_diff_index": 30822,
+   "rel_l2": 0.0033068936318159103,
+   "both_finite": true,
+   "nan_in_a": 0,
+   "nan_in_b": 0,
+   "changed_heads": [
+    0,
+    1,
+    2
+   ],
+   "changed_rows": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23
+   ],
+   "matches_expectation": true,
+   "mutated_out_sha256": "1e500485ad0be5089531f27e94cecca9c7d0e643a834de3fc33cabe0b1fab915",
+   "base_out_sha256": "3803431d0654a67df5290321309c1dcffae6ea25a17c69748c5ebd7fa5e38469",
+   "mutated_partial_sha256": "528444e1b47e4b363df3ec516e18d40fc21a8e44b1d7169c7955b654b14bcfdd",
+   "base_partial_sha256": "528444e1b47e4b363df3ec516e18d40fc21a8e44b1d7169c7955b654b14bcfdd",
+   "mutated_state_sha256": "259ddbc1111205b576b58695d052e2ed032761ab9532c4868527c3fb28279969",
+   "base_state_sha256": "8583624243e69b891211ccf9e95121f852bc96052e91690c0945a0291db49fce",
+   "differs": true
+  }
+ }
+}

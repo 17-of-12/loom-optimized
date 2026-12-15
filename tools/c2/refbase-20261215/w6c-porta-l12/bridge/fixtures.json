@@ -1,0 +1,510 @@
+{
+ "generated_by": "gen_l12_fixtures.py",
+ "lane": "W6-C (halogen) Port A L1.2",
+ "date": "2026-12-15",
+ "hsacos": {
+  "fp8": "2ea93217b681481bb6e52a741bb82ddfbeabb16af688254f610c5137ad8bda14",
+  "f16": "c4ba2cfc4c8b928a2404501429f4e24e69b3c0be1a494272850a254060320741"
+ },
+ "hsaco_sources": {
+  "fp8": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/build/tmp_ref/inkling_attn_tile.hsaco",
+  "f16": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/build/tmp_ref_ref/inkling_attn_tile.hsaco"
+ },
+ "w2d_build_records": {
+  "tmp_ref": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/build/tmp_ref/build.json",
+  "tmp_ref_ref": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/build/tmp_ref_ref/build.json"
+ },
+ "configs": {
+  "d1": {
+   "desc": "mode 1 (decode/split), 1 span {first 0, len 1, pos 8}, 1 block, kv_origin 0, grid [1,8,1]. All inputs byte-copied from w5c r-fp8-global/r-f16-global except spans.raw (len 8 -> 1), so it differs from W5-C's PASSing prefill arm only in mode, spans and grid.",
+   "mode": 1,
+   "cap": 8,
+   "span_cap": 1,
+   "grid": [
+    1,
+    8,
+    1
+   ],
+   "max_blocks": 1,
+   "split_blocks": 1,
+   "max_splits": 1,
+   "kv_origin": {
+    "fp8": 0,
+    "f16": 0
+   },
+   "mutate_at": 0,
+   "control": {
+    "expect_slots": [
+     "span0/head0/split0",
+     "span0/head1/split0",
+     "span0/head2/split0"
+    ],
+    "why": "the mutated byte is key 0's K for kv head 0; in mode 1 the three query heads that share kv head 0 (attn_tile.loom %decode_head0 = kvh*3 + r) are the only ones that read it"
+   },
+   "provenance": {
+    "copied_from": [
+     "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w5c-porta-l1b/bridge/r-fp8-global",
+     "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w5c-porta-l1b/bridge/r-f16-global"
+    ],
+    "w5c_fixtures": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w5c-porta-l1b/bridge/fixtures.json",
+    "w5c_state_sha": {
+     "fp8": "3b418cce664ce5c2cec27093cce0717bd72cd5668bb6dcf58ad0cbbc56ef5fd7",
+     "f16": "615f561093fd79fb18286f8642f5663ebfd49cb9851cdcf5740ce927298ab3e3"
+    }
+   },
+   "spans_sha256": "c9eda964997eef49fdfe47d4887cbccd266fd8c36a956e1557e6803504689ffc",
+   "rows_sha256": "d02622f2b775f85a80230782ada4812d9351a0ae3e1c1474a372800dd78e6ef5",
+   "inputs_sha256": {
+    "gate.raw": "bdf84e80865f89895aa4924d26bafe5386d3ecc68eb0c5946dfd244c3b867d5e",
+    "k_act.raw": "3782b24cd8ae6dfa936a6b0d86464c848315fa51416ffedc4396a87072dc2291",
+    "q.raw": "1fbf8e661b1c872a041f6417635866fef8de5d64d6175059bb4f24b070bfdba5",
+    "r.raw": "656d6a1ae0cdd080121c34de3fd230a5a3ed42ecc0b1c21aef87a18465ded0d1",
+    "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+    "sink.raw": "3296418b0fb2892f9df99d7da4c22182ba41263cd496257024c4df4a344f1911",
+    "v_act.raw": "8a5f2b3bf16db17d6049c294c90a807db55f6a35ca8605aeb9e3d234ce85bf34"
+   }
+  },
+  "d2": {
+   "desc": "mode 1, span {first 0, len 1, pos 64}: the context sits on 2 pages -> nblocks 2 -> split_blocks 1 / max_splits 2 / grid [1,8,2] (each z-workgroup folds one block into its own partial slot). Non-zero kv_origin 131072 (fp8) / 262144 (f16) with page map {0,1}. Fresh self-consistent context (seed 20261216): the fp8 page IS encode(k_act,v_act) and the f16 page IS decode(that fp8 page), so the visible keys carry no 0xFF/NaN rows. The 131072 B before kv_origin hold e4m3 0x38 (+1.0): dropping the +kv_origin term would read +1.0 and break bit-identity.",
+   "mode": 1,
+   "cap": 64,
+   "span_cap": 1,
+   "grid": [
+    1,
+    8,
+    2
+   ],
+   "max_blocks": 2,
+   "split_blocks": 1,
+   "max_splits": 2,
+   "kv_origin": {
+    "fp8": 131072,
+    "f16": 262144
+   },
+   "mutate_at": 131072,
+   "control": {
+    "expect_slots": [
+     "span0/head0/split0",
+     "span0/head1/split0",
+     "span0/head2/split0"
+    ],
+    "why": "the byte sits in page 0, which only split 0 reads (split_blocks 1 -> wg z=0 owns block 0), and only the 3 query heads of kv head 0 read kv head 0's K"
+   },
+   "provenance": {
+    "context_seed": 20261216,
+    "acts_seed": 20261217,
+    "note": "cap 64: the fixture's query set IS the cached context set"
+   },
+   "spans_sha256": "e01bd7b8fe2c99beaa24729638302fb6dcb16aee7b10de66a27836b395b4426d",
+   "rows_sha256": "4135eca65ca89deb56fec1b70f6680d18b4753a5eb4759b00d88a4e5d9dfc9b8",
+   "inputs_sha256": {
+    "gate.raw": "bc074a98bca17e4989ed5deac33270594575d09d1b6ba632c268cc8cae3d2974",
+    "k_act.raw": "610fc175898af8b32f16d2af41a1b55d4eded2449f11c0941b63534c69fa96b6",
+    "q.raw": "0495717299db960091bfb67415177c4b8a1893e6eb61776b7fb39d8f513efff1",
+    "r.raw": "ff6c721296826f7773592ce71d8adb2e0bffa41096d7ee9e21fccb4ffc6a433a",
+    "rel_bias.raw": "67bfb121e4d5f5ba22f782610ec25e4527836e41927862a13c6291b9e9fd1201",
+    "sink.raw": "b7bbf97791e304b2d5d803c826872beb218cceedf2216422533153d8710e3ee2",
+    "v_act.raw": "2366faf8f143a3b9fdd0ed3683bf31cd9449c5a237d9b013ab54e0dde109f9be"
+   }
+  },
+  "d2b": {
+   "desc": "d2's fixture with the exact hook recipe for a global layer with context 128 (max_blocks 2 -> max_splits = min((2+1)/1, 64) = 3): grid [1,8,3]. nblocks is 2, so wg_z=2 has has_work == false and its partial slot must stay at the 0xAA init in both arms.",
+   "mode": 1,
+   "cap": 64,
+   "span_cap": 1,
+   "grid": [
+    1,
+    8,
+    3
+   ],
+   "max_blocks": 2,
+   "split_blocks": 1,
+   "max_splits": 3,
+   "kv_origin": {
+    "fp8": 131072,
+    "f16": 262144
+   },
+   "mutate_at": 131072,
+   "control": {
+    "expect_slots": [
+     "span0/head0/split0",
+     "span0/head1/split0",
+     "span0/head2/split0"
+    ],
+    "why": "the byte sits in page 0, which only split 0 reads (split_blocks 1 -> wg z=0 owns block 0), and only the 3 query heads of kv head 0 read kv head 0's K"
+   },
+   "provenance": {
+    "context_seed": 20261216,
+    "acts_seed": 20261217,
+    "note": "grid_z 3, of which 2 have work (nblocks 2)"
+   },
+   "spans_sha256": "e01bd7b8fe2c99beaa24729638302fb6dcb16aee7b10de66a27836b395b4426d",
+   "rows_sha256": "4135eca65ca89deb56fec1b70f6680d18b4753a5eb4759b00d88a4e5d9dfc9b8",
+   "inputs_sha256": {
+    "gate.raw": "bc074a98bca17e4989ed5deac33270594575d09d1b6ba632c268cc8cae3d2974",
+    "k_act.raw": "610fc175898af8b32f16d2af41a1b55d4eded2449f11c0941b63534c69fa96b6",
+    "q.raw": "0495717299db960091bfb67415177c4b8a1893e6eb61776b7fb39d8f513efff1",
+    "r.raw": "ff6c721296826f7773592ce71d8adb2e0bffa41096d7ee9e21fccb4ffc6a433a",
+    "rel_bias.raw": "67bfb121e4d5f5ba22f782610ec25e4527836e41927862a13c6291b9e9fd1201",
+    "sink.raw": "b7bbf97791e304b2d5d803c826872beb218cceedf2216422533153d8710e3ee2",
+    "v_act.raw": "2366faf8f143a3b9fdd0ed3683bf31cd9449c5a237d9b013ab54e0dde109f9be"
+   }
+  },
+  "d3": {
+   "desc": "mode 1, 2 spans {first 0, len 1, pos 8, row 0} and {first 1, len 1, pos 8, row 1} -> grid [2,8,1] (the multi-span decode launch). rows.raw = 2 row records + 2 page maps, both rows -> page 0 (the shared 8-token cache); other inputs copied from W5-C. Span 1's own K comes from k_act row 1 (the cache row 8 byte is 0xFF and is superseded by the activation, as the kernel specifies for keys >= pos0).",
+   "mode": 1,
+   "cap": 8,
+   "span_cap": 2,
+   "grid": [
+    2,
+    8,
+    1
+   ],
+   "max_blocks": 1,
+   "split_blocks": 1,
+   "max_splits": 1,
+   "kv_origin": {
+    "fp8": 0,
+    "f16": 0
+   },
+   "mutate_at": 0,
+   "control": {
+    "expect_slots": [
+     "span0/head0/split0",
+     "span0/head1/split0",
+     "span0/head2/split0",
+     "span1/head0/split0",
+     "span1/head1/split0",
+     "span1/head2/split0"
+    ],
+    "why": "key 0 is in both spans' contexts, so the byte reaches the 3 query heads of kv head 0 in span 0 and in span 1 (6 slots of the 48)"
+   },
+   "provenance": {
+    "copied_from": [
+     "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w5c-porta-l1b/bridge/r-fp8-global",
+     "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w5c-porta-l1b/bridge/r-f16-global"
+    ]
+   },
+   "spans_sha256": "79e4697990692c131b205a0e5bdb4185600d19511f912d4a1b44a6bb3bc93bf0",
+   "rows_sha256": "c2b0a9ec67c6293e63963ac5988d91648c685bfc22c774b732eee385444d5a6a",
+   "inputs_sha256": {
+    "gate.raw": "bdf84e80865f89895aa4924d26bafe5386d3ecc68eb0c5946dfd244c3b867d5e",
+    "k_act.raw": "3782b24cd8ae6dfa936a6b0d86464c848315fa51416ffedc4396a87072dc2291",
+    "q.raw": "1fbf8e661b1c872a041f6417635866fef8de5d64d6175059bb4f24b070bfdba5",
+    "r.raw": "656d6a1ae0cdd080121c34de3fd230a5a3ed42ecc0b1c21aef87a18465ded0d1",
+    "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+    "sink.raw": "3296418b0fb2892f9df99d7da4c22182ba41263cd496257024c4df4a344f1911",
+    "v_act.raw": "8a5f2b3bf16db17d6049c294c90a807db55f6a35ca8605aeb9e3d234ce85bf34"
+   }
+  },
+  "p2": {
+   "desc": "mode 0 (prefill), span {first 0, len 24, pos 8} -> tiles = ceil(24/16) = 2 -> grid [2,24,1]: tile 1 has 8 valid query rows + 8 masked rows (the masked-tail path W5-C listed as untested) and a non-zero kv_origin 131072 (fp8) / 262144 (f16) with page map {0}. Its first 8 query rows and the K/V of cached rows 0..7 are byte-copied from w5c r-fp8-global, so out rows 0..7 must reproduce W5-C's r-fp8-global out rows 0..7 (causality: the 16 extra tokens sit at positions 9..24 and cannot affect the first 8 queries).",
+   "mode": 0,
+   "cap": 24,
+   "span_cap": 1,
+   "grid": [
+    2,
+    24,
+    1
+   ],
+   "max_blocks": 1,
+   "split_blocks": 1,
+   "max_splits": 1,
+   "kv_origin": {
+    "fp8": 131072,
+    "f16": 262144
+   },
+   "mutate_at": 131072,
+   "control": {
+    "expect_heads": [
+     0,
+     1,
+     2
+    ],
+    "expect_rows": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23
+    ],
+    "why": "attn_tile.loom:270 %head_div = wg_y/3 -> the byte reaches only the 3 query heads of kv head 0; and for a global layer attn_tile.loom:299 %kmin = select(%is_global, 0, %lo_shift) = 0, so every workgroup's key range starts at key 0 regardless of tile \u2014 hence all 24 rows, not the 16 rows of tile 0 (the first prediction said rows 0..15; the run and the source agree on rows 0..23)"
+   },
+   "provenance": {
+    "copied_from": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w5c-porta-l1b/bridge/r-fp8-global (q/r/sink/gate/rel_bias rows 0..7, cache rows 0..7)",
+    "extra_rows_seed": 20261218,
+    "w5c_cache_row_bytes_match": true
+   },
+   "spans_sha256": "b43ed5e81efb0316b96915d3380147ec51a73aa2bdeac0e3ac8a95893436ce27",
+   "rows_sha256": "d02622f2b775f85a80230782ada4812d9351a0ae3e1c1474a372800dd78e6ef5",
+   "inputs_sha256": {
+    "gate.raw": "5ebcfdb12137574aed9916d7e71131dd365178f9bfab6e302990266f49a90600",
+    "k_act.raw": "d0a0cdcfec7c4b193aceeb8735de3d3ac9450e9face43f23089ac6b8bd0e31e2",
+    "q.raw": "9ed764ba5178f642f98092dac0f2606bbeee55279eec4c7d11b9e17e9009d0c5",
+    "r.raw": "87cf8bb967eb6bea46a584eb725b52f7dbba97e5660bf481f9e13f00be255c2e",
+    "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+    "sink.raw": "660e1e264b2796a68a37a2c466e558e937ff4efdcff6bd6d50120832d9b0e18f",
+    "v_act.raw": "3adbc531004713130253517bf6139f2cd224ec40c3f4cd7573f6b3b52e103eb6"
+   }
+  }
+ },
+ "dirs": {
+  "d1-fp8": {
+   "config": "d1",
+   "arm": "fp8",
+   "spec.json": "562771b02ea5920e8170d8d6f2d9b5c7daeb4d9f6fee3c9bf28d93d7597ba03d",
+   "inkling_attn_tile.hsaco": "2ea93217b681481bb6e52a741bb82ddfbeabb16af688254f610c5137ad8bda14",
+   "state.raw": "3b418cce664ce5c2cec27093cce0717bd72cd5668bb6dcf58ad0cbbc56ef5fd7",
+   "gate.raw": "bdf84e80865f89895aa4924d26bafe5386d3ecc68eb0c5946dfd244c3b867d5e",
+   "k_act.raw": "3782b24cd8ae6dfa936a6b0d86464c848315fa51416ffedc4396a87072dc2291",
+   "q.raw": "1fbf8e661b1c872a041f6417635866fef8de5d64d6175059bb4f24b070bfdba5",
+   "r.raw": "656d6a1ae0cdd080121c34de3fd230a5a3ed42ecc0b1c21aef87a18465ded0d1",
+   "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+   "rows.raw": "d02622f2b775f85a80230782ada4812d9351a0ae3e1c1474a372800dd78e6ef5",
+   "sink.raw": "3296418b0fb2892f9df99d7da4c22182ba41263cd496257024c4df4a344f1911",
+   "spans.raw": "c9eda964997eef49fdfe47d4887cbccd266fd8c36a956e1557e6803504689ffc",
+   "v_act.raw": "8a5f2b3bf16db17d6049c294c90a807db55f6a35ca8605aeb9e3d234ce85bf34",
+   "_state_bytes": 131072
+  },
+  "d1-f16": {
+   "config": "d1",
+   "arm": "f16",
+   "spec.json": "562771b02ea5920e8170d8d6f2d9b5c7daeb4d9f6fee3c9bf28d93d7597ba03d",
+   "inkling_attn_tile.hsaco": "c4ba2cfc4c8b928a2404501429f4e24e69b3c0be1a494272850a254060320741",
+   "state.raw": "615f561093fd79fb18286f8642f5663ebfd49cb9851cdcf5740ce927298ab3e3",
+   "gate.raw": "bdf84e80865f89895aa4924d26bafe5386d3ecc68eb0c5946dfd244c3b867d5e",
+   "k_act.raw": "3782b24cd8ae6dfa936a6b0d86464c848315fa51416ffedc4396a87072dc2291",
+   "q.raw": "1fbf8e661b1c872a041f6417635866fef8de5d64d6175059bb4f24b070bfdba5",
+   "r.raw": "656d6a1ae0cdd080121c34de3fd230a5a3ed42ecc0b1c21aef87a18465ded0d1",
+   "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+   "rows.raw": "d02622f2b775f85a80230782ada4812d9351a0ae3e1c1474a372800dd78e6ef5",
+   "sink.raw": "3296418b0fb2892f9df99d7da4c22182ba41263cd496257024c4df4a344f1911",
+   "spans.raw": "c9eda964997eef49fdfe47d4887cbccd266fd8c36a956e1557e6803504689ffc",
+   "v_act.raw": "8a5f2b3bf16db17d6049c294c90a807db55f6a35ca8605aeb9e3d234ce85bf34",
+   "_state_bytes": 262144
+  },
+  "d1-fp8-mut": {
+   "config": "d1",
+   "arm": "fp8-mut",
+   "spec.json": "562771b02ea5920e8170d8d6f2d9b5c7daeb4d9f6fee3c9bf28d93d7597ba03d",
+   "inkling_attn_tile.hsaco": "2ea93217b681481bb6e52a741bb82ddfbeabb16af688254f610c5137ad8bda14",
+   "state.raw": "1bf5c0e6338ce429680de8c89806d69d86c55f3a93cf70585bc9bfd92396e4ea",
+   "gate.raw": "bdf84e80865f89895aa4924d26bafe5386d3ecc68eb0c5946dfd244c3b867d5e",
+   "k_act.raw": "3782b24cd8ae6dfa936a6b0d86464c848315fa51416ffedc4396a87072dc2291",
+   "q.raw": "1fbf8e661b1c872a041f6417635866fef8de5d64d6175059bb4f24b070bfdba5",
+   "r.raw": "656d6a1ae0cdd080121c34de3fd230a5a3ed42ecc0b1c21aef87a18465ded0d1",
+   "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+   "rows.raw": "d02622f2b775f85a80230782ada4812d9351a0ae3e1c1474a372800dd78e6ef5",
+   "sink.raw": "3296418b0fb2892f9df99d7da4c22182ba41263cd496257024c4df4a344f1911",
+   "spans.raw": "c9eda964997eef49fdfe47d4887cbccd266fd8c36a956e1557e6803504689ffc",
+   "v_act.raw": "8a5f2b3bf16db17d6049c294c90a807db55f6a35ca8605aeb9e3d234ce85bf34",
+   "_state_bytes": 131072
+  },
+  "d2-fp8": {
+   "config": "d2",
+   "arm": "fp8",
+   "spec.json": "e8e34dee2f2134d102ed800c5608cf7cedc527fd30fc231938b34e633d7ae67b",
+   "inkling_attn_tile.hsaco": "2ea93217b681481bb6e52a741bb82ddfbeabb16af688254f610c5137ad8bda14",
+   "state.raw": "c728fdcb0771ad5c9fc0373e85b1b9c609877a615684f5e7726c1a492d87796b",
+   "gate.raw": "bc074a98bca17e4989ed5deac33270594575d09d1b6ba632c268cc8cae3d2974",
+   "k_act.raw": "610fc175898af8b32f16d2af41a1b55d4eded2449f11c0941b63534c69fa96b6",
+   "q.raw": "0495717299db960091bfb67415177c4b8a1893e6eb61776b7fb39d8f513efff1",
+   "r.raw": "ff6c721296826f7773592ce71d8adb2e0bffa41096d7ee9e21fccb4ffc6a433a",
+   "rel_bias.raw": "67bfb121e4d5f5ba22f782610ec25e4527836e41927862a13c6291b9e9fd1201",
+   "rows.raw": "4135eca65ca89deb56fec1b70f6680d18b4753a5eb4759b00d88a4e5d9dfc9b8",
+   "sink.raw": "b7bbf97791e304b2d5d803c826872beb218cceedf2216422533153d8710e3ee2",
+   "spans.raw": "e01bd7b8fe2c99beaa24729638302fb6dcb16aee7b10de66a27836b395b4426d",
+   "v_act.raw": "2366faf8f143a3b9fdd0ed3683bf31cd9449c5a237d9b013ab54e0dde109f9be",
+   "_state_bytes": 393216
+  },
+  "d2-f16": {
+   "config": "d2",
+   "arm": "f16",
+   "spec.json": "8e515005c1b217328e2199a1bb88ccbf4d33ec77085ab1c89a751efd12dd247a",
+   "inkling_attn_tile.hsaco": "c4ba2cfc4c8b928a2404501429f4e24e69b3c0be1a494272850a254060320741",
+   "state.raw": "72410b3e212cbbe4d761e96f565a6fe2da8f7dd99410d5ffe1d3f1d150881dbd",
+   "gate.raw": "bc074a98bca17e4989ed5deac33270594575d09d1b6ba632c268cc8cae3d2974",
+   "k_act.raw": "610fc175898af8b32f16d2af41a1b55d4eded2449f11c0941b63534c69fa96b6",
+   "q.raw": "0495717299db960091bfb67415177c4b8a1893e6eb61776b7fb39d8f513efff1",
+   "r.raw": "ff6c721296826f7773592ce71d8adb2e0bffa41096d7ee9e21fccb4ffc6a433a",
+   "rel_bias.raw": "67bfb121e4d5f5ba22f782610ec25e4527836e41927862a13c6291b9e9fd1201",
+   "rows.raw": "4135eca65ca89deb56fec1b70f6680d18b4753a5eb4759b00d88a4e5d9dfc9b8",
+   "sink.raw": "b7bbf97791e304b2d5d803c826872beb218cceedf2216422533153d8710e3ee2",
+   "spans.raw": "e01bd7b8fe2c99beaa24729638302fb6dcb16aee7b10de66a27836b395b4426d",
+   "v_act.raw": "2366faf8f143a3b9fdd0ed3683bf31cd9449c5a237d9b013ab54e0dde109f9be",
+   "_state_bytes": 786432
+  },
+  "d2-fp8-mut": {
+   "config": "d2",
+   "arm": "fp8-mut",
+   "spec.json": "e8e34dee2f2134d102ed800c5608cf7cedc527fd30fc231938b34e633d7ae67b",
+   "inkling_attn_tile.hsaco": "2ea93217b681481bb6e52a741bb82ddfbeabb16af688254f610c5137ad8bda14",
+   "state.raw": "dc9472d18f757e7319afaa3fea2757cfedc4e3a34efd4b5066505888c9b750e1",
+   "gate.raw": "bc074a98bca17e4989ed5deac33270594575d09d1b6ba632c268cc8cae3d2974",
+   "k_act.raw": "610fc175898af8b32f16d2af41a1b55d4eded2449f11c0941b63534c69fa96b6",
+   "q.raw": "0495717299db960091bfb67415177c4b8a1893e6eb61776b7fb39d8f513efff1",
+   "r.raw": "ff6c721296826f7773592ce71d8adb2e0bffa41096d7ee9e21fccb4ffc6a433a",
+   "rel_bias.raw": "67bfb121e4d5f5ba22f782610ec25e4527836e41927862a13c6291b9e9fd1201",
+   "rows.raw": "4135eca65ca89deb56fec1b70f6680d18b4753a5eb4759b00d88a4e5d9dfc9b8",
+   "sink.raw": "b7bbf97791e304b2d5d803c826872beb218cceedf2216422533153d8710e3ee2",
+   "spans.raw": "e01bd7b8fe2c99beaa24729638302fb6dcb16aee7b10de66a27836b395b4426d",
+   "v_act.raw": "2366faf8f143a3b9fdd0ed3683bf31cd9449c5a237d9b013ab54e0dde109f9be",
+   "_state_bytes": 393216
+  },
+  "d2b-fp8": {
+   "config": "d2b",
+   "arm": "fp8",
+   "spec.json": "48b1035f07099bcd14f10d407c876e642d77454f8eac36296c2b5f233377461a",
+   "inkling_attn_tile.hsaco": "2ea93217b681481bb6e52a741bb82ddfbeabb16af688254f610c5137ad8bda14",
+   "state.raw": "c728fdcb0771ad5c9fc0373e85b1b9c609877a615684f5e7726c1a492d87796b",
+   "gate.raw": "bc074a98bca17e4989ed5deac33270594575d09d1b6ba632c268cc8cae3d2974",
+   "k_act.raw": "610fc175898af8b32f16d2af41a1b55d4eded2449f11c0941b63534c69fa96b6",
+   "q.raw": "0495717299db960091bfb67415177c4b8a1893e6eb61776b7fb39d8f513efff1",
+   "r.raw": "ff6c721296826f7773592ce71d8adb2e0bffa41096d7ee9e21fccb4ffc6a433a",
+   "rel_bias.raw": "67bfb121e4d5f5ba22f782610ec25e4527836e41927862a13c6291b9e9fd1201",
+   "rows.raw": "4135eca65ca89deb56fec1b70f6680d18b4753a5eb4759b00d88a4e5d9dfc9b8",
+   "sink.raw": "b7bbf97791e304b2d5d803c826872beb218cceedf2216422533153d8710e3ee2",
+   "spans.raw": "e01bd7b8fe2c99beaa24729638302fb6dcb16aee7b10de66a27836b395b4426d",
+   "v_act.raw": "2366faf8f143a3b9fdd0ed3683bf31cd9449c5a237d9b013ab54e0dde109f9be",
+   "_state_bytes": 393216
+  },
+  "d2b-f16": {
+   "config": "d2b",
+   "arm": "f16",
+   "spec.json": "0586b39c229a6824fb71d488ff78dff5bc743601b2b3c6d4eb97b95d9b1bfab0",
+   "inkling_attn_tile.hsaco": "c4ba2cfc4c8b928a2404501429f4e24e69b3c0be1a494272850a254060320741",
+   "state.raw": "72410b3e212cbbe4d761e96f565a6fe2da8f7dd99410d5ffe1d3f1d150881dbd",
+   "gate.raw": "bc074a98bca17e4989ed5deac33270594575d09d1b6ba632c268cc8cae3d2974",
+   "k_act.raw": "610fc175898af8b32f16d2af41a1b55d4eded2449f11c0941b63534c69fa96b6",
+   "q.raw": "0495717299db960091bfb67415177c4b8a1893e6eb61776b7fb39d8f513efff1",
+   "r.raw": "ff6c721296826f7773592ce71d8adb2e0bffa41096d7ee9e21fccb4ffc6a433a",
+   "rel_bias.raw": "67bfb121e4d5f5ba22f782610ec25e4527836e41927862a13c6291b9e9fd1201",
+   "rows.raw": "4135eca65ca89deb56fec1b70f6680d18b4753a5eb4759b00d88a4e5d9dfc9b8",
+   "sink.raw": "b7bbf97791e304b2d5d803c826872beb218cceedf2216422533153d8710e3ee2",
+   "spans.raw": "e01bd7b8fe2c99beaa24729638302fb6dcb16aee7b10de66a27836b395b4426d",
+   "v_act.raw": "2366faf8f143a3b9fdd0ed3683bf31cd9449c5a237d9b013ab54e0dde109f9be",
+   "_state_bytes": 786432
+  },
+  "d3-fp8": {
+   "config": "d3",
+   "arm": "fp8",
+   "spec.json": "d2f097457c03d0fa0d087dad4e91e7a08d147d80fa185917ef962bc2b3e41cd5",
+   "inkling_attn_tile.hsaco": "2ea93217b681481bb6e52a741bb82ddfbeabb16af688254f610c5137ad8bda14",
+   "state.raw": "3b418cce664ce5c2cec27093cce0717bd72cd5668bb6dcf58ad0cbbc56ef5fd7",
+   "gate.raw": "bdf84e80865f89895aa4924d26bafe5386d3ecc68eb0c5946dfd244c3b867d5e",
+   "k_act.raw": "3782b24cd8ae6dfa936a6b0d86464c848315fa51416ffedc4396a87072dc2291",
+   "q.raw": "1fbf8e661b1c872a041f6417635866fef8de5d64d6175059bb4f24b070bfdba5",
+   "r.raw": "656d6a1ae0cdd080121c34de3fd230a5a3ed42ecc0b1c21aef87a18465ded0d1",
+   "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+   "rows.raw": "c2b0a9ec67c6293e63963ac5988d91648c685bfc22c774b732eee385444d5a6a",
+   "sink.raw": "3296418b0fb2892f9df99d7da4c22182ba41263cd496257024c4df4a344f1911",
+   "spans.raw": "79e4697990692c131b205a0e5bdb4185600d19511f912d4a1b44a6bb3bc93bf0",
+   "v_act.raw": "8a5f2b3bf16db17d6049c294c90a807db55f6a35ca8605aeb9e3d234ce85bf34",
+   "_state_bytes": 131072
+  },
+  "d3-f16": {
+   "config": "d3",
+   "arm": "f16",
+   "spec.json": "d2f097457c03d0fa0d087dad4e91e7a08d147d80fa185917ef962bc2b3e41cd5",
+   "inkling_attn_tile.hsaco": "c4ba2cfc4c8b928a2404501429f4e24e69b3c0be1a494272850a254060320741",
+   "state.raw": "615f561093fd79fb18286f8642f5663ebfd49cb9851cdcf5740ce927298ab3e3",
+   "gate.raw": "bdf84e80865f89895aa4924d26bafe5386d3ecc68eb0c5946dfd244c3b867d5e",
+   "k_act.raw": "3782b24cd8ae6dfa936a6b0d86464c848315fa51416ffedc4396a87072dc2291",
+   "q.raw": "1fbf8e661b1c872a041f6417635866fef8de5d64d6175059bb4f24b070bfdba5",
+   "r.raw": "656d6a1ae0cdd080121c34de3fd230a5a3ed42ecc0b1c21aef87a18465ded0d1",
+   "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+   "rows.raw": "c2b0a9ec67c6293e63963ac5988d91648c685bfc22c774b732eee385444d5a6a",
+   "sink.raw": "3296418b0fb2892f9df99d7da4c22182ba41263cd496257024c4df4a344f1911",
+   "spans.raw": "79e4697990692c131b205a0e5bdb4185600d19511f912d4a1b44a6bb3bc93bf0",
+   "v_act.raw": "8a5f2b3bf16db17d6049c294c90a807db55f6a35ca8605aeb9e3d234ce85bf34",
+   "_state_bytes": 262144
+  },
+  "d3-fp8-mut": {
+   "config": "d3",
+   "arm": "fp8-mut",
+   "spec.json": "d2f097457c03d0fa0d087dad4e91e7a08d147d80fa185917ef962bc2b3e41cd5",
+   "inkling_attn_tile.hsaco": "2ea93217b681481bb6e52a741bb82ddfbeabb16af688254f610c5137ad8bda14",
+   "state.raw": "1bf5c0e6338ce429680de8c89806d69d86c55f3a93cf70585bc9bfd92396e4ea",
+   "gate.raw": "bdf84e80865f89895aa4924d26bafe5386d3ecc68eb0c5946dfd244c3b867d5e",
+   "k_act.raw": "3782b24cd8ae6dfa936a6b0d86464c848315fa51416ffedc4396a87072dc2291",
+   "q.raw": "1fbf8e661b1c872a041f6417635866fef8de5d64d6175059bb4f24b070bfdba5",
+   "r.raw": "656d6a1ae0cdd080121c34de3fd230a5a3ed42ecc0b1c21aef87a18465ded0d1",
+   "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+   "rows.raw": "c2b0a9ec67c6293e63963ac5988d91648c685bfc22c774b732eee385444d5a6a",
+   "sink.raw": "3296418b0fb2892f9df99d7da4c22182ba41263cd496257024c4df4a344f1911",
+   "spans.raw": "79e4697990692c131b205a0e5bdb4185600d19511f912d4a1b44a6bb3bc93bf0",
+   "v_act.raw": "8a5f2b3bf16db17d6049c294c90a807db55f6a35ca8605aeb9e3d234ce85bf34",
+   "_state_bytes": 131072
+  },
+  "p2-fp8": {
+   "config": "p2",
+   "arm": "fp8",
+   "spec.json": "ffab194c3b966e0fcd353f91f7357d6d795d5cfaf0a74c2f651ea8129fc1cd06",
+   "inkling_attn_tile.hsaco": "2ea93217b681481bb6e52a741bb82ddfbeabb16af688254f610c5137ad8bda14",
+   "state.raw": "8583624243e69b891211ccf9e95121f852bc96052e91690c0945a0291db49fce",
+   "gate.raw": "5ebcfdb12137574aed9916d7e71131dd365178f9bfab6e302990266f49a90600",
+   "k_act.raw": "d0a0cdcfec7c4b193aceeb8735de3d3ac9450e9face43f23089ac6b8bd0e31e2",
+   "q.raw": "9ed764ba5178f642f98092dac0f2606bbeee55279eec4c7d11b9e17e9009d0c5",
+   "r.raw": "87cf8bb967eb6bea46a584eb725b52f7dbba97e5660bf481f9e13f00be255c2e",
+   "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+   "rows.raw": "d02622f2b775f85a80230782ada4812d9351a0ae3e1c1474a372800dd78e6ef5",
+   "sink.raw": "660e1e264b2796a68a37a2c466e558e937ff4efdcff6bd6d50120832d9b0e18f",
+   "spans.raw": "b43ed5e81efb0316b96915d3380147ec51a73aa2bdeac0e3ac8a95893436ce27",
+   "v_act.raw": "3adbc531004713130253517bf6139f2cd224ec40c3f4cd7573f6b3b52e103eb6",
+   "_state_bytes": 262144
+  },
+  "p2-f16": {
+   "config": "p2",
+   "arm": "f16",
+   "spec.json": "4a1cd26a5729fe8bff92f44467615f34fbc0b19b1b44c8979d4788919a90e509",
+   "inkling_attn_tile.hsaco": "c4ba2cfc4c8b928a2404501429f4e24e69b3c0be1a494272850a254060320741",
+   "state.raw": "c9706bdbdbd3979e7f8d6b24330fc7e162f90ffd3b8537568a4b8d40903255bc",
+   "gate.raw": "5ebcfdb12137574aed9916d7e71131dd365178f9bfab6e302990266f49a90600",
+   "k_act.raw": "d0a0cdcfec7c4b193aceeb8735de3d3ac9450e9face43f23089ac6b8bd0e31e2",
+   "q.raw": "9ed764ba5178f642f98092dac0f2606bbeee55279eec4c7d11b9e17e9009d0c5",
+   "r.raw": "87cf8bb967eb6bea46a584eb725b52f7dbba97e5660bf481f9e13f00be255c2e",
+   "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+   "rows.raw": "d02622f2b775f85a80230782ada4812d9351a0ae3e1c1474a372800dd78e6ef5",
+   "sink.raw": "660e1e264b2796a68a37a2c466e558e937ff4efdcff6bd6d50120832d9b0e18f",
+   "spans.raw": "b43ed5e81efb0316b96915d3380147ec51a73aa2bdeac0e3ac8a95893436ce27",
+   "v_act.raw": "3adbc531004713130253517bf6139f2cd224ec40c3f4cd7573f6b3b52e103eb6",
+   "_state_bytes": 524288
+  },
+  "p2-fp8-mut": {
+   "config": "p2",
+   "arm": "fp8-mut",
+   "spec.json": "ffab194c3b966e0fcd353f91f7357d6d795d5cfaf0a74c2f651ea8129fc1cd06",
+   "inkling_attn_tile.hsaco": "2ea93217b681481bb6e52a741bb82ddfbeabb16af688254f610c5137ad8bda14",
+   "state.raw": "259ddbc1111205b576b58695d052e2ed032761ab9532c4868527c3fb28279969",
+   "gate.raw": "5ebcfdb12137574aed9916d7e71131dd365178f9bfab6e302990266f49a90600",
+   "k_act.raw": "d0a0cdcfec7c4b193aceeb8735de3d3ac9450e9face43f23089ac6b8bd0e31e2",
+   "q.raw": "9ed764ba5178f642f98092dac0f2606bbeee55279eec4c7d11b9e17e9009d0c5",
+   "r.raw": "87cf8bb967eb6bea46a584eb725b52f7dbba97e5660bf481f9e13f00be255c2e",
+   "rel_bias.raw": "452488be464eeef45a7fda4cf65bcb8da4f15b3cdd4dd4f7bce44da287054e96",
+   "rows.raw": "d02622f2b775f85a80230782ada4812d9351a0ae3e1c1474a372800dd78e6ef5",
+   "sink.raw": "660e1e264b2796a68a37a2c466e558e937ff4efdcff6bd6d50120832d9b0e18f",
+   "spans.raw": "b43ed5e81efb0316b96915d3380147ec51a73aa2bdeac0e3ac8a95893436ce27",
+   "v_act.raw": "3adbc531004713130253517bf6139f2cd224ec40c3f4cd7573f6b3b52e103eb6",
+   "_state_bytes": 262144
+  }
+ }
+}

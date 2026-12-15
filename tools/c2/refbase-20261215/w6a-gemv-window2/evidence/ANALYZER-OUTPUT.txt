@@ -1,0 +1,45 @@
+== W6-A gemv-fusion window v2 2026-12-15 — analyzer output (pre-registered rule) ==
+equivalence gate: GATE_PASS  recheck={'G1a': True, 'G1b': True, 'G2a': True, 'G2b': True}
+G1b descriptive (NOT blocking): median decode_s A=2.682 B=2.721 ratio=1.0147  [n=2/arm at ~102-tok context; descriptive only, not a blocking gate (no noise-floor estimate for this instrument)]
+
+pairs table (decision metric rT = decode_time_sum(B)/decode_time_sum(A);
+secondary rS = agg_tok_s(B)/agg_tok_s(A); text_sha_diff = 33k forensics, NOT a gate):
+  cyc  phase       A_dsum_s  B_dsum_s    rT      A_agg   B_agg     rS    status  text_diff
+    2  measure        24.78     24.54  0.9906  164.68  166.25  1.0095  ok        True
+    3  measure        24.96     24.51  0.9817  163.44  166.49  1.0186  ok        False
+    4  measure        24.75     25.08  1.0135  164.85  162.66  0.9867  ok        True
+    5  measure        24.96     24.55  0.9834  163.46  166.22  1.0169  ok        False
+    6  measure        25.19     24.51  0.9730  161.94  166.43  1.0277  ok        True
+    7  measure        24.92     24.86  0.9977  163.75  164.14  1.0024  ok        True
+    8  measure        24.68     24.87  1.0077  165.33  164.07  0.9924  ok        True
+    9  measure        24.94     25.03  1.0034  163.57  163.01  0.9966  ok        True
+   10  measure        24.91     24.52  0.9842  163.76  166.38  1.0160  ok        True
+   11  measure        24.95     24.48  0.9809  163.50  166.69  1.0195  ok        True
+   12  measure        24.73     24.35  0.9846  165.00  167.58  1.0156  ok        True
+   13  measure        24.74     24.57  0.9932  164.90  166.04  1.0069  ok        True
+   14  measure        24.62     24.74  1.0048  165.71  164.93  0.9953  ok        True
+   15  measure        25.13     24.62  0.9799  162.36  165.70  1.0206  ok        True
+   16  measure        25.00     24.30  0.9720  163.17  167.88  1.0289  ok        True
+   17  measure        25.33     25.01  0.9871  161.05  163.17  1.0131  ok        True
+   18  missing         --        --      --      --      --      --    incomplete None
+   19  missing         --        --      --      --      --      --    incomplete None
+   20  missing         --        --      --      --      --      --    incomplete None
+   21  missing         --        --      --      --      --      --    incomplete None
+   22  missing         --        --      --      --      --      --    incomplete None
+   23  missing         --        --      --      --      --      --    incomplete None
+   24  missing         --        --      --      --      --      --    incomplete None
+   25  missing         --        --      --      --      --      --    incomplete None
+   26  missing         --        --      --      --      --      --    incomplete None
+   27  missing         --        --      --      --      --      --    incomplete None
+   28  missing         --        --      --      --      --      --    incomplete None
+   29  missing         --        --      --      --      --      --    incomplete None
+   30  missing         --        --      --      --      --      --    incomplete None
+   31  missing         --        --      --      --      --      --    incomplete None
+   32  missing         --        --      --      --      --      --    incomplete None
+   33  missing         --        --      --      --      --      --    incomplete None
+
+falsifiers: card_fault_runs=[]  drift=0.0080 (early med 24.87, late med 25.07)  x33k_text_diff_pairs=[2, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]  counts={'measured_complete': 16, 'extension_present': 0, 'extension_complete': 0}
+
+FINAL VERDICT: PASS — median(rT)=0.9858, count(rT<1)=12/16 (P(X>=12|Bin(16,1/2))=0.0384) — bar met: median<=0.995 and 12/16 favour B
+[bar: PASS iff median(rT)<=0.995 & count(rT<1)>=12/16 (pooled 32: >=24/32);
+      10-11/16 with median pass -> extend to 32; 33k text equality is NOT a gate]
