@@ -1,0 +1,33 @@
+== W9-A combined-candidate window under the PRODUCTION deck 2026-12-15 — analyzer output (pre-registered rule) ==
+equivalence gate: GATE_PASS  recheck={'G1a': True, 'G1b': True, 'G2a': True, 'G2b': True}  proceed=True mode=full
+mapping: P suite GATE_PASS at draft_depth 2
+G1b descriptive (NOT blocking): median decode_s A=2.002 B=1.989 ratio=0.9935  [n=2/arm at ~102-tok context under draft_depth 2; descriptive only, not a blocking gate (no noise-floor estimate for this instrument)]
+acceptance (measured schema-1 counters, draft_depth 2): acc_agg A=0.0000 (0/32512)  B=0.0000 (0/32512)  ACC_OK=True (tolerance 0.02)
+
+pairs table (decision metric rT = decode_time_sum(B)/decode_time_sum(A);
+secondary rS = agg_tok_s(B)/agg_tok_s(A); acc = accepted/proposed per slot;
+text_sha_diff = 33k forensics, NOT a gate):
+  cyc  phase       A_dsum_s  B_dsum_s    rT      A_agg   B_agg     rS    status  text_diff  A_acc        B_acc
+    2  measure        25.71     24.82  0.9655  158.71  164.38  1.0358  ok        True       0/2032       0/2032      
+    3  measure        25.68     25.07  0.9761  158.87  162.77  1.0245  ok        True       0/2032       0/2032      
+    4  measure        25.65     24.88  0.9701  159.06  163.96  1.0308  ok        True       0/2032       0/2032      
+    5  measure        25.26     25.23  0.9988  161.52  161.71  1.0012  ok        True       0/2032       0/2032      
+    6  measure        25.68     25.11  0.9779  158.88  162.47  1.0226  ok        True       0/2032       0/2032      
+    7  measure        25.38     25.01  0.9855  160.76  163.12  1.0147  ok        True       0/2032       0/2032      
+    8  measure        25.62     24.99  0.9754  159.26  163.28  1.0252  ok        True       0/2032       0/2032      
+    9  measure        25.23     25.52  1.0118  161.74  159.85  0.9883  ok        True       0/2032       0/2032      
+   10  measure        25.10     25.06  0.9985  162.58  162.82  1.0015  ok        True       0/2032       0/2032      
+   11  measure        25.07     25.02  0.9981  162.76  163.07  1.0019  ok        True       0/2032       0/2032      
+   12  measure        25.02     24.86  0.9937  163.06  164.09  1.0063  ok        False      0/2032       0/2032      
+   13  measure        25.09     25.36  1.0110  162.64  160.89  0.9892  ok        True       0/2032       0/2032      
+   14  measure        25.25     25.08  0.9931  161.56  162.68  1.0069  ok        True       0/2032       0/2032      
+   15  measure        24.94     24.71  0.9907  163.59  165.14  1.0095  ok        False      0/2032       0/2032      
+   16  measure        25.30     24.94  0.9858  161.25  163.56  1.0143  ok        True       0/2032       0/2032      
+   17  measure        25.44     25.20  0.9904  160.36  161.90  1.0096  ok        True       0/2032       0/2032      
+
+falsifiers: card_fault_runs=[]  drift=0.0151 (early med 25.67, late med 25.28)  x33k_text_diff_pairs=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 16, 17]  counts={'measured_complete': 16}
+
+FINAL VERDICT: PASS — median(rT)=0.9906, count(rT<1)=14/16 (P(X>=12|Bin(16,1/2))=0.0384) — bar met: median<=0.995 and 14/16 favour B and ACC_OK (acc_agg B 0.0000 >= A 0.0000 - 0.02)
+[bar: PASS iff median(rT)<=0.995 & count(rT<1)>=12/16 & ACC_OK (acc_agg B >= A - 0.02);
+      median pass but any clause unmet -> REPORT-ONLY (PLAN §3); median>0.995 -> FAIL;
+      gate proceeds per frozen FB-3 mapping (mode full); 33k text equality is NOT a gate]
