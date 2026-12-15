@@ -23,6 +23,48 @@
    "registered_cost_min": 10,
    "gated": true,
    "note": "",
+   "registered_by": "tools/c2/refbase-20261215/w7c-porta-l12b/L2-PREREG-DRAFT.md",
+   "registered_groups": [
+    "plain_qa",
+    "tool_call"
+   ],
+   "c1_noise_floor": {
+    "depths": "102",
+    "status": "pending_measurement",
+    "floor_source": "none on this program generation \u2014 draft \u00a78 item 2: \"No A-vs-A noise floor has been recorded for the KL instrument on *this* program generation\"; the 0.0 on record is the chat package's (23 \u00a7\"What is missing\")",
+    "rule": "record the boolean and PENDING_MEASUREMENT; the sigma distance is null until a paired capture exists \u2014 an unmeasured floor is never treated as 0.0",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "scoring_state": "scorable",
+   "registered_budget_a3": "0.00304 (C2, applicable \u2014 the depth the band was measured at)",
+   "scoring_reason_a3": "the band was measured at this epoch, so the cell is scoreable end to end",
+   "c3": {
+    "role": "parallel",
+    "depths": "102",
+    "rule": "every arm's generations are fingerprinted and the fingerprint is part of the cell record next to the KL and C1 (a PASS with no C3 is a C3_MISSING cell, not a pass)",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "l1_summary_correction": "L1 for arm A is rel_l2(model, emulator) per graded slot \u2014 rel_l2_acc for the 13 tile arms and rel_l2_out for the 2 merge arms, mean 1.061550e-08 \u2026 max 6.101212e-08 over the 15 graded rows, i.e. 5.97 to 6.63 orders of magnitude inside the registered mean_max 4.5e-2, not \"3\u20136\". The registered quantity is rel L2(out_fp8, out_f16); the fp8-vs-f16 equivalence at L1.1 is **byte equality by fixture construction** (f16[i] == decode(fp8[i]); the record's tolerance.byte_gate: \"exact equality between the fp8 and f16 arms (L1.1)\"), and the six paired work dirs (d1, d2, d2b, d3, r1, m1) do carry byte-identical rel_l2 blocks for their fp8 and f16 arms while the three -fp8-mut mutation controls differ from their own fp8 rows as designed. So L1 grades the oracle and the emulator against each other; it says nothing measurable about what e4m3 does to the next-token distribution, and that is exactly the gap L2 exists to close",
+   "exactness_gates": [
+    {
+     "gate": "E2",
+     "package": "porta_f16_ref9700",
+     "depth": 102,
+     "comparison": "arm B (the pristine f16 reference): capture-patched tmp_ref_ref logits vs unpatched tmp_ref_ref logits, same prompt set",
+     "bar": "byte equality (as E1)",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (kl_build.sh's identity enforcement)"
+    },
+    {
+     "gate": "E1",
+     "package": "porta_fp8_impl",
+     "depth": 102,
+     "comparison": "arm A (the fp8 KV candidate): capture-patched tmp_ref logits vs unpatched tmp_ref logits, same prompt set",
+     "bar": "byte equality: rel_l2(patched, unpatched) == 0.0, max_abs_delta_logit == 0.0, identical rows/vocab, top-1 agreement 100 %",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (both arms must carry an identical capture patch, \"or the comparison measures the patch\")"
+    }
+   ],
    "groups": [
     {
      "group": "plain_qa",
@@ -65,6 +107,39 @@
    "registered_cost_min": 1,
    "gated": true,
    "note": "",
+   "registered_by": "tools/c2/refbase-20261215/w7c-porta-l12b/L2-PREREG-DRAFT.md",
+   "registered_groups": [
+    "plain_qa",
+    "tool_call"
+   ],
+   "c1_noise_floor": {
+    "depths": "4090, 4096, 4097, 4100",
+    "status": "pending_measurement",
+    "floor_source": "byte-space A-vs-A exists (w6b: P(two runs agree) \u2248 4.8 % at 32k; promptset.a0c2d09a 40 gen / 1 distinct, promptset.854354a3 63 gen / 3 distinct); the KL-space floor does not exist at these depths",
+    "rule": "C1 is byte-only here, so the boolean is the measurement and the KL distribution stays pending; the byte repertoire is still reported per channel (F3)",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "scoring_state": "scorable_c1_only",
+   "registered_budget_a3": "none applicable \u2014 C2 is a KL band and this cell registers byte compare only",
+   "scoring_reason_a3": "the cell has never been scored on C2; its verdict comes from C1/C3, so the missing KL budget blocks nothing",
+   "c3": {
+    "role": "parallel",
+    "depths": "4090, 4096, 4097, 4100",
+    "rule": "the byte cell's whole instrument is the output set, so its fingerprint is its measurement, and the 4-depth scan is exactly where a repertoire change is visible",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "l1_summary_correction": "L1 for arm A is rel_l2(model, emulator) per graded slot \u2014 rel_l2_acc for the 13 tile arms and rel_l2_out for the 2 merge arms, mean 1.061550e-08 \u2026 max 6.101212e-08 over the 15 graded rows, i.e. 5.97 to 6.63 orders of magnitude inside the registered mean_max 4.5e-2, not \"3\u20136\". The registered quantity is rel L2(out_fp8, out_f16); the fp8-vs-f16 equivalence at L1.1 is **byte equality by fixture construction** (f16[i] == decode(fp8[i]); the record's tolerance.byte_gate: \"exact equality between the fp8 and f16 arms (L1.1)\"), and the six paired work dirs (d1, d2, d2b, d3, r1, m1) do carry byte-identical rel_l2 blocks for their fp8 and f16 arms while the three -fp8-mut mutation controls differ from their own fp8 rows as designed. So L1 grades the oracle and the emulator against each other; it says nothing measurable about what e4m3 does to the next-token distribution, and that is exactly the gap L2 exists to close",
+   "exactness_gates": [
+    {
+     "gate": "E1",
+     "package": "porta_fp8_impl",
+     "depth": 102,
+     "comparison": "arm A (the fp8 KV candidate): capture-patched tmp_ref logits vs unpatched tmp_ref logits, same prompt set",
+     "bar": "byte equality: rel_l2(patched, unpatched) == 0.0, max_abs_delta_logit == 0.0, identical rows/vocab, top-1 agreement 100 %",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (both arms must carry an identical capture patch, \"or the comparison measures the patch\")"
+    }
+   ],
    "groups": [
     {
      "group": "plain_qa",
@@ -105,6 +180,47 @@
    "registered_cost_min": 10,
    "gated": true,
    "note": "",
+   "registered_by": "tools/c2/refbase-20261215/w7c-porta-l12b/L2-PREREG-DRAFT.md",
+   "registered_groups": [
+    "plain_qa",
+    "tool_call"
+   ],
+   "c1_noise_floor": {
+    "depths": "8183",
+    "status": "pending_measurement",
+    "floor_source": "none (23 \u00a7\"Measured floor (2)\": at 8,183 every A-vs-A pair diverges)",
+    "rule": "the sigma distance is null; \u00a77 already refuses a verdict at this depth and A3 now registers why",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "scoring_state": "blocked_no_budget",
+   "registered_budget_a3": "none \u2014 REFUSED_OUT_OF_RANGE",
+   "scoring_reason_a3": "the only registered band is a 512-token-epoch measurement and \u00a77 rule 4 forbids rescaling it; a \u22658192 budget needs an A-vs-A floor at that depth (draft \u00a78 item 2), which needs a card",
+   "c3": {
+    "role": "prerequisite",
+    "depths": "8183",
+    "rule": "the cell may not be bought until a C3 fingerprint exists for the arm pair at a shallower registered cell (--c3-prereq FILE supplies it); a missing prerequisite is a reason, not a pass",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "exactness_gates": [
+    {
+     "gate": "E2",
+     "package": "porta_f16_ref9700",
+     "depth": 102,
+     "comparison": "arm B (the pristine f16 reference): capture-patched tmp_ref_ref logits vs unpatched tmp_ref_ref logits, same prompt set",
+     "bar": "byte equality (as E1)",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (kl_build.sh's identity enforcement)"
+    },
+    {
+     "gate": "E1",
+     "package": "porta_fp8_impl",
+     "depth": 102,
+     "comparison": "arm A (the fp8 KV candidate): capture-patched tmp_ref logits vs unpatched tmp_ref logits, same prompt set",
+     "bar": "byte equality: rel_l2(patched, unpatched) == 0.0, max_abs_delta_logit == 0.0, identical rows/vocab, top-1 agreement 100 %",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (both arms must carry an identical capture patch, \"or the comparison measures the patch\")"
+    }
+   ],
    "groups": [
     {
      "group": "plain_qa",
@@ -145,6 +261,47 @@
    "registered_cost_min": 10,
    "gated": true,
    "note": "",
+   "registered_by": "tools/c2/refbase-20261215/w7c-porta-l12b/L2-PREREG-DRAFT.md",
+   "registered_groups": [
+    "plain_qa",
+    "tool_call"
+   ],
+   "c1_noise_floor": {
+    "depths": "15990",
+    "status": "pending_measurement",
+    "floor_source": "none (all three pairs diverge at 15,990)",
+    "rule": "as L2.3",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "scoring_state": "blocked_no_budget",
+   "registered_budget_a3": "none \u2014 REFUSED_OUT_OF_RANGE",
+   "scoring_reason_a3": "as L2.3",
+   "c3": {
+    "role": "prerequisite",
+    "depths": "15990",
+    "rule": "as L2.3",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "exactness_gates": [
+    {
+     "gate": "E2",
+     "package": "porta_f16_ref9700",
+     "depth": 102,
+     "comparison": "arm B (the pristine f16 reference): capture-patched tmp_ref_ref logits vs unpatched tmp_ref_ref logits, same prompt set",
+     "bar": "byte equality (as E1)",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (kl_build.sh's identity enforcement)"
+    },
+    {
+     "gate": "E1",
+     "package": "porta_fp8_impl",
+     "depth": 102,
+     "comparison": "arm A (the fp8 KV candidate): capture-patched tmp_ref logits vs unpatched tmp_ref logits, same prompt set",
+     "bar": "byte equality: rel_l2(patched, unpatched) == 0.0, max_abs_delta_logit == 0.0, identical rows/vocab, top-1 agreement 100 %",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (both arms must carry an identical capture patch, \"or the comparison measures the patch\")"
+    }
+   ],
    "groups": [
     {
      "group": "plain_qa",
@@ -185,6 +342,47 @@
    "registered_cost_min": 10,
    "gated": true,
    "note": "",
+   "registered_by": "tools/c2/refbase-20261215/w7c-porta-l12b/L2-PREREG-DRAFT.md",
+   "registered_groups": [
+    "plain_qa",
+    "tool_call"
+   ],
+   "c1_noise_floor": {
+    "depths": "31996",
+    "status": "pending_measurement",
+    "floor_source": "none (9/10 pairs diverge at 31,996)",
+    "rule": "as L2.3",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "scoring_state": "blocked_no_budget",
+   "registered_budget_a3": "none \u2014 REFUSED_OUT_OF_RANGE",
+   "scoring_reason_a3": "as L2.3 (and the cell's own instrument is missing for the r9700 layout \u2014 that answer outranks this one)",
+   "c3": {
+    "role": "prerequisite",
+    "depths": "31996",
+    "rule": "as L2.3",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "exactness_gates": [
+    {
+     "gate": "E2",
+     "package": "porta_f16_ref9700",
+     "depth": 102,
+     "comparison": "arm B (the pristine f16 reference): capture-patched tmp_ref_ref logits vs unpatched tmp_ref_ref logits, same prompt set",
+     "bar": "byte equality (as E1)",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (kl_build.sh's identity enforcement)"
+    },
+    {
+     "gate": "E1",
+     "package": "porta_fp8_impl",
+     "depth": 102,
+     "comparison": "arm A (the fp8 KV candidate): capture-patched tmp_ref logits vs unpatched tmp_ref logits, same prompt set",
+     "bar": "byte equality: rel_l2(patched, unpatched) == 0.0, max_abs_delta_logit == 0.0, identical rows/vocab, top-1 agreement 100 %",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (both arms must carry an identical capture patch, \"or the comparison measures the patch\")"
+    }
+   ],
    "groups": [
     {
      "group": "plain_qa",
@@ -225,6 +423,47 @@
    "registered_cost_min": 10,
    "gated": false,
    "note": "reported as diagnostic, not as a gate",
+   "registered_by": "tools/c2/refbase-20261215/w7c-porta-l12b/L2-PREREG-DRAFT.md",
+   "registered_groups": [
+    "plain_qa",
+    "tool_call"
+   ],
+   "c1_noise_floor": {
+    "depths": "179996",
+    "status": "pending_measurement",
+    "floor_source": "none; the one no-flip case is a single pair, not a distribution",
+    "rule": "as L2.3, and the cell is diagnostic-only anyway (\u00a73)",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "scoring_state": "diagnostic_only",
+   "registered_budget_a3": "none \u2014 REFUSED_OUT_OF_RANGE",
+   "scoring_reason_a3": "the draft already registers L2.6 as a window diagnostic, not a gate; with no budget it stays a diagnostic that reports and never passes",
+   "c3": {
+    "role": "prerequisite",
+    "depths": "179996",
+    "rule": "as L2.3 (the cell itself stays diagnostic-only)",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "exactness_gates": [
+    {
+     "gate": "E2",
+     "package": "porta_f16_ref9700",
+     "depth": 102,
+     "comparison": "arm B (the pristine f16 reference): capture-patched tmp_ref_ref logits vs unpatched tmp_ref_ref logits, same prompt set",
+     "bar": "byte equality (as E1)",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (kl_build.sh's identity enforcement)"
+    },
+    {
+     "gate": "E1",
+     "package": "porta_fp8_impl",
+     "depth": 102,
+     "comparison": "arm A (the fp8 KV candidate): capture-patched tmp_ref logits vs unpatched tmp_ref logits, same prompt set",
+     "bar": "byte equality: rel_l2(patched, unpatched) == 0.0, max_abs_delta_logit == 0.0, identical rows/vocab, top-1 agreement 100 %",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (both arms must carry an identical capture patch, \"or the comparison measures the patch\")"
+    }
+   ],
    "groups": [
     {
      "group": "plain_qa",
@@ -245,6 +484,98 @@
      "reason": "CORPUS_BLOCKED: the tool_call corpora hold at most 1099 tokens and the cell registers depth 179996; a prompt shorter than the depth cannot fill the window (amendment \u00a78 A-2)"
     }
    ]
+  },
+  {
+   "id": "L2.7",
+   "depths": [
+    102
+   ],
+   "regime": "< one epoch \u2192 byte-equality stands (W9-B A4 input-class canary)",
+   "instrument_text": "token/KL capture and byte compare; C1 required; C3 fingerprint",
+   "instruments": [
+    "kl",
+    "byte"
+   ],
+   "replicate_text": "3 corpora \u00d7 2 seeds",
+   "reps": {
+    "A": 2,
+    "B": 2
+   },
+   "cost_text": "~6 card-min (3 groups \u00d7 2 seeds \u00d7 2 arms at 102)",
+   "registered_cost_min": 6,
+   "gated": true,
+   "note": "",
+   "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md",
+   "registered_groups": [
+    "code",
+    "prose",
+    "tool_call"
+   ],
+   "c1_noise_floor": {
+    "depths": "102",
+    "status": "pending_measurement",
+    "floor_source": "none yet \u2014 the new A4 cell is the cheapest place to *produce* one: two seeds per arm per corpus, and the first arm-A-vs-arm-A and arm-B-vs-B pairs recorded in records/c1-floors.json",
+    "rule": "the A4 cell is the floor's intended source: its 2-seed captures are the first A-vs-A pairs its depths will ever have",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "scoring_state": "scorable",
+   "registered_budget_a3": "0.00304 (C2, applicable)",
+   "scoring_reason_a3": "the A4 canary cell sits at the epoch the band was measured at, which is why the canary is placed there",
+   "c3": {
+    "role": "parallel",
+    "depths": "102",
+    "rule": "the A4 canary's registered scoring pair is \"the same KL + C3 fingerprint\", so C3 is required on every one of its three groups",
+    "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md"
+   },
+   "exactness_gates": [
+    {
+     "gate": "E2",
+     "package": "porta_f16_ref9700",
+     "depth": 102,
+     "comparison": "arm B (the pristine f16 reference): capture-patched tmp_ref_ref logits vs unpatched tmp_ref_ref logits, same prompt set",
+     "bar": "byte equality (as E1)",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (kl_build.sh's identity enforcement)"
+    },
+    {
+     "gate": "E1",
+     "package": "porta_fp8_impl",
+     "depth": 102,
+     "comparison": "arm A (the fp8 KV candidate): capture-patched tmp_ref logits vs unpatched tmp_ref logits, same prompt set",
+     "bar": "byte equality: rel_l2(patched, unpatched) == 0.0, max_abs_delta_logit == 0.0, identical rows/vocab, top-1 agreement 100 %",
+     "status": "unrun",
+     "source": "w9b A6 + draft \u00a74 (both arms must carry an identical capture patch, \"or the comparison measures the patch\")"
+    }
+   ],
+   "groups": [
+    {
+     "group": "code",
+     "status": "run",
+     "corpus": "tools/c2/refbase-20261215/w10b-l2-fixes/corpora/code.json",
+     "corpus_sha256": "50802259dcae8b618f58b304d3ea1b963b3cca6527b88f6c8ae778103d295323",
+     "corpus_verify": "verified",
+     "corpus_tokens": 997,
+     "reason": "tools/c2/refbase-20261215/w10b-l2-fixes/corpora/code.json (997 tokens) fills depth 102"
+    },
+    {
+     "group": "prose",
+     "status": "run",
+     "corpus": "tools/c2/refbase-20261215/w10b-l2-fixes/corpora/prose.json",
+     "corpus_sha256": "e3333a679821a1a2ef4876fe929a173426f0c587fc885e039f785d5ed89cc7f8",
+     "corpus_verify": "verified",
+     "corpus_tokens": 812,
+     "reason": "tools/c2/refbase-20261215/w10b-l2-fixes/corpora/prose.json (812 tokens) fills depth 102"
+    },
+    {
+     "group": "tool_call",
+     "status": "run",
+     "corpus": "tools/c2/refbase-20261215/w9c-canary-l2/corpora/tool_call.json",
+     "corpus_sha256": "bccfa574e67219b49bb65ca37df2d099a85f9b220069d3248e69e4aaf6a93d0c",
+     "corpus_verify": "verified",
+     "corpus_tokens": 1099,
+     "reason": "tools/c2/refbase-20261215/w9c-canary-l2/corpora/tool_call.json (1099 tokens) fills depth 102"
+    }
+   ]
   }
  ],
  "amendment": {
@@ -254,8 +585,213 @@
   "paper": "https://arxiv.org/abs/2612.19731"
  },
  "amendment_sha256": "a27a62ab050d6e2c8c30a73910eb03da75f25caa3d6204c0f1775adcb181c510",
+ "amendment_a2a6": {
+  "source": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md",
+  "sha256": "466d4cb949e013df3a937fee8f5df492ed3f1cab12792db52ea06a7f32174748",
+  "status": "parsed",
+  "rules": {
+   "R6": "(A2) \u2014 C1 is a distribution, not a boolean.",
+   "R7": "(A3) \u2014 a cell with no applicable budget cannot be scored.",
+   "R8": "(A5) \u2014 C3 is a registered measurement, not an offer.",
+   "R9": "(A6) \u2014 instrument exactness precedes KL.",
+   "R10": "(A7) \u2014 a number names its operands."
+  },
+  "amends": [
+   "w7c-porta-l12b/L2-PREREG-DRAFT.md`",
+   "`w9c-canary-l2/L2-PREREG-AMENDMENT-canary.md"
+  ]
+ },
+ "amendment_a2a6_sha256": "466d4cb949e013df3a937fee8f5df492ed3f1cab12792db52ea06a7f32174748",
+ "l1_summary": {
+  "rule": "R10 (A7) \u2014 a quoted rel_l2 names both operands and its basis; this block is regenerated from the record its own file names, never edited",
+  "source": "tools/c2/refbase-20261215/w7c-porta-l12b/records/oracle-results-all-arms.json",
+  "source_sha256": "01211f834e770fee00e7c564cb29955a271305a775db320da5243f59bc8821ef",
+  "registered_quantity": "rel L2(out_fp8, out_f16) \u2014 mean \u2264 0.045, single \u2264 0.07",
+  "registered_tolerance": {
+   "source": "w4c-porta-l1/REPORT.md S5 'Tolerance recommendation (pre-registration, task item 1 second half)', restated in w5c-porta-l1b/READER-L1.md S3",
+   "quote": "> **rel L2(out_fp8, out_f16): mean over \u2265 40 trials \u2264 4.5e-2, and any single measurement",
+   "mean_max": 0.045,
+   "single_max": 0.07,
+   "byte_gate": "exact equality between the fp8 and f16 arms (L1.1)",
+   "scope_note": "registered for rel L2(out_fp8, out_f16). W7-C applies the same numbers to rel L2(analytic, emulator) per output vector, which is the metric family it names; that reuse is recorded in REPORT.md as a first extension of the registration, not a re-registration.",
+   "w4c_results_sha256": "452714d15e907ce4f8afa878a7564a7050559e30ebbc6f8c229732ad1e1173de",
+   "w4c_report_sha256": "b9d052f0ba16931ae4601f49b0ac7518f1eb253f13006a9e66bc2bcb3934bfeb",
+   "w4c_measured": {
+    "task": "W4-C Port A L1.1 fp8 e4m3 KV round-trip oracle",
+    "date": "2026-12-15",
+    "work_dir": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w4c-porta-l1/oracle",
+    "seed": 20261215,
+    "encoder_source": "/home/user/projects/loom-optimized/tools/c2/apu-l1-harness-20261206/work/gen_inputs.py::fp8_e4m3_encode_rne/fp8_e4m3_decode (measured-vs-device record, apu-l1-harness-20261206)",
+    "conversion_pair_under_test": "writer vector.extf f16->f32 + vector.fptrunc f32->e4m3; reader vector.extf e4m3->f16 (w2d port-a.diff)",
+    "group1_all_e4m3_codes": {
+     "positive_finite_codes_checked": 127,
+     "positive_codes_mismatched": [],
+     "negative_nonzero_codes_checked": 126,
+     "negative_codes_mismatched": [],
+     "max_abs_err": 0.0,
+     "max_rel_err": 0.0,
+     "note_minus_zero": "-0 (0x80) encodes to +0 in the harness model (hardware keeps the sign); affects only the value -0.0, never a nonzero KV value"
+    },
+    "group2_all_f16_upto_448": {
+     "values_checked_within_range": 48642,
+     "values_above_448_saturating": 14846,
+     "above_448_all_saturate_to_0x7E": true,
+     "max_abs_err": 16.0,
+     "max_rel_err_normal_range": 0.058823529411764705,
+     "achievable_theory_max_rel": 0.058823529411764705,
+     "rne_machine_epsilon_rel": 0.0625,
+     "mean_rel_err_nonzero": 0.25287446922012136,
+     "worst_normal_value": 0.0166015625,
+     "worst_normal_decoded": 0.015625,
+     "odd_mantissa_ties_all_even": true,
+     "odd_mantissa_ties_sampled": [
+      {
+       "x": 0.0185546875,
+       "code": 10,
+       "decoded": 0.01953125
+      },
+      {
+       "x": 0.0224609375,
+       "code": 12,
+       "decoded": 0.0234375
+      },
+      {
+       "x": 0.0263671875,
+       "code": 14,
+       "decoded": 0.02734375
+      }
+     ]
+    },
+    "group3_model_distributions": {
+     "K_norm_clipped_22.627": {
+      "values": 40960,
+      "max_abs_err": 0.125,
+      "max_rel_err": 1.0,
+      "max_rel_err_normal_range": 0.058823529411764705,
+      "mean_rel_err": 0.024072880807841614
+     },
+     "V_unit_RMS": {
+      "values": 40960,
+      "max_abs_err": 0.015625,
+      "max_rel_err": 1.0,
+      "max_rel_err_normal_range": 0.058823529411764705,
+      "mean_rel_err": 0.04071385950049149
+     }
+    },
+    "group4_attention_output": {
+     "rel_l2_tile_64keys": {
+      "mean": 0.03694456674416906,
+      "median": 0.035966813057312225,
+      "p99": 0.057271879726784235,
+      "max": 0.06552270399098578,
+      "n": 320
+     },
+     "rel_l2_window_1024keys": {
+      "mean": 0.03796891044633622,
+      "median": 0.03770644876429757,
+      "p99": 0.05124552659333411,
+      "max": 0.06127136631213263,
+      "n": 320
+     },
+     "rel_l2_matched_precondition_1024keys": {
+      "mean": 0.03833321314969309,
+      "median": 0.037956728123867675,
+      "p99": 0.04988667943264971,
+      "max": 0.05484708370771272,
+      "n": 320,
+      "FP8_RESULTS_precedent_mean": 0.0393
+     },
+     "rel_l2_K_only_1024keys": {
+      "mean": 0.027111059031257444,
+      "median": 0.026426359032794527,
+      "p99": 0.04090417762806878,
+      "max": 0.05386422111217365,
+      "n": 320
+     },
+     "rel_l2_V_only_1024keys": {
+      "mean": 0.026555250827680222,
+      "median": 0.02633140666972743,
+      "p99": 0.032242560774933024,
+      "max": 0.03413492157001737,
+      "n": 320
+     }
+    }
+   },
+   "arithmetic_bound": "1/17 = 5.882% relative per rounded e4m3 value (W4-C S5)"
+  },
+  "measured_quantity": "rel_l2(model, emulator) per graded slot \u2014 13 tile rows (rel_l2_acc) and 2 merge rows (rel_l2_out)",
+  "measured": {
+   "rows": 15,
+   "kinds": {
+    "merge": 2,
+    "tile": 13
+   },
+   "rel_l2_acc_mean_min": "1.061550e-08",
+   "rel_l2_max_max": "6.101212e-08",
+   "all_values_6dp": [
+    "1.061550e-08",
+    "1.061552e-08",
+    "1.288339e-08",
+    "1.288923e-08",
+    "1.388381e-08",
+    "1.388672e-08",
+    "4.549145e-08",
+    "4.836437e-08",
+    "6.051173e-08",
+    "6.101212e-08"
+   ],
+   "orders_of_magnitude_inside_mean_max": "5.97 to 6.63"
+  },
+  "fp8_vs_f16": {
+   "basis": "exact equality between the fp8 and f16 arms (L1.1)",
+   "pairs": 6,
+   "pairs_byte_identical": 6,
+   "all_pairs_identical": true,
+   "mutation_controls": 3
+  }
+ },
  "prompt_groups": {
+  "code": [
+   {
+    "corpus": "tools/c2/refbase-20261215/w10b-l2-fixes/corpora/code.json",
+    "sha256": "50802259dcae8b618f58b304d3ea1b963b3cca6527b88f6c8ae778103d295323",
+    "chars": 3072,
+    "est_tokens": 997,
+    "source": "constructed (W10-B): four consecutive 768-character slices of tools/c2/kl-capture-corpus/kl-entropy.txt (corpora/build_code_corpus.py, which refuses if the source's sha is not the pinned one) \u2014 the file is pygments.lexers.pascal, i.e. Python source, which is what the code class needs and is also the corpus W9-C registered as plain_qa's prose stratum",
+    "verify": {
+     "status": "verified",
+     "path": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w10b-l2-fixes/corpora/code.json",
+     "sha256": "50802259dcae8b618f58b304d3ea1b963b3cca6527b88f6c8ae778103d295323",
+     "measured": {
+      "chars": 3072,
+      "bytes": 4200,
+      "basis": "concatenated texts of a json corpus",
+      "est_tokens": 997
+     },
+     "detail": "re-hash matches the registered sha; 3072 chars (concatenated texts of a json corpus) \u2192 997 estimated tokens, both as registered"
+    }
+   }
+  ],
   "plain_qa": [
+   {
+    "corpus": "tools/c2/kl-capture-corpus/kl-entropy.txt",
+    "sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3",
+    "chars": 567210,
+    "est_tokens": 184000,
+    "source": "pinned as `PINNED[\"corpus.kl-entropy.txt\"]` (draft \u00a73 corpus; 23 \u00a7Correction 2026-12-10) \u2014 the long-context stratum of the same group",
+    "verify": {
+     "status": "verified",
+     "path": "/home/user/projects/loom-optimized/tools/c2/kl-capture-corpus/kl-entropy.txt",
+     "sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3",
+     "measured": {
+      "chars": 567210,
+      "bytes": 567210,
+      "basis": "file size in bytes (a plain corpus file is its own text)",
+      "est_tokens": 184000
+     },
+     "detail": "re-hash matches the registered sha; 567210 chars (file size in bytes (a plain corpus file is its own text)) \u2192 184000 estimated tokens, both as registered"
+    }
+   },
    {
     "corpus": "tools/c2/refbase-20261215/w9c-canary-l2/corpora/plain_qa.json",
     "sha256": "63dec7381cd646da7f55dd00c80e527efa08305e9cbde2f87329692bb1cdfc0e",
@@ -274,24 +810,26 @@
      },
      "detail": "re-hash matches the registered sha; 2576 chars (concatenated texts of a json corpus) \u2192 836 estimated tokens, both as registered"
     }
-   },
+   }
+  ],
+  "prose": [
    {
-    "corpus": "tools/c2/kl-capture-corpus/kl-entropy.txt",
-    "sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3",
-    "chars": 567210,
-    "est_tokens": 184000,
-    "source": "pinned as `PINNED[\"corpus.kl-entropy.txt\"]` (draft \u00a73 corpus; 23 \u00a7Correction 2026-12-10) \u2014 the long-context stratum of the same group",
+    "corpus": "tools/c2/refbase-20261215/w10b-l2-fixes/corpora/prose.json",
+    "sha256": "e3333a679821a1a2ef4876fe929a173426f0c587fc885e039f785d5ed89cc7f8",
+    "chars": 2503,
+    "est_tokens": 812,
+    "source": "constructed (W10-B): four authored passages, literal text, no RNG, ASCII-only (so byte count and character count agree and the registered size does not depend on the basis); the paper's prose strata are WikiText-2/PG-19 and no WikiText slice is hashed here",
     "verify": {
      "status": "verified",
-     "path": "/home/user/projects/loom-optimized/tools/c2/kl-capture-corpus/kl-entropy.txt",
-     "sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3",
+     "path": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w10b-l2-fixes/corpora/prose.json",
+     "sha256": "e3333a679821a1a2ef4876fe929a173426f0c587fc885e039f785d5ed89cc7f8",
      "measured": {
-      "chars": 567210,
-      "bytes": 567210,
-      "basis": "file size in bytes (a plain corpus file is its own text)",
-      "est_tokens": 184000
+      "chars": 2503,
+      "bytes": 3707,
+      "basis": "concatenated texts of a json corpus",
+      "est_tokens": 812
      },
-     "detail": "re-hash matches the registered sha; 567210 chars (file size in bytes (a plain corpus file is its own text)) \u2192 184000 estimated tokens, both as registered"
+     "detail": "re-hash matches the registered sha; 2503 chars (concatenated texts of a json corpus) \u2192 812 estimated tokens, both as registered"
     }
    }
   ],
@@ -318,6 +856,18 @@
   ]
  },
  "group_budgets": {
+  "code": [
+   {
+    "metric": "kl_full_mean",
+    "budget": "0.00304",
+    "source": "draft \u00a75 C2 (23 \u00a7Correction 2026-12-10), applied per group \u2014 the band is applicable at L2.7's depth because 102 \u2264 the 512-token epoch it was measured at"
+   },
+   {
+    "metric": "tail set (kl_full_p99, kl_full_max, top-1, top-5, RMS \u0394p, non-finite)",
+    "budget": "reported, no new number",
+    "source": "draft \u00a75 rule 2"
+   }
+  ],
   "plain_qa": [
    {
     "metric": "kl_full_mean",
@@ -326,6 +876,18 @@
    },
    {
     "metric": "tail set (`kl_full_p99`, `kl_full_max`, top-1, top-5, RMS \u0394p, non-finite)",
+    "budget": "reported, no new number",
+    "source": "draft \u00a75 rule 2"
+   }
+  ],
+  "prose": [
+   {
+    "metric": "kl_full_mean",
+    "budget": "0.00304",
+    "source": "draft \u00a75 C2, applied per group"
+   },
+   {
+    "metric": "tail set (kl_full_p99, kl_full_max, top-1, top-5, RMS \u0394p, non-finite)",
     "budget": "reported, no new number",
     "source": "draft \u00a75 rule 2"
    }
@@ -467,6 +1029,35 @@
     "corpus_verify": "verified",
     "corpus_tokens": 1099,
     "reason": "CORPUS_BLOCKED: the tool_call corpora hold at most 1099 tokens and the cell registers depth 179996; a prompt shorter than the depth cannot fill the window (amendment \u00a78 A-2)"
+   }
+  ],
+  "L2.7": [
+   {
+    "group": "code",
+    "status": "run",
+    "corpus": "tools/c2/refbase-20261215/w10b-l2-fixes/corpora/code.json",
+    "corpus_sha256": "50802259dcae8b618f58b304d3ea1b963b3cca6527b88f6c8ae778103d295323",
+    "corpus_verify": "verified",
+    "corpus_tokens": 997,
+    "reason": "tools/c2/refbase-20261215/w10b-l2-fixes/corpora/code.json (997 tokens) fills depth 102"
+   },
+   {
+    "group": "prose",
+    "status": "run",
+    "corpus": "tools/c2/refbase-20261215/w10b-l2-fixes/corpora/prose.json",
+    "corpus_sha256": "e3333a679821a1a2ef4876fe929a173426f0c587fc885e039f785d5ed89cc7f8",
+    "corpus_verify": "verified",
+    "corpus_tokens": 812,
+    "reason": "tools/c2/refbase-20261215/w10b-l2-fixes/corpora/prose.json (812 tokens) fills depth 102"
+   },
+   {
+    "group": "tool_call",
+    "status": "run",
+    "corpus": "tools/c2/refbase-20261215/w9c-canary-l2/corpora/tool_call.json",
+    "corpus_sha256": "bccfa574e67219b49bb65ca37df2d099a85f9b220069d3248e69e4aaf6a93d0c",
+    "corpus_verify": "verified",
+    "corpus_tokens": 1099,
+    "reason": "tools/c2/refbase-20261215/w9c-canary-l2/corpora/tool_call.json (1099 tokens) fills depth 102"
    }
   ]
  }

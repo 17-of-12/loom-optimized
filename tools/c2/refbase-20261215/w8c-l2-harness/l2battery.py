@@ -49,9 +49,24 @@ registration it enforces or (b) a measurement.
     python3 l2battery.py --cell L2.1 --group tool_call --dry-run    # one registered group alone
     python3 l2battery.py --cell L2.1 --group tool_call --execute --url http://HOST:PORT --arm B \
         --tool-call-audit captured_tool_calls.json                   # R5 needs the text, not a sha
-    python3 l2battery.py --execute --cell L2.1 --arm A --url http://HOST:PORT [--model ID]
+    python3 l2battery.py --cell L2.1 --execute --arm A --url http://HOST:PORT [--model ID]
+    python3 l2battery.py --cell L2.1 --execute --arm A --url http://HOST:PORT \
+        [--c1-floor ../w10b-l2-fixes/records/c1-floors.json]      # A2: the depth's A-vs-A floor
+        [--exactness-gate ../w10b-l2-fixes/records/exactness.json] # A6: patched vs unpatched
+        [--c3-prereq records/L2.1-dry-A.json]                          # A5: proof C3 was measured
+    python3 l2battery.py --cell L2.7 --dry-run        # W10-B A4 canary: code + prose + tool_call
     python3 l2battery.py --execute --cell L2.2 --arm A --ssh user@host --port 8402
     python3 l2battery.py --execute --all --url http://HOST:PORT --arm A   # the whole matrix
+
+  5. THE W10-B AMENDMENT   — since W10-B, `../w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md`
+     implements W9-B's actionable items A2–A7 and is parsed the same way (`parse_amendment_a2a6`,
+     cached in cells.json, `--check-cells` refuses an edit that was never regenerated):
+     R6 C1 as an A-vs-A distribution plus a sigma distance (`c1_distribution`, `sigma_distance`,
+     the old boolean kept on as `c1.boolean`), R7 the per-cell scoring state for the depths the
+     0.00304 band refuses (`SCORING_STATE_VERDICTS`), R8 C3 as a registered measurement
+     (`c3_for_cell`), R9 the instrument exactness gate (`exactness_check`), and R10 the rule that
+     a number names its operands — which is what produces the corrected L1 summary
+     (`l1_summary_measurement`, A7).
 
   Everything writes a record into `records/` (JSON, one per cell per arm) and, for executed
   generations, `evidence/` (the raw response bodies, compressed). Records older than
@@ -87,6 +102,10 @@ REFBASE = os.path.abspath(os.path.join(HERE, ".."))             # refbase-202612
 DRAFT = os.path.join(REFBASE, "w7c-porta-l12b", "L2-PREREG-DRAFT.md")
 W9C = os.path.join(REFBASE, "w9c-canary-l2")                    # the per-input amendment's dir
 AMENDMENT = os.path.join(W9C, "L2-PREREG-AMENDMENT-canary.md")
+W10B = os.path.join(REFBASE, "w10b-l2-fixes")                   # the A2–A7 amendment's dir
+AMENDMENT_A2A6 = os.path.join(W10B, "L2-PREREG-AMENDMENT-A2A6.md")
+W7C_L1_RECORD = os.path.join(REFBASE, "w7c-porta-l12b", "records",
+                             "oracle-results-all-arms.json")
 W2D = os.path.join(REFBASE, "w2d-porta-impl")
 RECORDS = os.path.join(HERE, "records")
 EVIDENCE = os.path.join(HERE, "evidence")
@@ -164,6 +183,13 @@ PINNED = {
         "path": os.path.join(REFBASE, "w7c-porta-l12b", "REPORT.md"),
         "sha256": "c6f3f4c219734de0f1b9646287392337c4bb27e450c54f6aeeffd1d9daed5db6",
         "source": "Port A's L1/L2b report, hashed this session"},
+    # W10-B A7 re-derives the L1 summary from the record rather than quoting the report, so the
+    # record is pinned too: a corrected summary whose source moved is a stale claim, not a
+    # re-derived one (the same failure mode as `sha_file:` in lean-kernel/ledger.toml).
+    "w7c-porta-l12b records/oracle-results-all-arms.json": {
+        "path": W7C_L1_RECORD,
+        "sha256": "01211f834e770fee00e7c564cb29955a271305a775db320da5243f59bc8821ef",
+        "source": "W10-B A7: the source of every L1 number the L2 draft summarises"},
     # The published D-A / a0c2d09a… output set lives on the target host, not on NFS: the local
     # checkout has no merged.json. Its hash is therefore quoted-with-source, not self-claimed.
     "promptset.a0c2d09a": {
@@ -453,6 +479,10 @@ TOOLCALL_OK = ('<tool_call>{"name": "get_weather", "arguments": {"city": "Paris"
 SEVERITY = {"PASS": 0, "NOT_MEASURABLE": 0, "DIAGNOSTIC_ONLY": 1, "FAIL": 2, "NOT_RUN": 3,
             "UNINTERPRETABLE": 4, "BLOCKED": 5, "IMPOSSIBLE": 6}
 AMENDMENT_CACHE: dict = {}          # the parsed §4/§6 registration, set by parse_registered_cells
+AMENDMENT_A2A6_CACHE: dict = {}     # W10-B's A2–A7 registration, same contract, same lifetime
+EXACTNESS_CACHE: dict = {}          # the parsed --exactness-gate document (A6/R9), set by
+#                                     load_exactness_gates — a supplied gate is never paraphrased
+AMENDMENT_A2A6_CACHE: dict = {}     # W10-B's A2–A7 registration, same contract, same lifetime
 
 GROUP_RULE_TEXT = (
     "R3b (L2-PREREG-AMENDMENT-canary.md §7, from arXiv:2612.19731): a registered prompt group "
@@ -569,8 +599,13 @@ def render_group_matrix_markdown(tab: dict) -> str:
         cells = {e["group"]: e for e in cell.get("groups") or []}
         out = []
         for gid in sorted(tab.get("prompt_groups") or {}):
-            e = cells.get(gid, {})
-            if e.get("status") == "run":
+            e = cells.get(gid)
+            if e is None:
+                out.append("—")        # the cell does not register this group (not the same as
+                                       # registering it and being blocked: §5's matrix has to keep
+                                       # the two states apart or A4's new groups look like they
+                                       # were measured on cells that never asked for them)
+            elif e.get("status") == "run":
                 out.append(f"run ({os.path.basename(str(e.get('corpus', '')))}, "
                            f"{e.get('corpus_tokens')} tok)")
             else:
@@ -646,7 +681,11 @@ def group_cell_matrix(cells: list[dict], amendment: dict) -> dict[str, list[dict
     for cell in cells:
         depth = min(cell["depths"])
         entries = []
-        for gid in sorted(amendment["groups"]):
+        # A cell scores the groups *it* registers (W9-C §4), not every group the amendment has
+        # ever learned: when A4 added code/prose, scoring them on L2.1 invented two (cell, group)
+        # pairs the registration never claimed and hid the two it did.
+        gids = [g for g in cell.get("registered_groups") or [] if g in amendment["groups"]]
+        for gid in sorted(gids or amendment["groups"]):
             spec = _pick_corpus(amendment["groups"][gid], depth)
             if spec:
                 entries.append({"group": gid, "status": "run", "corpus": spec["corpus"],
@@ -885,6 +924,556 @@ class EValue:
         return out
 
 
+# ================================================================== W10-B amendment (A2–A7)
+# W9-B's assessment of this harness left six items (A2–A7) and none of them is a prose fix: each
+# one is a rule the code has to apply. They are registered in
+# `../w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md` and parsed here exactly like the other two
+# registrations — read, hashed, cached in cells.json — because A7 exists precisely to punish a
+# number that was typed instead of derived. That amendment's header also has to name the hash of
+# *this file* (`check_a2a6_headers`), which retires W9-C's `SHA_AFTER_PLACEHOLDER` habit — a sha
+# written once and then allowed to rot — in favour of a check that fails when code and
+# registration move apart.
+AMENDMENT_A2A6_SECTIONS = {
+    "header": "## 1. Registration header",
+    "a2_c1": "## 2. A2",
+    "a3_scoring": "## 3. A3",
+    "a4_corpora": "## 4. A4",
+    "a4_cell": "## 5. A4",
+    "a4_budgets": "## 6. A4",
+    "a5_c3": "## 7. A5",
+    "a6_gates": "## 8. A6",
+    "a7_l1": "## 9. A7",
+    "a10_rules": "## 10. The rules (formal)",
+}
+
+# A3/R7 — the four registered scoring states and the verdict each one is allowed to answer with.
+# A scoring state is a *registration* answer: `blocked_no_budget` and `diagnostic_only` take the
+# verdict away from the measurement (which is still reported, as `measured_verdict`), while the
+# two `scorable*` states leave the verdict to the instruments.
+SCORING_STATE_VERDICTS = {
+    "scorable": None,
+    "scorable_c1_only": None,            # a byte-only cell never had a KL budget to lose
+    "blocked_no_budget": "BLOCKED",
+    "diagnostic_only": "DIAGNOSTIC_ONLY",
+}
+
+# A5/R8 — C3 stops being an offer. `parallel` cells fingerprint their own generations; the
+# ≥ 8192 cells register C3 as a *prerequisite*, which is the draft's own order of operations
+# ("run C3 first: it is cheaper and sharper than KL") turned into something the code can refuse.
+C3_ROLES = ("parallel", "prerequisite")
+C3_ROLE_RULES = {
+    "parallel": "A5/R8 — the cell's own generations are fingerprinted (`c3_fingerprint`) and the "
+                "fingerprint is part of the cell record beside the KL and C1; a cell with nothing "
+                "to fingerprint reports C3_MISSING, which ranks at UNINTERPRETABLE because a "
+                "registered check that did not run is never booked as a pass (draft §5 rule 3).",
+    "prerequisite": "A5/R8 — C3 has to exist for this arm pair at a shallower registered cell "
+                    "before this cell is bought; the proof arrives as --c3-prereq and without it "
+                    "the cell reports C3_PREREQUISITE_MISSING rather than buying an 8192-token "
+                    "window on an unmeasured fingerprint.",
+}
+
+# A6/R9 — the bar every gate row in amendment §8 states, and the reason it is stated in words the
+# record can carry: a gate whose two operands are unnamed is the A7 defect in the one place where
+# the answer depends on it.
+EXACTNESS_BAR_RULE = (
+    "A6/R9 — byte equality between the patched and the unpatched package logits at the registered "
+    "depth: rel_l2(patched, unpatched) == 0.0, max_abs_delta_logit == 0.0, identical row and vocab "
+    "counts, top-1 agreement 100 %. Every number names both of its operands (R10), because "
+    "'0.0489' and 'the correct KL for a different prompt set' are what happens when it does not.")
+
+# A7/R10 — which cells a corrected L1 field belongs to. The draft attaches the L1 evidence to arm
+# A, and the two cells that score arm A's captured logits are L2.1 (KL) and L2.2 (byte), so the
+# correction is registered on exactly those rows and nowhere else.
+A7_L1_FIELDS = {"l1_summary": ("L2.1", "L2.2")}
+
+# The rule ids the code implements. The selftest refuses the build unless the amendment's §10
+# registers exactly this set — the same binding W9-C used for R1–R5, so prose and code cannot
+# claim different rules while sharing a file.
+IMPLEMENTED_RULES = {
+    "R6": "A2 — C1 is a recorded A-vs-A distribution plus a sigma distance "
+          "(c1_distribution, sigma_distance, c1.boolean)",
+    "R7": "A3 — a cell with no applicable budget cannot be scored (SCORING_STATE_VERDICTS)",
+    "R8": "A5 — C3 is a registered measurement, not an offer (c3_for_cell)",
+    "R9": "A6 — instrument exactness precedes KL (exactness_check, exactness_for)",
+    "R10": "A7 — a number names its operands (l1_summary_measurement)",
+}
+
+
+def _a2a6_table(text: str, heading_prefix: str, cols: int) -> list[list[str]]:
+    """Body rows of the table under `heading_prefix`, header and separator dropped, widths checked.
+
+    Width-checked on purpose: a row typed with one cell too few is how a registered value silently
+    changes meaning (the `cost_text` defect the W8-C harness was itself created to stop).
+    """
+    rows = _md_rows(text, heading_prefix)
+    head, sep = rows[0], rows[1]
+    if not all(set(c) <= {"-"} for c in sep):
+        raise ValueError(f"{heading_prefix!r}: second row is not a table separator: {sep}")
+    if len(head) != cols:
+        raise ValueError(f"{heading_prefix!r}: header has {len(head)} columns, expected {cols}")
+    body = rows[2:]
+    if not body:
+        raise ValueError(f"{heading_prefix!r}: table has no body rows")
+    for r in body:
+        if len(r) != cols:
+            raise ValueError(f"{heading_prefix!r}: row {r[0]!r} has {len(r)} cells, "
+                             f"expected {cols}")
+    return body
+
+
+def parse_amendment_a2a6(path: str | None = None) -> dict | None:
+    """Parse W10-B's amendment (A2–A7) into the registrations the battery applies.
+
+    None when the file does not exist — the harness then runs on the draft plus W9-C, exactly as
+    it did before W10-B. A present-but-unparsable amendment is a hard error, for the same reason
+    the other two registrations treat it that way: a silently skipped row is how a registered
+    cell, group, budget or gate disappears from a matrix without anyone seeing a diff.
+    """
+    path = path or AMENDMENT_A2A6
+    if not os.path.isfile(path):
+        return None
+    text = open(path).read()
+    S = AMENDMENT_A2A6_SECTIONS
+    out: dict = {"source": os.path.relpath(path, REPO).replace(os.sep, "/"),
+                 "sha256": sha256_text(text)}
+    out["header"] = {r[0]: r[1] for r in _a2a6_table(text, S["header"], 2)}
+    out["amends"] = [p.strip() for p in re.split(r"[;,]", out["header"].get("amends", ""))
+                     if p.strip()]
+
+    # A2 — the C1 noise floor, one row per cell (which depths, where the number comes from, and
+    # whether it has been measured at all).
+    out["a2_c1_floors"] = [{"cell": c, "depths": d, "floor_source": src, "status": st,
+                            "rule": rule}
+                           for c, d, src, st, rule in _a2a6_table(text, S["a2_c1"], 5)]
+    if not out["a2_c1_floors"]:
+        raise ValueError("A2 registers no cells")
+
+    # A3 — the scoring state of every cell, including the ones the 0.00304 band refuses.
+    out["a3_scoring"] = [{"cell": c, "depths": d, "registered_budget": b, "scoring_state": st,
+                          "reason": why}
+                         for c, d, b, st, why in _a2a6_table(text, S["a3_scoring"], 5)]
+    for row in out["a3_scoring"]:
+        if row["scoring_state"] not in SCORING_STATE_VERDICTS:
+            raise ValueError(f"{row['cell']}: scoring state {row['scoring_state']!r} is not one "
+                             f"of {sorted(SCORING_STATE_VERDICTS)}")
+
+    # A4 — the new corpora and the new cell, plus the budgets the new groups inherit.
+    corpora: dict[str, list[dict]] = {}
+    for gid, corpus, sha, chars, est, src in _a2a6_table(text, S["a4_corpora"], 6):
+        if not re.fullmatch(r"[a-z_]+", gid):
+            raise ValueError(f"A4 registers a group id that is not a slug: {gid!r}")
+        spec = {"corpus": corpus, "sha256": sha, "chars": int(chars), "est_tokens": int(est),
+                "source": src}
+        spec["verify"] = verify_group_corpus(spec)
+        corpora.setdefault(gid, []).append(spec)
+    out["groups"] = corpora            # the same key `parse_amendment` uses for §4
+    cell_rows = _a2a6_table(text, S["a4_cell"], 7)
+    out["a4_cells"] = [_cell_from_cols([r[0], r[1], r[3], r[4], r[5], r[6]],
+                                       groups=[g.strip() for g in r[2].split(",") if g.strip()],
+                                       registered_by=out["source"]) for r in cell_rows]
+    out["budgets"] = {}
+    for gid, metric, budget, src in _a2a6_table(text, S["a4_budgets"], 4):
+        out["budgets"].setdefault(gid, []).append({"metric": metric, "budget": budget,
+                                                   "source": src})
+    for gid in corpora:
+        if not out["budgets"].get(gid):
+            raise ValueError(f"A4 registers the group {gid} with no budget in §6 of the amendment")
+    for cell in out["a4_cells"]:
+        missing = [g for g in cell["registered_groups"] if g not in corpora
+                   and g not in "tool_call"]
+        if missing:
+            raise ValueError(f"{cell['id']} registers groups {missing} that no registration "
+                             f"registers a corpus for")
+
+    # A5 — C3's registered role per cell.
+    out["a5_c3"] = [{"cell": c, "depths": d, "role": role, "rule": rule}
+                    for c, d, role, rule in _a2a6_table(text, S["a5_c3"], 4)]
+    for row in out["a5_c3"]:
+        if row["role"] not in C3_ROLES:
+            raise ValueError(f"{row['cell']}: C3 role {row['role']!r} is not one of "
+                             f"{list(C3_ROLES)}")
+
+    # A6 — the exactness gates, indexed by the package whose logits they qualify.
+    gates: dict[str, list[dict]] = {}
+    for gate, pkg, depth, comparison, bar, status, src in _a2a6_table(text, S["a6_gates"], 7):
+        gates.setdefault(pkg, []).append({"gate": gate, "package": pkg, "depth": int(depth),
+                                          "comparison": comparison, "bar": bar,
+                                          "status": status, "source": src})
+    out["a6_gates"] = {p: sorted(v, key=lambda g: g["depth"]) for p, v in gates.items()}
+
+    # A7 — the corrected L1 summary, kept as text plus the numbers it is allowed to quote.
+    a7: dict[str, dict] = {}
+    for field, says, corrected, src in _a2a6_table(text, S["a7_l1"], 4):
+        a7[field] = {"field": field, "what_the_draft_says": says,
+                     "corrected_statement": corrected, "source": src}
+    for field in a7:
+        if field not in A7_L1_FIELDS:
+            raise ValueError(f"A7 corrects {field!r}, which the code knows no cell to attach to")
+    out["a7_l1"] = a7
+
+    # §10 — the rules, bound to the ones this module implements.
+    m = re.search(rf"^{re.escape(S['a10_rules'])}.*?(?=^## |\Z)", text, re.S | re.M)
+    if not m:
+        raise ValueError(f"no {S['a10_rules']!r} block in {path}")
+    rules = {rid: title.strip() for rid, title in
+             re.findall(r"^\*\s+\*\*(R\d+)([^*]*)\*\*", m.group(0), re.M)}
+    if set(rules) != set(IMPLEMENTED_RULES):
+        raise ValueError(f"{path} §10 registers {sorted(rules)} but the code implements "
+                         f"{sorted(IMPLEMENTED_RULES)} — a rule neither side can check is how "
+                         f"W9-B's A-list started")
+    out["rules"] = rules
+    return out
+
+
+def sync_amendment_header(code_path: str | None = None,
+                          doc_path: str | None = None) -> str | None:
+    """Rewrite the hash the A2–A7 amendment records for this file (W10-B; `--sync-amendment-header`).
+
+    W9-C's amendment recorded `l2battery.py … sha after: SHA_AFTER_PLACEHOLDER` and never filled
+    it in — a field that cannot be known before the edit and is never checked afterwards simply
+    ages. Here the field is *derived*: `--write-cells` refreshes it before it reads the
+    registration, so the amendment always names the artifact that produced it, and
+    `check_a2a6_headers` is what makes the claim true rather than a comment that says it is.
+
+    The recorded value is read through the parser (not grepped), and the *pre-edit* hash the
+    document also quotes is history: only the current-value field moves. Returns a description of
+    the change, or None when the header is already current or no amendment exists.
+    """
+    doc_path = doc_path or AMENDMENT_A2A6
+    if not os.path.isfile(doc_path):
+        return None
+    old = ((parse_amendment_a2a6(doc_path) or {}).get("header") or {}).get(
+        "l2battery_sha_after", "")
+    new = sha256_file(code_path or __file__)
+    if not re.fullmatch(r"[0-9a-f]{64}", old or "") or old == new:
+        return None
+    text = open(doc_path).read()
+    n = text.count(old)
+    with open(doc_path, "w") as f:
+        f.write(text.replace(old, new))
+    return f"l2battery_sha_after {old[:8]}… -> {new[:8]}… ({n} place{'s' if n > 1 else ''})"
+
+
+def check_a2a6_headers(a2a6: dict, draft_sha: str, w9c_sha: str,
+                       code_sha: str | None = None) -> None:
+    """A2–A7's own header has to name the files it was derived from — or the edit is invisible.
+
+    W9-C's amendment recorded `l2battery.py … sha after: SHA_AFTER_PLACEHOLDER` and the
+    placeholder was never filled, so the claim aged without ever being checkable. Here the same
+    field is compared against the real hash of the file that reads it (and of the draft and the
+    W9-C amendment), so editing the code without regenerating the registration fails the build
+    instead of quietly going stale — the M1 stale-hash failure mode, closed with a check.
+    """
+    h = a2a6["header"]
+    want = {"draft_sha256": draft_sha, "w9c_amendment_sha256": w9c_sha}
+    if code_sha:
+        want["l2battery_sha_after"] = code_sha
+    for field, expected in ((k, v) for k, v in want.items() if v):
+        if h.get(field) != expected:
+            raise ValueError(f"{a2a6['source']}: header {field} says {h.get(field)!r} but the "
+                             f"file on disk hashes {expected!r} — the amendment was not "
+                             f"regenerated after the edit")
+
+
+def _apply_a2a6_cell(cell: dict, a2a6: dict) -> dict:
+    """Fold the amendment's per-cell registrations onto a registered cell (A2, A3, A5, A6, A7).
+
+    A cell keeps the `registered_by` of whoever created the row, and nothing here overwrites a
+    value another document owns: A3's budget text lands in `registered_budget_a3` beside W9-C's
+    `budget` instead of replacing it, so the two registrations stay attributable.
+    """
+    cid = cell["id"]
+    a2 = next((f for f in a2a6["a2_c1_floors"] if f["cell"] == cid), None)
+    if a2 and "c1_noise_floor" not in cell:
+        cell["c1_noise_floor"] = {"depths": a2["depths"], "status": a2["status"],
+                                  "floor_source": a2["floor_source"], "rule": a2["rule"],
+                                  "registered_by": a2a6["source"]}
+    a3 = next((s for s in a2a6["a3_scoring"] if s["cell"] == cid), None)
+    if a3:
+        cell.setdefault("scoring_state", a3["scoring_state"])
+        cell["registered_budget_a3"] = a3["registered_budget"]
+        cell["scoring_reason_a3"] = a3["reason"]
+    a5 = next((c for c in a2a6["a5_c3"] if c["cell"] == cid), None)
+    if a5 and "c3" not in cell:
+        cell["c3"] = {"role": a5["role"], "depths": a5["depths"], "rule": a5["rule"],
+                      "registered_by": a2a6["source"]}
+    for field, cells in A7_L1_FIELDS.items():
+        if cid in cells and field in a2a6["a7_l1"] and "l1_summary_correction" not in cell:
+            cell["l1_summary_correction"] = a2a6["a7_l1"][field]["corrected_statement"]
+    if "exactness_gates" not in cell:
+        cell["exactness_gates"] = [g for g in _cell_gates(cell, a2a6)]
+    return cell
+
+
+def _cell_gates(cell: dict, a2a6: dict) -> list[dict]:
+    """The registered exactness gates that qualify the packages this cell scores (A6/R9).
+
+    A gate is registered per (package, depth); a cell scores the packages its own registration
+    names, else the defaults for the arms its replicate table registers, so the join never
+    invents a package that the draft's §4 arms and `PACKAGES` do not already name.
+    """
+    return [g for p in _cell_packages(cell) for g in a2a6["a6_gates"].get(p, [])]
+
+
+def _cell_packages(cell: dict) -> list[str]:
+    """The packages a cell's captures come from: its own `packages` map when a registration states
+    one, else the defaults for the arms its replicate table registers."""
+    return sorted(set((cell.get("packages") or {}).values())
+                  | {ARM_PACKAGE[a] for a in cell.get("reps", {}) if a in ARM_PACKAGE})
+
+
+def exactness_check(patched, unpatched) -> dict:
+    """A6/R9 — one instrument gate: the *same* package's logits, captured patched and unpatched.
+
+    The bar is byte equality and every number names both of its operands (R10):
+    `rel_l2(patched, unpatched)`, `max_abs_delta_logit`, the row/vocab counts on both sides and
+    the top-1 agreement between them. A non-zero result is not averaged away and it is not a
+    `0.0489`-style reassurance: it means the capture patch itself moved the logits, so any KL
+    taken through that patch measures the patch (draft §4's identity rule, W9-B A6).
+    """
+    a = patched if isinstance(patched, np.ndarray) else load_logits(patched)
+    b = unpatched if isinstance(unpatched, np.ndarray) else load_logits(unpatched)
+    if a is None or b is None:
+        raise ValueError("an exactness gate needs both captures: patched and unpatched")
+    n = min(a.shape[0], b.shape[0])
+    rel = (float(np.linalg.norm(a[:n] - b[:n]) / np.linalg.norm(a[:n]))
+           if n and np.linalg.norm(a[:n]) else 0.0)
+    out = {"rule": EXACTNESS_BAR_RULE,
+           "rel_l2_patched_vs_unpatched": round(rel, 12),
+           "max_abs_delta_logit": float(np.max(np.abs(a[:n] - b[:n]))) if n else 0.0,
+           "rows_patched": int(a.shape[0]), "rows_unpatched": int(b.shape[0]),
+           "vocab_patched": int(a.shape[1]) if a.ndim > 1 else None,
+           "vocab_unpatched": int(b.shape[1]) if b.ndim > 1 else None,
+           "top1_agree_pct": (round(float(np.mean(np.argmax(a[:n], axis=-1)
+                                                  == np.argmax(b[:n], axis=-1))) * 100, 4)
+                              if a.ndim > 1 and b.ndim > 1 else None)}
+    out["byte_equal"] = bool(out["rel_l2_patched_vs_unpatched"] == 0.0
+                             and out["max_abs_delta_logit"] == 0.0
+                             and a.shape == b.shape)
+    out["verdict"] = "PASS" if out["byte_equal"] else "FAIL"
+    if a.shape != b.shape:
+        out["note"] = (f"row/vocab counts differ ({a.shape} vs {b.shape}): the two captures are "
+                       f"not two measurements of the same set, which is itself a gate failure")
+    return out
+
+
+def _one_gate(path: str, pkg: str, depth: str, rec) -> dict:
+    """One registered gate entry: a capture pair to measure, or a measurement a lane recorded."""
+    if isinstance(rec, dict) and {"patched_logits", "unpatched_logits"} <= set(rec):
+        m = exactness_check(rec["patched_logits"], rec["unpatched_logits"])
+        m["verified_via"] = rec.get("verified_via", "computed from the supplied capture pair")
+        return m
+    if isinstance(rec, dict) and "verdict" in rec and "byte_equal" in rec:
+        m = dict(rec)
+        m.setdefault("verified_via", "supplied")
+        return m
+    raise ValueError(f"{path}: gate {pkg}/{depth} is neither a {{patched_logits, "
+                     f"unpatched_logits}} pair nor a measurement record — A6 refuses a gate whose "
+                     f"numbers cannot be re-derived")
+
+
+def load_exactness_gates(path: str) -> dict:
+    """Parse `--exactness-gate FILE`, the `{package: {depth: record}}` map amendment §8 registers.
+
+    Like every other registration here the file is read, not paraphrased, and an entry in neither
+    registered shape is an error rather than a silently missing gate. The parsed result is cached
+    in EXACTNESS_CACHE, so a cell scored without an explicit `provided=` still sees the gates the
+    run was handed.
+    """
+    global EXACTNESS_CACHE
+    doc = json.load(open(path))
+    if not isinstance(doc, dict) or not doc:
+        raise ValueError(f"{path}: expected {{package: {{depth: record}}}}")
+    EXACTNESS_CACHE = {pkg: {str(d): _one_gate(path, pkg, str(d), r) for d, r in depths.items()}
+                       for pkg, depths in doc.items()}
+    return EXACTNESS_CACHE
+
+
+def exactness_for(cell: dict, package: str | None = None,
+                  provided: dict | None = None) -> dict | None:
+    """A6/R9 — the gate that qualifies this cell's captures, and what it says about them.
+
+    Three answers, and only one of them lets the KL stand on its own:
+      * **measured** (PASS) → `admitted: true`;
+      * **measured** (FAIL) → the KL is unadmitted and the cell is BLOCKED (an unproven
+        instrument did not measure anything about the candidate);
+      * **unrun / unregistered** → `provisional: true`. A measurement taken before this
+        registration is labelled, not voided: voiding it would rewrite records their own lanes
+        signed, and the fix is to re-run the gate, not to delete the evidence.
+    """
+    provided = EXACTNESS_CACHE if provided is None else (provided or {})
+    pkgs = [package] if package else _cell_packages(cell)
+    registered = next((g for g in (cell.get("exactness_gates") or [])
+                       if g.get("package") in pkgs), None)
+    pkg = (registered or {}).get("package") or (pkgs[0] if pkgs else None)
+    measurement = (provided.get(pkg) or {}).get(str((registered or {}).get("depth"))) \
+        if pkg else None
+    if measurement is None and not registered:
+        return None                              # nothing is registered for this cell/package
+    out = {"package": pkg,
+           "registered": registered or {"status": "unregistered",
+                                        "detail": f"no gate is registered for {pkg}"},
+           "verified_via": (measurement or {}).get("verified_via", "unmeasured")}
+    if measurement is not None:
+        out.update({k: v for k, v in measurement.items() if k != "verified_via"})
+        out["status"] = "MEASURED"
+        out["admitted"] = measurement["verdict"] == "PASS"
+        out["provisional"] = False
+    else:
+        out["status"] = "UNRUN"
+        out["admitted"] = None
+        out["provisional"] = True
+    return out
+
+
+def l1_summary_measurement() -> dict:
+    """A7/R10 — the L1 result restated with its operands named, derived from the record itself.
+
+    The draft summarised this as "15 graded runs, every graded statistic 3–6 orders of magnitude
+    inside the registered L1 tolerance", which is two claims and one of them is about a different
+    pair of tensors than the numbers measure. Nothing here is retyped: the record is re-read and
+    the summary is rebuilt, and the selftest refuses any number in the amendment's §9 text that is
+    not a number in this record (`check_a2a6_headers` binds the file, this binds the figures).
+    """
+    rec = json.load(open(W7C_L1_RECORD))
+    tol = rec.get("tolerance", {})
+    rows: dict[tuple, dict] = {}
+    by_base: dict[tuple, dict] = {}
+    for entry in rec["results"]:
+        kind = next(iter(entry))
+        e = entry[kind]
+        field = "rel_l2_acc" if "rel_l2_acc" in e["error"] else "rel_l2_out"
+        stats = e["error"][field]
+        # The `arm` column says only "fp8" or "f16" — the mutation controls carry the same arm
+        # label and differ from their own baseline only in the work-dir suffix (`d1-fp8-mut`).
+        # Reading the arm from the column, as this function used to, silently folded each control
+        # onto its baseline row and lost all three controls.
+        workdir = (e.get("workdir") or "UNNAMED").split("/")[-1]
+        arm = ("mutant" if workdir.endswith("-fp8-mut")
+               else "fp8" if workdir.endswith("-fp8") else "f16")
+        base = re.sub(r"-(fp8-mut|fp8|f16)$", "", workdir)
+        rows[(kind, workdir)] = {"kernel": kind, "workdir": workdir, "arm": e["arm"],
+                                 "field": field, "mean": stats["mean"], "max": stats["max"]}
+        by_base.setdefault((kind, base), {})[arm] = stats
+    pairs = {k: v for k, v in by_base.items() if "fp8" in v and "f16" in v}
+    identical = {k: json.dumps(v["fp8"], sort_keys=True) == json.dumps(v["f16"], sort_keys=True)
+                 for k, v in pairs.items()}
+    means = [r["mean"] for r in rows.values()]
+    maxes = [r["max"] for r in rows.values()]
+    mean_max = tol.get("mean_max") or 0.045
+    return {
+        "rule": "R10 (A7) — a quoted rel_l2 names both operands and its basis; this block is "
+                "regenerated from the record its own file names, never edited",
+        "source": os.path.relpath(W7C_L1_RECORD, REPO).replace(os.sep, "/"),
+        "source_sha256": sha256_file(W7C_L1_RECORD),
+        "registered_quantity": f"rel L2(out_fp8, out_f16) — mean ≤ {mean_max:g}, "
+                               f"single ≤ {tol.get('single_max', 0.07):g}",
+        "registered_tolerance": tol,
+        "measured_quantity": "rel_l2(model, emulator) per graded slot — "
+                             f"{sum(1 for r in rows.values() if r['field'] == 'rel_l2_acc')} "
+                             f"tile rows (rel_l2_acc) and "
+                             f"{sum(1 for r in rows.values() if r['field'] == 'rel_l2_out')} "
+                             "merge rows (rel_l2_out)",
+        "measured": {"rows": len(rows),
+                     "kinds": {k: sum(1 for r in rows.values() if r["kernel"] == k)
+                               for k in sorted({r["kernel"] for r in rows.values()})},
+                     "rel_l2_acc_mean_min": f"{min(means):.6e}",
+                     "rel_l2_max_max": f"{max(maxes):.6e}",
+                     "all_values_6dp": sorted({f"{v:.6e}" for v in means + maxes}),
+                     "orders_of_magnitude_inside_mean_max":
+                         f"{math.log10(mean_max / max(means)):.2f} to "
+                         f"{math.log10(mean_max / min(means)):.2f}"},
+        "fp8_vs_f16": {
+            "basis": tol.get("byte_gate", "") or "byte equality by fixture construction",
+            "pairs": len(pairs),
+            "pairs_byte_identical": sum(1 for v in identical.values() if v),
+            "all_pairs_identical": bool(identical) and all(identical.values()),
+            "mutation_controls": sum(1 for r in rows.values() if r["workdir"].endswith("-fp8-mut")),
+        },
+    }
+
+
+# Arm → the package whose logits that arm's captures come from. `main` used to keep this map
+# inline in one expression; A6's gates and `cell["packages"]` both need it, so it is a named
+# constant now — the same value, in one place.
+ARM_PACKAGE = {"A": "porta_fp8_impl", "B": "porta_f16_ref9700", "refwin": "d_a_reference"}
+
+
+def _cell_instruments(text: str) -> list[str]:
+    """What a cell measures, read out of the draft's `instrument` prose (the W8-C `--check-cells`
+    bug was exactly this field being hand-typed, so it stays a derivation, not a transcription)."""
+    instr = []
+    if "KL" in text.upper():
+        instr.append("kl")
+    if "byte" in text.lower():
+        instr.append("byte")
+    if "capture" in text.lower() and "kl" not in instr:
+        instr.append("kl")
+    return instr
+
+
+def _cell_replicates(text: str) -> dict:
+    """Arm → replicate count from the draft's `n replicates` column.
+
+    `2 arms x 12` is per arm; `4 depths x 3` is per depth and one arm's worth of the aggregate.
+    W10-B extends the grammar: a cell that registers corpora instead of arms (L2.7) declares
+    `<N> corpora x M`, which reads as M replicates per registered corpus — the unit A4 scores in.
+    """
+    t = text.replace("**", "").strip()
+    mm = re.search(r"(\d+)\s+corpora\s*[x\u00d7]\s*(\d+)", t, re.I)
+    if mm:
+        return {"A": int(mm.group(2)), "B": int(mm.group(2))}
+    mm = re.search(r"(\d+)\s+(?:arms|depths)\s*[x\u00d7]\s*(\d+)", t, re.I)
+    if mm:
+        n_arms_or_depths, n_reps = int(mm.group(1)), int(mm.group(2))
+        if "arm" in t.lower():
+            reps = {"A": n_reps, "B": n_reps} if n_arms_or_depths == 2 else {"A": n_reps}
+        else:
+            reps = {"A": n_reps}                     # "4 depths x 3" is per depth, not per arm
+    else:
+        mm = re.search(r"(\d+)\s+control", t)
+        if mm:
+            reps = {"A": int(mm.group(1))}
+        else:
+            reps = {}
+    if "2 arms + " in t.lower():                     # "2 arms + 3 control"
+        reps = {"A": int(re.search(r"2 arms \+ (\d+) control", t).group(1)),
+                "B": int(re.search(r"2 arms \+ (\d+) control", t).group(1))}
+    return reps
+
+
+def _cell_from_cols(cols: list[str], groups: list[str] | None = None,
+                    registered_by: str = "") -> dict:
+    """One registered cell row → the registry dict, from the draft's 6-column rows and W10-B's
+    7-column row alike (`groups` arrives as the extra column, otherwise the caller states it).
+
+    `packages` is filled in only when a registration states it: inventing a package here is the
+    W8-C `--check-cells` failure mode (a cell marked gated that nothing can grade).
+    """
+    if len(cols) < 5:
+        raise ValueError(f"cell row has {len(cols)} columns, expected 5 or 6: {cols!r}")
+    cid = cols[0].replace("**", "").strip()
+    if not re.fullmatch(r"L2\.\d+", cid):
+        raise ValueError(f"bad cell id in row: {cols[0]!r}")
+    depths = [int(x.replace(",", "")) for x in re.findall(r"[\d,]{2,}", cols[1].replace("**", ""))]
+    if not depths:
+        raise ValueError(f"{cid}: no depth in {cols[1]!r}")
+    regime, instrument, nrep = (c.replace("**", "").strip() for c in cols[2:5])
+    cost = cols[5].replace("**", "").strip() if len(cols) > 5 else ""
+    cell = {"id": cid, "depths": depths, "regime": regime, "instrument_text": instrument,
+            "instruments": _cell_instruments(instrument), "replicate_text": nrep,
+            "reps": _cell_replicates(nrep), "cost_text": cost,
+            "registered_cost_min": (int(re.sub(r"[^\d]", "", cost.split("(")[0]) or 0)
+                                      or None) if cost else None,
+            "gated": "diagnostic" not in regime.lower() and "diagnostic" not in instrument.lower(),
+            "note": ("reported as diagnostic, not as a gate"
+                     if "diagnostic" in (regime + instrument).lower() else "")}
+    cell["registered_by"] = registered_by
+    if groups is not None:
+        cell["registered_groups"] = [g for g in groups if g]
+    return cell
+
+
 def parse_registered_cells(draft_text: str | None = None) -> dict:
     """Parse §6's depth matrix out of the draft — the cells are *read*, never retyped.
 
@@ -894,7 +1483,10 @@ def parse_registered_cells(draft_text: str | None = None) -> dict:
 
     Since the W9-C amendment every cell also carries `groups`: the per-input dimension is
     *derived* from `parse_amendment()` (§4 corpora + §6 budgets) by `group_cell_matrix`, never
-    typed into the row, so the two registrations cannot disagree by accident.
+    typed into the row, so the two registrations cannot disagree by accident. Since W10-B there
+    are three sources — the draft's §6, W9-C's amendment and `AMENDMENT_A2A6` (A2–A7) — all three
+    are parsed, hashed and merged here, and `check_a2a6_headers` refuses the build when the
+    amendment's header no longer names the hash of the file that is reading it.
     """
     if draft_text is None:
         with open(DRAFT) as f:
@@ -909,56 +1501,39 @@ def parse_registered_cells(draft_text: str | None = None) -> dict:
     header = [c.strip() for c in rows[0].strip("|").split("|")]
     if header[:2] != ["cell", "depth (prompt tokens)"]:
         raise ValueError(f"unexpected §6 header: {header[:2]}")
-    cells = []
-    for line in rows[2:]:
-        cols = [c.strip() for c in line.strip("|").split("|")]
-        cid = cols[0].replace("**", "").strip()
-        if not re.fullmatch(r"L2\.\d", cid):
-            raise ValueError(f"bad cell id in row: {cols[0]!r}")
-        depths = [int(x.replace(",", "")) for x in re.findall(r"[\d,]{2,}", cols[1].replace("**", ""))]
-        if not depths:
-            raise ValueError(f"{cid}: no depth in {cols[1]!r}")
-        regime, instrument, nrep, cost = (cols[2].replace("**", "").strip(),
-                                          cols[3].replace("**", "").strip(),
-                                          cols[4].replace("**", "").strip(),
-                                          cols[5].replace("**", "").strip() if len(cols) > 5 else "")
-        instr = []
-        if "KL" in instrument.upper():
-            instr.append("kl")
-        if "byte" in instrument.lower():
-            instr.append("byte")
-        if "capture" in instrument.lower() and "kl" not in instr:
-            instr.append("kl")
-        reps = {}
-        mm = re.search(r"(\d+)\s+(?:arms|depths)\s*[x\u00d7]\s*(\d+)", nrep, re.I)
-        if mm:
-            n_arms_or_depths, n_reps = int(mm.group(1)), int(mm.group(2))
-            if "arm" in nrep.lower():
-                reps = {"A": n_reps, "B": n_reps} if n_arms_or_depths == 2 else {"A": n_reps}
-            else:
-                reps = {"A": n_reps}                     # "4 depths x 3" is per depth, not per arm
-        else:
-            mm = re.search(r"(\d+)\s+control", nrep)
-            if mm:
-                reps = {"A": int(mm.group(1))}
-        if "2 arms + " in nrep.lower():                  # "2 arms + 3 control"
-            reps = {"A": int(re.search(r"2 arms \+ (\d+) control", nrep).group(1)),
-                    "B": int(re.search(r"2 arms \+ (\d+) control", nrep).group(1))}
-        cells.append({
-            "id": cid, "depths": depths, "regime": regime, "instrument_text": instrument,
-            "instruments": instr, "replicate_text": nrep, "reps": reps,
-            "cost_text": cost, "registered_cost_min": (int(re.sub(r"[^\d]", "", cost.split("(")[0])
-                                                            or 0) or None) if cost else None,
-            "gated": "diagnostic" not in regime.lower() and "diagnostic" not in instrument.lower(),
-            "note": ("reported as diagnostic, not as a gate" if "diagnostic" in
-                     (regime + instrument).lower() else ""),
-        })
+    cells = [_cell_from_cols([c.strip() for c in line.strip("|").split("|")])
+             for line in rows[2:]]
     if len(cells) < 6:
         raise ValueError(f"§6 yielded {len(cells)} cells, expected 6")
-    global AMENDMENT_CACHE
+    global AMENDMENT_CACHE, AMENDMENT_A2A6_CACHE
     amendment = parse_amendment()
     AMENDMENT_CACHE = amendment or {}
-    matrix = group_cell_matrix(cells, amendment) if amendment else {}
+    a2a6 = parse_amendment_a2a6()
+    AMENDMENT_A2A6_CACHE = a2a6 or {}
+    if a2a6:
+        check_a2a6_headers(a2a6, sha256_text(draft_text),
+                           (amendment or {}).get("sha256"), sha256_file(__file__))
+    # Cell → groups used to be "every group the one amendment registers". Two registrations now
+    # contribute groups (W9-C's plain_qa/tool_call and W10-B's code/prose), so membership is an
+    # explicit per-cell field: without it, adding `code` would have silently added a group to
+    # L2.1–L2.6, which is the same class of edit W8-C was built to refuse.
+    for cell in cells:
+        cell["registered_by"] = cell.get("registered_by") or os.path.relpath(DRAFT, REPO)
+        cell["registered_groups"] = cell.get("registered_groups") or sorted(
+            (amendment or {}).get("groups") or [])
+    if a2a6:
+        cells = [_apply_a2a6_cell(c, a2a6) for c in cells] + \
+                [_apply_a2a6_cell(c, a2a6) for c in a2a6["a4_cells"]]
+    groups: dict[str, list[dict]] = {}
+    budgets: dict[str, list[dict]] = {}
+    for src in (amendment, a2a6):
+        for gid, specs in ((src or {}).get("groups") or {}).items():
+            groups.setdefault(gid, [])
+            groups[gid].extend(s for s in specs if s not in groups[gid])
+        for gid, rows_ in ((src or {}).get("budgets") or {}).items():
+            budgets.setdefault(gid, [])
+            budgets[gid].extend(r for r in rows_ if r not in budgets[gid])
+    matrix = group_cell_matrix(cells, {"groups": groups}) if groups else {}
     for cell in cells:
         cell["groups"] = matrix.get(cell["id"], [])
     out = {"source": os.path.relpath(DRAFT, REPO), "draft_sha256": sha256_text(draft_text),
@@ -967,12 +1542,34 @@ def parse_registered_cells(draft_text: str | None = None) -> dict:
         out["amendment"] = {"source": amendment["source"], "sha256": amendment["sha256"],
                             "status": "parsed", "paper": amendment["paper"]}
         out["amendment_sha256"] = amendment["sha256"]
-        out["prompt_groups"] = amendment["groups"]
-        out["group_budgets"] = amendment["budgets"]
-        out["group_matrix"] = matrix
     else:
         out["amendment"] = {"source": os.path.relpath(AMENDMENT, REPO), "status": "missing"}
         out["amendment_sha256"] = None
+    if a2a6:
+        out["amendment_a2a6"] = {"source": a2a6["source"], "sha256": a2a6["sha256"],
+                                 "status": "parsed", "rules": a2a6["rules"],
+                                 "amends": a2a6["amends"]}
+        out["amendment_a2a6_sha256"] = a2a6["sha256"]
+        out["l1_summary"] = l1_summary_measurement()
+    else:
+        out["amendment_a2a6"] = {"source": os.path.relpath(AMENDMENT_A2A6, REPO),
+                                 "status": "missing"}
+        out["amendment_a2a6_sha256"] = None
+    groups: dict[str, list[dict]] = {}
+    budgets: dict[str, list[dict]] = {}
+    for src in (amendment, a2a6):
+        for gid, specs in ((src or {}).get("groups") or {}).items():
+            groups.setdefault(gid, [])
+            groups[gid].extend(s for s in specs if s not in groups[gid])
+        for gid, rows_ in ((src or {}).get("budgets") or {}).items():
+            budgets.setdefault(gid, [])
+            budgets[gid].extend(r for r in rows_ if r not in budgets[gid])
+    if groups:
+        out["prompt_groups"] = {g: sorted(groups[g], key=lambda s: -s["est_tokens"])
+                                for g in sorted(groups)}
+        out["group_budgets"] = {g: sorted(budgets.get(g, []),
+                                          key=lambda r: r["metric"]) for g in sorted(budgets)}
+        out["group_matrix"] = matrix
     return out
 
 
@@ -1383,6 +1980,19 @@ def synth_logits(scale: float, rows: int, vocab: int = 64, seed: int = 7) -> np.
     return np.random.default_rng(seed).normal(size=(rows, vocab)) * float(scale)
 
 
+def kl_rows(ref: np.ndarray, cand: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The per-row KL vectors (full, truncated-to-the-reference-support) for one logits pair.
+
+    One implementation on purpose: `kl_stats` and the A2 A-vs-A floor (`c1_distribution`) have to
+    be computing the same quantity, or the sigma distance between a candidate's KL(A,B) and the
+    depth's KL(A,A) would be comparing two different metrics (that is A2's whole complaint).
+    The truncation rule is the reference scorer's: tokens below -16 logits contribute nothing.
+    """
+    pa, pb = log_softmax(ref.astype(np.float64)), log_softmax(cand.astype(np.float64))
+    d = np.exp(pa) * (pa - pb)
+    return d.sum(axis=1), (d * (pa > -16.0)).sum(axis=1)
+
+
 def kl_stats(ref: np.ndarray, cand: np.ndarray) -> dict:
     """kl-stats.py's full output plus the four columns the draft §5 adds.
 
@@ -1390,11 +2000,9 @@ def kl_stats(ref: np.ndarray, cand: np.ndarray) -> dict:
     `inkling:tools/kl-stats.py` and called on the same input, then cross-checked against the
     numpy path here (the --selftest asserts both agree on an analytic case).
     """
-    pa, pb = log_softmax(ref.astype(np.float64)), log_softmax(cand.astype(np.float64))
-    p, q = np.exp(pa), np.exp(pb)
-    full = (p * (pa - pb)).sum(axis=1)
-    mask = pa > -16.0                                     # the reference's truncation rule
-    trunc = (p * (pa - pb) * mask).sum(axis=1)
+    pa = log_softmax(ref.astype(np.float64))
+    p, q = np.exp(pa), np.exp(log_softmax(cand.astype(np.float64)))
+    full, trunc = kl_rows(ref, cand)
     n = ref.shape[0]
     k = min(5, ref.shape[1])
     ta = [set(np.argpartition(-r, k - 1)[:k].tolist()) for r in ref]
@@ -1535,8 +2143,142 @@ def _content_fields(mine: list[dict]) -> dict:
     return out
 
 
+# ------------------------------------------------------------------- C1 noise floor (A2)
+# A2 (W9-B, after arXiv:2612.19731's "noise floor in sigma" and its "derived and logged, never
+# typed" threshold rule) replaces the draft's `KL(A,A) = 0.0` with a *measured distribution*: two
+# captures of the same arm say what this instrument's own spread looks like at this depth, and a
+# candidate's KL(A,B) is then reported as a distance from that spread instead of as a bare number.
+# The boolean it replaces is kept on purpose — it is the field the draft registered and the one
+# D-A's failure mode is written against — so `--check-cells` still sees the old value in
+# `c1.boolean` while the distribution becomes the measurement. See amendment §2 (R6).
+C1_FLOOR_STAT_FIELDS = ("kl_full_mean", "kl_full_p50", "kl_full_p99", "kl_full_max",
+                        "top1_agree_pct")
+
+C1_DISTRIBUTION_RULE = (
+    "A2/W10-B R6 (amendment section 2, from W9-B A2): C1 is a recorded A-vs-A distribution per "
+    "depth - kl_full mean/p50/p99/max, top-1 agreement and the row-level sd - and KL(A,B) is "
+    "reported as a distance from it in sigma. The pre-A2 boolean (PASS iff every replicate of one "
+    "arm produced the same output) is kept unchanged as the derived field `boolean`; a depth with "
+    "no measured floor says PENDING_MEASUREMENT instead of borrowing another depth's number (the "
+    "M1 stale-hash failure mode: an unverifiable value presented as a working fact).")
+
+
+def c1_distribution(ref: np.ndarray, cand: np.ndarray) -> dict:
+    """A2/R6 - the A-vs-A distribution a pair of same-arm captures defines at one depth.
+
+    The stats are the ones the pre-A2 KL set already registered (`kl_stats` on the pair), plus
+    `kl_full_sd`, which is the unit `sigma` is measured in. Pass it the two captures of *one* arm
+    to get a floor; pass it (ref, cand) of two arms and it is an A-vs-B measurement instead.
+    """
+    s = kl_stats(ref, cand)
+    full, _trunc = kl_rows(ref, cand)
+    out = {f: s[f] for f in C1_FLOOR_STAT_FIELDS}
+    out["kl_full_sd"] = float(np.std(full, ddof=0))
+    out["rows"] = s["rows"]
+    out["vocab"] = s["vocab"]
+    out["fields"] = list(C1_FLOOR_STAT_FIELDS) + ["kl_full_sd"]
+    return out
+
+
+def sigma_distance(floor: dict | None, observed_kl_full_mean: float | None) -> dict | None:
+    """A2/R6 - how far KL(A,B) sits from the depth's A-vs-A floor, in sigmas of that floor."""
+    if not floor or observed_kl_full_mean is None:
+        return None
+    if floor.get("status", "MEASURED") != "MEASURED":
+        return None                    # PENDING_MEASUREMENT / DEPTH_MISMATCH: nothing to be near
+    mean, sd = floor.get("kl_full_mean"), floor.get("kl_full_sd")
+    if mean is None:
+        return None
+    out = {"rule": "A2/R6 - z = (KL(A,B) - floor kl_full_mean) / floor kl_full_sd; "
+                   "above_floor_max flags a candidate further out than the widest A-vs-A pair",
+           "floor_status": floor.get("status", "MEASURED")}
+    if sd:
+        out["z_sigma"] = round((float(observed_kl_full_mean) - float(mean)) / float(sd), 6)
+        out["abs_excess_kl"] = None
+    else:
+        # A byte-identical A-vs-A pair has zero spread, so "in sigma" is undefined; the absolute
+        # difference is the only honest distance and saying so beats reporting a division by zero.
+        out["z_sigma"] = None
+        out["abs_excess_kl"] = round(float(observed_kl_full_mean) - float(mean), 12)
+        out["note"] = ("the floor's spread is zero (byte-identical A-vs-A capture): z is "
+                       "undefined, so the absolute KL difference is reported instead")
+    out["above_floor_max"] = (None if floor.get("kl_full_max") is None
+                              else bool(float(observed_kl_full_mean) > float(floor["kl_full_max"])))
+    return out
+
+
+def _one_floor(value: dict) -> dict:
+    """One entry of a supplied floor document: a capture pair to compute from, or the stats."""
+    if isinstance(value, dict) and "ref" in value and "cand" in value:
+        pair = kl_pair(value)
+        if pair is None:
+            raise ValueError("a c1 floor entry names logits that cannot be loaded")
+        f = c1_distribution(pair[0], pair[1])
+        f["status"] = "MEASURED"
+        f["verified_via"] = value.get("verified_via", "computed from the supplied capture pair")
+        f["captured_from"] = {k: describe_logit_source(value[k]) for k in ("ref", "cand")}
+        return f
+    f = dict(value.get("stats") if isinstance(value, dict) and "stats" in value else value)
+    missing = [k for k in C1_FLOOR_STAT_FIELDS if f.get(k) is None]
+    if missing:
+        raise ValueError(f"a c1 floor entry is missing {missing}; A2 registers "
+                         f"{list(C1_FLOOR_STAT_FIELDS)}")
+    f.setdefault("status", "MEASURED")
+    f.setdefault("verified_via", "supplied")
+    return f
+
+
+def load_c1_floor(path: str) -> dict:
+    """A2 - load `--c1-floor`, the measured A-vs-A floors a run is judged against.
+
+    Shapes, all of which amendment section 2 registers: `{"by_group": {g: e}}` / `{"groups": {g: e}}`
+    for per-group floors, or a bare `{"ref": ..., "cand": ...}` pair (or a `stats` block) for the
+    whole cell; an entry `e` is either a capture pair to compute the distribution from or the
+    statistics themselves. An entry that names depths is checked against the cell it is used on,
+    because A2's complaint is a floor quoted across measurements.
+    """
+    doc = json.load(open(path))
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path}: a c1 floor document must be an object")
+    if "ref" in doc or "stats" in doc:
+        return {"*": _one_floor(doc)}
+    groups = doc.get("by_group") or doc.get("groups")
+    if not isinstance(groups, dict):
+        raise ValueError(f"{path}: expected by_group/groups, a ref/cand pair or a stats block")
+    return {gid: _one_floor(v) for gid, v in groups.items()}
+
+
+def pick_c1_floor(floors: dict | None, cell: dict, group: str | None = None) -> dict | None:
+    """The floor a cell is judged against: its group's entry, else the cell-wide `*` entry, else
+    the cell's registered row from amendment section 2 (PENDING_MEASUREMENT).
+
+    A supplied floor that names different depths than the cell registers is refused rather than
+    used - a floor for the wrong depth is the defect A2 was filed about.
+    """
+    want = ", ".join(str(d) for d in cell["depths"])
+    if isinstance(floors, dict) and floors:
+        got = floors.get(group) if group else None
+        got = got if got is not None else floors.get("*")
+        if got is not None:
+            if got.get("depths") is not None and str(got["depths"]) != want:
+                return {"status": "DEPTH_MISMATCH", "registered_for": got["depths"],
+                        "cell_depths": cell["depths"],
+                        "detail": f"the supplied floor is registered for depths {got['depths']}, "
+                                  f"this cell registers {want} - A2 forbids quoting a floor "
+                                  f"across depths"}
+            out = dict(got)
+            out.setdefault("depths", want)
+            return out
+    reg = cell.get("c1_noise_floor") or {}
+    if str(reg.get("depths")) != want:
+        return None              # nothing registered for this cell at this depth: no floor at all
+    return {"status": reg.get("status", "PENDING_MEASUREMENT"), "depths": reg["depths"],
+            "floor_source": reg.get("floor_source"), "registered_by": reg.get("registered_by"),
+            "rule": reg.get("rule")}
+
+
 def c1_for_cell(cell: dict, results: list[dict], reference: dict | None = None,
-                package: str | None = None) -> dict:
+                package: str | None = None, floor: dict | None = None) -> dict:
     """The §5 C1 control, per arm, in the form D-A proved necessary.
 
     D-A (the published reference package) was scored with **3 generations where the
@@ -1544,11 +2286,25 @@ def c1_for_cell(cell: dict, results: list[dict], reference: dict | None = None,
     replicate count — the draft still calls it "D-A's failure mode". So C1 here refuses
     whenever the observed count differs from the registered one, in either direction, and
     reports the repertoire rather than only a ratio.
+
+    Since W10-B (A2/R6) the same record also carries the depth's A-vs-A `floor` and the
+    candidate's `distance` from it in sigma, with the old boolean kept as `boolean`: the ratio
+    below is unchanged, so every pre-W10-B record still means what it said.
     """
-    out = {"cell": cell["id"], "depths": cell["depths"], "rule":
-           "C1 requires the registered replicate count; a control measured with a different "
-           "count is UNINTERPRETABLE (draft §5, D-A's failure mode)", "arms": {},
-           "c1": None, "verdict": None}
+    c1_rule = ("C1 requires the registered replicate count; a control measured with a different "
+               "count is UNINTERPRETABLE (draft §5, D-A's failure mode)")
+    out = {"cell": cell["id"], "depths": cell["depths"], "rule": c1_rule, "arms": {},
+           "c1": None, "verdict": None,
+           "boolean": {"rule": c1_rule, "c1": None, "verdict": None},
+           "distribution_rule": C1_DISTRIBUTION_RULE}
+    # The cell's own registered row is the fallback: a cell that registers a floor slot but has no
+    # measured distribution reads as PENDING_MEASUREMENT (registered, not yet measured), which is
+    # not the same as NOT_REGISTERED (the amendment registers nothing for it at all).
+    out["floor"] = (pick_c1_floor(floor, cell)
+                    or {"status": "NOT_REGISTERED",
+                        "detail": "amendment §2 registers no A-vs-A floor for this cell at this "
+                                  "depth, so no distribution and no sigma distance exist yet "
+                                  "(the pre-A2 boolean is all this cell can report)"})
     if reference:
         out["reference"] = reference
     by_program = reference_sets_for(cell, package)
@@ -1607,6 +2363,7 @@ def c1_for_cell(cell: dict, results: list[dict], reference: dict | None = None,
     if ratios:
         out["c1"] = max(ratios)
         out["verdict"] = "PASS" if out["c1"] == 0 else "FAIL"
+    out["boolean"] = {"rule": c1_rule, "c1": out["c1"], "verdict": out["verdict"]}
     return out
 
 
@@ -1785,11 +2542,55 @@ def score_groups(cell: dict, results: list[dict], transport: dict, package: str 
             for e in (cell.get("groups") or [])]
 
 
+def c3_for_cell(cell: dict, results: list[dict] | None = None,
+                prerequisite: dict | None = None) -> dict | None:
+    """A5/R8 — C3 as a registered measurement instead of an [addition] a lane may skip.
+
+    A `parallel` cell fingerprints its own generations and puts the fingerprint in the record
+    beside the KL and C1; generations with nothing to hash make the status `C3_MISSING`, because a
+    registered check that did not run is never booked as a pass (draft §5 rule 3). A
+    `prerequisite` cell — the ≥ 8192 rows, in the draft's own order "run C3 first: it is cheaper
+    and sharper than KL" — refuses to be bought until the shallower cell's fingerprint arrives via
+    `--c3-prereq`; that ordering used to be advice in a paragraph, which is how it went
+    unfollowed.
+
+    None when the cell registers no C3 at all (a pre-W10-B registry), so the field is never
+    invented for cells that never asked for one.
+    """
+    reg = cell.get("c3")
+    if not reg:
+        return None
+    out = {"role": reg["role"], "depths": reg["depths"], "registered_by": reg["registered_by"],
+           "registered_rule": reg["rule"], "rule": C3_ROLE_RULES[reg["role"]]}
+    fingerprint = c3_fingerprint(results or [])
+    out["fingerprint"] = fingerprint
+    out["status"] = "MEASURED" if fingerprint["observed_sessions"] else "C3_MISSING"
+    if out["status"] == "C3_MISSING":
+        out["detail"] = ("C3 is registered for this cell but none of its observations carry a "
+                         "text_sha8 to fingerprint: the check ran into nothing")
+    if reg["role"] == "prerequisite":
+        if isinstance(prerequisite, dict) and prerequisite:
+            out["prerequisite"] = dict(prerequisite)
+            out["prerequisite"].setdefault("verified_via", "supplied via --c3-prereq")
+        else:
+            # the prerequisite outranks the cell's own fingerprint: a fingerprint measured at 8192
+            # tokens is not the one the shallower cell was supposed to produce first.
+            out["status"] = "C3_PREREQUISITE_MISSING"
+            out["prerequisite"] = {
+                "status": "C3_PREREQUISITE_MISSING",
+                "detail": ("C3 has to exist for this arm pair at a shallower registered cell "
+                           "before this one is bought; pass it with --c3-prereq "
+                           "(amendment §7, R8)")}
+    return out
+
+
 def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
                package: str | None = None, logits: dict | None = None,
                prompts: dict | None = None, reference_c1: dict | None = None,
                tier: str = "f16", evalue: "EValue | None" = None,
-               manifest: dict | None = None, group: str | None = None) -> dict:
+               manifest: dict | None = None, group: str | None = None,
+               floor: dict | None = None, exactness: dict | None = None,
+               c3_prereq: dict | None = None) -> dict:
     """One verdict per cell, in the order §7 prescribes: instrument → C1 → band → cost, then
     the per-input rule of `L2-PREREG-AMENDMENT-canary.md` §7 on top of that verdict.
 
@@ -1800,6 +2601,14 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
 
     `group=...` scores one registered group on its own (`--group`): the returned record is that
     group's record, which is also what the parent cell reports in `groups.<gid>`.
+
+    Since W10-B the registration also answers questions the measurements cannot, and each one
+    arrives through an argument instead of a comment: `floor` (A2) is the depth's A-vs-A
+    distribution the KL is measured against, `exactness` (A6) the gate that decides whether this
+    package's logits may be believed at all, `c3_prereq` (A5) the fingerprint a ≥ 8192 cell
+    requires before it is bought, and `cell["scoring_state"]` (A3) a state that can take the
+    verdict away from a measurement entirely (`measured_verdict` keeps what the numbers said).
+    All four are optional: a cell scored without them is scored exactly as W8-C scored it.
     """
     transport = transport or {}
     if group is not None:
@@ -1815,7 +2624,8 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
         rec = dict(score_cell(sub, [dict(r, cell=sub["id"]) for r in results
                                    if group_of(r) == group], transport, package,
                               group_logit_set(logits, group), group_prompt_set(prompts, sub),
-                              reference_c1, tier, evalue, manifest))
+                              reference_c1, tier, evalue, manifest, None,
+                              exactness, c3_prereq))
         rec["group"] = group
         rec["parent_cell"] = cell["id"]
         rec["registered_status"] = "run"
@@ -1876,7 +2686,14 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
                            f"binaries on record are aarch64-x86_64")})
     if "byte" in cell["instruments"]:
         c1 = c1_for_cell(cell, [r for r in results if r.get("cell") == cell["id"]],
-                         reference_c1, package)
+                         reference_c1, package, floor)
+        if "kl" in out:
+            # A2/R6 — the KL located on that scale. `c1_for_cell` owns the floor, the KL is what
+            # is measured, and the distance is the number A2 asked for: never a bare 0.0.
+            d = sigma_distance(c1.get("floor"), out["kl"].get("kl_full_mean"))
+            if d is not None:
+                out["kl"]["a2_distance"] = d
+                c1["distance"] = d
         if entries is not None:
             # R4: replicate counts are registered per (cell, group), so the pooled figure alone
             # cannot describe a grouped cell — the per-group controls are attached beside it
@@ -1900,6 +2717,33 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
         if out["functional"].get("vacuous"):
             out["reasons"].append({"rule": "FUNCTIONAL_VACUOUS",
                                    "detail": out["functional"]["detail"]})
+    # ── A5/R8: C3 is a registered measurement, so the cell either reports a fingerprint or says
+    # why it has none (an unrun registered check is never booked as a pass).
+    c3 = c3_for_cell(cell, [r for r in results if r.get("cell") == cell["id"]], c3_prereq)
+    if c3 is not None:
+        out["c3"] = c3
+        if c3["status"] in ("C3_MISSING", "C3_PREREQUISITE_MISSING"):
+            out["reasons"].append({"rule": c3["status"],
+                                   "detail": c3.get("detail")
+                                   or c3.get("prerequisite", {}).get("detail", "")})
+    # ── A6/R9: the instrument gate precedes the KL. A capture patch whose own effect on the
+    # logits was never measured measures the patch, not the candidate (draft §4's identity rule),
+    # so its KL is reported but not admitted, and the cell is blocked until the gate runs.
+    ex = exactness_for(cell, package, exactness)
+    if ex is not None:
+        out["exactness"] = ex
+        if ex.get("verdict") == "FAIL":
+            out["reasons"].append({
+                "rule": "EXACTNESS_GATE_FAIL",
+                "detail": f"gate {ex['registered'].get('gate')} on {ex['package']}: "
+                          f"rel_l2(patched, unpatched) = "
+                          f"{ex.get('rel_l2_patched_vs_unpatched')} — the KL below measures the "
+                          f"capture patch, not the candidate"})
+        if "kl" in out:
+            if ex["provisional"]:
+                out["kl"]["provisional"] = True
+            if ex["admitted"] is False:
+                out["kl_unadmitted"] = out.pop("kl")
     # the band's applicability, recorded even when the cell is refused (retraction two: a
     # range that contained no comparable data was published as if it did)
     out["band"] = {"value": 0.00304, "source": "23 §Correction 2026-12-10 (C2)",
@@ -1913,18 +2757,32 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
             "detail": f"depth {cell['depths'][0]} is outside ±1 epoch of the only measured "
                       f"prompt set (512-token epoch); per §7 the band cannot be applied — the "
                       f"retracted 0.0489 is exactly a number computed in this position"})
+    # A3/R7 — the registered scoring state speaks before the measurements do: a cell with no
+    # applicable budget cannot be scored, and a diagnostic cell never passes or fails. Its answer
+    # outranks the numbers but is outranked by a lower-level fact (no instrument at all), and the
+    # number itself survives as `measured_verdict`.
+    st = cell.get("scoring_state")
+    if st and SCORING_STATE_VERDICTS.get(st):
+        out["reasons"].append({"rule": f"SCORING_STATE_{st.upper()}",
+                               "detail": f"A3/R7 registers this cell as {st}: "
+                                         f"{cell.get('scoring_reason_a3', '')}"})
     if out["reasons"]:
         codes = [r["rule"] for r in out["reasons"]]
-        out["verdict"] = ("IMPOSSIBLE" if "IMPOSSIBLE_MISSING_INSTRUMENT" in codes else
-                          "BLOCKED" if "BLOCKED_NO_PROMPT_SET" in codes else
-                          "UNINTERPRETABLE" if any(c.startswith(("C1", "REFUSED", "FUNCTIONAL"))
-                                                   for c in codes) else "NOT_RUN")
+        measured = ("IMPOSSIBLE" if "IMPOSSIBLE_MISSING_INSTRUMENT" in codes else
+                    "BLOCKED" if "BLOCKED_NO_PROMPT_SET" in codes else
+                    "BLOCKED" if "SCORING_STATE_BLOCKED_NO_BUDGET" in codes else
+                    "BLOCKED" if "EXACTNESS_GATE_FAIL" in codes else
+                    "DIAGNOSTIC_ONLY" if "SCORING_STATE_DIAGNOSTIC_ONLY" in codes else
+                    "UNINTERPRETABLE" if any(c.startswith(("C1", "C3", "REFUSED", "FUNCTIONAL"))
+                                             for c in codes) else "NOT_RUN")
     elif out.get("kl", {}).get("kl_full_mean") is not None:
-        out["verdict"] = "PASS" if out["kl"]["kl_full_mean"] <= 0.00304 else "FAIL"
+        measured = "PASS" if out["kl"]["kl_full_mean"] <= 0.00304 else "FAIL"
     elif out.get("c1", {}).get("verdict") == "PASS":
-        out["verdict"] = "PASS"
+        measured = "PASS"
     else:
-        out["verdict"] = "FAIL"
+        measured = "FAIL"
+    out["measured_verdict"] = measured          # A3: what the numbers alone said
+    out["verdict"] = measured
     if not cell["gated"] and out["verdict"] != "NOT_RUN":
         out["verdict"] = "DIAGNOSTIC_ONLY"       # L2.6 reports, never blocks
     if out.get("c1", {}).get("verdict") == "FAIL" and out["verdict"] == "PASS":
@@ -2233,12 +3091,19 @@ def run_cell(cell: dict, arm: str, transport: dict, package: str | None,
              prompts_dir: str, max_new: int, from_summary: str | None,
              logits: dict | None, persist: bool, dry_run: bool,
              evalue: "EValue | None" = None, manifest: dict | None = None,
-             group: str | None = None, tool_call_audit: str | None = None) -> dict:
+             group: str | None = None, tool_call_audit: str | None = None,
+             floor: dict | None = None, exactness: dict | None = None,
+             c3_prereq: dict | None = None) -> dict:
     """Execute one cell for one arm and write its record.
 
     `group=` narrows the run to one registered prompt group (amendment §7 R2): the prompts, the
     observations file, the logits and the record are all that group's, so `--group tool_call`
     cannot silently score a cell on a corpus it did not run.
+
+    `floor` / `exactness` / `c3_prereq` are W10-B's A2 / A6 / A5 registrations for the run — the
+    measured A-vs-A floor, the parsed `--exactness-gate` document and the shallower C3 proof. They
+    are carried through unchanged to `score_cell`, which is the only place a rule is applied; an
+    execution path that scored differently from a dry run would put the rules in two places.
     """
     target = cell if group is None else cell_for_group(cell, group)
     prompts = resolve_prompts(cell, prompts_dir, package)
@@ -2295,7 +3160,8 @@ def run_cell(cell: dict, arm: str, transport: dict, package: str | None,
     prev = json.load(open(prev_path)) if os.path.isfile(prev_path) else None
     rec = score_cell(cell, results, transport, package, logits, prompts, reference_c1,
                      tier="fp8kv" if "fp8" in (package or "") else "f16",
-                     evalue=evalue, manifest=manifest, group=group)
+                     evalue=evalue, manifest=manifest, group=group,
+                     floor=floor, exactness=exactness, c3_prereq=c3_prereq)
     rec["regression"] = check_regression(cell["id"], rec, prev)
     if persist:
         os.makedirs(RECORDS, exist_ok=True)
@@ -2324,11 +3190,15 @@ def selftest() -> int:
     cur = json.loads(json.dumps(tab))
     got = {c["id"]: c for c in cur["cells"]}
     want = {"L2.1": (102,), "L2.2": (4090, 4096, 4097, 4100), "L2.3": (8183,),
-            "L2.4": (15990,), "L2.5": (31996,), "L2.6": (179996,)}
-    ck("§6 parse reproduces every registered depth",
+            "L2.4": (15990,), "L2.5": (31996,), "L2.6": (179996,),
+            # W10-B/A4 adds the input-class canary cell at the cheapest interpretable depth. The
+            # registry says how many cells exist; this list is compared against it, never trusted
+            # on its own (a hard-coded six is how a seventh cell goes missing).
+            "L2.7": (102,)}
+    ck("§6 plus the A2–A7 amendment reproduce every registered depth",
        {(k, tuple(v["depths"])) for k, v in got.items()} == set(want.items()),
        json.dumps({k: v["depths"] for k, v in sorted(got.items())}))
-    ck("all six cells parsed", set(got) == set(want))
+    ck("every registered cell parsed", set(got) == set(want))
     ck("L2.1 instruments are KL + byte (normalised form)",
        got["L2.1"]["instruments"] == ["kl", "byte"],
        json.dumps(got["L2.1"]["instruments"]))
@@ -2347,6 +3217,90 @@ def selftest() -> int:
     ck("L2.1/L2.3 cost columns parsed",
        got["L2.1"].get("registered_cost_min") == 10 and got["L2.3"].get("registered_cost_min") == 10,
        json.dumps({k: got[k].get("registered_cost_min") for k in ("L2.1", "L2.3")}))
+
+    # 1b. W10-B's amendment (A2–A7): the registrations themselves, and the code they are bound to
+    full = parse_amendment_a2a6()
+    a2a6 = cur.get("amendment_a2a6") or {}
+    ck("the A2–A7 amendment is registered and its header hashes were checked",
+       a2a6.get("status") == "parsed" and a2a6.get("sha256") == full["sha256"],
+       json.dumps(a2a6)[:160])
+    ck("the amendment registers exactly the rules the code implements",
+       set(a2a6.get("rules") or {}) == set(IMPLEMENTED_RULES),
+       json.dumps(sorted(a2a6.get("rules") or {})))
+    ck("every rule the amendment names has a function that exists",
+       all(fn in globals() for fn in
+           ("c1_distribution", "sigma_distance", "c1_for_cell", "pick_c1_floor",
+            "load_c1_floor", "SCORING_STATE_VERDICTS", "c3_for_cell", "c3_fingerprint",
+            "exactness_check", "exactness_for", "load_exactness_gates", "check_a2a6_headers",
+            "l1_summary_measurement")))
+    ck("L2.7 registers the three structurally different corpora",
+       got["L2.7"]["registered_groups"] == ["code", "prose", "tool_call"],
+       json.dumps(got["L2.7"]["registered_groups"]))
+    ck("every corpus of every registered group verifies against the file on disk",
+       all(s["verify"]["status"] == "verified"
+           for specs in (cur.get("prompt_groups") or {}).values() for s in specs),
+       json.dumps({g: [s["verify"]["status"] for s in v]
+                   for g, v in (cur.get("prompt_groups") or {}).items()})[:200])
+    ck("A3: every cell has a scoring state and the >512-token cells are never silently scoreable",
+       {c["id"]: c.get("scoring_state") for c in cur["cells"] if c["depths"][0] > 512}
+       == {"L2.2": "scorable_c1_only", "L2.3": "blocked_no_budget", "L2.4": "blocked_no_budget",
+           "L2.5": "blocked_no_budget", "L2.6": "diagnostic_only"},
+       json.dumps({c["id"]: c.get("scoring_state") for c in cur["cells"]}))
+    ck("A3: every scoring state maps to a verdict the code can emit",
+       all(SCORING_STATE_VERDICTS[c["scoring_state"]] in
+           (None, "BLOCKED", "DIAGNOSTIC_ONLY") for c in cur["cells"]))
+    ck("A5: every cell has a C3 role registered, and the ≥ 8192 cells require it as a prerequisite",
+       all(c.get("c3", {}).get("role") in C3_ROLES for c in cur["cells"])
+       and all(c["c3"]["role"] == "prerequisite"
+               for c in cur["cells"] if c["depths"][0] >= 8192),
+       json.dumps({c["id"]: c.get("c3", {}).get("role") for c in cur["cells"]}))
+    ck("A6: a gate is registered for the packages every cell scores",
+       all(c.get("exactness_gates") for c in cur["cells"]),
+       json.dumps({c["id"]: [g["gate"] for g in c.get("exactness_gates") or []]
+                   for c in cur["cells"]})[:200])
+    l1 = cur.get("l1_summary") or {}
+    ck("A7: the L1 summary is regenerated from the record it names, not retyped",
+       l1.get("source_sha256") == sha256_file(W7C_L1_RECORD)
+       and l1["fp8_vs_f16"]["all_pairs_identical"]
+       and l1["fp8_vs_f16"]["pairs"] == l1["fp8_vs_f16"]["pairs_byte_identical"],
+       json.dumps(l1.get("fp8_vs_f16"))[:200])
+    ck("A7: no figure in the amendment's corrected statement is absent from the record",
+       all(n in set(l1["measured"]["all_values_6dp"])
+           for n in re.findall(r"\d\.\d{6}e-\d{2}",
+                               full["a7_l1"]["l1_summary"]["corrected_statement"])),
+       json.dumps(re.findall(r"\d\.\d{6}e-\d{2}",
+                             full["a7_l1"]["l1_summary"]["corrected_statement"])))
+    ck("A7: the correction names both operands instead of "
+       "\"rel_l2\" alone",
+       "rel_l2(model, emulator)" in l1["measured_quantity"]
+       and "rel L2(out_fp8, out_f16)" in l1["registered_quantity"],
+       json.dumps({k: l1[k] for k in ("measured_quantity", "registered_quantity")})[:200])
+    ck("A2: an unmeasured floor is reported as pending, never as 0.0",
+       str(c1_for_cell(got["L2.1"], [], None, "porta_fp8_impl")["floor"]["status"]).upper()
+       == "PENDING_MEASUREMENT",
+       json.dumps(c1_for_cell(got["L2.1"], [], None, "porta_fp8_impl")["floor"])[:200])
+    flat = {"*": {"depths": "102", "kl_full_mean": 0.0, "kl_full_p50": 0.0,
+                  "kl_full_p99": 0.0, "kl_full_max": 0.0, "top1_agree_pct": 100.0,
+                  "kl_full_sd": 0.0}}
+    with tempfile.TemporaryDirectory() as td:
+        fp = os.path.join(td, "floors.json")
+        with open(fp, "w") as f:
+            json.dump({"by_group": flat}, f)
+        ck("A2: a supplied floor is labelled supplied, never silently trusted",
+           pick_c1_floor(load_c1_floor(fp), got["L2.1"])["status"] == "MEASURED"
+           and pick_c1_floor(load_c1_floor(fp), got["L2.1"])["verified_via"] == "supplied",
+           json.dumps(pick_c1_floor(load_c1_floor(fp), got["L2.1"]))[:200])
+        other = os.path.join(td, "floors-other.json")
+        with open(other, "w") as f:
+            json.dump({"by_group": {"*": dict(flat["*"], depths="8183")}}, f)
+        ck("A2: a floor registered for another depth is refused, not used",
+           pick_c1_floor(load_c1_floor(other), got["L2.1"])["status"] == "DEPTH_MISMATCH",
+           json.dumps(pick_c1_floor(load_c1_floor(other), got["L2.1"]))[:200])
+    ck("A2: a zero-spread floor gives no sigma (an undefined z is not reported as 0)",
+       sigma_distance(flat["*"], 0.00304)["z_sigma"] is None
+       and sigma_distance(flat["*"], 0.00304)["abs_excess_kl"] == 0.00304)
+    ck("A2: the pre-A2 boolean still exists as a derived field",
+       "boolean" in c1_for_cell(got["L2.1"], [], None, "porta_fp8_impl"))
 
     # 2. every pin re-hashed from disk
     for name in PINNED:
@@ -2453,6 +3407,38 @@ def selftest() -> int:
                        {"cell": "L2.3", "status": "PROMPT_SET_MISSING", "files": []})
         ck("L2.3 on the r9700 package → IMPOSSIBLE (no logprob route)",
            r["verdict"] in ("IMPOSSIBLE", "BLOCKED"), json.dumps(r["reasons"])[:160])
+        # W10-B A6/A3/A5 on the same cell: the gate, the registered scoring state, the C3 proof.
+        gate_fail = {"porta_fp8_impl": {"102": {"verdict": "FAIL", "byte_equal": False,
+                                               "rel_l2_patched_vs_unpatched": 0.0489,
+                                               "max_abs_delta_logit": 0.5,
+                                               "verified_via": "supplied"}}}
+        rf = score_cell(cell3, [], {"url": None}, "porta_fp8_impl",
+                        prompts={"cell": "L2.3", "status": "PROMPT_SET_MISSING", "files": []},
+                        exactness=gate_fail)
+        ck("A6: a failing gate blocks the cell and names the gate it failed",
+           rf["verdict"] == "IMPOSSIBLE"
+           and any(x["rule"] == "EXACTNESS_GATE_FAIL" for x in rf["reasons"])
+           and rf["exactness"]["registered"]["gate"] == "E1",
+           json.dumps(rf.get("exactness"))[:200])
+        gate_pass = {"porta_fp8_impl": {"102": {"verdict": "PASS", "byte_equal": True,
+                                               "rel_l2_patched_vs_unpatched": 0.0,
+                                               "max_abs_delta_logit": 0.0,
+                                               "verified_via": "supplied"}}}
+        rp = score_cell(cell3, [], {"url": None}, "porta_fp8_impl",
+                        prompts={"cell": "L2.3", "status": "PROMPT_SET_MISSING", "files": []},
+                        exactness=gate_pass)
+        ck("A6: a passing gate adds no reason — the answer comes from the instrument and A3",
+           rp["verdict"] == "IMPOSSIBLE"
+           and not any(x["rule"] == "EXACTNESS_GATE_FAIL" for x in rp["reasons"]),
+           json.dumps(rp["reasons"])[:200])
+        ck("A3: the measurement survives as measured_verdict beside the registered verdict",
+           rf["measured_verdict"] == "IMPOSSIBLE" and rf["verdict"] == "IMPOSSIBLE",
+           json.dumps(rf["reasons"])[:200])
+        ck("A5: a prerequisite cell with no proof says so instead of buying the window",
+           c3_for_cell(cell3)["status"] == "C3_PREREQUISITE_MISSING")
+        ck("A5: with the fingerprint supplied it reports its own C3 state instead",
+           c3_for_cell(cell3, [], {"status": "MEASURED", "observed_distinct": 3})["status"]
+           == "C3_MISSING", json.dumps(c3_for_cell(cell3, [], {"status": "MEASURED"}))[:200])
 
         # 7b. the W9-C per-input rule (amendment §7 R3b, from arXiv:2612.19731): an aggregate
         #     pass does not survive a group that fails its own budget, because KV harm is
@@ -2630,6 +3616,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="with --groups: print the derived matrix as the markdown table the "
                         "amendment's §5 pastes, instead of the full json registration")
     g.add_argument("--write-cells", action="store_true", help="emit cells.json from the draft")
+    g.add_argument("--sync-amendment-header", dest="sync_amendment_header", action="store_true",
+                   help="refresh the l2battery hash recorded in the A2–A7 amendment and exit "
+                        "(W10-B: the field is derived from the file, not hand-written); "
+                        "--write-cells does this too")
+
     g.add_argument("--check-cells", action="store_true", help="fail if cells.json is stale")
     g.add_argument("--inventory", action="store_true", help="print the pin inventory")
     g.add_argument("--serve", "--serve-recipe", dest="serve", action="store_true",
@@ -2658,11 +3649,24 @@ def build_parser() -> argparse.ArgumentParser:
                         "each group's own KL when a cell registers more than one group "
                         "(amendment §7 R2)")
     s.add_argument("--group", default=None,
-                   help="score or execute ONE registered prompt group of the cell (plain_qa or "
-                        "tool_call) instead of all of them; needs --cell")
+                   help="score or execute ONE registered prompt group of the cell (the groups a "
+                        "cell registers come from --groups: W9-C's plain_qa/tool_call plus "
+                        "W10-B's code/prose) instead of all of them; needs --cell")
     s.add_argument("--tool-call-audit", default=None,
                    help="captured generation text as an arms/groups json map: the tool-call "
                         "group's functional check (R5) cannot run on sha-only records")
+    s.add_argument("--c1-floor", default=None,
+                   help="A2: the measured A-vs-A C1 floor(s) this run is judged against "
+                        "(a group-keyed map, a stats block or a ref/cand capture pair); without "
+                        "it the cell reports the floor as PENDING_MEASUREMENT instead of 0.0")
+    s.add_argument("--exactness-gate", dest="exactness_gate", default=None,
+                   help="A6: {package: {depth: record}} — patched-vs-unpatched logits per "
+                        "package, either as a capture pair to measure or as a recorded gate; a "
+                        "KL from an unqualified package is provisional or unadmitted, never a "
+                        "plain pass")
+    s.add_argument("--c3-prereq", dest="c3_prereq", default=None,
+                   help="A5: the C3 fingerprint measured at the shallower cell a >=8192-token "
+                        "cell requires before it may be bought")
     s.add_argument("--max-new-tokens", type=int, default=DEFAULT_MAX_NEW)
     s.add_argument("--evalue", default=None,
                    help="e-value per cli-options.md ({e_value, observed}); the observed form "
@@ -2697,12 +3701,18 @@ def main(argv: list[str] | None = None) -> int:
                           "group_budgets": tab.get("group_budgets"),
                           "group_matrix": tab.get("group_matrix")}, indent=1))
         return 0
+    if args.sync_amendment_header:
+        print(json.dumps({"synced": sync_amendment_header()}, indent=1))
+        return 0
     if args.write_cells:
+        # the header is refreshed before the registry is read: the amendment has to name the hash
+        # of the file that is doing the reading (A2–A6 §1, R11's tooling side)
+        synced = sync_amendment_header()
         path = os.path.join(HERE, "cells.json")
         with open(path, "w") as f:
             json.dump(parse_registered_cells(), f, indent=1)
             f.write("\n")
-        print(f"wrote {path}")
+        print(f"wrote {path}" + (f" (amendment header: {synced})" if synced else ""))
         return 0
     if args.inventory:
         os.makedirs(RECORDS, exist_ok=True)
@@ -2727,8 +3737,7 @@ def main(argv: list[str] | None = None) -> int:
         removed = prune(args.prune)
         print(json.dumps({"removed": removed, "keep_days": args.prune}, indent=1))
         return 0
-    package = args.package or {"A": "porta_fp8_impl", "B": "porta_f16_ref9700",
-                               "refwin": "d_a_reference"}[args.arm]
+    package = args.package or ARM_PACKAGE[args.arm]
     if args.serve:
         print(render_serve(package, args.manifest))
         return 0
@@ -2764,12 +3773,16 @@ def main(argv: list[str] | None = None) -> int:
     logits: dict = {"ref": args.logits_ref, "cand": args.logits_cand}
     if args.logits_by_group:
         logits["by_group"] = json.load(open(args.logits_by_group))
+    floor = load_c1_floor(args.c1_floor) if args.c1_floor else None
+    exactness = load_exactness_gates(args.exactness_gate) if args.exactness_gate else None
+    c3_prereq = json.load(open(args.c3_prereq)) if args.c3_prereq else None
     for cell in cells:
         rec = run_cell(cell, args.arm, transport, package, args.prompts_dir,
                        args.max_new_tokens, args.from_summary, logits,
                        not args.no_persist, not args.execute, evalue,
                        read_manifest(args.manifest) if args.manifest else None,
-                       group=args.group, tool_call_audit=args.tool_call_audit)
+                       group=args.group, tool_call_audit=args.tool_call_audit,
+                       floor=floor, exactness=exactness, c3_prereq=c3_prereq)
         text = json.dumps(rec, indent=1)
         if args.out and len(cells) == 1:
             with open(args.out, "w") as f:
