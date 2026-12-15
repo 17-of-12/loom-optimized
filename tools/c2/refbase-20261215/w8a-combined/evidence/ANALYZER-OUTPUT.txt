@@ -1,0 +1,30 @@
+== W8-A combined-candidate window 2026-12-15 — analyzer output (pre-registered rule) ==
+equivalence gate: GATE_PASS  recheck={'G1a': True, 'G1b': True, 'G2a': True, 'G2b': True}
+G1b descriptive (NOT blocking): median decode_s A=2.666 B=2.701 ratio=1.0131  [n=2/arm at ~102-tok context; descriptive only, not a blocking gate (no noise-floor estimate for this instrument)]
+
+pairs table (decision metric rT = decode_time_sum(B)/decode_time_sum(A);
+secondary rS = agg_tok_s(B)/agg_tok_s(A); text_sha_diff = 33k forensics, NOT a gate):
+  cyc  phase       A_dsum_s  B_dsum_s    rT      A_agg   B_agg     rS    status  text_diff
+    2  measure        25.38     24.56  0.9678  160.77  166.12  1.0333  ok        True
+    3  measure        25.30     24.15  0.9546  161.25  168.92  1.0475  ok        True
+    4  measure        24.95     24.26  0.9725  163.55  168.17  1.0282  ok        True
+    5  measure        25.19     24.58  0.9757  161.99  166.01  1.0248  ok        True
+    6  measure        24.75     24.55  0.9920  164.85  166.19  1.0081  ok        True
+    7  measure        24.95     24.94  0.9993  163.51  163.62  1.0007  ok        True
+    8  measure        24.83     24.30  0.9784  164.30  167.92  1.0221  ok        True
+    9  measure        24.70     24.24  0.9814  165.19  168.32  1.0190  ok        True
+   10  measure        25.01     24.58  0.9826  163.11  166.00  1.0177  ok        True
+   11  measure        25.42     24.25  0.9540  160.52  168.27  1.0483  ok        True
+   12  measure        24.59     24.38  0.9912  165.90  167.38  1.0089  ok        True
+   13  measure        25.03     24.11  0.9634  163.01  169.20  1.0380  ok        True
+   14  measure        25.15     24.76  0.9844  162.23  164.81  1.0159  ok        True
+   15  measure        24.70     24.64  0.9976  165.16  165.56  1.0024  ok        True
+   16  measure        24.50     24.45  0.9982  166.55  166.86  1.0019  ok        True
+   17  measure        24.91     24.41  0.9799  163.80  167.15  1.0205  ok        False
+
+falsifiers: card_fault_runs=[]  drift=0.0174 (early med 25.24, late med 24.81)  x33k_text_diff_pairs=[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]  counts={'measured_complete': 16}
+
+FINAL VERDICT: PASS — median(rT)=0.9807, count(rT<1)=16/16 (P(X>=12|Bin(16,1/2))=0.0384) — bar met: median<=0.995 and 16/16 favour B
+[bar: PASS iff median(rT)<=0.995 & count(rT<1)>=12/16; median pass but <12/16 ->
+      REPORT-ONLY (PLAN §3, dispatch-specified); median>0.995 -> FAIL;
+      33k text equality is NOT a gate]

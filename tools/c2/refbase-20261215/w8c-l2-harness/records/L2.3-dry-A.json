@@ -1,0 +1,80 @@
+{
+ "cell": "L2.3",
+ "depths": [
+  8183
+ ],
+ "regime": "\u2265 8,192 \u2192 KL route only, C1 first",
+ "instrument_text": "KL capture + C1",
+ "instruments": [
+  "kl"
+ ],
+ "registered_reps": {
+  "A": 3,
+  "B": 3
+ },
+ "registered_cost_min": 10,
+ "note": "",
+ "observed_results": 0,
+ "verdict": "IMPOSSIBLE",
+ "reasons": [
+  {
+   "rule": "BLOCKED_NO_PROMPT_SET",
+   "detail": "PROMPT_SET_MISSING: nothing for these depths under /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w8c-l2-harness/prompts"
+  },
+  {
+   "rule": "IMPOSSIBLE_MISSING_INSTRUMENT",
+   "detail": "no logprob route for package porta_f16_ref9700: kl-patch-seq.py requires program/{llm,control,service}.loom; this layout has a program/control/ *directory* and no service.loom, and its llm.loom is a 15-byte \"Entry not found\" stub (f36668ddf224\u2026, not in files.txt); the r9700 layout is not patchable by inkling:bin/kl-patch-seq.py and the only sequence binaries on record are aarch64-x86_64"
+  },
+  {
+   "rule": "REFUSED_OUT_OF_RANGE",
+   "detail": "depth 8183 is outside \u00b11 epoch of the only measured prompt set (512-token epoch); per \u00a77 the band cannot be applied \u2014 the retracted 0.0489 is exactly a number computed in this position"
+  }
+ ],
+ "cost": {
+  "per_replicate_seconds": 5.2,
+  "total_seconds": 15.6,
+  "total_minutes": 0.26,
+  "registered_cost_min": 10,
+  "registered_cost_text": "~10 card-min",
+  "detail": [
+   {
+    "depth": 8183,
+    "tier": "f16",
+    "max_new_tokens": 64,
+    "seconds": 5.2,
+    "basis": "unmeasured at 8183 tokens \u2014 clamped to the measured f16 16K/64-token baseline (5.2 s), which is an upper bound, not a measurement",
+    "source": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/results/tier1.json",
+    "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"
+   }
+  ],
+  "note": "the draft budgets ~10 card-min per arm pair at 184k; the measured model says otherwise for the deep cells, and both numbers are printed"
+ },
+ "manifest": {
+  "manifest": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref_ref/files.txt",
+  "manifest_sha256": "f92c60570db5b3cdc7d355d20f8dde0fbfe9c4df780bc4cb275f9d13b675a6ea",
+  "verified_via": "pinned sha in PACKAGES"
+ },
+ "prompt_set": {
+  "cell": "L2.3",
+  "depths": [
+   8183
+  ],
+  "status": "PROMPT_SET_MISSING: nothing for these depths under /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w8c-l2-harness/prompts",
+  "files": [],
+  "prompt_set_sha256": null,
+  "n_texts": 0,
+  "char_totals": {},
+  "source": null
+ },
+ "band": {
+  "value": 0.00304,
+  "source": "23 \u00a7Correction 2026-12-10 (C2)",
+  "applies_within_epochs_of": 512,
+  "applicable": false,
+  "note": "the 0.00304 scale was measured at the 512-token epoch on the 184k corpus; \u00a77 forbids applying it outside \u00b11 epoch"
+ },
+ "regression": {
+  "status": "NO_PRIOR",
+  "detail": "first result for this cell \u2014 nothing to compare; the prior set stays unbuilt"
+ }
+}

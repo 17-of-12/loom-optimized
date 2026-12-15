@@ -1,0 +1,86 @@
+{
+  "lane": "W8-B (implement-qwen4)",
+  "date": "2026-12-15",
+  "host": "venus",
+  "scope": "no card, no service, no casper writes; all artifacts on venus; no commit (task instruction)",
+  "task": "determinism fix (b)+(c): un-gate the fork transfer + dense list with token-derived launch dimension, on a monolith copy",
+  "input": {
+    "path": "/home/user/projects/loom-optimized/tmp/from-tmp-20261210/feat/casper-deployed.loom",
+    "sha256": "113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224",
+    "md5": "c03baa9cbed0b400bae98b47a5966834",
+    "lines": 83582,
+    "note": "READ ONLY; same pin as W7-D/W7-B/W6-D lanes"
+  },
+  "outputs": {
+    "patched_monolith": {
+      "path": "tools/c2/refbase-20261215/w8b-det-fix-impl/casper-deployed.w8b-det.loom",
+      "sha256": "dd99b0b55ebb10d4a4c3c63e935871a3c8c5cb182318e0b6acc2541eab936d14",
+      "lines": 83643,
+      "status": "deploy candidate, NOT a card claim"
+    },
+    "patch": {
+      "path": "tools/c2/refbase-20261215/w8b-det-fix-impl/w8b-det.patch",
+      "sha256": "bb996a6dd955e65ee42386ae84e12147d904d82e9fd17f4872972b76a0297bef",
+      "lines": 1404,
+      "hunks": 110,
+      "hunk_range": [17890, 81461]
+    },
+    "generator": {
+      "path": "tools/c2/refbase-20261215/w8b-det-fix-impl/mkw8b.py",
+      "sha256": "c801ebbca5c14ddeb72bd92815578c53047d37008a26ece2d920a22feba9b4f5",
+      "policy": "sha256+md5 pin; every anchor exact-once inside its kernel range; substitutions count-asserted; new SSA names asserted unused; post-rewrite census asserted"
+    }
+  },
+  "fixes": {
+    "b_fork_gate": {
+      "kernel": "g_ink_swa_fork_copy_all",
+      "pristine_lines": "21106-21112",
+      "old": "need = nz_start & at_fork & diff_slot & short_span(length<1024)",
+      "new": "need = nz_start & diff_slot",
+      "note": "at_fork/short_span/a0/a1 dropped; %fork64 load kept (dead; W7-D recs inventory intact)"
+    },
+    "c_dense_list": {
+      "builder": "g_attention_fallback_list (pristine 17876-18011)",
+      "builder_changes": "both relaxed-atomic stealings (17979, 17991) deleted; fallback list dense (list[t] = t+1 when fallback's else 0, every position written once by its owner lane); partial list compacted by per-lane-count + exclusive prefix-sum in token order (same machinery as the tile list); count[0] and tiles[tokens/2] keep their meaning; scratch 1040B -> 2080B (view<260xi32> -> view<520xi32>, slots 260..515 partial counts, 516 partial total, 517 short total)",
+      "consumers": {
+        "g16_ink_attn_split_listed": {"launch_sites": 16, "grid": "[%fallback_count] -> [%t]", "def": "(%count_buffer: buffer) -> (%tokens: index)", "body": "listed = entry != 0; token = entry - 1; live &= listed"},
+        "g16_ink_attn_split_listed_swa": {"launch_sites": 80, "same_shape": true},
+        "g16_ink_attn_combine_listed": {"launch_sites": 96, "extra": "dead-token zeroing else-branch gated on listed & !live (sentinel workgroups write nothing)"}
+      },
+      "annotation": "all 192 sites: ' : [buffer](' -> ' : [index]('; file-wide ' : [buffer](' was exactly these 192 lines (asserted)"
+    }
+  },
+  "ledger": {
+    "atomic_rmw_census": {"pristine": 4, "patched": 2, "removed": "builder 17979/17991", "remaining_out_of_scope": "workgroup-local scatter/compaction kernel pristine 42849/42912 (not this lane)"},
+    "fallback_count_grid_census": {"pristine": 192, "patched": 0},
+    "buffer_annotation_census": {"pristine": 192, "patched": 0},
+    "workgroups_count_census": {"pristine": 3, "patched": 0},
+    "kernel_def_count": {"pristine": 134, "patched": 134, "note": "kernel.def export lines, unchanged (asserted relative; absolute re-read 2026-12-15)"},
+    "kernel_launch_count": "unchanged (asserted)",
+    "records_write_sites": "0 in program (all 5 origins view sites are loads; records[2] read by nobody; g_gdn_publish has zero callers) - record maintenance is host-side"
+  },
+  "compile_gates": {
+    "tool": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile 0.3.0, --target=amdgpu:gfx1201 --format=amdgpu-hsaco --compile-report=details",
+    "patched_roots": {"g_attention_fallback_list": "exit 0", "g_ink_swa_fork_copy_all": "exit 0", "g16_ink_attn_split_listed": "exit 0", "g16_ink_attn_split_listed_swa": "exit 0", "g16_ink_attn_combine_listed": "exit 0"},
+    "pristine_roots_same_five": "all exit 0",
+    "canary_untouched_kernel": "g_token_info from patched file: exit 0",
+    "preexisting_target_note": "target(@rdna3) roots (e.g. g_ink_attention_flash2_ts2) give TARGET/052 on gfx1201 identically on pristine and patched (1 error each) - not patch-induced"
+  },
+  "metrics_gfx1201": {
+    "source": "metrics_out.txt (base_*.report.json vs w8b_*.report.json, target_resources + static_instruction_mix)",
+    "g_attention_fallback_list": {"base": {"VGPR": 13, "SGPR": 32, "occ": 100, "LDS": 1040, "spill": 0, "icount": 526}, "w8b": {"VGPR": 16, "SGPR": 34, "occ": 100, "LDS": 2080, "spill": 0, "icount": 803}},
+    "g_ink_swa_fork_copy_all": {"base": {"VGPR": 4, "SGPR": 20, "occ": 100, "LDS": 0, "spill": 0, "icount": 109}, "w8b": {"VGPR": 4, "SGPR": 20, "occ": 100, "LDS": 0, "spill": 0, "icount": 89}},
+    "g16_ink_attn_split_listed": {"base": {"VGPR": 56, "SGPR": 34, "occ": 100, "LDS": 0, "spill": 0, "icount": 324}, "w8b": {"VGPR": 56, "SGPR": 34, "occ": 100, "LDS": 0, "spill": 0, "icount": 338}},
+    "g16_ink_attn_split_listed_swa": {"base": {"VGPR": 56, "SGPR": 44, "occ": 100, "LDS": 0, "spill": 0, "icount": 305}, "w8b": {"VGPR": 56, "SGPR": 44, "occ": 100, "LDS": 0, "spill": 0, "icount": 317}},
+    "g16_ink_attn_combine_listed": {"base": {"VGPR": 16, "SGPR": 20, "occ": 100, "LDS": 0, "spill": 0, "icount": 203}, "w8b": {"VGPR": 16, "SGPR": 24, "occ": 100, "LDS": 0, "spill": 0, "icount": 223}}
+  },
+  "equivalence": {
+    "claim": "see EQUIV.md; (c) value-preserving in all regimes by construction; (b) sufficiency for H-A conditional on the host slot-rotation invariant (records[2] contract, fix (a))",
+    "runtime_determinism": "not_attempted (no card, no service this lane)"
+  },
+  "not_attempted": [
+    "runtime bit-comparison / determinism runs (needs a card window)",
+    "fix (a) records[2] contract definition (host-side; not observable in this tree)",
+    "L2 content-level instrumentation (depth >= 8k reasoning text not reproducible on this service by measurement)"
+  ]
+}

@@ -1,0 +1,236 @@
+=== verification transcript 2026-12-15T19:46:20Z — l2battery.py, W8-C L2 harness ===
+$ python3 -c 'import py_compile;py_compile.compile("l2battery.py",doraise=True)'
+COMPILE_OK
+
+$ python3 l2battery.py --selftest  (full output)
+  OK   §6 parse reproduces every registered depth — {"L2.1": [102], "L2.2": [4090, 4096, 4097, 4100], "L2.3": [8183], "L2.4": [15990], "L2.5": [31996], "L2.6": [179996]}
+  OK   all six cells parsed
+  OK   L2.1 instruments are KL + byte (normalised form) — ["kl", "byte"]
+  OK   the draft's own instrument wording is preserved verbatim in the cell — "token/KL capture and byte compare; C1 required"
+  OK   L2.2 is byte-only — ["byte"]
+  OK   L2.2 replicate count parsed — {"A": 3}
+  OK   L2.5 carries 5 replicates (W6-B's steady state) — {"A": 5, "B": 5}
+  OK   L2.6 is not a gate
+  OK   L2.1/L2.3 cost columns parsed — {"L2.1": 10, "L2.3": 10}
+  OK   pin corpus.kl-entropy.txt — verified: re-hash matches the pin
+  OK   pin tools.kl-stats.py — verified: re-hash matches the pin
+  OK   pin tools.kl-depth2.py — verified: re-hash matches the pin
+  OK   pin bin.kl-patch-seq.py — verified: re-hash matches the pin
+  OK   pin docs.KL-CAPTURE-NOTES.md — verified: re-hash matches the pin
+  OK   pin scripts.deploy.sh — quoted: not in local checkout; sha quoted from draft §3 (spawn/launch)
+  OK   pin scripts.orchestrator.sh — quoted: not in local checkout; sha quoted from draft §3
+  OK   pin refwin.driver.sh — verified: re-hash matches the pin
+  OK   pin refwin REPORT.md — verified: re-hash matches the pin
+  OK   pin refwin PLAN.md — verified: re-hash matches the pin
+  OK   pin refwin driver-mainline.log — verified: re-hash matches the pin
+  OK   pin w6b-determinism REPORT.md — verified: re-hash matches the pin
+  OK   pin w6b-determinism evidence/variant-matrix.txt — verified: re-hash matches the pin
+  OK   pin w7c-porta-l12b REPORT.md — verified: re-hash matches the pin
+  OK   pin promptset.a0c2d09a — quoted: not on this host; sha quoted from w6b-determinism/REPORT.md §Verdict for our gates; the file itsel
+  OK   pin promptset.854354a3 — quoted: not on this host; sha quoted from w6b-determinism/REPORT.md (arm A at 32k: three hashes over 63 ru
+  OK   pin promptset.mainline-4x33k — verified: re-hash matches the pin
+  OK   pin promptset.f3d1eb22 — quoted: not on this host; sha quoted from the spec's L1.6 sample set (4 entries, 0-3), per the draft §6 ce
+  OK   KL(uniform2 || [.75,.25]) == 0.5·ln(4/3)
+  OK   log_softmax matches the reference formula
+  OK   identity pair → every KL 0, top-1 100 %, top-5 overlap 1, Δp 0
+  OK   lsm() agrees with inkling:tools/kl-stats.py — def lsm(x):
+  OK   cost(16384, 64, f16) == the measured 5.2 s
+  OK   cost(16384, 64, fp8kv) == the measured 9.4 s
+  OK   cost(131072, 64) == the measured 106 s
+  OK   cost(262144, 64) == the measured 289 s
+  OK   cost beyond 261K says it is extrapolated
+  OK   cost(102, 64) has no measurement and says unmeasured — {"depth": 102, "tier": "f16", "max_new_tokens": 64, "seconds": 5.2, "basis": "unmeasured at 102 tokens \u2014 clamped to the measured f16 16K/64-token baseline (5.2 s), which is an upper bound, not a measurement", "source": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/results/tier1.json", "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"}
+  OK   fp8kv cost rises above f16 (the recorded inversion)
+  OK   ingested the refwin summary — all four rows have empty `text`
+  OK   C1 over the 4 mainline generations == 1.0 (4 distinct contents, not 1) — {"registered_reps": 4, "observed": 4, "n_generations": 4, "distinct": 4, "c1": 1.0, "reference_content_hashes": {"text": {"n_obs": 4, "n_distinct": 1, "all_empt
+  OK   the text/reason split is reported (F3: 1 empty text, 4 distinct reasons) — {"text": {"n_obs": 4, "n_distinct": 1, "all_empty": true}, "reason": {"n_obs": 4, "n_distinct": 4, "all_empty": false}}
+  OK   registered reference sets are named for the package (mainline + f3d1eb22) — ["promptset.854354a3", "promptset.a0c2d09a", "promptset.f3d1eb22", "promptset.mainline-4x33k"]
+  OK   set_fields gives both the a0c2d09a and the 854354a3 set
+  OK   a cell with no registered replicate count still reports a repertoire — {"cell": "L2.1", "depths": [102], "rule": "C1 requires the registered replicate count; a control measured with a differe
+  OK   1 generation scored where 1 is registered → ratio None (not a false PASS) — {"registered_reps": 1, "observed": 1, "n_generations": 1, "distinct": 1, "c1": null, "reference_content_hashes": {"text": {"n_obs": 1, "n_di
+  OK   C3 fingerprint of the four mainline rows (4 sessions, 4 distinct) — {"reference_shapes": {"sess0": {"distinct": 4, "n_texts": 21}, "sess1": {"distinct": 3, "n_texts": 21}, "sess2": {"distinct": 3, "n_texts": 21}, "sess3": {"distinct": 4, "n_texts": 21}}, "reference_to
+  OK   C3 reference shapes recorded for both registered sets — {"sess0": {"distinct": 4, "n_texts": 21}, "sess1": {"distinct": 3, "n_texts": 21}, "sess2": {"distinct": 3, "n_texts": 21}, "sess3": {"distinct": 4, "n_texts": 21}}
+  OK   a cell measured on an unregistered set → BLOCKED
+  OK   a registered set with 1 gen vs 3 registered → UNINTERPRETABLE — [{"rule": "C1_UNAVAILABLE", "detail": "byte compare registered, REPLICATE_COUNT: 3 registered, 1 observed \u2014 the C1/D-A rule (a control on the wrong replica
+  OK   the ungated far cell reports DIAGNOSTIC_ONLY
+  OK   L2.3 on the r9700 package → IMPOSSIBLE (no logprob route) — [{"rule": "BLOCKED_NO_PROMPT_SET", "detail": "PROMPT_SET_MISSING"}, {"rule": "IMPOSSIBLE_MISSING_INSTRUMENT", "detail": "no logprob route for package porta_fp8_
+  OK   regression check catches a PASS → UNINTERPRETABLE rewrite — {"status": "CHANGED", "fields_changed": ["verdict", "c1"], "prior": {"verdict": "PASS", "c1": 0.0, "generated_at": 1}, "rule": "a cell's result is compared with the stored one before the store is over
+  OK   regression check reports NO_PRIOR for a first result
+  OK   regression check reports UNCHANGED for an identical result
+  OK   gzip archive round-trip
+  OK   plain file also loads
+  OK   archive age is measurable and ~0 s — 0.0
+  OK   archive age of a missing file is None
+  OK   --prune dry run lists the 30-day-old file without deleting it
+  OK   --prune actually removes it — removed
+  OK   manifest for the arm-B tree: 69 listed files, 69 present, 69 hashed here — {"n_files": 69, "files_present": 69, "files_hashed_here": 69}
+  OK   manifest names the layout (modular-r9700 here) — modular-r9700
+  OK   manifest sha is the pinned one (no hardcoded program hash) — f92c60570db5b3cd
+  OK   serve command comes from the layout, not from a fallback string — ["loom-serve --dir /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref_ref --port 8402"]
+  OK   the patched tree's manifest (records/hunks.json) is readable too — {"manifest": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/records/hunks.json", "n_files": 6, "layout": "modular-r9700", "files_present": 6}
+  OK   a logged KL set is compared with the measured one (two hashes, equal) — {"measured_sha256": "481316b1abe6fff549db1a3959dad66885200811b74185e0d7a61920db1f2b34", "logged_sha256": "481316b1abe6fff549db1a3959dad66885200811b74185e0d7a61920db1f2b34", "identical": true}
+  OK   a differing logged set lists the fields, and does not merge the two hashes
+  OK   no logged set → no comparison (not a fabricated one)
+  OK   an E-value parses from the CLI with its numerator/denominator — {"e_value": 2.0, "observed": "0.6667", "sample": "3/4", "schema": "cli-options.md", "sha256": "2b63f2d406a1f03ddc0d449f9eb34a4599ac9fb794543109a559117beb1a2afe", "source": "3 of 4 (refwin mainline set, 4 generations)"}
+  OK   the E-value hash is the hash of the {e_value,observed} object, not of the score
+  OK   an unparsable E-value is refused, not silently dropped
+SELFTEST: PASS
+
+$ python3 l2battery.py --check-cells
+cells.json matches tools/c2/refbase-20261215/w7c-porta-l12b/L2-PREREG-DRAFT.md (sha c680a5e09c5e…)
+
+$ python3 l2battery.py --serve --package porta_f16_ref9700
+#!/bin/sh
+# l2battery.py --serve — generated from the package manifest, not a fallback.
+# Package    : porta_f16_ref9700
+# Variant    : modular-r9700
+# Manifest   : /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref_ref/files.txt
+# Prog hash  : f92c60570db5b3cdc7d355d20f8dde0fbfe9c4df780bc4cb275f9d13b675a6ea
+# Files      : 69/69 present, 69 hashed here, 69 matching a listed sha
+# Route      : {"text": "/v1/chat/completions"}
+# One card, one model: serving this arm stops the service live on that GPU, and
+# the restore line below is part of the window, not an option.
+loom-serve --dir /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref_ref --port 8402
+# restore: relaunch the package served before the window and re-check it with
+#          l2battery.py --manifest <that package dir>
+
+
+$ python3 l2battery.py --serve --package porta_fp8_impl | head -6
+#!/bin/sh
+# l2battery.py --serve — generated from the package manifest, not a fallback.
+# Package    : porta_fp8_impl
+# Variant    : modular-r9700
+# Manifest   : /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref/files.txt
+# Prog hash  : f92c60570db5b3cdc7d355d20f8dde0fbfe9c4df780bc4cb275f9d13b675a6ea
+
+$ python3 l2battery.py --serve --manifest ../w2d-porta-impl/tmp_ref_ref | head -6
+#!/bin/sh
+# l2battery.py --serve — generated from the package manifest, not a fallback.
+# Package    : porta_f16_ref9700
+# Variant    : modular-r9700
+# Manifest   : /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref_ref/files.txt
+# Prog hash  : f92c60570db5b3cdc7d355d20f8dde0fbfe9c4df780bc4cb275f9d13b675a6ea
+
+$ python3 l2battery.py --inventory > records/inventory.json
+{
+ "generated_by": "l2battery.py --inventory",
+ "time": 1797363981,
+ "pins": 18,
+ "packages": 8,
+ "routes": 6,
+ "layouts": 6,
+ "diversions": 7,
+ "measured_costs": 5,
+ "stage_templates": 2,
+ "cells": 6
+}
+
+$ python3 l2battery.py --plan | head -8
+{
+ "cells": [
+  {
+   "id": "L2.1",
+   "depths": [
+    102
+   ],
+   "regime": "< one epoch \u2192 byte-equality stands",
+
+$ python3 l2battery.py --all --package porta_f16_ref9700 --no-persist | grep -c '"id"'
+0
+
+$ python3 l2battery.py --cell L2.2 --package porta_f16_ref9700 --evalue 2.0 --evalue-observed 0.6667 --evalue-source '3 of 4 (refwin mainline set, 4 generations)'
+{
+ "cell": "L2.2",
+ "verdict": "BLOCKED",
+ "e_value": {
+  "schema": "cli-options.md",
+  "sha256": "2b63f2d406a1f03ddc0d449f9eb34a4599ac9fb794543109a559117beb1a2afe",
+  "e_value": 2.0,
+  "observed": "0.6667",
+  "sample": "3/4",
+  "source": "3 of 4 (refwin mainline set, 4 generations)"
+ },
+ "manifest": {
+  "manifest": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref_ref/files.txt",
+  "manifest_sha256": "f92c60570db5b3cdc7d355d20f8dde0fbfe9c4df780bc4cb275f9d13b675a6ea",
+  "verified_via": "pinned sha in PACKAGES"
+ },
+ "cost": {
+  "per_replicate_seconds": 20.8,
+  "total_seconds": 62.4,
+  "total_minutes": 1.04,
+  "registered_cost_min": 1,
+  "registered_cost_text": "~1 min",
+  "detail": [
+   {
+    "depth": 4090,
+    "tier": "f16",
+    "max_new_tokens": 64,
+    "seconds": 5.2,
+    "basis": "unmeasured at 4090 tokens \u2014 clamped to the measured f16 16K/64-token baseline (5.2 s), which is an upper bound, not a measurement",
+    "source": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/results/tier1.json",
+    "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"
+   },
+   {
+    "depth": 4096,
+    "tier": "f16",
+    "max_new_tokens": 64,
+    "seconds": 5.2,
+    "basis": "unmeasured at 4096 tokens \u2014 clamped to the measured f16 16K/64-token baseline (5.2 s), which is an upper bound, not a measurement",
+    "source": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/results/tier1.json",
+    "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"
+   },
+   {
+    "depth": 4097,
+    "tier": "f16",
+    "max_new_tokens": 64,
+    "seconds": 5.2,
+    "basis": "unmeasured at 4097 tokens \u2014 clamped to the measured f16 16K/64-token baseline (5.2 s), which is an upper bound, not a measurement",
+    "source": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/results/tier1.json",
+    "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"
+   },
+   {
+    "depth": 4100,
+    "tier": "f16",
+    "max_new_tokens": 64,
+    "seconds": 5.2,
+    "basis": "unmeasured at 4100 tokens \u2014 clamped to the measured f16 16K/64-token baseline (5.2 s), which is an upper bound, not a measurement",
+    "source": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/results/tier1.json",
+    "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"
+   }
+  ],
+  "note": "the draft budgets ~10 card-min per arm pair at 184k; the measured model says otherwise for the deep cells, and both numbers are printed"
+ }
+}
+
+$ python3 l2battery.py --cell L9.9  (expect refusal)
+l2battery.py: error: unregistered cell 'L9.9'
+
+$ python3 l2battery.py --cell L2.1 --evalue banana  (expect refusal)
+l2battery.py: error: --evalue 'banana' is not a number (cli-options.md: e_value is a float)
+
+=== records/ ===
+total 56
+drwxrwxr-x+ 1 austinsr austinsr   208 Dec 15 14:42 .
+drwxrwxr-x+ 1 austinsr austinsr   120 Dec 15 14:46 ..
+-rw-rw-r--+ 1 austinsr austinsr  4038 Dec 15 14:42 L2.1-dry-A.json
+-rw-rw-r--+ 1 austinsr austinsr  4999 Dec 15 14:46 L2.2-dry-A.json
+-rw-rw-r--+ 1 austinsr austinsr  3018 Dec 15 14:42 L2.3-dry-A.json
+-rw-rw-r--+ 1 austinsr austinsr  2992 Dec 15 14:42 L2.4-dry-A.json
+-rw-rw-r--+ 1 austinsr austinsr  2891 Dec 15 14:42 L2.5-dry-A.json
+-rw-rw-r--+ 1 austinsr austinsr  3080 Dec 15 14:42 L2.6-dry-A.json
+-rw-rw-r--+ 1 austinsr austinsr 20584 Dec 15 14:46 inventory.json
+
+=== sha256 (first 8) of every file in the work dir ===
+15abad10  ./cells.json
+bfb8afa6  ./evidence/verification.txt
+14412fc0  ./l2battery.py
+5af1f6b7  ./preflight.py
+ee7cc9a7  ./__pycache__/l2battery.cpython-314.pyc
+f46d48f6  ./records/inventory.json
+b8921ca2  ./records/L2.1-dry-A.json
+1c60ca9e  ./records/L2.2-dry-A.json
+0403a178  ./records/L2.3-dry-A.json
+ef965f9c  ./records/L2.4-dry-A.json
+36fd79f2  ./records/L2.5-dry-A.json
+31329251  ./records/L2.6-dry-A.json
