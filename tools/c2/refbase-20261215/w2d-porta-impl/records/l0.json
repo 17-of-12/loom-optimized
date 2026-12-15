@@ -36,9 +36,9 @@
    "detail": "fp8 40 x 2097152 = 83886080 vs hooks %o167772160=83886080; f16 40 x 4194304 = 167772160 vs hooks 167772160"
   },
   {
-   "check": "A5c config.loom diff is exactly @inkling.kv_token_bytes (all other keys byte-identical to the reference)",
+   "check": "A5c config.loom diff is exactly {kv_token_bytes, conv_origin, ring_bytes, slot_bytes} (all other keys byte-identical to the reference)",
    "ok": true,
-   "detail": "changed: kv_token_bytes 4096 -> 2048; @inkling.ring_bytes left at 167772160 (the plan's config row is :33 only; that key and @inkling.slot_bytes have no consumer in the program -- the live ring arithmetic is the hooks constant, checked in A5b)"
+   "detail": "changed: kv_token_bytes 4096 -> 2048; ring_bytes 167772160 -> 83886080 (== 40 x 2097152, the same product as hooks %o167772160=83886080, checked in A5b); slot_bytes 171606016 -> 87719936 (== storage %recurrent_bytes=87719936, checked in A6); conv_origin 167772160 -> 83886080 (== ring end, the U1 fix from w4c-porta-l1/records/u1-config-fix.md; every other key byte-identical)"
   },
   {
    "check": "A6 recurrent_bytes == local ring + conv state, both trees",
@@ -81,9 +81,9 @@
    "detail": "storage.loom %arena_bytes evaluated with rows=2 pool=16384 slot_count=2: fp8 443880448 B (0.4134 GiB) == 2 x 87722496 + 16384 x 16384; reference f16 880088064 B (0.8196 GiB)"
   },
   {
-   "check": "A7 conv state untouched (79872 B/visit, 48 visits, 3833856 B total)",
+   "check": "A7 conv state size untouched (79872 B/visit, 48 visits, 3833856 B) and its origin equals the patched ring end",
    "ok": true,
-   "detail": "patched == reference: conv_visit_bytes 79872, conv_bytes 3833856, hooks %o79872 79872 -- conv state is not KV and stays f16"
+   "detail": "patched == reference: conv_visit_bytes 79872, conv_bytes 3833856, hooks %o79872 79872 -- conv state is not KV and stays f16; @inkling.conv_origin 83886080 == hooks %o167772160 == @inkling.ring_bytes 83886080 (reference 167772160 == its own ring 167772160), i.e. the U1 fix moved the origin to the patched ring end without touching the conv size"
   },
   {
    "check": "A7b fork copy chunk arithmetic is exact for both trees (grid 1024 unchanged)",

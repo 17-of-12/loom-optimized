@@ -14,13 +14,20 @@
 
 ## Change set (table)
 
-32 hunks / 32 sites in 6 files — **33 lines removed, 37 lines added**. Full before/after text per
+35 hunks / 35 sites in 6 files — **36 lines removed, 40 lines added**. Full before/after text per
 site is in `CHANGES.md`; the machine record is `records/hunks.json`.
+
+> **Addendum 2026-12-15 (lane W5-C).** W2-D shipped 32 sites / 33 removed / 37 added; W5-C added
+> the 3 `program/config.loom` U1 sites (`:39/:41/:43`) and regenerated `port-a.diff`,
+> `CHANGES.md`, `BUILD.md`, `L0.md`, `records/hashes.json` and `records/hunks.json` from the
+> generator, so the figures above and the `config.loom` row now read 35 / 36 / 40 and
+> `9c9c0aacc780…`. The W2-D figures (and `config.loom` patched sha `6e2fde44…`) are preserved at
+> `../w5c-porta-l1b/records/w2d-before/`; the change itself is `../w5c-porta-l1b/U1-FIX.md`.
 
 | file | sites | origin breakdown | sha256 pristine | sha256 patched |
 |---|---:|---|---|---|
 | `program/storage.loom` | 5 | plan 5 | `78575909…` | `d64f31af…` |
-| `program/config.loom` | 1 | plan 1 | `b7bbd0ef…` | `6e2fde44…` |
+| `program/config.loom` | 4 | plan 1 + forced 3 (W5-C U1) | `b7bbd0ef…` | `9c9c0aacc780…` |
 | `program/dispatch/hooks_attn.loom` | 6 | plan 6 | `a2c0949a…` | `3b615f51…` |
 | `program/dispatch/spans.loom` | 8 | plan 3 + forced 5 | `ccf2f977…` | `3f1ce36a…` |
 | `program/kernel/attn/attn_kv_append.loom` | 6 | plan 6 | `b66e77eb…` | `c953df42…` |

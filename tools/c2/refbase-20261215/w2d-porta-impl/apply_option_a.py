@@ -11,6 +11,15 @@ Inputs (created by the lane):
     tmp_ref_ref/   untouched `cp -r` of /home/user/projects/loom-optimized/tmp/ref-r9700
     tmp_ref/       the ported copy (this script's output)
 
+U1 fix (lane W5-C, 2026-12-15, record: ../w4c-porta-l1/records/u1-config-fix.md):
+    @inkling.conv_origin / @inkling.ring_bytes / @inkling.slot_bytes (config.loom :39/:41/:43)
+    now carry the fp8 sizes 83886080 / 83886080 / 87719936 instead of the f16 sizes
+    167772160 / 167772160 / 171606016. W2-D left them at the reference value and filed the
+    inconsistency as U1; the values are forced by the same element-size halving
+    (ring = 40 x 2 097 152, slot = ring + conv 3 833 856) and equal the patched hooks
+    constant %o167772160 = 83886080 and storage %recurrent_bytes = 87719936, so a rebuild
+    of tmp_ref from this table reproduces them (3 extra sites, EXPECTED_TOTAL 32 -> 35).
+
 Usage:
     python3 apply_option_a.py            # patch ./tmp_ref (must be byte-pristine)
     python3 apply_option_a.py --check    # verify ./tmp_ref reproduces the recorded result
@@ -80,6 +89,21 @@ SITES = [
      "config.def @inkling.kv_token_bytes = 4096 : index",
      ["config.def @inkling.kv_token_bytes = 2048 : index"],
      "plan"),
+    # U1 fix (W5-C): the three remaining ring-geometry keys have to track the same halving --
+    # left at the reference values they contradict the patched storage/hooks constants in the
+    # same package (w4c-porta-l1/records/u1-config-fix.md; forced by the :33/31/37 rows).
+    ("program/config.loom", 39,
+     "config.def @inkling.conv_origin = 167772160 : index",
+     ["config.def @inkling.conv_origin = 83886080 : index"],
+     "forced"),
+    ("program/config.loom", 41,
+     "config.def @inkling.ring_bytes = 167772160 : index",
+     ["config.def @inkling.ring_bytes = 83886080 : index"],
+     "forced"),
+    ("program/config.loom", 43,
+     "config.def @inkling.slot_bytes = 171606016 : index",
+     ["config.def @inkling.slot_bytes = 87719936 : index"],
+     "forced"),
 
     # ---- program/dispatch/hooks_attn.loom (PLAN section 2, table 2; both hooks) --
     ("program/dispatch/hooks_attn.loom", 55,
@@ -203,13 +227,13 @@ SITES = [
 
 EXPECTED_COUNTS = {
     "program/storage.loom": 5,
-    "program/config.loom": 1,
+    "program/config.loom": 4,
     "program/dispatch/hooks_attn.loom": 6,
     "program/kernel/attn/attn_kv_append.loom": 6,   # 5 constants + 1 two-line store hunk
     "program/kernel/attn/attn_tile.loom": 6,        # 3 constants + 3 view/load sites
     "program/dispatch/spans.loom": 8,               # 3 plan rows + 5 forced mirrors
 }
-EXPECTED_TOTAL = sum(EXPECTED_COUNTS.values())      # 32 hunks
+EXPECTED_TOTAL = sum(EXPECTED_COUNTS.values())      # 35 hunks (32 W2-D + 3 U1 config keys)
 
 # ------------------------------------------------------------------- post checks
 # (regex, expected_occurrences) on the patched text -- byte-arithmetic mirrors.
@@ -230,8 +254,13 @@ POST = {
     "program/config.loom": [
         (r"config\.def @inkling\.kv_token_bytes = 2048 : index", 1),
         (r"config\.def @inkling\.kv_token_bytes = 4096", 0),
-        # ring_bytes / slot_bytes / conv_origin intentionally untouched -> UNRESOLVED U2
-        (r"config\.def @inkling\.slot_bytes = 171606016 : index", 1),
+        # U1 fix (W5-C): ring geometry keys now carry the fp8 sizes; the f16 values must be gone
+        (r"config\.def @inkling\.conv_origin = 83886080 : index", 1),
+        (r"config\.def @inkling\.conv_origin = 167772160", 0),
+        (r"config\.def @inkling\.ring_bytes = 83886080 : index", 1),
+        (r"config\.def @inkling\.ring_bytes = 167772160", 0),
+        (r"config\.def @inkling\.slot_bytes = 87719936 : index", 1),
+        (r"config\.def @inkling\.slot_bytes = 171606016", 0),
     ],
     "program/dispatch/hooks_attn.loom": [
         (r"%o4096 = index\.constant 2048 : offset", 2),      # both hooks

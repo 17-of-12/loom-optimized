@@ -1,0 +1,37 @@
+{
+ "purpose": "sensitivity control: prove out.raw depends on the fp8 KV bytes and not only on k_act/v_act",
+ "mutation": "state.raw byte 0 (token 0, kv head 0, K kind, row 0) 0x3e -> 0x38 (e4m3 +0.25)",
+ "run": {
+  "workdir": "bridge/r-fp8-mutate",
+  "hsaco_sha256": "2ea93217b681481bb6e52a741bb82ddfbeabb16af688254f610c5137ad8bda14",
+  "cmd": "run_bridge.sh $PWD $PWD/spec.json 300",
+  "rc": 0,
+  "stdout": "OK kernel=inkling_attn_tile grid=1,24,1 block=128,1,1"
+ },
+ "sha_state_unmutated": "3b418cce664ce5c2cec27093cce0717bd72cd5668bb6dcf58ad0cbbc56ef5fd7",
+ "sha_state_mutated": "1bf5c0e6338ce429680de8c89806d69d86c55f3a93cf70585bc9bfd92396e4ea",
+ "out_unmutated_sha": "00d94f3c8256280836ded5507ad9a4faf9886b02a3560264184398a4090d0777",
+ "out_mutated_sha": "8270a411a17ed3c39090c54c6a2ef84c7854eee669212b8902c3ee56d9283a7e",
+ "out_identical": false,
+ "values_changed": 3072,
+ "of_values": 24576,
+ "changed_tokens": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7
+ ],
+ "changed_query_heads": [
+  0,
+  1,
+  2
+ ],
+ "expected": "3 query heads (0,1,2 share kv head 0) x 8 tokens x 128 dims = 3072 values",
+ "max_abs_change": 0.0021463073790073395,
+ "max_rel_change": 27.343921661376953,
+ "verdict": "PASS -- the patched reader's out.raw is a function of the fp8 KV page, and the blast radius of one K byte is exactly the 3 query heads of its KV head (GQA 3:1)."
+}

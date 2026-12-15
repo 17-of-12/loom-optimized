@@ -283,14 +283,23 @@ def section_a(tree, ref):
           f"{ring_visit0} = {cfg0['local_visits'] * ring_visit0} vs hooks "
           f"{ha0['o167772160']}")
 
-    check("A5c config.loom diff is exactly @inkling.kv_token_bytes (all other keys "
-          "byte-identical to the reference)",
-          {k for k in set(cfg) | set(cfg0) if cfg.get(k) != cfg0.get(k)} == {"kv_token_bytes"}
-          and cfg["kv_token_bytes"] == plane and cfg0["kv_token_bytes"] == plane0,
+    check("A5c config.loom diff is exactly {kv_token_bytes, conv_origin, ring_bytes, "
+          "slot_bytes} (all other keys byte-identical to the reference)",
+          {k for k in set(cfg) | set(cfg0) if cfg.get(k) != cfg0.get(k)} ==
+              {"kv_token_bytes", "conv_origin", "ring_bytes", "slot_bytes"}
+          and cfg["kv_token_bytes"] == plane
+          and cfg["ring_bytes"] == cfg["local_visits"] * ring_visit   # 40 x 2097152 = 83886080
+          and cfg["slot_bytes"] == st["recurrent_bytes"]              # 87719936
+          and cfg["conv_origin"] == ha["o167772160"]                   # 83886080 == hooks
+          and cfg0["kv_token_bytes"] == plane0,
           f"changed: kv_token_bytes {cfg0['kv_token_bytes']} -> {cfg['kv_token_bytes']}; "
-          f"@inkling.ring_bytes left at {cfg['ring_bytes']} (the plan's config row is :33 "
-          "only; that key and @inkling.slot_bytes have no consumer in the program -- the "
-          "live ring arithmetic is the hooks constant, checked in A5b)")
+          f"ring_bytes {cfg0['ring_bytes']} -> {cfg['ring_bytes']} (== "
+          f"{cfg['local_visits']} x {ring_visit}, the same product as hooks "
+          f"%o167772160={ha['o167772160']}, checked in A5b); "
+          f"slot_bytes {cfg0['slot_bytes']} -> {cfg['slot_bytes']} (== storage "
+          f"%recurrent_bytes={st['recurrent_bytes']}, checked in A6); conv_origin "
+          f"{cfg0['conv_origin']} -> {cfg['conv_origin']} (== ring end, the U1 fix from "
+          "w4c-porta-l1/records/u1-config-fix.md; every other key byte-identical)")
 
     check("A6 recurrent_bytes == local ring + conv state, both trees",
           st["recurrent_bytes"] == recurrent and st0["recurrent_bytes"] == recurrent0,
@@ -339,15 +348,19 @@ def section_a(tree, ref):
         else:
             check(f"A6c arena rows={rows} ctx={ctx} (informational)", arena is not None, det)
 
-    check("A7 conv state untouched (79872 B/visit, 48 visits, 3833856 B total)",
-          (cfg["conv_visit_bytes"], cfg["conv_bytes"], ha["o79872"], cfg["conv_origin"] if
-           "conv_origin" in cfg else None) ==
-          (cfg0["conv_visit_bytes"], cfg0["conv_bytes"], ha0["o79872"],
-           cfg0["conv_origin"] if "conv_origin" in cfg0 else None) and
-          cfg["conv_bytes"] == cfg0["conv_bytes"] == 3833856,
+    check("A7 conv state size untouched (79872 B/visit, 48 visits, 3833856 B) and its "
+          "origin equals the patched ring end",
+          (cfg["conv_visit_bytes"], cfg["conv_bytes"], ha["o79872"]) ==
+              (cfg0["conv_visit_bytes"], cfg0["conv_bytes"], ha0["o79872"])
+          and cfg["conv_bytes"] == cfg0["conv_bytes"] == 3833856
+          and cfg["conv_origin"] == ha["o167772160"] == cfg["ring_bytes"]
+          and cfg0["conv_origin"] == cfg0["ring_bytes"] == 167772160,
           f"patched == reference: conv_visit_bytes {cfg['conv_visit_bytes']}, conv_bytes "
           f"{cfg['conv_bytes']}, hooks %o79872 {ha['o79872']} -- conv state is not KV and "
-          "stays f16")
+          f"stays f16; @inkling.conv_origin {cfg['conv_origin']} == hooks %o167772160 == "
+          f"@inkling.ring_bytes {cfg['ring_bytes']} (reference "
+          f"{cfg0['conv_origin']} == its own ring {cfg0['ring_bytes']}), i.e. the U1 fix "
+          "moved the origin to the patched ring end without touching the conv size")
 
     check("A7b fork copy chunk arithmetic is exact for both trees (grid 1024 unchanged)",
           sp["chunk_bytes"] == sp["words"] * EBYTES["i32"] and

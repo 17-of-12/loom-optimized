@@ -6,28 +6,31 @@
 - **Source of truth (never edited):** `/home/user/projects/loom-optimized/tmp/ref-r9700`
 - **Pristine copy:** `tmp_ref_ref (untouched cp -r of the source tree)` -- byte-identical to the source of truth (verified in `records/hashes.json`)
 - **Patched copy:** `tmp_ref`
-- **Unified diff:** `port-a.diff` (sha256 `6cf01545da383225aaaba50e87f86c1e4129894bcb579f4beeab65005fbf9de9`, diff -ruN tmp_ref_ref tmp_ref (regenerated here and compared: equal))
+- **Unified diff:** `port-a.diff` (sha256 `3048ff0f98e50de5e8cdd807c23a04fdb70a40c3288d80f35acccbdc4208a615`, diff -ruN tmp_ref_ref tmp_ref (regenerated here and compared: equal))
 
 ## Change set (table)
 
-**32 hunks / 32 sites in 6 files; 33 lines removed, 37 lines added.** Declared vs. applied site counts per file (from `records/hunks.json` vs `apply_option_a.py:EXPECTED_COUNTS`):
+**35 hunks / 35 sites in 6 files; 36 lines removed, 40 lines added.** Declared vs. applied site counts per file (from `records/hunks.json` vs `apply_option_a.py:EXPECTED_COUNTS`):
 
 | file | sites applied | sites declared | sha256 pristine | sha256 patched |
 |---|---:|---:|---|---|
-| `program/config.loom` | 1 | 1 | `b7bbd0ef6e4768d5…` | `6e2fde446d6aa6be…` |
+| `program/config.loom` | 4 | 4 | `b7bbd0ef6e4768d5…` | `9c9c0aacc7806efc…` |
 | `program/dispatch/hooks_attn.loom` | 6 | 6 | `a2c0949a0ffbd9a8…` | `3b615f513c85fced…` |
 | `program/dispatch/spans.loom` | 8 | 8 | `ccf2f977ddd825ca…` | `3f1ce36a3c82a7e6…` |
 | `program/kernel/attn/attn_kv_append.loom` | 6 | 6 | `b66e77ebebffc2c8…` | `c953df426ec622aa…` |
 | `program/kernel/attn/attn_tile.loom` | 6 | 6 | `a320c25bb8b5b470…` | `d8ac0888a4a7ffbf…` |
 | `program/storage.loom` | 5 | 5 | `78575909fc39c2d7…` | `d64f31aff8aa1afc…` |
 
-Origin key (per site): **`plan`** = a row of PLAN.md section 2 (or the comment line that row names); **`forced`** = mechanically implied by a plan row -- a view type or `index.assume` range that has to track a size the plan changed; leaving it stale would ship a wrong program. All 5 forced sites are in `program/dispatch/spans.loom`, the fork-copy companion edit the plan marks mandatory.
+Origin key (per site): **`plan`** = a row of PLAN.md section 2 (or the comment line that row names); **`forced`** = mechanically implied by a plan row -- a view type, a `index.assume` range or a manifest size that has to track a size the plan changed; leaving it stale would ship a wrong program. The forced sites are the 5 in `program/dispatch/spans.loom` (the fork-copy companion edit the plan marks mandatory) and the 3 `program/config.loom` ring-geometry keys of the U1 fix (`:39/:41/:43`, see the Unresolved-sites table).
 
-### `program/config.loom` -- 1 sites (plan: 1)
+### `program/config.loom` -- 4 sites (forced: 3, plan: 1)
 
 | line | origin | before | after |
 |---:|---|---|---|
 | :33 | plan | `config.def @inkling.kv_token_bytes = 4096 : index` | `config.def @inkling.kv_token_bytes = 2048 : index` |
+| :39 | forced | `config.def @inkling.conv_origin = 167772160 : index` | `config.def @inkling.conv_origin = 83886080 : index` |
+| :41 | forced | `config.def @inkling.ring_bytes = 167772160 : index` | `config.def @inkling.ring_bytes = 83886080 : index` |
+| :43 | forced | `config.def @inkling.slot_bytes = 171606016 : index` | `config.def @inkling.slot_bytes = 87719936 : index` |
 
 ### `program/dispatch/hooks_attn.loom` -- 6 sites (plan: 6)
 
@@ -106,7 +109,7 @@ Fail-closed contract (AGENTS: no silent edits):
 
 ```
 
-Recorded output: `records/hunks.json` (sha256 `554174957142abc4…`) -- every hunk with its pristine text, the replacement, the origin, per-file shas and the counts above.
+Recorded output: `records/hunks.json` (sha256 `a680d0da3b06fbe1…`) -- every hunk with its pristine text, the replacement, the origin, per-file shas and the counts above.
 
 ## Acceptance evidence: the diff applies cleanly to a pristine copy
 
@@ -138,7 +141,7 @@ Listed rather than guessed. Each row is also reproducible from the records named
 
 | id | site | what is unconfirmed | what was done |
 |---|---|---|---|
-| U1 | `program/config.loom` `@inkling.ring_bytes` (167772160) and `@inkling.slot_bytes` (171606016) | PLAN.md section 2 changes only `:33 kv_token_bytes`, so these two keys still carry the f16 sizes next to fp8 storage. `l0.py` A5c proves the rest of `config.loom` is byte-identical to the reference and notes both keys have no consumer anywhere in the program -- but the manifest is now internally inconsistent, which is a design call, not a mechanical one. | left at the reference value (the plan's row list is authoritative) and recorded in `apply_option_a.py` line 233 and `records/l0.json` A5c |
+| U1 | `program/config.loom` `@inkling.conv_origin` / `@inkling.ring_bytes` / `@inkling.slot_bytes` | W2-D left the three keys at the reference (f16) sizes because PLAN.md section 2 names only `:33 kv_token_bytes`, which left the manifest contradicting the patched program constants (167772160 / 167772160 / 171606016 against the fp8 83886080 / 83886080 / 87719936 that `hooks_attn.loom` and `storage.loom` already carried). | **RESOLVED 2026-12-15 (lane W5-C)** -- the three values are now `forced` sites in `apply_option_a.py` (`:39/:41/:43`, 35 hunks) and `l0.py` A5c/A7 assert them (`ring_bytes == local_visits x ring_visit`, `slot_bytes == storage %recurrent_bytes`, `conv_origin == hooks %o167772160 == ring_bytes`); the rebuilt hsacos are byte-identical to the pre-fix build, which confirms the keys had no codegen consumer. Record: `../w5c-porta-l1b/U1-FIX.md` |
 | U2 | `program/dispatch/hooks_attn.loom` -- source or generated? | The task notes the hooks may be generated (`scripts/gen_hooks.py` not found on venus; W2-B is locating it). The package contains no generator, so the file was treated as source and its pristine sha `a2c0949a0ffbd9a8…` was recorded before editing. If a generator appears, the same three constants belong in the template and this file must be regenerated, not hand-patched. | edited as source (6 sites, both hooks), sha recorded |
 | U3 | fp8 for the 40 local (SWA) visits | The task facts say fp8 KV covers *global visits only -- the 40 SWA visits use an f16 ring*, while PLAN.md Option A keeps a single storage scheme: `program/storage.loom` has one `%kv_token_bytes` feeding both the global pool (`%pool_bytes`) and the 40-visit local ring, and one writer kernel, so per-visit element types are not expressible in that layout. The plan's reading (fp8 everywhere, ring halved to 83886080 B) was followed. | applied the plan; discrepancy flagged for the architect |
 | U4 | `inkling_fork_state`, `inkling_prep_spans`, `inkling_capture_rows` roots | These compile in neither tree: `config.decl @inkling.spans`, `@inkling.packet_capacity`, `@inkling.tokens` have no exact `config.def` (Q1's "unresolved compile-time config" class; the roots are absent from `q1-build/census.json`). `spans.loom` is one of the six files this port changes, so the fork path's compilation could not be exercised. | refusals captured verbatim in `BUILD.md`; the fork-copy arithmetic verified statically instead (`l0.py` A7b/C7) and the root's link step succeeds (rc=0) |

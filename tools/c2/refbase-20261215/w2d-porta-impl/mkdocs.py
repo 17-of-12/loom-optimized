@@ -152,10 +152,12 @@ def build_changes_md(ev=None):
                  f"`{files[p]['sha256_pristine'][:16]}…` | `{files[p]['sha256_patched'][:16]}…` |")
     L += ["",
          "Origin key (per site): **`plan`** = a row of PLAN.md section 2 (or the comment line that "
-         "row names); **`forced`** = mechanically implied by a plan row -- a view type or "
-         "`index.assume` range that has to track a size the plan changed; leaving it stale would "
-         "ship a wrong program. All 5 forced sites are in `program/dispatch/spans.loom`, the "
-         "fork-copy companion edit the plan marks mandatory.",
+         "row names); **`forced`** = mechanically implied by a plan row -- a view type, a "
+         "`index.assume` range or a manifest size that has to track a size the plan changed; "
+         "leaving it stale would ship a wrong program. The forced sites are the 5 in "
+         "`program/dispatch/spans.loom` (the fork-copy companion edit the plan marks "
+         "mandatory) and the 3 `program/config.loom` ring-geometry keys of the U1 fix "
+         "(`:39/:41/:43`, see the Unresolved-sites table).",
          ""]
 
     for f in sorted({s[0] for s in sites}):
@@ -203,14 +205,18 @@ def build_changes_md(ev=None):
           "",
           "| id | site | what is unconfirmed | what was done |",
           "|---|---|---|---|",
-          "| U1 | `program/config.loom` `@inkling.ring_bytes` (167772160) and "
-          "`@inkling.slot_bytes` (171606016) | PLAN.md section 2 changes only `:33 "
-          "kv_token_bytes`, so these two keys still carry the f16 sizes next to fp8 storage. "
-          "`l0.py` A5c proves the rest of `config.loom` is byte-identical to the reference and "
-          "notes both keys have no consumer anywhere in the program -- but the manifest is now "
-          "internally inconsistent, which is a design call, not a mechanical one. | left at the "
-          "reference value (the plan's row list is authoritative) and recorded in "
-          "`apply_option_a.py` line 233 and `records/l0.json` A5c |",
+          "| U1 | `program/config.loom` `@inkling.conv_origin` / `@inkling.ring_bytes` / "
+          "`@inkling.slot_bytes` | W2-D left the three keys at the reference (f16) sizes "
+          "because PLAN.md section 2 names only `:33 kv_token_bytes`, which left the manifest "
+          "contradicting the patched program constants (167772160 / 167772160 / 171606016 "
+          "against the fp8 83886080 / 83886080 / 87719936 that `hooks_attn.loom` and "
+          "`storage.loom` already carried). | **RESOLVED 2026-12-15 (lane W5-C)** -- the three "
+          "values are now `forced` sites in `apply_option_a.py` (`:39/:41/:43`, 35 hunks) and "
+          "`l0.py` A5c/A7 assert them (`ring_bytes == local_visits x ring_visit`, "
+          "`slot_bytes == storage %recurrent_bytes`, `conv_origin == hooks %o167772160 == "
+          "ring_bytes`); the rebuilt hsacos are byte-identical to the pre-fix build, which "
+          "confirms the keys had no codegen consumer. Record: "
+          "`../w5c-porta-l1b/U1-FIX.md` |",
           "| U2 | `program/dispatch/hooks_attn.loom` -- source or generated? | The task notes the "
           "hooks may be generated (`scripts/gen_hooks.py` not found on venus; W2-B is locating "
           "it). The package contains no generator, so the file was treated as source and its "

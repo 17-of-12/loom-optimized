@@ -1,0 +1,202 @@
+diff -ruN tmp_ref_ref/program/config.loom tmp_ref/program/config.loom
+--- tmp_ref_ref/program/config.loom	2026-12-14 21:22:53.271541690 -0500
++++ tmp_ref/program/config.loom	2026-12-14 21:31:43.342193448 -0500
+@@ -30,7 +30,7 @@
+ 
+ config.def @inkling.local_visits = 40 : index
+ 
+-config.def @inkling.kv_token_bytes = 4096 : index
++config.def @inkling.kv_token_bytes = 2048 : index
+ 
+ config.def @inkling.conv_visit_bytes = 79872 : index
+ 
+diff -ruN tmp_ref_ref/program/dispatch/hooks_attn.loom tmp_ref/program/dispatch/hooks_attn.loom
+--- tmp_ref_ref/program/dispatch/hooks_attn.loom	2026-12-14 21:22:53.279541847 -0500
++++ tmp_ref/program/dispatch/hooks_attn.loom	2026-12-14 21:31:43.346193530 -0500
+@@ -52,14 +52,14 @@
+   %lv = index.sub %visit, %gv : index
+   %pool = config.get @inkling.pool : index
+   %gvpool = index.mul %gv, %pool : index
+-  %o4096 = index.constant 4096 : offset
++  %o4096 = index.constant 2048 : offset
+   %kvg = index.scale %gvpool, %o4096 : index, offset -> offset
+-  %o4194304 = index.constant 4194304 : offset
++  %o4194304 = index.constant 2097152 : offset
+   %kvl = index.scale %lv, %o4194304 : index, offset -> offset
+   %kv_origin = scf.select %g, %kvg, %kvl : offset
+   %o79872 = index.constant 79872 : offset
+   %cv0 = index.scale %visit, %o79872 : index, offset -> offset
+-  %o167772160 = index.constant 167772160 : offset
++  %o167772160 = index.constant 83886080 : offset
+   %conv_origin = index.add %cv0, %o167772160 : offset
+   %cap = config.get @inkling.tokens : index
+   %span_cap = config.get @inkling.spans : index
+@@ -85,14 +85,14 @@
+   %lv = index.sub %visit, %gv : index
+   %pool = config.get @inkling.pool : index
+   %gvpool = index.mul %gv, %pool : index
+-  %o4096 = index.constant 4096 : offset
++  %o4096 = index.constant 2048 : offset
+   %kvg = index.scale %gvpool, %o4096 : index, offset -> offset
+-  %o4194304 = index.constant 4194304 : offset
++  %o4194304 = index.constant 2097152 : offset
+   %kvl = index.scale %lv, %o4194304 : index, offset -> offset
+   %kv_origin = scf.select %g, %kvg, %kvl : offset
+   %o79872 = index.constant 79872 : offset
+   %cv0 = index.scale %visit, %o79872 : index, offset -> offset
+-  %o167772160 = index.constant 167772160 : offset
++  %o167772160 = index.constant 83886080 : offset
+   %conv_origin = index.add %cv0, %o167772160 : offset
+   %cap = config.get @inkling.tokens : index
+   %span_cap = config.get @inkling.spans : index
+diff -ruN tmp_ref_ref/program/dispatch/spans.loom tmp_ref/program/dispatch/spans.loom
+--- tmp_ref_ref/program/dispatch/spans.loom	2026-12-14 21:22:53.287542004 -0500
++++ tmp_ref/program/dispatch/spans.loom	2026-12-14 21:31:43.350193612 -0500
+@@ -97,7 +97,7 @@
+ }
+ 
+ // The first span after a fork reads the anchor slot but the attention kernels (ring, conv state) use the write slot only: copy the recurrent region of every such span from its read slot to its write slot.
+-// Grid: x = 1024 chunks of 41896 words (the region is 42,901,504 words), y = span.
++// Grid: x = 1024 chunks of 21416 words (the region is 21,929,984 words), y = span.
+ kernel.def target(@target) @inkling_fork_state() {
+   %spans = config.get @inkling.spans : index
+   %c1 = index.constant 1 : index
+@@ -110,8 +110,8 @@
+   %c16 = index.constant 16 : offset
+   %c0 = index.constant 0 : index
+   %c256 = index.constant 256 : index
+-  %chunk_bytes = index.constant 167584 : offset
+-  %words = index.constant 41896 : index
++  %chunk_bytes = index.constant 85664 : offset
++  %words = index.constant 21416 : index
+   %c32 = scalar.constant 32 : i64
+   %chunk0 = kernel.workgroup.id<x> : index
+   %chunk = index.assume %chunk0 [range(%chunk0, 0, 1023)] : index
+@@ -147,12 +147,12 @@
+       %inside = index.scale %chunk, %chunk_bytes : index, offset -> offset
+       %src_at = index.add %read_base, %inside : offset
+       %dst_at = index.add %write_base, %inside : offset
+-      %src = buffer.view %arena[%src_at] : buffer -> view<41896xi32>
+-      %dst = buffer.view %arena[%dst_at] : buffer -> view<41896xi32>
++      %src = buffer.view %arena[%src_at] : buffer -> view<21416xi32>
++      %dst = buffer.view %arena[%dst_at] : buffer -> view<21416xi32>
+       scf.for %j = [%item to %words step %c256] {
+-        %at = index.assume %j [range(%j, 0, 41895)] : index
+-        %value = view.load %src[%at] : view<41896xi32> -> i32
+-        view.store %value, %dst[%at] : i32, view<41896xi32>
++        %at = index.assume %j [range(%j, 0, 21415)] : index
++        %value = view.load %src[%at] : view<21416xi32> -> i32
++        view.store %value, %dst[%at] : i32, view<21416xi32>
+       }
+     }
+   }
+diff -ruN tmp_ref_ref/program/kernel/attn/attn_kv_append.loom tmp_ref/program/kernel/attn/attn_kv_append.loom
+--- tmp_ref_ref/program/kernel/attn/attn_kv_append.loom	2026-12-14 21:22:53.247541221 -0500
++++ tmp_ref/program/kernel/attn/attn_kv_append.loom	2026-12-14 21:31:43.358193776 -0500
+@@ -13,12 +13,12 @@
+   %c64 = index.constant 64 : index
+   %c128 = index.constant 128 : index
+   %c1024 = index.constant 1024 : index
+-  %c16_o = index.constant 16 : offset
++  %c16_o = index.constant 8 : offset
+   %c40 = index.constant 40 : offset
+-  %c262144 = index.constant 262144 : offset
+-  %c32768 = index.constant 32768 : offset
+-  %c16384 = index.constant 16384 : offset
+-  %c256_o = index.constant 256 : offset
++  %c262144 = index.constant 131072 : offset
++  %c32768 = index.constant 16384 : offset
++  %c16384 = index.constant 8192 : offset
++  %c256_o = index.constant 128 : offset
+   %zero = index.constant 0 : offset
+   %token = index.assume %token0 [range(%token0, 0, 16777214), lt(%token0, %cap)] : index
+   %tid0 = kernel.workitem.id<x> : index
+@@ -87,8 +87,10 @@
+         %o1 = index.add %tok_off, %head_bytes : offset
+         %o2 = index.add %o1, %kind_bytes : offset
+         %dst_off = index.add %o2, %col_bytes : offset
+-        %dst = buffer.view %state[%dst_off] : buffer -> view<8xf16>
+-        vector.store %value, %dst[0] : vector<8xf16>, view<8xf16>
++        %dstf = vector.extf %value : vector<8xf16> to vector<8xf32>
++        %dst8 = vector.fptrunc %dstf : vector<8xf32> to vector<8xf8E4M3>
++        %dst = buffer.view %state[%dst_off] : buffer -> view<8xf8E4M3>
++        vector.store %dst8, %dst[0] : vector<8xf8E4M3>, view<8xf8E4M3>
+       }
+     }
+   }
+diff -ruN tmp_ref_ref/program/kernel/attn/attn_tile.loom tmp_ref/program/kernel/attn/attn_tile.loom
+--- tmp_ref_ref/program/kernel/attn/attn_tile.loom	2026-12-14 21:22:53.251541299 -0500
++++ tmp_ref/program/kernel/attn/attn_tile.loom	2026-12-14 21:31:43.362193858 -0500
+@@ -40,7 +40,7 @@
+   %zero8 = vector.splatf 0.0 : vector<8xf16>
+   %stage_view = buffer.view %stage[%zero] : buffer -> view<64x136xf16>
+   %act_view = buffer.view %act[%zero] : buffer -> view<[%cap]x1024xf16>
+-  %cache_view = buffer.view %state[%cache_off] : buffer -> view<8192xf16>
++  %cache_view = buffer.view %state[%cache_off] : buffer -> view<8192xf8E4M3>
+   %loads = index.div %c1024, %threads : index
+   %block_pos = index.mul %block, %c64 : index
+   %head_col = index.mul %g, %c128 : index
+@@ -69,7 +69,8 @@
+       %col_act = index.add %head_col, %col : index
+       %a = vector.load %act_view[%tok, %col_act] : view<[%cap]x1024xf16> -> vector<8xf16>
+       %at = index.madd %row, %c128, %col : index
+-      %c = vector.load %cache_view[%at] : view<8192xf16> -> vector<8xf16>
++      %c8 = vector.load %cache_view[%at] : view<8192xf8E4M3> -> vector<8xf8E4M3>
++      %c = vector.extf %c8 : vector<8xf8E4M3> to vector<8xf16>
+       %pick = scf.select %from_act, %a, %c : vector<8xf16>
+       %value = scf.select %ok, %pick, %zero8 : vector<8xf16>
+       vector.store %value, %stage_view[%row, %col] : vector<8xf16>, view<64x136xf16>
+@@ -86,7 +87,8 @@
+       %below = index.cmp ult, %kpos, %kv_end : index
+       %ok = scalar.andi %above, %below : i1
+       %at = index.madd %row, %c128, %col : index
+-      %c = vector.load %cache_view[%at] : view<8192xf16> -> vector<8xf16>
++      %c8 = vector.load %cache_view[%at] : view<8192xf8E4M3> -> vector<8xf8E4M3>
++      %c = vector.extf %c8 : vector<8xf8E4M3> to vector<8xf16>
+       %value = scf.select %ok, %c, %zero8 : vector<8xf16>
+       vector.store %value, %stage_view[%row, %col] : vector<8xf16>, view<64x136xf16>
+     }
+@@ -228,10 +230,10 @@
+   %c384 = index.constant 384 : index
+   %c1023 = index.constant 1023 : index
+   %c2048 = index.constant 2048 : index
+-  %c32768 = index.constant 32768 : index
+-  %c16384 = index.constant 16384 : offset
++  %c32768 = index.constant 16384 : index
++  %c16384 = index.constant 8192 : offset
+   %c1_o = index.constant 1 : offset
+-  %c262144 = index.constant 262144 : offset
++  %c262144 = index.constant 131072 : offset
+   %c40 = index.constant 40 : offset
+   %zero = index.constant 0 : offset
+   %zero_f = scalar.constant 0.0 : f32
+diff -ruN tmp_ref_ref/program/storage.loom tmp_ref/program/storage.loom
+--- tmp_ref_ref/program/storage.loom	2026-12-14 21:22:53.327542783 -0500
++++ tmp_ref/program/storage.loom	2026-12-14 21:31:43.370194022 -0500
+@@ -9,7 +9,7 @@
+ func.decl @inkling.row_view(%records: buffer, %row_count: index, %row: index, %slot: index, %offset: i64, %length: i64)
+ 
+ // Arena: pooled global KV planes, then one private slot per row (control, recurrent region, token view, progress).
+-// Recurrent region: local ring of 40 visits (4096 B per entry, 1024 entries), then the conv state of 48 visits at ring_bytes + visit * 79872.
++// Recurrent region: local ring of 40 visits (2048 B per entry, 1024 entries), then the conv state of 48 visits at ring_bytes + visit * 79872.
+ func.def public @inkling.storage(%packet_capacity_arg: i64, %context: i64, %pool: i64, %rows_arg: i64, %pins: i64) -> (buffer, buffer, buffer, buffer, buffer) {
+   %packet_capacity = scalar.assume %packet_capacity_arg [range(%packet_capacity_arg, 2, 2147483646)] : i64
+   %rows = scalar.assume %rows_arg [range(%rows_arg, 1, 2147483647)] : i64
+@@ -28,13 +28,13 @@
+   %block_tokens = scalar.constant 64 : i64
+   %origin_stride = scalar.constant 40 : i64
+   %origin_bytes = scalar.muli %rows, %origin_stride : i64
+-  %kv_token_bytes = scalar.constant 32768 : i64
+-  %page_bytes = scalar.constant 262144 : i64
++  %kv_token_bytes = scalar.constant 16384 : i64
++  %page_bytes = scalar.constant 131072 : i64
+   %planes = scalar.constant 8 : i64
+-  %plane_token_bytes = scalar.constant 4096 : i64
++  %plane_token_bytes = scalar.constant 2048 : i64
+   %control_bytes = scalar.constant 12 : i64
+   %recurrent_origin = scalar.constant 256 : i64
+-  %recurrent_bytes = scalar.constant 171606016 : i64
++  %recurrent_bytes = scalar.constant 87719936 : i64
+   %token_bytes = scalar.constant 2048 : i64
+   %progress_bytes = scalar.constant 32 : i64
+   %progress_extent = scalar.constant 256 : i64
