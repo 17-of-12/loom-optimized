@@ -1,0 +1,50 @@
+== W7-A gemv-fusion replication 2026-12-15 — POOLED analyzer output (pre-registered rule) ==
+W6-A window: gate=GATE_PASS complete=16 subset median(rT)=0.9858 fav=12/16 verdict-of-record=PASS card_faults=[] drift=0.0080
+W7-A window: gate=GATE_PASS complete=16 subset median(rT)=0.9895 fav=13/16 card_faults=[] drift=0.0048
+W7-A G1b descriptive (NOT blocking): median decode_s A=2.771 B=2.800 ratio=1.0108
+cross-window gate session0 text shas: {'G1a': True, 'G1b': True, 'G2a': True, 'G2b': True}
+
+W6A pairs (rT = decode_time_sum(B)/decode_time_sum(A); text_sha_diff = 33k forensics, NOT a gate):
+  cyc  A_dsum_s  B_dsum_s    rT      A_agg   B_agg     rS    status  text_diff
+    2     24.78      24.54  0.9906  164.68  166.25  1.0095  ok        True
+    3     24.96      24.51  0.9817  163.44  166.49  1.0186  ok        False
+    4     24.75      25.08  1.0135  164.85  162.66  0.9867  ok        True
+    5     24.96      24.55  0.9834  163.46  166.22  1.0169  ok        False
+    6     25.19      24.51  0.9730  161.94  166.43  1.0277  ok        True
+    7     24.92      24.86  0.9977  163.75  164.14  1.0024  ok        True
+    8     24.68      24.87  1.0077  165.33  164.07  0.9924  ok        True
+    9     24.94      25.03  1.0034  163.57  163.01  0.9966  ok        True
+   10     24.91      24.52  0.9842  163.76  166.38  1.0160  ok        True
+   11     24.95      24.48  0.9809  163.50  166.69  1.0195  ok        True
+   12     24.73      24.35  0.9846  165.00  167.58  1.0156  ok        True
+   13     24.74      24.57  0.9932  164.90  166.04  1.0069  ok        True
+   14     24.62      24.74  1.0048  165.71  164.93  0.9953  ok        True
+   15     25.13      24.62  0.9799  162.36  165.70  1.0206  ok        True
+   16     25.00      24.30  0.9720  163.17  167.88  1.0289  ok        True
+   17     25.33      25.01  0.9871  161.05  163.17  1.0131  ok        True
+
+W7A pairs (rT = decode_time_sum(B)/decode_time_sum(A); text_sha_diff = 33k forensics, NOT a gate):
+  cyc  A_dsum_s  B_dsum_s    rT      A_agg   B_agg     rS    status  text_diff
+    2     25.26      24.14  0.9553  161.51  169.05  1.0467  ok        True
+    3     25.38      24.12  0.9506  160.77  169.13  1.0520  ok        True
+    4     24.78      24.49  0.9882  164.62  166.58  1.0119  ok        True
+    5     24.39      24.71  1.0132  167.28  165.11  0.9870  ok        True
+    6     24.73      24.93  1.0081  164.97  163.65  0.9919  ok        True
+    7     24.56      24.47  0.9961  166.11  166.76  1.0039  ok        True
+    8     25.40      24.80  0.9762  160.60  164.53  1.0245  ok        True
+    9     24.70      24.53  0.9931  165.16  166.31  1.0070  ok        True
+   10     24.92      24.18  0.9703  163.75  168.75  1.0306  ok        True
+   11     24.89      24.67  0.9910  163.91  165.39  1.0091  ok        True
+   12     24.89      24.51  0.9847  163.91  166.46  1.0156  ok        True
+   13     24.62      24.98  1.0145  165.70  163.32  0.9856  ok        True
+   14     24.91      24.21  0.9719  163.81  168.54  1.0289  ok        True
+   15     24.90      24.88  0.9990  163.85  164.02  1.0010  ok        True
+   16     24.81      24.58  0.9908  164.44  165.97  1.0093  ok        True
+   17     24.92      24.42  0.9797  163.69  167.09  1.0208  ok        True
+
+POOLED 32: median(rT)=0.9876  count(rT<1)=25/32  range 0.9506..1.0145
+  P(X>=24|Bin(32,1/2))=0.0035 (the bar);  P(X>=22|Bin(32,1/2))=0.0251 (dispatch example, context only)
+  dispatch example 22/32 — context only: under it the verdict would be PASS_CONFIRMED
+
+FINAL VERDICT: PASS_CONFIRMED — pooled median(rT)=0.9876, count(rT<1)=25/32 (W6-A 12/16 + W7-A 13/16; P(X>=24|Bin(32,1/2))=0.0035) — bar met: median<=0.995 and >=24/32 favour B
+[bar: PASS_CONFIRMED iff pooled median(rT)<=0.995 AND pooled count(rT<1)>=24/32 — W6-A PLAN §3 frozen pooled rule; 33k text equality is NOT a gate]

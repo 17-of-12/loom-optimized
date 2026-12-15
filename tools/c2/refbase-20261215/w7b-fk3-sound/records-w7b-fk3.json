@@ -1,0 +1,69 @@
+{
+  "lane": "W7-B (implement-qwen4)",
+  "date": "2026-12-15",
+  "host": "venus",
+  "scope": "no card, no service, no casper writes; all artifacts on venus",
+  "input": {
+    "path": "/home/user/projects/loom-optimized/tmp/from-tmp-20261210/feat/casper-deployed.loom",
+    "sha256": "113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224",
+    "lines": 83582,
+    "note": "byte-identical to evidence/programs/llm.v0.1.2-deployed.loom (diff 0 lines, same sha)"
+  },
+  "outputs": {
+    "patched_monolith": {
+      "path": "tools/c2/refbase-20261215/w7b-fk3-sound/casper-deployed.w7b-fk3.loom",
+      "sha256": "e5d5f703a0181e30d2d1070f93eeb71de3d440e5df495d466dd9b866f312900e"
+    },
+    "patch": {
+      "path": "tools/c2/refbase-20261215/w7b-fk3-sound/w7b-fk3.patch",
+      "sha256": "d02c2104ed87e4bfbca9277aad1aabe58cb7338e349671f0b7371b7e3cd46bda",
+      "lines": 626,
+      "hunks": 48,
+      "hunk_range": [66976, 81462]
+    },
+    "generator": {
+      "path": "tools/c2/refbase-20261215/w7b-fk3-sound/mkw7b.py",
+      "sha256": "a7f2a5a24ee907dd4b325b57fdd0b2f88b9035ad7e4bb66b195023607294a4ba"
+    }
+  },
+  "ledger": {
+    "verify_band_conv_band": {
+      "pristine": {"stat_c1024": 80, "dyn_c1024": 16, "kv_prep_store_swa_ring": 40, "kv_prep_store_paged": 8, "commit_cap_c1024": 96, "total": 240},
+      "w7b": {"g_ink_sconvt_swa_kv_prep_store": 40, "g_ink_sconvt_dyn_kv_prep_store": 8, "commit_cap_c1024": 96, "total": 144},
+      "delta": -96
+    },
+    "verify_band_dispatch_sites": {"pristine": 5158, "w7b": 5062, "delta": -96, "band_w7b": [66599, 81520]},
+    "whole_file_kernel_launch": {"pristine": 8403, "w7b": 8307},
+    "commit_cap_launches_file_wide": {"pristine": 176, "w7b": 176},
+    "o1_ledger_domain": {"w6d_design_base": 667, "after_fk1_lite": 579, "combined_target": 483, "this_lane_contributes": -96}
+  },
+  "compile_gates": {
+    "toolchain": {"loom_compile": "0.3.0", "target": "amdgpu:gfx1201"},
+    "whole_patched_file": {"status": "OK", "exit": 0, "report": "build/monolith_w7b_a.report.json"},
+    "root_A": {"status": "OK", "sgpr": 34, "vgpr": 39, "occ_pct": 100, "occ_basis": "max_waves", "spills": 0, "lds": 0, "hsaco_sha256": "ba8c9cac70fbdf0f34c725ef7a7244d8c905eca3b651c291b1db568a2e33ac8f", "identical_to": "sconvt16 run/hsaco/sconvt_A.hsaco (cmp, byte-identical)"},
+    "root_D": {"status": "OK", "sgpr": 40, "vgpr": 44, "occ_pct": 100, "occ_basis": "max_waves", "spills": 0, "lds": 0, "hsaco_sha256": "e56f9c34b8dbb655824e9e20b0766c9203e56c9599d0ba7aef58880dcb54a14e"},
+    "base_swa_ring": {"status": "OK", "sgpr": 17, "vgpr": 16, "occ_pct": 100},
+    "base_paged": {"status": "OK", "sgpr": 20, "vgpr": 17, "occ_pct": 100},
+    "base_stat_pristine_root": {"status": "FAILED", "error": "TARGET/005 index_cast.offset_non_negative at :19507 (un-assumed %chan_off_arg cast)", "receipt": "build/base_g_ink_sconv_stat_c1024.log"},
+    "base_stat_assume": {"status": "OK", "sgpr": 22, "vgpr": 16, "occ_pct": 100},
+    "base_dyn_assume": {"status": "OK", "sgpr": 24, "vgpr": 16, "occ_pct": 100}
+  },
+  "equivalence": {
+    "A_sconvt_swa": {
+      "claim": "proved_symbolic (by construction + carried fixture receipt)",
+      "fixture_receipt": {"source": "sconvt16 card window 3, 2026-11-25, gfx12", "method": "full-arena byte comparison 8093696 B, diff_arena.py", "cases": ["fresh", "pop"], "result": "sample.passed=True, expectations=1, failures=0", "card_chain_span": {"base_ns": 10200, "fused_ns": 4120, "form": "[A, commit_kv] 2-dispatch", "saving_pct": 59.6}},
+      "this_lane_receipt": "root hsaco byte-identical to sconvt16's card-verified sconvt_A.hsaco (sha256 ba8c9cac...ac8f)"
+    },
+    "D_sconvt_dyn": {
+      "claim": "proved_symbolic (static op-order equivalence, this lane)",
+      "basis": ["def :21818 read in full vs dyn_c1024 :19880 and kv_prep_store :23348; same operands, same op order; f32 global roundtrip is bit-exact so in-register handoff is value-identical", "ships in deployed program; @llm_advance runs it in production since v0.1.2"],
+      "fixture_receipt": "not_attempted (SWA-shaped fixtures only; FULL/paged fixture is the natural window add-on)"
+    },
+    "on_device_numerical_equivalence": "not_attempted (no card in this lane); window gate G2"
+  },
+  "census_corrections": {
+    "g_dsp_kv_store_swa_paged": "exist (defs :40708/:40837) but live in @llm_dflash_warm (:81739/:81809/:81880); absent from w5b census_out.txt; outside the 240-launch conv band; out of scope",
+    "verify_band_end": "brace-matched llm_verify end is 81616; W6-D's 81623 is the @llm_dflash_warm command.def line; no launches in the gap"
+  },
+  "not_attempted": ["on-device measurement", "casper writes", "service start/stop", "D fixture receipt", "Lean certificate"]
+}

@@ -1,0 +1,111 @@
+# W7-D evidence: extraction commands + raw output (run 2026-12-15 against $P, md5 $(md5sum tmp/from-tmp-20261210/feat/casper-deployed.loom | cut -d' ' -f1), 83582 lines)
+
+## 1. program identity
+$ md5sum tmp/from-tmp-20261210/feat/casper-deployed.loom
+  c03baa9cbed0b400bae98b47a5966834  tmp/from-tmp-20261210/feat/casper-deployed.loom
+$ wc -l tmp/from-tmp-20261210/feat/casper-deployed.loom
+  83582 tmp/from-tmp-20261210/feat/casper-deployed.loom
+  -rw-rw-r--+ 1 austinsr austinsr 5849037 Dec  6 14:25 tmp/from-tmp-20261210/feat/casper-deployed.loom
+
+## 2. every field of the 40-byte per-row origins record that the program reads
+func.def inline @g_gdn_slots          -> reads records[0] (read), [1] (write), [3] (fork)
+func.def inline @g_kv_offset / [8]    -> reads records[4] (page-map pointer)
+g_ink_swa_fork_copy_all               -> reads recs[0], recs[1], recs[3]
+$ grep -o 'view.load %records\[[0-9]\]' $P | sort | uniq -c
+        1 view.load %records[0]
+        1 view.load %records[1]
+        1 view.load %records[3]
+        2 view.load %records[4]
+$ grep -o 'view.load %recs\[[0-9]\]' $P | sort | uniq -c
+        1 view.load %recs[0]
+        1 view.load %recs[1]
+        1 view.load %recs[3]
+   -> field [2] of the record is loaded NOWHERE in the program.
+
+## 3. M2 fork-gate sites (the same rule written twice)
+$ grep -n 'at_fork\|short_span' $P
+  18025:  %at_fork = scalar.cmpi eq, %start64, %fork64 : i64
+  18026:  %reader64 = scf.select %at_fork, %read64, %write64 : i64
+  21107:    %at_fork = scalar.cmpi eq, %start64, %fork64 : i64
+  21109:    %short_span = index.cmp ult, %length, %cWIN : index
+  21110:    %a0 = scalar.andi %nz_start, %at_fork : i1
+  21112:    %need = scalar.andi %a1, %short_span : i1
+
+## 4. atomics (verbatim)
+--- line 17979
+        %slot32 = view.atomic.rmw<addi> %c1_i32, %scratch_view[%c256_slot] {ordering = relaxed, scope = workgroup} : i32, view<260xi32> -> i32
+--- line 17991
+          %pslot32 = view.atomic.rmw<addi> %c1_i32, %scratch_view[%c258_slot] {ordering = relaxed, scope = workgroup} : i32, view<260xi32> -> i32
+
+## 5. step token-count bounds (all program-visible caps on one command)
+$ grep -n 'index.assume %tokens_arg\|index.assume %spans_arg' $P | sort -u -k1,1n | head -12
+  780:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  977:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  1289:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  1486:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  1798:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  2265:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  3043:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  3294:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  3728:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  4400:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  5557:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  6230:  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+   g_attention_fallback_list  :17879  range(%tokens_arg, 16, 8192), multiple_of(%tokens_arg, 16)
+
+## 6. the 8192 step cap, counted
+$ grep -c "index.assume %tokens_arg" tmp/from-tmp-20261210/feat/casper-deployed.loom
+  124
+$ grep -o "index.assume %tokens_arg \[range(%tokens_arg, [0-9]*, [0-9]*)]" $P | cut -d, -f3 | sort | uniq -c
+        1  64)]
+        4  65536)]
+      108  8192)]
+$ grep -c "multiple_of(%tokens_arg, 16)" $P
+  9
+$ grep -o "index.assume %spans_arg \[range(%spans_arg, [0-9]*, [0-9]*)]" $P | cut -d, -f3 | sort | uniq -c
+        2  1024)]
+       43  8192)]
+
+## 7. kernel.def line numbers cited in REPORT.md (spot-checked with sed -n "Np")
+  17876  kernel.def export("g_attention_fallback_list") @g_attention_fallback_list(%tokens: index) {
+  18016  func.def inline @g_gdn_slots(%origins: buffer, %row: index, %start32: i32, %layer_bytes: offset)
+  19646  kernel.def export("g_ink_sconv_commit_c1024") @g_ink_sconv_commit_c1024(%spans: index) {
+  19748  kernel.def export("g_ink_sconv_commit_cap_c1024") @g_ink_sconv_commit_cap_c1024(%spans: index) {
+  20218      %reader, %writer, %fresh = func.call @g_gdn_slots(%origins, %row, %start32, %layer_bytes) : 
+  20291  kernel.def export("g_ink_sconv_commit_cap_c2304") @g_ink_sconv_commit_cap_c2304(%spans: index) {
+  20745  kernel.def export("g_ink_sconv1_dyn_kv_prep_store") @g_ink_sconv1_dyn_kv_prep_store(%tokens: ind
+  21075  kernel.def export("g_ink_swa_fork_copy_all") @g_ink_swa_fork_copy_all(%spans: index) {
+  21295      %ring_rd, %ring_wr, %ring_fr = func.call @g_gdn_slots(%origins, %row, %start32, %swa_off) : 
+  21818  kernel.def export("g_ink_sconvt_dyn_kv_prep_store") @g_ink_sconvt_dyn_kv_prep_store(%tokens: ind
+  23348  kernel.def export("g_ink_kv_prep_store") @g_ink_kv_prep_store(%tokens: index) {
+  23419  kernel.def export("g_ink_attn_split") @g_ink_attn_split(%tokens: index) {
+  23987  kernel.def export("g_ink_attn_split_span") @g_ink_attn_split_span(%spans: index) {
+  24535            %ko_base = func.call @g_kv_offset8(%origins, %row, %lo_pos, %blocks, %k_plane, %pool) 
+  25361        %k_off_p0 = func.call @g_kv_offset8(%origins, %row, %kp_p0, %blocks, %k_plane, %pool) : (b
+  26415        %k_off_p0 = func.call @g_kv_offset8(%origins, %row, %kp_p0, %blocks, %k_plane, %pool) : (b
+  27459        %k_off_p0 = func.call @g_kv_offset8(%origins, %row, %kp_p0, %blocks, %k_plane, %pool) : (b
+  29707        %k_off_p0 = func.call @g_kv_offset8(%origins, %row, %kp_p0, %blocks, %k_plane, %pool) : (b
+  31573  kernel.def export("g16_ink_attn_split_listed") @g16_ink_attn_split_listed(%count_buffer: buffer)
+  40742      %ko = func.call @g_kv_offset(%origins, %row, %pos, %blocks, %c0, %pool) : (buffer, index, in
+  41649            %ko = func.call @g_kv_offset(%origins, %row, %kp, %blocks, %c0, %pool) : (buffer, inde
+  83366      %ko = func.call @g_kv_offset8(%origins, %row, %pos, %blocks, %k_plane, %pool) : (buffer, ind
+  19535      %reader, %writer, %fresh = func.call @g_gdn_slots(%origins, %row, %start32, %layer_bytes) : 
+  20458      %reader, %writer, %fresh = func.call @g_gdn_slots(%origins, %row, %start32, %layer_bytes) : 
+  20530      %reader, %writer, %fresh = func.call @g_gdn_slots(%origins, %row, %start32, %layer_bytes) : 
+  20609      %ring_rd, %ring_wr, %ring_fr = func.call @g_gdn_slots(%origins, %row, %start32, %swa_off) : 
+  21379      %ring_rd, %ring_wr, %ring_fr = func.call @g_gdn_slots(%origins, %row, %start32, %swa_off) : 
+  21665        %reader, %writer, %fresh = func.call @g_gdn_slots(%origins, %row, %start32, %layer_bytes) 
+  22172      %reader, %writer, %fresh = func.call @g_gdn_slots(%origins, %row, %start32, %layer_bytes) : 
+  22326      %reader, %writer, %fresh = func.call @g_gdn_slots(%origins, %row, %start32, %layer_bytes) : 
+  22509        %ring_rd, %ring_wr, %ring_fr = func.call @g_gdn_slots(%origins, %row, %start32, %swa_off) 
+  24137              %ko_base = func.call @g_kv_offset8(%origins, %row, %lo_pos, %blocks, %k_plane, %pool
+  31665          %ko = func.call @g_kv_offset8(%origins, %row, %kp, %blocks, %k_plane, %pool) : (buffer, 
+  52355    %wq_5 = command.parameter %weights, "blk.5.attn_q.weight" : view<7520256xi8>
+
+## 8. authoritative step-cap table (single source of the "119 of 124" figure)
+$ grep "index.assume %tokens_arg" $P | grep -o "range(%tokens_arg, [0-9]*, [0-9]*)" | awk -F", " "{print \$3}" | sort | uniq -c
+        1 64)
+        4 65536)
+      119 8192)
+$ grep -c "index.assume %tokens_arg" $P            -> 124
+$ (lines with the assume but no range() on them    -> 0)
