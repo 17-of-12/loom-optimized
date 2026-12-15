@@ -1,0 +1,67 @@
+func.def inline @inkling_ctrl_live(%spans: buffer) -> (index) {
+  %origin = index.constant 0 : offset
+  %header = buffer.view %spans[%origin] : buffer -> view<4xi32>
+  %word = view.load %header[1] : view<4xi32> -> i32
+  %live = index.cast %word : i32 to index
+  func.return %live : index
+}
+
+kernel.def retain export("inkling_mix_norm") @inkling_mix_norm(%cap: index, %nc: index) {
+  %one = index.constant 1 : index
+  %threads = index.constant 192 : index
+  kernel.launch.config workgroups(%cap, %nc, %one) workgroup_size(%threads, %one, %one) : index
+} launch(%cap_in: index, %nc_in: index, %col_stride_in: index, %w_stride_in: index, %spans: buffer, %x: buffer, %w: buffer, %out: buffer) {
+  %col_stride = index.assume %col_stride_in [range(%col_stride_in, 0, 2147483647)] : index
+  %w_stride = index.assume %w_stride_in [range(%w_stride_in, 0, 2304)] : index
+  %c0 = index.constant 0 : index
+  %c4 = index.constant 4 : index
+  %c192 = index.constant 192 : index
+  %embd = index.constant 2304 : index
+  %four = index.constant 4 : offset
+  %f0 = scalar.constant 0.0 : f32
+  %eps = scalar.constant 9.9999999999999995e-07 : f32
+  %inv_embd = scalar.constant 0.00043402777777777775 : f32
+  %token = kernel.workgroup.id<x> : index
+  %col = kernel.workgroup.id<y> : index
+  %tid = kernel.workitem.id<x> : index
+  %live = func.call @inkling_ctrl_live(%spans) : (buffer) -> (index)
+  %active = index.cmp ult, %token, %live : index
+  scf.if %active {
+    %base_e = index.mul %col, %col_stride : index
+    %base = index.madd %token, %embd, %base_e : index
+    %base_b = index.scale %base, %four : index, offset -> offset
+    %xv = buffer.view %x[%base_b] : buffer -> view<2304xf32>
+    %wo = index.mul %col, %w_stride : index
+    %wo_b = index.scale %wo, %four : index, offset -> offset
+    %wv = buffer.view %w[%wo_b] : buffer -> view<2304xf32>
+    %ov = buffer.view %out[%base_b] : buffer -> view<2304xf32>
+    %e0 = index.mul %tid, %c4 : index
+    %e1 = index.madd %c192, %c4, %e0 : index
+    %e2 = index.madd %c192, %c4, %e1 : index
+    %x0 = vector.load %xv[%e0] : view<2304xf32> -> vector<4xf32>
+    %x1 = vector.load %xv[%e1] : view<2304xf32> -> vector<4xf32>
+    %x2 = vector.load %xv[%e2] : view<2304xf32> -> vector<4xf32>
+    %s0 = vector.mulf %x0, %x0 : vector<4xf32>
+    %s1 = vector.fmaf %x1, %x1, %s0 : vector<4xf32>
+    %s2 = vector.fmaf %x2, %x2, %s1 : vector<4xf32>
+    %lane = vector.reduce<addf> %s2, %f0 : vector<4xf32>, f32
+    %total = kernel.workgroup.reduce<addf> %lane : f32
+    %mean = scalar.mulf %total, %inv_embd : f32
+    %biased = scalar.addf %mean, %eps : f32
+    %r = scalar.rsqrtf %biased : f32
+    %r4 = vector.splat %r : vector<4xf32>
+    %w0 = vector.load %wv[%e0] : view<2304xf32> -> vector<4xf32>
+    %w1 = vector.load %wv[%e1] : view<2304xf32> -> vector<4xf32>
+    %w2 = vector.load %wv[%e2] : view<2304xf32> -> vector<4xf32>
+    %y0 = vector.mulf %x0, %r4 : vector<4xf32>
+    %y1 = vector.mulf %x1, %r4 : vector<4xf32>
+    %y2 = vector.mulf %x2, %r4 : vector<4xf32>
+    %z0 = vector.mulf %y0, %w0 : vector<4xf32>
+    %z1 = vector.mulf %y1, %w1 : vector<4xf32>
+    %z2 = vector.mulf %y2, %w2 : vector<4xf32>
+    vector.store %z0, %ov[%e0] : vector<4xf32>, view<2304xf32>
+    vector.store %z1, %ov[%e1] : vector<4xf32>, view<2304xf32>
+    vector.store %z2, %ov[%e2] : vector<4xf32>, view<2304xf32>
+  }
+  kernel.return
+}

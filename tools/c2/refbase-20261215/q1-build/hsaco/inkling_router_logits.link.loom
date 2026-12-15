@@ -1,0 +1,176 @@
+// Slot order of 16 natural f16 values.
+func.def inline @inkling_x_pack(%v: vector<16xf16>) -> (vector<16xf16>) {
+  %p0 = vector.extract %v[0] : vector<16xf16> -> f16
+  %p1 = vector.extract %v[2] : vector<16xf16> -> f16
+  %p2 = vector.extract %v[8] : vector<16xf16> -> f16
+  %p3 = vector.extract %v[10] : vector<16xf16> -> f16
+  %p4 = vector.extract %v[1] : vector<16xf16> -> f16
+  %p5 = vector.extract %v[3] : vector<16xf16> -> f16
+  %p6 = vector.extract %v[9] : vector<16xf16> -> f16
+  %p7 = vector.extract %v[11] : vector<16xf16> -> f16
+  %p8 = vector.extract %v[4] : vector<16xf16> -> f16
+  %p9 = vector.extract %v[6] : vector<16xf16> -> f16
+  %p10 = vector.extract %v[12] : vector<16xf16> -> f16
+  %p11 = vector.extract %v[14] : vector<16xf16> -> f16
+  %p12 = vector.extract %v[5] : vector<16xf16> -> f16
+  %p13 = vector.extract %v[7] : vector<16xf16> -> f16
+  %p14 = vector.extract %v[13] : vector<16xf16> -> f16
+  %p15 = vector.extract %v[15] : vector<16xf16> -> f16
+  %r = vector.from_elements %p0, %p1, %p2, %p3, %p4, %p5, %p6, %p7, %p8, %p9, %p10, %p11, %p12, %p13, %p14, %p15 : vector<16xf16>
+  func.return %r : vector<16xf16>
+}
+
+// Workgroup (row group of 4 rows, token group of 4 tokens), 4 waves, one row per wave.
+kernel.def retain export("inkling_router_logits") @inkling_router_logits(%n: index) {
+  %c1 = index.constant 1 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c32 = index.constant 32 : index
+  %c128 = index.constant 128 : index
+  %rounded = index.add %n, %c3 : index
+  %groups = index.div %rounded, %c4 : index
+  kernel.launch.config workgroups(%c32, %groups, %c1) workgroup_size(%c128, %c1, %c1) : index
+} launch(%n: index, %x: buffer, %rw: buffer, %logits: buffer, %x16: buffer) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c8 = index.constant 8 : index
+  %c12 = index.constant 12 : index
+  %c16 = index.constant 16 : index
+  %c18 = index.constant 18 : index
+  %c32 = index.constant 32 : index
+  %c128 = index.constant 128 : index
+  %c144 = index.constant 144 : index
+  %c2304 = index.constant 2304 : index
+  %origin = index.constant 0 : offset
+  %gx = kernel.workgroup.id<x> : index
+  %gy = kernel.workgroup.id<y> : index
+  %tid = kernel.workitem.id<x> : index
+  %wave = kernel.subgroup.id : index
+  %lane = kernel.subgroup.lane.id : index
+  %xv = buffer.view %x[%origin] : buffer -> view<[%n]x[%c2304]xf32>
+  %t0 = index.mul %gy, %c4 : index
+  %c5 = index.constant 5 : index
+  %first = index.cmp ult, %tid, %c5 : index
+  scf.if %first {
+    %x16v = buffer.view %x16[%origin] : buffer -> view<[%n]x[%c2304]xf16>
+    scf.for %j = [%c0 to %c4 step %c1] unroll schedule(linear) {
+      %token_raw = index.add %t0, %j : index
+      %live = index.cmp ult, %token_raw, %n : index
+      scf.if %live {
+        %token = index.assume %token_raw [ge(%token_raw, 0), lt(%token_raw, %n)] : index
+        %u = index.madd %tid, %c32, %gx : index
+        %pack = index.cmp ult, %u, %c144 : index
+        scf.if %pack {
+          %e_raw = index.mul %u, %c16 : index
+          %e = index.assume %e_raw [ge(%e_raw, 0), le(%e_raw, 2288)] : index
+          %e1 = index.add %e, %c4 : index
+          %e2 = index.add %e, %c8 : index
+          %e3 = index.add %e, %c12 : index
+          %v0 = vector.load %xv[%token, %e] : view<[%n]x[%c2304]xf32> -> vector<4xf32>
+          %v1 = vector.load %xv[%token, %e1] : view<[%n]x[%c2304]xf32> -> vector<4xf32>
+          %v2 = vector.load %xv[%token, %e2] : view<[%n]x[%c2304]xf32> -> vector<4xf32>
+          %v3 = vector.load %xv[%token, %e3] : view<[%n]x[%c2304]xf32> -> vector<4xf32>
+          %h0 = vector.fptrunc %v0 : vector<4xf32> to vector<4xf16>
+          %h1 = vector.fptrunc %v1 : vector<4xf32> to vector<4xf16>
+          %h2 = vector.fptrunc %v2 : vector<4xf32> to vector<4xf16>
+          %h3 = vector.fptrunc %v3 : vector<4xf32> to vector<4xf16>
+          %a0 = vector.extract %h0[0] : vector<4xf16> -> f16
+          %a1 = vector.extract %h0[1] : vector<4xf16> -> f16
+          %a2 = vector.extract %h0[2] : vector<4xf16> -> f16
+          %a3 = vector.extract %h0[3] : vector<4xf16> -> f16
+          %b0 = vector.extract %h1[0] : vector<4xf16> -> f16
+          %b1 = vector.extract %h1[1] : vector<4xf16> -> f16
+          %b2 = vector.extract %h1[2] : vector<4xf16> -> f16
+          %b3 = vector.extract %h1[3] : vector<4xf16> -> f16
+          %d0 = vector.extract %h2[0] : vector<4xf16> -> f16
+          %d1 = vector.extract %h2[1] : vector<4xf16> -> f16
+          %d2 = vector.extract %h2[2] : vector<4xf16> -> f16
+          %d3 = vector.extract %h2[3] : vector<4xf16> -> f16
+          %f0 = vector.extract %h3[0] : vector<4xf16> -> f16
+          %f1 = vector.extract %h3[1] : vector<4xf16> -> f16
+          %f2 = vector.extract %h3[2] : vector<4xf16> -> f16
+          %f3 = vector.extract %h3[3] : vector<4xf16> -> f16
+          %nat = vector.from_elements %a0, %a1, %a2, %a3, %b0, %b1, %b2, %b3, %d0, %d1, %d2, %d3, %f0, %f1, %f2, %f3 : vector<16xf16>
+          %packed = func.call @inkling_x_pack(%nat) : (vector<16xf16>) -> (vector<16xf16>)
+          vector.store %packed, %x16v[%token, %e] : vector<16xf16>, view<[%n]x[%c2304]xf16>
+        }
+      }
+    }
+  }
+  %row_raw = index.madd %gx, %c4, %wave : index
+  %row = index.assume %row_raw [ge(%row_raw, 0), lt(%row_raw, 128)] : index
+  %wv = buffer.view %rw[%origin] : buffer -> view<128x2304xf32>
+  %lv = buffer.view %logits[%origin] : buffer -> view<[%n]x128xf32>
+  %zero4 = vector.splatf 0.0 : vector<4xf32>
+  %zero = scalar.constant 0.0 : f32
+  %a0, %a1, %a2, %a3 = scf.for %i = [%c0 to %c18 step %c1](%p0 = %zero4 : vector<4xf32>, %p1 = %zero4 : vector<4xf32>, %p2 = %zero4 : vector<4xf32>, %p3 = %zero4 : vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) unroll {
+    %k = index.madd %i, %c32, %lane : index
+    %k4_raw = index.mul %k, %c4 : index
+    %k4 = index.assume %k4_raw [ge(%k4_raw, 0), le(%k4_raw, 2300)] : index
+    %wrow = vector.load %wv[%row, %k4] : view<128x2304xf32> -> vector<4xf32>
+    %r0, %r1, %r2, %r3 = scf.for %j = [%c0 to %c4 step %c1](%q0 = %p0 : vector<4xf32>, %q1 = %p1 : vector<4xf32>, %q2 = %p2 : vector<4xf32>, %q3 = %p3 : vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) unroll schedule(linear) {
+      %token_raw = index.add %t0, %j : index
+      %live = index.cmp ult, %token_raw, %n : index
+      %token = index.assume %token_raw [ge(%token_raw, 0), le(%token_raw, 2147483646)] : index
+      %last_token = index.sub %n, %c1 : index
+      %tk_min = index.min %token_raw, %last_token : index
+      %tk = index.assume %tk_min [ge(%tk_min, 0), lt(%tk_min, %n)] : index
+      %xl = vector.load %xv[%tk, %k4] : view<[%n]x[%c2304]xf32> -> vector<4xf32>
+      %xr = scf.select %live, %xl, %zero4 : vector<4xf32>
+      %c0j = index.cmp eq, %j, %c0 : index
+      %c1j = index.cmp eq, %j, %c1 : index
+      %c2j = index.constant 2 : index
+      %cmp2 = index.cmp eq, %j, %c2j : index
+      %m0 = vector.fmaf %wrow, %xr, %q0 : vector<4xf32>
+      %m1 = vector.fmaf %wrow, %xr, %q1 : vector<4xf32>
+      %m2 = vector.fmaf %wrow, %xr, %q2 : vector<4xf32>
+      %m3 = vector.fmaf %wrow, %xr, %q3 : vector<4xf32>
+      %n0 = scf.select %c0j, %m0, %q0 : vector<4xf32>
+      %n1 = scf.select %c1j, %m1, %q1 : vector<4xf32>
+      %n2 = scf.select %cmp2, %m2, %q2 : vector<4xf32>
+      %c3j = index.cmp eq, %j, %c3 : index
+      %n3 = scf.select %c3j, %m3, %q3 : vector<4xf32>
+      scf.yield %n0, %n1, %n2, %n3 : vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>
+    }
+    scf.yield %r0, %r1, %r2, %r3 : vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>
+  }
+  %s0 = vector.reduce<addf> %a0, %zero : vector<4xf32>, f32
+  %s1 = vector.reduce<addf> %a1, %zero : vector<4xf32>, f32
+  %s2 = vector.reduce<addf> %a2, %zero : vector<4xf32>, f32
+  %s3 = vector.reduce<addf> %a3, %zero : vector<4xf32>, f32
+  %z0 = kernel.subgroup.reduce<addf> %s0 : f32
+  %z1 = kernel.subgroup.reduce<addf> %s1 : f32
+  %z2 = kernel.subgroup.reduce<addf> %s2 : f32
+  %z3 = kernel.subgroup.reduce<addf> %s3 : f32
+  %leader = index.cmp eq, %lane, %c0 : index
+  scf.if %leader {
+    %i0 = index.add %t0, %c0 : index
+    %l0 = index.cmp ult, %i0, %n : index
+    scf.if %l0 {
+      %tk = index.assume %i0 [ge(%i0, 0), lt(%i0, %n)] : index
+      view.store %z0, %lv[%tk, %row] : f32, view<[%n]x128xf32>
+    }
+    %i1 = index.add %t0, %c1 : index
+    %l1 = index.cmp ult, %i1, %n : index
+    scf.if %l1 {
+      %tk = index.assume %i1 [ge(%i1, 0), lt(%i1, %n)] : index
+      view.store %z1, %lv[%tk, %row] : f32, view<[%n]x128xf32>
+    }
+    %i2 = index.add %t0, %c2 : index
+    %l2 = index.cmp ult, %i2, %n : index
+    scf.if %l2 {
+      %tk = index.assume %i2 [ge(%i2, 0), lt(%i2, %n)] : index
+      view.store %z2, %lv[%tk, %row] : f32, view<[%n]x128xf32>
+    }
+    %i3 = index.add %t0, %c3 : index
+    %l3 = index.cmp ult, %i3, %n : index
+    scf.if %l3 {
+      %tk = index.assume %i3 [ge(%i3, 0), lt(%i3, %n)] : index
+      view.store %z3, %lv[%tk, %row] : f32, view<[%n]x128xf32>
+    }
+  }
+  kernel.return
+}

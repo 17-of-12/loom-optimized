@@ -1,0 +1,598 @@
+{
+ "card": {
+  "features": {
+   "api": {
+    "status": "yes",
+    "value": {
+     "endpoint": "/v1/chat/completions",
+     "style": "openai"
+    }
+   },
+   "audio": {
+    "status": "n/a",
+    "value": null
+   },
+   "concurrency": {
+    "status": "yes",
+    "value": {
+     "pending_requests": null,
+     "rows": 4
+    }
+   },
+   "context": {
+    "status": "yes",
+    "value": {
+     "native": 1048576,
+     "tokens": 131072
+    }
+   },
+   "image_input": {
+    "status": "no",
+    "value": null
+   },
+   "max_output_tokens": {
+    "status": "yes",
+    "value": {
+     "max_tokens": 4096
+    }
+   },
+   "reasoning_effort": {
+    "status": "yes",
+    "value": {
+     "default": "high",
+     "levels": [
+      "none",
+      "minimal",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max"
+     ]
+    }
+   },
+   "sampling": {
+    "status": "no",
+    "value": null
+   },
+   "speculative_decoding": {
+    "status": "n/a",
+    "value": null
+   },
+   "thinking": {
+    "status": "yes",
+    "value": {
+     "default": true,
+     "mode": "always"
+    }
+   },
+   "tool_calling": {
+    "status": "yes",
+    "value": null
+   }
+  },
+  "memory_bytes": 24925405184,
+  "output": "unsloth-Inkling-2-Mini-loom"
+ },
+ "devices": {
+  "radeon-r9700": {
+   "gates": {
+    "agent": {
+     "date": "2026-11-25",
+     "detail": "tool messages sent with name",
+     "level": "dev",
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "pass"
+    },
+    "compare": {
+     "date": "2026-11-25",
+     "detail": "from d08221b, not re-run on this build",
+     "level": "dev",
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "pass"
+    },
+    "consistency": {
+     "date": "2026-11-25",
+     "detail": null,
+     "level": "dev",
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "pass"
+    },
+    "golden": {
+     "date": "2026-11-25",
+     "detail": "from d08221b, not re-run on this build",
+     "level": "dev",
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "pass"
+    },
+    "kernel_tests": {
+     "date": "2026-11-25",
+     "detail": "34/34",
+     "level": null,
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "pass"
+    },
+    "sampling": {
+     "date": "2026-11-25",
+     "detail": "default temperature 1.0, check expects greedy",
+     "level": "dev",
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "fail"
+    }
+   },
+   "performance": {
+    "baseline": {
+     "args": "-ngl 0 -c 33792 -np 1 -t 12 -ctk f32 -ctv f32 --jinja",
+     "differs": [
+      "not supported: ROCm and Vulkan llama.cpp builds (owner rule); this baseline is the CPU build, 12 threads, f32 KV cache",
+      "not measured: 32k rows and 4 streams (baseline server has context 33792 and one slot)",
+      "Loom rows: median of 3 serialized sessions of the final build (one GPU at a time, nothing else running)"
+     ],
+     "name": "llama.cpp",
+     "version": "llama.cpp-cpu/418fe97+PR32704"
+    },
+    "sessions": [
+     {
+      "aggregate": "median",
+      "commands": [
+       "loom-serve --device='amdgpu://<URI>?completion_spin_ns=4294967295' --model=<preset dir> --preset=chat-r9700 --pool_backing=fixed --workers=8",
+       "perf.py URL loom-baseline --model thinkingmachines/Inkling-2-Mini",
+       "perf.py URL loom-baseline --model thinkingmachines/Inkling-2-Mini --long",
+       "c4_steady.py URL 4 --model thinkingmachines/Inkling-2-Mini --label loom-baseline",
+       "perf.py URL llama-cpu-baseline --kind llama --repeats 3 [--long]  (llama-server -ngl 0 -c 33792 -np 1 -t 12 -ctk f32 -ctv f32 --jinja; rows from an earlier session, not re-measured)",
+       "gates golden and compare: from d08221b, not re-run on this build (no llama.cpp reference runs)"
+      ],
+      "date": "2026-11-25",
+      "metrics": {
+       "decode": {
+        "baseline": 14.9,
+        "baseline_runs": [
+         14.86
+        ],
+        "loom": 106.4,
+        "loom_runs": [
+         106.88,
+         106.35,
+         106.38
+        ]
+       },
+       "decode_2k": {
+        "baseline": 11.3,
+        "baseline_runs": [
+         11.26
+        ],
+        "loom": 97.6,
+        "loom_runs": [
+         97.91,
+         97.59,
+         97.55
+        ]
+       },
+       "decode_32k": {
+        "baseline": null,
+        "loom": 83.1,
+        "loom_runs": [
+         83.12,
+         83.52,
+         83.09
+        ]
+       },
+       "prefill_16k": {
+        "baseline": 44.6,
+        "baseline_runs": [
+         44.6
+        ],
+        "loom": 3632.3,
+        "loom_runs": [
+         3702.1,
+         3632.3,
+         3627.9
+        ]
+       },
+       "prefill_1k": {
+        "baseline": 57.6,
+        "baseline_runs": [
+         57.6
+        ],
+        "loom": 3061.0,
+        "loom_runs": [
+         3141.3,
+         3061.0,
+         3052.6
+        ]
+       },
+       "prefill_2k": {
+        "baseline": 53.6,
+        "baseline_runs": [
+         53.6
+        ],
+        "loom": 3633.6,
+        "loom_runs": [
+         3727.0,
+         3633.6,
+         3623.9
+        ]
+       },
+       "prefill_32k": {
+        "baseline": null,
+        "loom": 3205.0,
+        "loom_runs": [
+         3246.1,
+         3205.0,
+         3202.6
+        ]
+       },
+       "prefill_8k": {
+        "baseline": 48.7,
+        "baseline_runs": [
+         48.7
+        ],
+        "loom": 3812.1,
+        "loom_runs": [
+         3894.8,
+         3812.1,
+         3807.0
+        ]
+       },
+       "streams4": {
+        "baseline": null,
+        "loom": 235.1,
+        "loom_runs": [
+         235.1,
+         239.2,
+         232.2
+        ]
+       }
+      },
+      "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+      "runs": {
+       "decode_prefill": 3,
+       "streams4": 3
+      },
+      "source": "machine"
+     }
+    ]
+   },
+   "quick_start": {
+    "args": [
+     "--pool_backing=fixed",
+     "--parameter_mode=preload"
+    ],
+    "device": "amdgpu://?completion_spin_ns=4294967295",
+    "preset": "chat-r9700"
+   },
+   "roofline": {
+    "checkpoint": "Inkling-2-Mini-UD-Q4_K_XL.gguf",
+    "device": {
+     "bandwidth_bytes_per_s": 620000000000.0,
+     "name": "AMD Radeon AI PRO R9700 (gfx1201, 32 GB), measured read bandwidth",
+     "peak_flops": 191400000000000.0
+    },
+    "drafting": null,
+    "metrics": {
+     "decode": {
+      "ceiling": 154.3,
+      "efficiency": 0.78
+     },
+     "decode_2k": {
+      "ceiling": 145.8,
+      "efficiency": 0.788
+     },
+     "decode_32k": {
+      "ceiling": 118.4,
+      "efficiency": 0.817
+     },
+     "prefill_16k": {
+      "ceiling": 18918.3,
+      "efficiency": 0.33
+     },
+     "prefill_1k": {
+      "ceiling": 19306.3,
+      "efficiency": 0.33
+     },
+     "prefill_2k": {
+      "ceiling": 20543.5,
+      "efficiency": 0.33
+     },
+     "prefill_32k": {
+      "ceiling": 17540.9,
+      "efficiency": 0.33
+     },
+     "prefill_8k": {
+      "ceiling": 19715.8,
+      "efficiency": 0.33
+     },
+     "streams4": {
+      "basis": "shared-experts",
+      "ceiling": 587.2,
+      "efficiency": 0.85
+     }
+    },
+    "tool": {
+     "script": "scripts/roofline_inkling.py",
+     "sha256": "0f3808b7a1802b3e7dab677cb0ed8c4fccd3f5aa9187d5a105183be35d2b308f",
+     "skills_commit": "618f89e134ea7bdc579f01f2d1825622df12912d"
+    }
+   }
+  },
+  "strix-halo": {
+   "gates": {
+    "agent": {
+     "date": "2026-11-25",
+     "detail": "tool messages sent with name",
+     "level": "dev",
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "pass"
+    },
+    "compare": {
+     "date": "2026-11-25",
+     "detail": "from d08221b, not re-run on this build",
+     "level": "dev",
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "pass"
+    },
+    "consistency": {
+     "date": "2026-11-25",
+     "detail": null,
+     "level": "dev",
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "pass"
+    },
+    "golden": {
+     "date": "2026-11-25",
+     "detail": "from d08221b, not re-run on this build",
+     "level": "dev",
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "pass"
+    },
+    "kernel_tests": {
+     "date": "2026-11-25",
+     "detail": "34/34",
+     "level": null,
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "pass"
+    },
+    "sampling": {
+     "date": "2026-11-25",
+     "detail": "default temperature 1.0, check expects greedy",
+     "level": "dev",
+     "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+     "source": "machine",
+     "status": "fail"
+    }
+   },
+   "performance": {
+    "baseline": {
+     "args": "-ngl 0 -c 33792 -np 1 -t 12 -ctk f32 -ctv f32 --jinja",
+     "differs": [
+      "not supported: ROCm and Vulkan llama.cpp builds (owner rule); this baseline is the CPU build, 12 threads, f32 KV cache",
+      "not measured: 32k rows and 4 streams (baseline server has context 33792 and one slot)",
+      "Loom rows: median of 3 serialized sessions of the final build (one GPU at a time, nothing else running)"
+     ],
+     "name": "llama.cpp",
+     "version": "llama.cpp-cpu/418fe97+PR32704"
+    },
+    "sessions": [
+     {
+      "aggregate": "median",
+      "commands": [
+       "loom-serve --device='amdgpu://<URI>?completion_spin_ns=4294967295' --model=<preset dir> --preset=chat --pool_backing=fixed --workers=8",
+       "perf.py URL loom-baseline --model thinkingmachines/Inkling-2-Mini",
+       "perf.py URL loom-baseline --model thinkingmachines/Inkling-2-Mini --long",
+       "c4_steady.py URL 4 --model thinkingmachines/Inkling-2-Mini --label loom-baseline",
+       "perf.py URL llama-cpu-baseline --kind llama --repeats 3 [--long]  (llama-server -ngl 0 -c 33792 -np 1 -t 12 -ctk f32 -ctv f32 --jinja; rows from an earlier session, not re-measured)",
+       "gates golden and compare: from d08221b, not re-run on this build (no llama.cpp reference runs)"
+      ],
+      "date": "2026-11-25",
+      "metrics": {
+       "decode": {
+        "baseline": 14.9,
+        "baseline_runs": [
+         14.86
+        ],
+        "loom": 45.0,
+        "loom_runs": [
+         45.04,
+         44.95,
+         44.5
+        ]
+       },
+       "decode_2k": {
+        "baseline": 11.3,
+        "baseline_runs": [
+         11.26
+        ],
+        "loom": 42.1,
+        "loom_runs": [
+         42.19,
+         42.13,
+         41.69
+        ]
+       },
+       "decode_32k": {
+        "baseline": null,
+        "loom": 35.4,
+        "loom_runs": [
+         35.44,
+         35.42,
+         35.09
+        ]
+       },
+       "prefill_16k": {
+        "baseline": 44.6,
+        "baseline_runs": [
+         44.6
+        ],
+        "loom": 1259.0,
+        "loom_runs": [
+         1259.0,
+         1262.4,
+         1224.9
+        ]
+       },
+       "prefill_1k": {
+        "baseline": 57.6,
+        "baseline_runs": [
+         57.6
+        ],
+        "loom": 1117.6,
+        "loom_runs": [
+         1135.6,
+         1117.6,
+         1089.6
+        ]
+       },
+       "prefill_2k": {
+        "baseline": 53.6,
+        "baseline_runs": [
+         53.6
+        ],
+        "loom": 1284.9,
+        "loom_runs": [
+         1290.2,
+         1284.9,
+         1253.2
+        ]
+       },
+       "prefill_32k": {
+        "baseline": null,
+        "loom": 1110.2,
+        "loom_runs": [
+         1110.2,
+         1114.3,
+         1073.0
+        ]
+       },
+       "prefill_8k": {
+        "baseline": 48.7,
+        "baseline_runs": [
+         48.7
+        ],
+        "loom": 1329.3,
+        "loom_runs": [
+         1331.7,
+         1329.3,
+         1294.5
+        ]
+       },
+       "streams4": {
+        "baseline": null,
+        "loom": 96.8,
+        "loom_runs": [
+         96.8,
+         99.3,
+         96.7
+        ]
+       }
+      },
+      "programs_sha256": "540ca170082badc9f8f257c47ed1bf71b8f19562948f9bb59355971d59bbf63e",
+      "runs": {
+       "decode_prefill": 3,
+       "streams4": 3
+      },
+      "source": "machine"
+     }
+    ]
+   },
+   "quick_start": {
+    "args": [
+     "--pool_backing=fixed"
+    ],
+    "device": "amdgpu://?completion_spin_ns=4294967295",
+    "preset": "chat"
+   },
+   "roofline": {
+    "checkpoint": "Inkling-2-Mini-UD-Q4_K_XL.gguf",
+    "device": {
+     "bandwidth_bytes_per_s": 230000000000.0,
+     "name": "AMD Ryzen AI Max+ 395 \"Strix Halo\" 8060S (gfx1151), measured read bandwidth",
+     "peak_flops": 43800000000000.0,
+     "power_mode": "85 W",
+     "spec_peak_flops": 59000000000000.0
+    },
+    "drafting": null,
+    "metrics": {
+     "decode": {
+      "ceiling": 57.2,
+      "efficiency": 0.78
+     },
+     "decode_2k": {
+      "ceiling": 54.1,
+      "efficiency": 0.788
+     },
+     "decode_32k": {
+      "ceiling": 43.9,
+      "efficiency": 0.817
+     },
+     "prefill_16k": {
+      "ceiling": 4329.3,
+      "efficiency": 0.445
+     },
+     "prefill_1k": {
+      "ceiling": 4792.4,
+      "efficiency": 0.445
+     },
+     "prefill_2k": {
+      "ceiling": 4701.2,
+      "efficiency": 0.445
+     },
+     "prefill_32k": {
+      "ceiling": 4014.1,
+      "efficiency": 0.445
+     },
+     "prefill_8k": {
+      "ceiling": 4511.8,
+      "efficiency": 0.445
+     },
+     "streams4": {
+      "basis": "shared-experts",
+      "ceiling": 217.8,
+      "efficiency": 0.85
+     }
+    },
+    "tool": {
+     "script": "scripts/roofline_inkling.py",
+     "sha256": "0f3808b7a1802b3e7dab677cb0ed8c4fccd3f5aa9187d5a105183be35d2b308f",
+     "skills_commit": "618f89e134ea7bdc579f01f2d1825622df12912d"
+    }
+   }
+  }
+ },
+ "repo": "local/unsloth-Inkling-2-Mini-loom",
+ "report": "generated",
+ "schema": "loom-card/3",
+ "sources": {
+  "machine": {
+   "device": {
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "gpu": "AMD Radeon 8060S Graphics + AMD Radeon AI PRO R9700",
+    "os": "Ubuntu 24.04"
+   },
+   "hrx_loom": {
+    "artifact_id": null,
+    "branch": null,
+    "hrx_loom": "0.3.0",
+    "hrx_system_sha": null,
+    "source": "pypi",
+    "wheel_sha256": "6252bb0df262351175bdb2c4aaca22ffa63d80d791659aa4d2fa5c92a0af426f"
+   },
+   "kind": "machine",
+   "run": null,
+   "url": null
+  }
+ },
+ "versions": {
+  "card_generator": "618f89e134ea7bdc579f01f2d1825622df12912d"
+ }
+}

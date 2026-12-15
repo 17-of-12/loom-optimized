@@ -1,0 +1,65 @@
+$ loom-compile /home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom --target=amdgpu:gfx1201 --format=amdgpu-hsaco --root=@inkling_attn_tile
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:699:36: error [PARSE/001]: undefined SSA value '%packet_capacity_arg'
+ 699 |   %packet_capacity = scalar.assume %packet_capacity_arg [range(%packet_capacity_arg, 2, 2147483646)] : i64
+     |                                    ^^^^^^^^^^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:700:25: error [PARSE/001]: undefined SSA value '%rows_arg'
+ 700 |   %rows = scalar.assume %rows_arg [range(%rows_arg, 1, 2147483647)] : i64
+     |                         ^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:715:31: error [PARSE/001]: undefined SSA value '%rows'
+ 715 |   %origin_bytes = scalar.muli %rows, %origin_stride : i64
+     |                               ^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:729:31: error [PARSE/001]: undefined SSA value '%pins'
+ 729 |   %has_pins = scalar.cmpi ne, %pins, %zero64 : i64
+     |                               ^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:730:25: error [PARSE/001]: undefined SSA value '%rows'
+ 730 |   %owners = scalar.addi %rows, %pins : i64
+     |                         ^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:731:31: error [PARSE/001]: undefined SSA value '%owners'
+ 731 |   %with_writers = scalar.addi %owners, %rows : i64
+     |                               ^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:732:28: error [PARSE/001]: undefined SSA value '%has_pins'
+ 732 |   %slot_count = scf.select %has_pins, %with_writers, %rows : i64
+     |                            ^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:733:45: error [PARSE/001]: undefined SSA value '%slot_count'
+ 733 |   %private_bytes = scalar.muli %row_stride, %slot_count : i64
+     |                                             ^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:734:29: error [PARSE/001]: undefined SSA value '%pool'
+ 734 |   %pool_bytes = scalar.muli %pool, %kv_token_bytes : i64
+     |                             ^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:735:30: error [PARSE/001]: undefined SSA value '%private_bytes'
+ 735 |   %arena_bytes = scalar.addi %private_bytes, %pool_bytes : i64
+     |                              ^^^^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:737:33: error [PARSE/001]: undefined SSA value '%context'
+ 737 |   %padded_context = scalar.addi %context, %c63 : i64
+     |                                 ^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:738:34: error [PARSE/001]: undefined SSA value '%padded_context'
+ 738 |   %blocks_per_row = scalar.divui %padded_context, %block_tokens : i64
+     |                                  ^^^^^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:739:30: error [PARSE/001]: undefined SSA value '%blocks_per_row'
+ 739 |   %map_entries = scalar.muli %blocks_per_row, %rows : i64
+     |                              ^^^^^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:740:28: error [PARSE/001]: undefined SSA value '%map_entries'
+ 740 |   %map_bytes = scalar.muli %map_entries, %word_bytes : i64
+     |                            ^^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:741:30: error [PARSE/001]: undefined SSA value '%origin_bytes'
+ 741 |   %table_bytes = scalar.addi %origin_bytes, %map_bytes : i64
+     |                              ^^^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:742:30: error [PARSE/001]: undefined SSA value '%packet_capacity'
+ 742 |   %packet_count = index.cast %packet_capacity : i64 to index
+     |                              ^^^^^^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:743:52: error [PARSE/001]: undefined SSA value '%packet_count'
+ 743 |   %packet_extent = func.call @inkling_packet_bytes(%packet_count) : (index) -> (offset)
+     |                                                    ^^^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:744:32: error [PARSE/001]: undefined SSA value '%packet_extent'
+ 744 |   %metadata_bytes = index.cast %packet_extent : offset to i64
+     |                                ^^^^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:746:37: error [PARSE/001]: undefined SSA value '%packet_capacity'
+ 746 |   %cohort_token_bytes = scalar.muli %packet_capacity, %two_plane_stride : i64
+     |                                     ^^^^^^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:747:31: error [PARSE/001]: undefined SSA value '%packet_capacity'
+ 747 |   %output_bytes = scalar.muli %packet_capacity, %word_bytes : i64
+     |                               ^^^^^^^^^^^^^^^^
+/home/user/projects/loom-optimized/tmp/ref-r9700/ref_ok.loom:747:31: error [PARSE/012]: too many errors (20), stopping
+ 747 |   %output_bytes = scalar.muli %packet_capacity, %word_bytes : i64
+     |                               ^^^^^^^^^^^^^^^^
+exit=1
