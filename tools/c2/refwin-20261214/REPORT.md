@@ -73,3 +73,37 @@ it as type 30 (bf16). So the reference program is pinned to the unsloth-style dy
 per tensor while its naming is the new schema; no published GGUF observed here matches both.
 
 Window 2 restored production the same way (9 s downtime).
+
+## Third attempt: the pinned checkpoint is published — unsloth `Mainline_Support` (sha `e6427665…`)
+
+The checkpoint the reference's own `model.json.lock` pins is
+`@checkpoint/Mainline_Support/Inkling-2-Mini-UD-Q4_K_XL.gguf_file`
+(size 17 629 760 736, sha256 `e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3`).
+It is on Hugging Face under `unsloth/Inkling-2-Mini-GGUF`: the repo now carries two folders,
+`Mainline_Support/` (the new-schema files, = the top-level files) and `Old_Support/` (the
+old-schema files). The file deployed at `/opt/loom/Inkling-2-Mini-fp8kv/parameter/` is the
+`Old_Support` one (sha256 `e62d463c…`, 17 629 759 456 B). The two differ in the loop-controller
+schema: `loop_attn_*/loop_k_*/loop_v_*/loop_mlp_*` + global `loop_res_query`/`loop_kv_res_query`
+(old) vs `loop_q_ctrl_*/loop_k_ctrl_*/loop_v_ctrl_*/loop_ffn_ctrl_*` + per-layer
+`loop_msg_query.weight` (new); and `attn_sink_proj` is BF16 (type 30) in both.
+
+First window with the pinned file (2026-12-15T00:13:34Z): **registration ready in ~3 s**.
+The run then hit a harness defect (`ModuleNotFoundError: No module named 'shell_command'`, then
+`chat_probe`); both modules were copied from the installed skills
+(`~/.pi/agent/skills/loom-benchmark/scripts/shell_command.py`,
+`~/.pi/agent/skills/loom-port-llm/starter/chat_probe.py`). The complete window followed at
+00:14:18Z and measured the reference on casper GPU 1 (`--preset=chat-r9700`,
+`completion_spin_ns=4294967295`, pool fixed, 4 streams):
+
+- `c4_steady`: **229.8 tok/s** aggregate (4 streams, window 6.91 s, 400 tokens per stream; warmup 229.4/228.4/227.7).
+- 4x33K workload (prompts sha `9beebe04…`, 4 sessions x 33,390 tokens, `--max-new 16`, temperature 0, seed 7):
+  **238.72 tok/s** aggregate decode; TTFT 29.84 s on three sessions (the fourth 40.10 s, 91.45 tok/s — a scheduler outlier).
+  Evidence: `summary-mainline-20261215.json` in this directory; on casper
+  `/home/austinsr/refwin-20261214/{summary.json,driver.log}`.
+- dispatch capture: `/home/austinsr/refwin-20261214/ref-step.irpf`, 112 510 679 B, sha256
+  `c8704c5e9db52e06a6da5ed2b8ea1168503833445cfbd30db10508bf2433596e` (not yet analyzed).
+- restore: production back on `113c95b7`, `READY: models=1 probe=READY`; downtime ~10 s.
+
+Also: `hf` on casper logged `Permission denied` writing its xet log because
+`~/.cache/huggingface/xet` was root-owned; chowned to austinsr (fallback to console logging was
+harmless to the download).
