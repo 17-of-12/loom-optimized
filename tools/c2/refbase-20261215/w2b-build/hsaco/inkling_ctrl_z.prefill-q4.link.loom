@@ -1,0 +1,83 @@
+config.def @inkling.mix.ctrl_chunk = 128 : %value: index where [range(%value, 64, 512), multiple_of(%value, 64)]
+
+func.def inline @inkling_ctrl_f32(%buf: buffer, %elem: index) -> (f32) {
+  %four = index.constant 4 : offset
+  %bytes = index.scale %elem, %four : index, offset -> offset
+  %view = buffer.view %buf[%bytes] : buffer -> view<1xf32>
+  %v = view.load %view[0] : view<1xf32> -> f32
+  func.return %v : f32
+}
+
+func.def inline @inkling_ctrl_store(%buf: buffer, %elem: index, %v: f32) {
+  %four = index.constant 4 : offset
+  %bytes = index.scale %elem, %four : index, offset -> offset
+  %view = buffer.view %buf[%bytes] : buffer -> view<1xf32>
+  view.store %v, %view[0] : f32, view<1xf32>
+  func.return
+}
+
+func.def inline @inkling_ctrl_live(%spans: buffer) -> (index) {
+  %origin = index.constant 0 : offset
+  %header = buffer.view %spans[%origin] : buffer -> view<4xi32>
+  %word = view.load %header[1] : view<4xi32> -> i32
+  %live = index.cast %word : i32 to index
+  func.return %live : index
+}
+
+kernel.def retain export("inkling_ctrl_z") @inkling_ctrl_z(%cap: index, %nc: index) {
+  %one = index.constant 1 : index
+  %threads = index.constant 64 : index
+  kernel.launch.config workgroups(%cap, %nc, %one) workgroup_size(%threads, %one, %one) : index
+} launch(%cap_in: index, %nc_in: index, %x_col0_in: index, %x_col_step_in: index, %m_col0_in: index, %spans: buffer, %rinv_x: buffer, %rinv_m: buffer, %part: buffer, %z: buffer) {
+  %x_col0 = index.assume %x_col0_in [range(%x_col0_in, 0, 3)] : index
+  %x_col_step = index.assume %x_col_step_in [range(%x_col_step_in, 0, 1)] : index
+  %m_col0 = index.assume %m_col0_in [range(%m_col0_in, 0, 3)] : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  %embd = index.constant 2304 : index
+  %full = index.constant 4608 : index
+  %chunk = config.get @inkling.mix.ctrl_chunk : index
+  %f0 = scalar.constant 0.0 : f32
+  %token = kernel.workgroup.id<x> : index
+  %c = kernel.workgroup.id<y> : index
+  %o = kernel.workitem.id<x> : index
+  %live = func.call @inkling_ctrl_live(%spans) : (buffer) -> (index)
+  %active = index.cmp ult, %token, %live : index
+  scf.if %active {
+    %x_col = index.madd %c, %x_col_step, %x_col0 : index
+    %m_col = index.add %m_col0, %c : index
+    %rx_i0 = index.madd %x_col, %cap_in, %token : index
+    %rm_i0 = index.madd %m_col, %cap_in, %token : index
+    %rx_i = index.assume %rx_i0 [range(%rx_i0, 0, 2147483640)] : index
+    %rm_i = index.assume %rm_i0 [range(%rm_i0, 0, 2147483640)] : index
+    %rx = func.call @inkling_ctrl_f32(%rinv_x, %rx_i) : (buffer, index) -> (f32)
+    %rm = func.call @inkling_ctrl_f32(%rinv_m, %rm_i) : (buffer, index) -> (f32)
+    %kcs = index.div %full, %chunk : index
+    %chunk_x = index.div %embd, %chunk : index
+    %pc = index.madd %c, %cap_in, %token : index
+    %pk0 = index.mul %pc, %kcs : index
+    %zx = scf.for %k = [%c0 to %chunk_x step %c1](%a = %f0 : f32) -> (f32) unroll {
+      %pk = index.add %pk0, %k : index
+      %pe0 = index.madd %pk, %c64, %o : index
+      %pe = index.assume %pe0 [range(%pe0, 0, 2147483640)] : index
+      %p = func.call @inkling_ctrl_f32(%part, %pe) : (buffer, index) -> (f32)
+      %s = scalar.addf %a, %p : f32
+      scf.yield %s : f32
+    }
+    %zm = scf.for %k = [%chunk_x to %kcs step %c1](%a = %f0 : f32) -> (f32) unroll {
+      %pk = index.add %pk0, %k : index
+      %pe0 = index.madd %pk, %c64, %o : index
+      %pe = index.assume %pe0 [range(%pe0, 0, 2147483640)] : index
+      %p = func.call @inkling_ctrl_f32(%part, %pe) : (buffer, index) -> (f32)
+      %s = scalar.addf %a, %p : f32
+      scf.yield %s : f32
+    }
+    %zx_s = scalar.mulf %zx, %rx : f32
+    %z_val = scalar.fmaf %zm, %rm, %zx_s : f32
+    %zi0 = index.madd %pc, %c64, %o : index
+    %zi = index.assume %zi0 [range(%zi0, 0, 2147483640)] : index
+    func.call @inkling_ctrl_store(%z, %zi, %z_val) : (buffer, index, f32)
+  }
+  kernel.return
+}

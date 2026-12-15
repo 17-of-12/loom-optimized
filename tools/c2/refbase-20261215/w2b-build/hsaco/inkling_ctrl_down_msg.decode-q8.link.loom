@@ -1,0 +1,335 @@
+func.def inline @inkling_mix_lds(%lds: buffer, %slot: index) -> (f32) {
+  %zero = index.constant 0 : offset
+  %view = buffer.view %lds[%zero] : buffer -> view<96xf32>
+  %v = view.load %view[%slot] : view<96xf32> -> f32
+  func.return %v : f32
+}
+
+func.def inline @inkling_mix_coeff(%lds: buffer, %q: index, %s: index, %max_q: f32, %inv_q: f32, %single: i1) -> (f32) {
+  %c9 = index.constant 9 : index
+  %c36 = index.constant 36 : index
+  %one = scalar.constant 1.0 : f32
+  %row = index.madd %q, %c9, %s : index
+  %score = func.call @inkling_mix_lds(%lds, %row) : (buffer, index) -> (f32)
+  %rslot = index.add %c36, %s : index
+  %rinv = func.call @inkling_mix_lds(%lds, %rslot) : (buffer, index) -> (f32)
+  %shifted = scalar.subf %score, %max_q : f32
+  %e = scalar.expf<afn> %shifted : f32
+  %p = scalar.mulf %e, %inv_q : f32
+  %w = scalar.mulf %p, %rinv : f32
+  %c = scf.select %single, %one, %w : f32
+  func.return %c : f32
+}
+
+func.def inline @inkling_mix_softmax(%lds: buffer, %q: index, %nb: index) -> (f32, f32) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c9 = index.constant 9 : index
+  %low = scalar.constant -1e+30 : f32
+  %zero = scalar.constant 0.0 : f32
+  %one = scalar.constant 1.0 : f32
+  %count = index.add %nb, %c1 : index
+  %max_q = scf.for %s = [%c0 to %count step %c1](%m = %low : f32) -> (f32) {
+    %row = index.madd %q, %c9, %s : index
+    %score = func.call @inkling_mix_lds(%lds, %row) : (buffer, index) -> (f32)
+    %next = scalar.maxnumf %m, %score : f32
+    scf.yield %next : f32
+  }
+  %denom = scf.for %s = [%c0 to %count step %c1](%d = %zero : f32) -> (f32) {
+    %row = index.madd %q, %c9, %s : index
+    %score = func.call @inkling_mix_lds(%lds, %row) : (buffer, index) -> (f32)
+    %shifted = scalar.subf %score, %max_q : f32
+    %e = scalar.expf<afn> %shifted : f32
+    %next = scalar.addf %d, %e : f32
+    scf.yield %next : f32
+  }
+  %inv = scalar.divf %one, %denom : f32
+  func.return %max_q, %inv : f32, f32
+}
+
+func.def inline @inkling_mix_axpy(%acc: vector<4xf32>, %c: f32, %x: vector<4xf32>) -> (vector<4xf32>) {
+  %cv = vector.splat %c : vector<4xf32>
+  %r = vector.fmaf %cv, %x, %acc : vector<4xf32>
+  func.return %r : vector<4xf32>
+}
+
+config.def @inkling.mix.ctrl_chunk = 256 : %value: index where [range(%value, 64, 512), multiple_of(%value, 64)]
+
+config.def @inkling.mix.ctrl_bf16 = 1 : %value: index where [range(%value, 0, 1)]
+
+func.def inline @inkling_ctrl_weights4(%w: buffer, %elem: index, %bf16: i1) -> (vector<4xf32>) {
+  %origin = index.constant 0 : offset
+  %v = scf.if %bf16 -> (vector<4xf32>) {
+    %view = buffer.view %w[%origin] : buffer -> view<294912xbf16>
+    %raw = vector.load %view[%elem] : view<294912xbf16> -> vector<4xbf16>
+    %wide = vector.extf %raw : vector<4xbf16> to vector<4xf32>
+    scf.yield %wide : vector<4xf32>
+  } else {
+    %view = buffer.view %w[%origin] : buffer -> view<294912xf32>
+    %x = vector.load %view[%elem] : view<294912xf32> -> vector<4xf32>
+    scf.yield %x : vector<4xf32>
+  }
+  func.return %v : vector<4xf32>
+}
+
+func.def inline @inkling_ctrl_pick(%c: index, %a: buffer, %b: buffer, %d: buffer) -> (buffer) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %is1 = index.cmp eq, %c, %c1 : index
+  %is0 = index.cmp eq, %c, %c0 : index
+  %bd = scf.select %is1, %b, %d : buffer
+  %r = scf.select %is0, %a, %bd : buffer
+  func.return %r : buffer
+}
+
+func.def inline @inkling_ctrl_store(%buf: buffer, %elem: index, %v: f32) {
+  %four = index.constant 4 : offset
+  %bytes = index.scale %elem, %four : index, offset -> offset
+  %view = buffer.view %buf[%bytes] : buffer -> view<1xf32>
+  view.store %v, %view[0] : f32, view<1xf32>
+  func.return
+}
+
+func.def inline @inkling_ctrl_live(%spans: buffer) -> (index) {
+  %origin = index.constant 0 : offset
+  %header = buffer.view %spans[%origin] : buffer -> view<4xi32>
+  %word = view.load %header[1] : view<4xi32> -> i32
+  %live = index.cast %word : i32 to index
+  func.return %live : index
+}
+
+// Decode form of the message mix plus ctrl_down (one token per workgroup, 288 threads). Workgroups of the x half of the input run as ctrl_down. Workgroups of the m half first build the message column of the controller (the arithmetic of inkling_mix_states with nb 1, mode 0, one query) in LDS; the first of them writes the rms factor of the column, each writes its slice of the column for ctrl_apply_z.
+kernel.def retain export("inkling_ctrl_down_msg") @inkling_ctrl_down_msg(%cap: index, %nc: index) {
+  %one = index.constant 1 : index
+  %chunk = config.get @inkling.mix.ctrl_chunk : index
+  %full = index.constant 4608 : index
+  %chunks = index.div %full, %chunk : index
+  %threads = index.constant 288 : index
+  kernel.launch.config workgroups(%chunks, %cap, %nc) workgroup_size(%threads, %one, %one) : index
+} launch(%cap_in: index, %nc_in: index, %x_col0_in: index, %x_col_step_in: index, %m_col0_in: index, %col_stride_in: index, %blocks_off: index, %cur_off: index, %spans: buffer, %x: buffer, %bank: buffer, %query: buffer, %down0: buffer, %down1: buffer, %down2: buffer, %msg: buffer, %rinv_m: buffer, %part: buffer) {
+  %x_col0 = index.assume %x_col0_in [range(%x_col0_in, 0, 3)] : index
+  %x_col_step = index.assume %x_col_step_in [range(%x_col_step_in, 0, 1)] : index
+  %m_col0 = index.assume %m_col0_in [range(%m_col0_in, 0, 3)] : index
+  %col_stride = index.assume %col_stride_in [range(%col_stride_in, 0, 2147483647)] : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c4 = index.constant 4 : index
+  %c9 = index.constant 9 : index
+  %c16 = index.constant 16 : index
+  %c18 = index.constant 18 : index
+  %c32 = index.constant 32 : index
+  %c36 = index.constant 36 : index
+  %c48 = index.constant 48 : index
+  %c64 = index.constant 64 : index
+  %c128 = index.constant 128 : index
+  %c256 = index.constant 256 : index
+  %embd = index.constant 2304 : index
+  %full = index.constant 4608 : index
+  %origin = index.constant 0 : offset
+  %four = index.constant 4 : offset
+  %lds_bytes = index.constant 11520 : offset
+  %f0 = scalar.constant 0.0 : f32
+  %eps = scalar.constant 9.9999999999999995e-07 : f32
+  %inv_embd = scalar.constant 0.00043402777777777775 : f32
+  %inv_scale = scalar.constant 0.020833333333333332 : f32
+  %zero4 = vector.splatf 0.0 : vector<4xf32>
+  %chunk = config.get @inkling.mix.ctrl_chunk : index
+  %bf16_cfg = config.get @inkling.mix.ctrl_bf16 : index
+  %bf16 = index.cmp ne, %bf16_cfg, %c0 : index
+  %kc = kernel.workgroup.id<x> : index
+  %token = kernel.workgroup.id<y> : index
+  %c = kernel.workgroup.id<z> : index
+  %tid = kernel.workitem.id<x> : index
+  %live = func.call @inkling_ctrl_live(%spans) : (buffer) -> (index)
+  %active = index.cmp ult, %token, %live : index
+  scf.if %active {
+    %wave = index.div %tid, %c32 : index
+    %lane = index.rem %tid, %c32 : index
+    %chunk_x = index.div %embd, %chunk : index
+    %in_x = index.cmp ult, %kc, %chunk_x : index
+    %x_col = index.madd %c, %x_col_step, %x_col0 : index
+    %m_col = index.add %m_col0, %c : index
+    %chunk_start = index.mul %kc, %chunk : index
+    %m_rel = index.sub %chunk_start, %embd : index
+    %m_start0 = scf.select %in_x, %c0, %m_rel : index
+    %m_start = index.assume %m_start0 [range(%m_start0, 0, 2304)] : index
+    %down = func.call @inkling_ctrl_pick(%c, %down0, %down1, %down2) : (index, buffer, buffer, buffer) -> (buffer)
+    %row_raw = index.div %tid, %c4 : index
+    %c63 = index.constant 63 : index
+    %row = index.min %row_raw, %c63 : index
+    %kl = index.rem %tid, %c4 : index
+    %dot_thread = index.cmp ult, %tid, %c256 : index
+    %row_base = index.mul %row, %full : index
+    %w_base = index.add %row_base, %chunk_start : index
+    %nj = index.div %chunk, %c16 : index
+    %bank0 = vector.splatf 0.0 : vector<[%nj]x4xf32>
+    %wbank = scf.for %j = [%c0 to %nj step %c1](%b = %bank0 : vector<[%nj]x4xf32>) -> (vector<[%nj]x4xf32>) unroll {
+      %vec = index.madd %j, %c4, %kl : index
+      %e = index.mul %vec, %c4 : index
+      %we = index.add %w_base, %e : index
+      %w4 = func.call @inkling_ctrl_weights4(%down, %we, %bf16) : (buffer, index, i1) -> (vector<4xf32>)
+      %b_next = vector.insert %w4 into %b[%j] : vector<4xf32>, vector<[%nj]x4xf32>
+      scf.yield %b_next : vector<[%nj]x4xf32>
+    }
+    %lds = buffer.alloca<workgroup> align(16) %lds_bytes : buffer
+    %lds_view = buffer.view %lds[%origin] : buffer -> view<2880xf32>
+    %is_m = index.cmp uge, %kc, %chunk_x : index
+    scf.if %is_m {
+      %tok_e = index.mul %token, %embd : index
+      %state_off0 = index.add %tok_e, %blocks_off : index
+      %state_off1 = index.add %tok_e, %cur_off : index
+      %wave_s = index.min %wave, %c1 : index
+      %is_s1 = index.cmp eq, %wave_s, %c1 : index
+      %state_off = scf.select %is_s1, %state_off1, %state_off0 : index
+      %state_bytes = index.scale %state_off, %four : index, offset -> offset
+      %state_view = buffer.view %bank[%state_bytes] : buffer -> view<2304xf32>
+      %q_off = index.mul %m_col, %embd : index
+      %qv = buffer.view %query[%origin] : buffer -> view<9216xf32>
+      %lane4 = index.mul %lane, %c4 : index
+      %wave_base = index.mul %wave, %c256 : index
+      %e0_raw = index.add %wave_base, %lane4 : index
+      %e0 = index.assume %e0_raw [range(%e0_raw, 0, 2172)] : index
+      %e1 = index.add %e0, %c128 : index
+      %sv0_bytes = index.scale %state_off0, %four : index, offset -> offset
+      %sv1_bytes = index.scale %state_off1, %four : index, offset -> offset
+      %sv0 = buffer.view %bank[%sv0_bytes] : buffer -> view<2304xf32>
+      %sv1 = buffer.view %bank[%sv1_bytes] : buffer -> view<2304xf32>
+      %px00 = vector.load %sv0[%e0] : view<2304xf32> -> vector<4xf32>
+      %px01 = vector.load %sv0[%e1] : view<2304xf32> -> vector<4xf32>
+      %px10 = vector.load %sv1[%e0] : view<2304xf32> -> vector<4xf32>
+      %px11 = vector.load %sv1[%e1] : view<2304xf32> -> vector<4xf32>
+      %score_wave = index.cmp ult, %wave, %c2 : index
+      scf.if %score_wave {
+        %ss, %d0 = scf.for %j = [%c0 to %c18 step %c1](%a = %zero4 : vector<4xf32>, %a0 = %zero4 : vector<4xf32>) -> (vector<4xf32>, vector<4xf32>) unroll {
+          %packet = index.madd %j, %c32, %lane : index
+          %e_raw = index.mul %packet, %c4 : index
+          %e = index.assume %e_raw [range(%e_raw, 0, 2300)] : index
+          %xs = vector.load %state_view[%e] : view<2304xf32> -> vector<4xf32>
+          %qi_raw = index.add %q_off, %e : index
+          %qi = index.assume %qi_raw [range(%qi_raw, 0, 9212)] : index
+          %u0 = vector.load %qv[%qi] : view<9216xf32> -> vector<4xf32>
+          %a_next = vector.fmaf %xs, %xs, %a : vector<4xf32>
+          %n0 = vector.fmaf %xs, %u0, %a0 : vector<4xf32>
+          scf.yield %a_next, %n0 : vector<4xf32>, vector<4xf32>
+        }
+        %ss_lane = vector.reduce<addf> %ss, %f0 : vector<4xf32>, f32
+        %sumsq = kernel.subgroup.reduce<addf> %ss_lane {cluster_size = 32} : f32
+        %mean = scalar.mulf %sumsq, %inv_embd : f32
+        %biased = scalar.addf %mean, %eps : f32
+        %rinv = scalar.rsqrtf %biased : f32
+        %dot0_lane = vector.reduce<addf> %d0, %f0 : vector<4xf32>, f32
+        %dot0 = kernel.subgroup.reduce<addf> %dot0_lane {cluster_size = 32} : f32
+        %scale = scalar.mulf %rinv, %inv_scale : f32
+        %lane0 = index.cmp eq, %lane, %c0 : index
+        scf.if %lane0 {
+          %s0 = scalar.mulf %dot0, %scale : f32
+          %rslot = index.add %c36, %wave : index
+          view.store %s0, %lds_view[%wave] : f32, view<2880xf32>
+          view.store %rinv, %lds_view[%rslot] : f32, view<2880xf32>
+        }
+      }
+      kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+      %max0, %inv0 = func.call @inkling_mix_softmax(%lds, %c0, %c1) : (buffer, index, index) -> (f32, f32)
+      %no = index.constant 0 : index
+      %single = index.cmp eq, %no, %c1 : index
+      %cw0 = func.call @inkling_mix_coeff(%lds, %c0, %c0, %max0, %inv0, %single) : (buffer, index, index, f32, f32, i1) -> (f32)
+      %cw1 = func.call @inkling_mix_coeff(%lds, %c0, %c1, %max0, %inv0, %single) : (buffer, index, index, f32, f32, i1) -> (f32)
+      %ya0 = func.call @inkling_mix_axpy(%zero4, %cw0, %px00) : (vector<4xf32>, f32, vector<4xf32>) -> (vector<4xf32>)
+      %ya1 = func.call @inkling_mix_axpy(%zero4, %cw0, %px01) : (vector<4xf32>, f32, vector<4xf32>) -> (vector<4xf32>)
+      %y0 = func.call @inkling_mix_axpy(%ya0, %cw1, %px10) : (vector<4xf32>, f32, vector<4xf32>) -> (vector<4xf32>)
+      %y1 = func.call @inkling_mix_axpy(%ya1, %cw1, %px11) : (vector<4xf32>, f32, vector<4xf32>) -> (vector<4xf32>)
+      %yy0 = vector.mulf %y0, %y0 : vector<4xf32>
+      %yy1 = vector.fmaf %y1, %y1, %yy0 : vector<4xf32>
+      %t0 = vector.reduce<addf> %yy1, %f0 : vector<4xf32>, f32
+      %z0 = kernel.subgroup.reduce<addf> %t0 {cluster_size = 32} : f32
+      %ya = index.add %c64, %e0 : index
+      %yb = index.add %c64, %e1 : index
+      vector.store %y0, %lds_view[%ya] : vector<4xf32>, view<2880xf32>
+      vector.store %y1, %lds_view[%yb] : vector<4xf32>, view<2880xf32>
+      %lane0b = index.cmp eq, %lane, %c0 : index
+      scf.if %lane0b {
+        %pslot = index.add %c48, %wave : index
+        view.store %z0, %lds_view[%pslot] : f32, view<2880xf32>
+      }
+      kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+      %first_m = index.cmp eq, %kc, %chunk_x : index
+      %t_is0 = index.cmp eq, %tid, %c0 : index
+      %write_rinv = scalar.andi %first_m, %t_is0 : i1
+      %total = scf.for %w = [%c0 to %c9 step %c1](%t = %f0 : f32) -> (f32) unroll {
+        %ps = index.add %c48, %w : index
+        %part_s = view.load %lds_view[%ps] : view<2880xf32> -> f32
+        %t_next = scalar.addf %t, %part_s : f32
+        scf.yield %t_next : f32
+      }
+      %m = scalar.mulf %total, %inv_embd : f32
+      %mb = scalar.addf %m, %eps : f32
+      %inv_out = scalar.rsqrtf %mb : f32
+      scf.if %write_rinv {
+        %cap_q = index.mul %cap_in, %c4 : index
+        %rv = buffer.view %rinv_m[%origin] : buffer -> view<[%cap_q]xf32>
+        %ri_raw = index.madd %m_col, %cap_in, %token : index
+        %ri = index.assume %ri_raw [range(%ri_raw, 0, 2147483640), lt(%ri_raw, %cap_q)] : index
+        view.store %inv_out, %rv[%ri] : f32, view<[%cap_q]xf32>
+      }
+      %slice_vecs = index.div %chunk, %c4 : index
+      %slice_thread = index.cmp ult, %tid, %slice_vecs : index
+      scf.if %slice_thread {
+        %te = index.mul %tid, %c4 : index
+        %ls0 = index.add %m_start, %te : index
+        %ls_raw = index.add %ls0, %c64 : index
+        %ls = index.assume %ls_raw [range(%ls_raw, 0, 2876)] : index
+        %v = vector.load %lds_view[%ls] : view<2880xf32> -> vector<4xf32>
+        %mo0 = index.madd %m_col, %col_stride, %tok_e : index
+        %mo = index.add %mo0, %ls0 : index
+        %mb2 = index.scale %mo, %four : index, offset -> offset
+        %mv = buffer.view %msg[%mb2] : buffer -> view<4xf32>
+        vector.store %v, %mv[%c0] : vector<4xf32>, view<4xf32>
+      }
+    }
+    %col_base = index.mul %x_col, %col_stride : index
+    %tok_base = index.madd %token, %embd, %col_base : index
+    %x_base = index.add %tok_base, %chunk_start : index
+    %l_base = index.add %m_start, %c64 : index
+    %sum = scf.if %in_x -> (f32) {
+      %in_bytes = index.scale %x_base, %four : index, offset -> offset
+      %in_view = buffer.view %x[%in_bytes] : buffer -> view<512xf32>
+      %acc = scf.for %j = [%c0 to %nj step %c1](%a = %zero4 : vector<4xf32>) -> (vector<4xf32>) unroll {
+        %vec = index.madd %j, %c4, %kl : index
+        %e = index.mul %vec, %c4 : index
+        %xv = vector.load %in_view[%e] : view<512xf32> -> vector<4xf32>
+        %w4 = vector.extract %wbank[%j] : vector<[%nj]x4xf32> -> vector<4xf32>
+        %s = vector.fmaf %w4, %xv, %a : vector<4xf32>
+        scf.yield %s : vector<4xf32>
+      }
+      %lane_sum = vector.reduce<addf> %acc, %f0 : vector<4xf32>, f32
+      %r = kernel.subgroup.reduce<addf> %lane_sum {cluster_size = 4} : f32
+      scf.yield %r : f32
+    } else {
+      %in_bytes = index.scale %l_base, %four : index, offset -> offset
+      %in_view = buffer.view %lds[%in_bytes] : buffer -> view<512xf32>
+      %acc = scf.for %j = [%c0 to %nj step %c1](%a = %zero4 : vector<4xf32>) -> (vector<4xf32>) unroll {
+        %vec = index.madd %j, %c4, %kl : index
+        %e = index.mul %vec, %c4 : index
+        %xv = vector.load %in_view[%e] : view<512xf32> -> vector<4xf32>
+        %w4 = vector.extract %wbank[%j] : vector<[%nj]x4xf32> -> vector<4xf32>
+        %s = vector.fmaf %w4, %xv, %a : vector<4xf32>
+        scf.yield %s : vector<4xf32>
+      }
+      %lane_sum = vector.reduce<addf> %acc, %f0 : vector<4xf32>, f32
+      %r = kernel.subgroup.reduce<addf> %lane_sum {cluster_size = 4} : f32
+      scf.yield %r : f32
+    }
+    %writer0 = index.cmp eq, %kl, %c0 : index
+    %writer = scalar.andi %writer0, %dot_thread : i1
+    scf.if %writer {
+      %kcs = index.div %full, %chunk : index
+      %pc = index.madd %c, %cap_in, %token : index
+      %pk = index.madd %pc, %kcs, %kc : index
+      %pe0 = index.madd %pk, %c64, %row : index
+      %pe = index.assume %pe0 [range(%pe0, 0, 2147483640)] : index
+      func.call @inkling_ctrl_store(%part, %pe, %sum) : (buffer, index, f32)
+    }
+  }
+  kernel.return
+}

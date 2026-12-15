@@ -1,0 +1,39 @@
+== W2-B cross-checks ==
+
+A) Plain 20 rows vs Q1 census (byte-identical HSACO + identical metrics):
+   20/20 plain rows identical to Q1 (hsaco sha256 + all metrics).
+
+B) Ctrl compiles vs refwin bundle HSACOs (sizes; config constants):
+   mine inkling_ctrl_apply.decode-q4: 9184 B   | bundle inkling_ctrl_apply: 13280 x3 / 17376 x3
+   mine inkling_ctrl_apply.decode-q8: 9184 B   | bundle inkling_ctrl_apply: 13280 x3 / 17376 x3
+   mine inkling_ctrl_apply.prefill-q4: 17376 B   | bundle inkling_ctrl_apply: 13280 x3 / 17376 x3
+   mine inkling_ctrl_apply.prefill-q8: 17376 B   | bundle inkling_ctrl_apply: 13280 x3 / 17376 x3
+   mine inkling_ctrl_apply_z.decode-q4: 9192 B   | bundle inkling_ctrl_apply_z: 9192
+   mine inkling_ctrl_apply_z.decode-q8: 9192 B   | bundle inkling_ctrl_apply_z: 9192
+   mine inkling_ctrl_apply_z.prefill-q4: 9192 B   | bundle inkling_ctrl_apply_z: 9192
+   mine inkling_ctrl_apply_z.prefill-q8: 9192 B   | bundle inkling_ctrl_apply_z: 9192
+   mine inkling_ctrl_down.decode-q4: 9184 B   | bundle inkling_ctrl_down: 9184
+   mine inkling_ctrl_down.decode-q8: 9184 B   | bundle inkling_ctrl_down: 9184
+   mine inkling_ctrl_down.prefill-q4: 9184 B   | bundle inkling_ctrl_down: 9184
+   mine inkling_ctrl_down.prefill-q8: 9184 B   | bundle inkling_ctrl_down: 9184
+   mine inkling_ctrl_down_msg.decode-q4: 17384 B   | bundle inkling_ctrl_down_msg: 17384
+   mine inkling_ctrl_down_msg.decode-q8: 21480 B   | bundle inkling_ctrl_down_msg: 17384
+   mine inkling_ctrl_down_msg.prefill-q4: 17384 B   | bundle inkling_ctrl_down_msg: 17384
+   mine inkling_ctrl_down_msg.prefill-q8: 17384 B   | bundle inkling_ctrl_down_msg: 17384
+   mine inkling_ctrl_z.decode-q4: 9176 B   | bundle inkling_ctrl_z: 9176
+   mine inkling_ctrl_z.decode-q8: 9176 B   | bundle inkling_ctrl_z: 9176
+   mine inkling_ctrl_z.prefill-q4: 9176 B   | bundle inkling_ctrl_z: 9176
+   mine inkling_ctrl_z.prefill-q8: 9176 B   | bundle inkling_ctrl_z: 9176
+
+   config-constant matches (mine vs bundle, register-normalized):
+   ctrl_down prefill-q4: s_lshl ttmp9,7 + mov 18 + 0x900 + 0x1200 + 0 bf16-converts  == bundle v0..v5
+   ctrl_down_msg decode-q4: s_lshl ttmp9,8 + mov 9 + 0x900  == bundle v0/v1
+   ctrl_apply prefill-q4: shl 4 (x16=ctrl_tokens) + 0 bf16-converts  == all bundle ctrl_apply variants
+
+C) Stage-shape specialization is NOT reproducible standalone:
+   bundle ctrl_down variants differ from each other only in a stage-shape immediate
+   (s_mov_b32 s6 in {0x12000,0x24000,0x48000,0x90000,0x240000,0x480000} = 2304*{32,64,128,256,1024,2048});
+   serve-time compile bakes the stage cap; standalone keeps %cap as a kernel argument.
+   --config=inkling.tokens=1024 at the ctrl_apply root is IGNORED (unused binding):
+   closure sha256 d96de5ee5ac02c06... identical with and without the binding
+   (@inkling.tokens config.decl lives in hooks files, outside the kernel-root closure).

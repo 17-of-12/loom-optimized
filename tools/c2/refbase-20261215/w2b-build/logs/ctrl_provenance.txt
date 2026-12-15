@@ -1,0 +1,63 @@
+== Ctrl config provenance (2026-12-15, Lane W2-B) ==
+
+1) Package declares the three ctrl configs WITHOUT defaults (verified):
+   grep '^config.def' over the 69 package files -> 30 defs; none is @inkling.mix.ctrl_*.
+   config.decl sites (program/kernel/mix/ctrl.loom:4-6, program/dispatch/hooks_mix.loom:21+):
+     config.decl @inkling.mix.ctrl_chunk : %value: index where [range(%value, 64, 512), multiple_of(%value, 64)]
+     config.decl @inkling.mix.ctrl_bf16 : %value: index where [range(%value, 0, 1)]
+     config.decl @inkling.mix.ctrl_tokens : %value: index where [range(%value, 1, 64)]
+   loom-link --print-config-schema on the ctrl_down closure reports state="decl", required=true for all three, no default.
+
+2) Not in the serving deck: refwin driver (casper /home/austinsr/refwin-20261214/driver.sh) served
+   --model=/home/austinsr/ref9700-scratch/model.json --preset=chat-r9700; the only config override
+   in that card is variants.ud-q4-k-xl.services.chat.config = {"inkling.dense_type": 0}.
+   Staged program/config.loom (22 defs) and card_defaults.loom (8 defs) on casper carry no ctrl keys.
+
+3) SOURCE: program/prepare.loom @config_kernels (per-stage runtime publish via config_i64):
+   prepare.loom:62: func.def @config_kernels(%stage: i32, %tokens: i64) {
+   prepare.loom:63:   %c8 = scalar.constant 8 : i64
+   prepare.loom:64:   %decode = scalar.cmpi ule, %tokens, %c8 : i64
+   prepare.loom:65:   %cols = scf.select %decode, %tokens, %c8 : i64
+   prepare.loom:66:   %cols_key = buffer.constant utf8("inkling.dense.gemv.cols") : buffer
+   prepare.loom:67:   func.call @config_i64(%stage, %cols_key, %cols) : (i32, buffer, i64)
+   prepare.loom:68:   %depth = scalar.constant 2 : i64
+   prepare.loom:69:   %depth_key = buffer.constant utf8("inkling.dense.gemv.xs_depth") : buffer
+   prepare.loom:70:   func.call @config_i64(%stage, %depth_key, %depth) : (i32, buffer, i64)
+   prepare.loom:71:   %waves = scalar.constant 4 : i64
+   prepare.loom:72:   %waves_key = buffer.constant utf8("inkling.dense.split.waves") : buffer
+   prepare.loom:73:   func.call @config_i64(%stage, %waves_key, %waves) : (i32, buffer, i64)
+   prepare.loom:74:   %f32_depth = scalar.constant 3 : i64
+   prepare.loom:75:   %f32_depth_key = buffer.constant utf8("inkling.dense.f32.depth") : buffer
+   prepare.loom:76:   func.call @config_i64(%stage, %f32_depth_key, %f32_depth) : (i32, buffer, i64)
+   prepare.loom:77:   %k_split = scalar.constant 8 : i64
+   prepare.loom:78:   %k_split_key = buffer.constant utf8("inkling.dense.f32.k_split") : buffer
+   prepare.loom:79:   func.call @config_i64(%stage, %k_split_key, %k_split) : (i32, buffer, i64)
+   prepare.loom:80:   %chunk_decode = scalar.constant 256 : i64
+   prepare.loom:81:   %chunk_prefill = scalar.constant 128 : i64
+   prepare.loom:82:   %chunk = scf.select %decode, %chunk_decode, %chunk_prefill : i64
+   prepare.loom:83:   %chunk_key = buffer.constant utf8("inkling.mix.ctrl_chunk") : buffer
+   prepare.loom:84:   func.call @config_i64(%stage, %chunk_key, %chunk) : (i32, buffer, i64)
+   prepare.loom:85:   %one = scalar.constant 1 : i64
+   prepare.loom:86:   %sixteen = scalar.constant 16 : i64
+   prepare.loom:87:   %ctrl_tokens = scf.select %decode, %one, %sixteen : i64
+   prepare.loom:88:   %ctrl_tokens_key = buffer.constant utf8("inkling.mix.ctrl_tokens") : buffer
+   prepare.loom:89:   func.call @config_i64(%stage, %ctrl_tokens_key, %ctrl_tokens) : (i32, buffer, i64)
+   prepare.loom:90:   %dense = config.get @inkling.dense_type : index
+   prepare.loom:91:   %dense_i64 = index.cast %dense : index to i64
+   prepare.loom:92:   %bf16_key = buffer.constant utf8("inkling.mix.ctrl_bf16") : buffer
+   prepare.loom:93:   func.call @config_i64(%stage, %bf16_key, %dense_i64) : (i32, buffer, i64)
+   prepare.loom:94:   func.return
+   prepare.loom:95: }
+
+4) DISPATCH SHAPE (program/dispatch/hooks_mix.loom):
+   :244  %decode_rows = index.cmp ule, %cap, %i8
+   :333-340  scf.if %decode_rows { ctrl_down_msg; ctrl_apply_z } else { mix_states; ctrl_down; ctrl_z; ctrl_apply }
+   (same split in @inkling_hook_ctrl_ffn :373, :408-415)
+
+5) BUNDLE ISA EVIDENCE (ref-step.irpf, sha256 c8704c5e...c6e7...; extracted gfx1201 HSACOs):
+   ctrl_down  x6 variants: s_lshl_b32 sN, ttmp9, 7 (chunk_start=kc*128) + s_mov_b32 sN, 18 (chunk_x=2304/128) -> ctrl_chunk=128
+   ctrl_down_msg x2: s_lshl_b32 sN, ttmp9, 8 (kc*256) + s_mov_b32 s21, 9 (2304/256) -> ctrl_chunk=256 (decode shape)
+   ctrl_apply x6: v_lshlrev_b32_e32 vN, 4, vN (first_token=tile*16) -> ctrl_tokens=16; 0 bf16 converts -> ctrl_bf16=0
+   ctrl_down v0: 0 global bf16 converts, weight loads f32 (global_load_b128 + fmaak_f32) -> ctrl_bf16=0
+   => refwin (Q4_K_XL variant) served with: decode stages chunk=256/tokens=1/bf16=0,
+      prefill stages chunk=128/tokens=16/bf16=0. ctrl_bf16 = dense_type (Q8_K_XL would be 1).

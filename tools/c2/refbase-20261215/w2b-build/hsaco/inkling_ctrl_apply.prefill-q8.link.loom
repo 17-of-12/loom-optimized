@@ -1,0 +1,256 @@
+config.def @inkling.mix.ctrl_bf16 = 1 : %value: index where [range(%value, 0, 1)]
+
+config.def @inkling.mix.ctrl_tokens = 16 : %value: index where [range(%value, 1, 64)]
+
+func.def inline @inkling_ctrl_weights4(%w: buffer, %elem: index, %bf16: i1) -> (vector<4xf32>) {
+  %origin = index.constant 0 : offset
+  %v = scf.if %bf16 -> (vector<4xf32>) {
+    %view = buffer.view %w[%origin] : buffer -> view<294912xbf16>
+    %raw = vector.load %view[%elem] : view<294912xbf16> -> vector<4xbf16>
+    %wide = vector.extf %raw : vector<4xbf16> to vector<4xf32>
+    scf.yield %wide : vector<4xf32>
+  } else {
+    %view = buffer.view %w[%origin] : buffer -> view<294912xf32>
+    %x = vector.load %view[%elem] : view<294912xf32> -> vector<4xf32>
+    scf.yield %x : vector<4xf32>
+  }
+  func.return %v : vector<4xf32>
+}
+
+func.def inline @inkling_ctrl_pick(%c: index, %a: buffer, %b: buffer, %d: buffer) -> (buffer) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %is1 = index.cmp eq, %c, %c1 : index
+  %is0 = index.cmp eq, %c, %c0 : index
+  %bd = scf.select %is1, %b, %d : buffer
+  %r = scf.select %is0, %a, %bd : buffer
+  func.return %r : buffer
+}
+
+func.def inline @inkling_ctrl_f32(%buf: buffer, %elem: index) -> (f32) {
+  %four = index.constant 4 : offset
+  %bytes = index.scale %elem, %four : index, offset -> offset
+  %view = buffer.view %buf[%bytes] : buffer -> view<1xf32>
+  %v = view.load %view[0] : view<1xf32> -> f32
+  func.return %v : f32
+}
+
+func.def inline @inkling_ctrl_store(%buf: buffer, %elem: index, %v: f32) {
+  %four = index.constant 4 : offset
+  %bytes = index.scale %elem, %four : index, offset -> offset
+  %view = buffer.view %buf[%bytes] : buffer -> view<1xf32>
+  view.store %v, %view[0] : f32, view<1xf32>
+  func.return
+}
+
+func.def inline @inkling_ctrl_live(%spans: buffer) -> (index) {
+  %origin = index.constant 0 : offset
+  %header = buffer.view %spans[%origin] : buffer -> view<4xi32>
+  %word = view.load %header[1] : view<4xi32> -> i32
+  %live = index.cast %word : i32 to index
+  func.return %live : index
+}
+
+// x - tanh(forget z) x + tanh(gain z) m for one element.
+func.def inline @inkling_ctrl_mixed(%ft: f32, %gt: f32, %xe: f32, %me: f32) -> (f32) {
+  %fx = scalar.mulf %ft, %xe : f32
+  %gm = scalar.mulf %gt, %me : f32
+  %d = scalar.subf %xe, %fx : f32
+  %y = scalar.addf %d, %gm : f32
+  func.return %y : f32
+}
+
+// The x and m elements of one (token, row) pair.
+func.def inline @inkling_ctrl_xm(%x: buffer, %m: buffer, %token: index, %o: index, %x_col: index, %m_col: index, %col_stride: index) -> (f32, f32) {
+  %embd = index.constant 2304 : index
+  %xo_base = index.madd %x_col, %col_stride, %o : index
+  %xo = index.madd %token, %embd, %xo_base : index
+  %mo_base = index.madd %m_col, %col_stride, %o : index
+  %mo = index.madd %token, %embd, %mo_base : index
+  %xe = func.call @inkling_ctrl_f32(%x, %xo) : (buffer, index) -> (f32)
+  %me = func.call @inkling_ctrl_f32(%m, %mo) : (buffer, index) -> (f32)
+  func.return %xe, %me : f32, f32
+}
+
+func.def inline @inkling_ctrl_out(%out: buffer, %c: index, %token: index, %o: index, %col_stride: index, %y: f32) {
+  %embd = index.constant 2304 : index
+  %oo_base = index.madd %c, %col_stride, %o : index
+  %oo = index.madd %token, %embd, %oo_base : index
+  func.call @inkling_ctrl_store(%out, %oo, %y) : (buffer, index, f32)
+  func.return
+}
+
+// One output row and one token: the gates are the dots of the two weight rows (in registers) with the 64 values of z (in LDS), then the element is written.
+func.def inline @inkling_ctrl_row_token(%zlds: buffer, %tb: index, %bankf: vector<16x4xf32>, %bankg: vector<16x4xf32>, %xe: f32, %me: f32, %out: buffer, %c: index, %token: index, %o: index, %col_stride: index) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c4 = index.constant 4 : index
+  %c16 = index.constant 16 : index
+  %c64 = index.constant 64 : index
+  %origin = index.constant 0 : offset
+  %f0 = scalar.constant 0.0 : f32
+  %zero4 = vector.splatf 0.0 : vector<4xf32>
+  %zv = buffer.view %zlds[%origin] : buffer -> view<4096xf32>
+  %tb_base = index.mul %tb, %c64 : index
+  %af, %ag = scf.for %j = [%c0 to %c16 step %c1](%pf = %zero4 : vector<4xf32>, %pg = %zero4 : vector<4xf32>) -> (vector<4xf32>, vector<4xf32>) unroll {
+    %e = index.madd %j, %c4, %tb_base : index
+    %z4 = vector.load %zv[%e] : view<4096xf32> -> vector<4xf32>
+    %w_f = vector.extract %bankf[%j] : vector<16x4xf32> -> vector<4xf32>
+    %w_g = vector.extract %bankg[%j] : vector<16x4xf32> -> vector<4xf32>
+    %nf = vector.fmaf %w_f, %z4, %pf : vector<4xf32>
+    %ng = vector.fmaf %w_g, %z4, %pg : vector<4xf32>
+    scf.yield %nf, %ng : vector<4xf32>, vector<4xf32>
+  }
+  %fs = vector.reduce<addf> %af, %f0 : vector<4xf32>, f32
+  %gs = vector.reduce<addf> %ag, %f0 : vector<4xf32>, f32
+  %ft = scalar.tanhf<afn> %fs : f32
+  %gt = scalar.tanhf<afn> %gs : f32
+  %y = func.call @inkling_ctrl_mixed(%ft, %gt, %xe, %me) : (f32, f32, f32, f32) -> (f32)
+  func.call @inkling_ctrl_out(%out, %c, %token, %o, %col_stride, %y) : (buffer, index, index, index, index, f32)
+  func.return
+}
+
+// A workgroup owns 256 output rows and a tile of tokens (at most 64). The two weight rows of a thread stay in registers, the z values of the tile are staged in LDS, and every thread walks the tokens: no cross-lane reduction, one tanh pair per element, x, m and the output are read and written in rows of consecutive elements.
+kernel.def retain export("inkling_ctrl_apply") @inkling_ctrl_apply(%cap: index, %nc: index) {
+  %one = index.constant 1 : index
+  %groups = index.constant 9 : index
+  %tokens = config.get @inkling.mix.ctrl_tokens : index
+  %cap_up = index.add %cap, %tokens : index
+  %cap_dec = index.constant 1 : index
+  %cap_m1 = index.sub %cap_up, %cap_dec : index
+  %tiles = index.div %cap_m1, %tokens : index
+  %threads = index.constant 256 : index
+  kernel.launch.config workgroups(%groups, %tiles, %nc) workgroup_size(%threads, %one, %one) : index
+} launch(%cap_in: index, %nc_in: index, %x_col0_in: index, %x_col_step_in: index, %m_col0_in: index, %col_stride_in: index, %spans: buffer, %x: buffer, %m: buffer, %forget0: buffer, %forget1: buffer, %forget2: buffer, %gain0: buffer, %gain1: buffer, %gain2: buffer, %z: buffer, %out: buffer) {
+  %x_col0 = index.assume %x_col0_in [range(%x_col0_in, 0, 3)] : index
+  %x_col_step = index.assume %x_col_step_in [range(%x_col_step_in, 0, 1)] : index
+  %m_col0 = index.assume %m_col0_in [range(%m_col0_in, 0, 3)] : index
+  %col_stride = index.assume %col_stride_in [range(%col_stride_in, 0, 2147483647)] : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c16 = index.constant 16 : index
+  %c64 = index.constant 64 : index
+  %c256 = index.constant 256 : index
+  %origin = index.constant 0 : offset
+  %four = index.constant 4 : offset
+  %lds_bytes = index.constant 16384 : offset
+  %f0 = scalar.constant 0.0 : f32
+  %zero4 = vector.splatf 0.0 : vector<4xf32>
+  %zero_bank = vector.splatf 0.0 : vector<16x4xf32>
+  %tokens = config.get @inkling.mix.ctrl_tokens : index
+  %bf16_cfg = config.get @inkling.mix.ctrl_bf16 : index
+  %bf16 = index.cmp ne, %bf16_cfg, %c0 : index
+  %group = kernel.workgroup.id<x> : index
+  %tile = kernel.workgroup.id<y> : index
+  %c = kernel.workgroup.id<z> : index
+  %tid = kernel.workitem.id<x> : index
+  %live = func.call @inkling_ctrl_live(%spans) : (buffer) -> (index)
+  %first_token = index.mul %tile, %tokens : index
+  %tile_active = index.cmp ult, %first_token, %live : index
+  scf.if %tile_active {
+    %x_col = index.madd %c, %x_col_step, %x_col0 : index
+    %m_col = index.add %m_col0, %c : index
+    %o = index.madd %group, %c256, %tid : index
+    %row = index.mul %o, %c64 : index
+    %forget = func.call @inkling_ctrl_pick(%c, %forget0, %forget1, %forget2) : (index, buffer, buffer, buffer) -> (buffer)
+    %gain = func.call @inkling_ctrl_pick(%c, %gain0, %gain1, %gain2) : (index, buffer, buffer, buffer) -> (buffer)
+    %bankf = scf.for %j = [%c0 to %c16 step %c1](%b = %zero_bank : vector<16x4xf32>) -> (vector<16x4xf32>) unroll {
+      %we = index.madd %j, %c4, %row : index
+      %w4 = func.call @inkling_ctrl_weights4(%forget, %we, %bf16) : (buffer, index, i1) -> (vector<4xf32>)
+      %bn = vector.insert %w4 into %b[%j] : vector<4xf32>, vector<16x4xf32>
+      scf.yield %bn : vector<16x4xf32>
+    }
+    %bankg = scf.for %j = [%c0 to %c16 step %c1](%b = %zero_bank : vector<16x4xf32>) -> (vector<16x4xf32>) unroll {
+      %we = index.madd %j, %c4, %row : index
+      %w4 = func.call @inkling_ctrl_weights4(%gain, %we, %bf16) : (buffer, index, i1) -> (vector<4xf32>)
+      %bn = vector.insert %w4 into %b[%j] : vector<4xf32>, vector<16x4xf32>
+      scf.yield %bn : vector<16x4xf32>
+    }
+    %z_store = buffer.alloca<workgroup> align(16) %lds_bytes : buffer
+    %z_lds = buffer.view %z_store[%origin] : buffer -> view<4096xf32>
+    %nvec = index.mul %tokens, %c16 : index
+    scf.for %i = [%tid to %nvec step %c256] {
+      %tb = index.div %i, %c16 : index
+      %q = index.rem %i, %c16 : index
+      %token = index.add %first_token, %tb : index
+      %in_live = index.cmp ult, %token, %live : index
+      %z4 = scf.if %in_live -> (vector<4xf32>) {
+        %pc = index.madd %c, %cap_in, %token : index
+        %zb = index.mul %pc, %c64 : index
+        %z_bytes = index.scale %zb, %four : index, offset -> offset
+        %z_view = buffer.view %z[%z_bytes] : buffer -> view<64xf32>
+        %qe = index.mul %q, %c4 : index
+        %v = vector.load %z_view[%qe] : view<64xf32> -> vector<4xf32>
+        scf.yield %v : vector<4xf32>
+      } else {
+        scf.yield %zero4 : vector<4xf32>
+      }
+      %le = index.mul %i, %c4 : index
+      vector.store %z4, %z_lds[%le] : vector<4xf32>, view<4096xf32>
+    }
+    kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+    %tokens_up = index.add %tokens, %c3 : index
+    %quads = index.div %tokens_up, %c4 : index
+    scf.for %g = [%c0 to %quads step %c1] {
+      %tb0 = index.mul %g, %c4 : index
+      %tb1 = index.add %tb0, %c1 : index
+      %tb2 = index.add %tb1, %c1 : index
+      %tb3 = index.add %tb2, %c1 : index
+      %t0 = index.add %first_token, %tb0 : index
+      %t1 = index.add %first_token, %tb1 : index
+      %t2 = index.add %first_token, %tb2 : index
+      %t3 = index.add %first_token, %tb3 : index
+      %i0 = index.cmp ult, %tb0, %tokens : index
+      %i1 = index.cmp ult, %tb1, %tokens : index
+      %i2 = index.cmp ult, %tb2, %tokens : index
+      %i3 = index.cmp ult, %tb3, %tokens : index
+      %l0 = index.cmp ult, %t0, %live : index
+      %l1 = index.cmp ult, %t1, %live : index
+      %l2 = index.cmp ult, %t2, %live : index
+      %l3 = index.cmp ult, %t3, %live : index
+      %ok0 = scalar.andi %i0, %l0 : i1
+      %ok1 = scalar.andi %i1, %l1 : i1
+      %ok2 = scalar.andi %i2, %l2 : i1
+      %ok3 = scalar.andi %i3, %l3 : i1
+      %x0, %m0 = scf.if %ok0 -> (f32, f32) {
+        %a, %b = func.call @inkling_ctrl_xm(%x, %m, %t0, %o, %x_col, %m_col, %col_stride) : (buffer, buffer, index, index, index, index, index) -> (f32, f32)
+        scf.yield %a, %b : f32, f32
+      } else {
+        scf.yield %f0, %f0 : f32, f32
+      }
+      %x1, %m1 = scf.if %ok1 -> (f32, f32) {
+        %a, %b = func.call @inkling_ctrl_xm(%x, %m, %t1, %o, %x_col, %m_col, %col_stride) : (buffer, buffer, index, index, index, index, index) -> (f32, f32)
+        scf.yield %a, %b : f32, f32
+      } else {
+        scf.yield %f0, %f0 : f32, f32
+      }
+      %x2, %m2 = scf.if %ok2 -> (f32, f32) {
+        %a, %b = func.call @inkling_ctrl_xm(%x, %m, %t2, %o, %x_col, %m_col, %col_stride) : (buffer, buffer, index, index, index, index, index) -> (f32, f32)
+        scf.yield %a, %b : f32, f32
+      } else {
+        scf.yield %f0, %f0 : f32, f32
+      }
+      %x3, %m3 = scf.if %ok3 -> (f32, f32) {
+        %a, %b = func.call @inkling_ctrl_xm(%x, %m, %t3, %o, %x_col, %m_col, %col_stride) : (buffer, buffer, index, index, index, index, index) -> (f32, f32)
+        scf.yield %a, %b : f32, f32
+      } else {
+        scf.yield %f0, %f0 : f32, f32
+      }
+      scf.if %ok0 {
+        func.call @inkling_ctrl_row_token(%z_store, %tb0, %bankf, %bankg, %x0, %m0, %out, %c, %t0, %o, %col_stride) : (buffer, index, vector<16x4xf32>, vector<16x4xf32>, f32, f32, buffer, index, index, index, index)
+      }
+      scf.if %ok1 {
+        func.call @inkling_ctrl_row_token(%z_store, %tb1, %bankf, %bankg, %x1, %m1, %out, %c, %t1, %o, %col_stride) : (buffer, index, vector<16x4xf32>, vector<16x4xf32>, f32, f32, buffer, index, index, index, index)
+      }
+      scf.if %ok2 {
+        func.call @inkling_ctrl_row_token(%z_store, %tb2, %bankf, %bankg, %x2, %m2, %out, %c, %t2, %o, %col_stride) : (buffer, index, vector<16x4xf32>, vector<16x4xf32>, f32, f32, buffer, index, index, index, index)
+      }
+      scf.if %ok3 {
+        func.call @inkling_ctrl_row_token(%z_store, %tb3, %bankf, %bankg, %x3, %m3, %out, %c, %t3, %o, %col_stride) : (buffer, index, vector<16x4xf32>, vector<16x4xf32>, f32, f32, buffer, index, index, index, index)
+      }
+    }
+  }
+  kernel.return
+}

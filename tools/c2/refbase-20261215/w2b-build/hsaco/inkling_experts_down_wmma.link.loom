@@ -1,0 +1,767 @@
+// UE4M3 scale of one sub-block. Code 0x7F is zero. The f16 value built from a code is real/2^14.
+func.def inline @inkling_nvfp4_scale(%word: i32, %sub: index) -> (f32) {
+  %s = index.cast %sub : index to i32
+  %c3 = scalar.constant 3 : i32
+  %c127 = scalar.constant 127 : i32
+  %shift = scalar.shli %s, %c3 : i32
+  %moved = scalar.shrui %word, %shift : i32
+  %byte = scalar.andi %moved, %c127 : i32
+  %b8 = scalar.trunci %byte : i32 to i8
+  %f8 = scalar.bitcast %b8 : i8 to f8E4M3
+  %raw = scalar.extf %f8 : f8E4M3 to f32
+  %zero = scalar.constant 0.0 : f32
+  %nan = scalar.cmpi eq, %byte, %c127 : i32
+  %clean = scf.select %nan, %zero, %raw : f32
+  func.return %clean : f32
+}
+
+// Eight f16x2 words of one unit: words 0..3 come from w0 (bytes 0..3), words 4..7 from w1.
+func.def inline @inkling_nvfp4_codes(%w0: i32, %w1: i32) -> (vector<16xf16>) {
+  %k0 = scalar.constant 0 : i32
+  %k1 = scalar.constant 1 : i32
+  %k2 = scalar.constant 2 : i32
+  %k3 = scalar.constant 3 : i32
+  %a0 = func.call @inkling_nvfp4_pair(%w0, %k0) : (i32, i32) -> (i32)
+  %a1 = func.call @inkling_nvfp4_pair(%w0, %k1) : (i32, i32) -> (i32)
+  %a2 = func.call @inkling_nvfp4_pair(%w0, %k2) : (i32, i32) -> (i32)
+  %a3 = func.call @inkling_nvfp4_pair(%w0, %k3) : (i32, i32) -> (i32)
+  %b0 = func.call @inkling_nvfp4_pair(%w1, %k0) : (i32, i32) -> (i32)
+  %b1 = func.call @inkling_nvfp4_pair(%w1, %k1) : (i32, i32) -> (i32)
+  %b2 = func.call @inkling_nvfp4_pair(%w1, %k2) : (i32, i32) -> (i32)
+  %b3 = func.call @inkling_nvfp4_pair(%w1, %k3) : (i32, i32) -> (i32)
+  %words = vector.from_elements %a0, %a1, %a2, %a3, %b0, %b1, %b2, %b3 : vector<8xi32>
+  %codes = vector.bitcast %words : vector<8xi32> to vector<16xf16>
+  func.return %codes : vector<16xf16>
+}
+
+// Slot order of 16 natural f16 values.
+func.def inline @inkling_x_pack(%v: vector<16xf16>) -> (vector<16xf16>) {
+  %p0 = vector.extract %v[0] : vector<16xf16> -> f16
+  %p1 = vector.extract %v[2] : vector<16xf16> -> f16
+  %p2 = vector.extract %v[8] : vector<16xf16> -> f16
+  %p3 = vector.extract %v[10] : vector<16xf16> -> f16
+  %p4 = vector.extract %v[1] : vector<16xf16> -> f16
+  %p5 = vector.extract %v[3] : vector<16xf16> -> f16
+  %p6 = vector.extract %v[9] : vector<16xf16> -> f16
+  %p7 = vector.extract %v[11] : vector<16xf16> -> f16
+  %p8 = vector.extract %v[4] : vector<16xf16> -> f16
+  %p9 = vector.extract %v[6] : vector<16xf16> -> f16
+  %p10 = vector.extract %v[12] : vector<16xf16> -> f16
+  %p11 = vector.extract %v[14] : vector<16xf16> -> f16
+  %p12 = vector.extract %v[5] : vector<16xf16> -> f16
+  %p13 = vector.extract %v[7] : vector<16xf16> -> f16
+  %p14 = vector.extract %v[13] : vector<16xf16> -> f16
+  %p15 = vector.extract %v[15] : vector<16xf16> -> f16
+  %r = vector.from_elements %p0, %p1, %p2, %p3, %p4, %p5, %p6, %p7, %p8, %p9, %p10, %p11, %p12, %p13, %p14, %p15 : vector<16xf16>
+  func.return %r : vector<16xf16>
+}
+
+// Bytes of a weight row of `units` units: NVFP4 9 B per unit, Q8_0 17 B, BF16 32 B.
+func.def inline @inkling_experts_row_bytes(%wtype: index, %units: index) -> (offset) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %is_fp4 = index.cmp eq, %wtype, %c0 : index
+  %is_q8 = index.cmp eq, %wtype, %c1 : index
+  %b_fp4 = index.constant 9 : offset
+  %b_q8 = index.constant 17 : offset
+  %b_bf = index.constant 32 : offset
+  %t = scf.select %is_q8, %b_q8, %b_bf : offset
+  %per_unit = scf.select %is_fp4, %b_fp4, %t : offset
+  %total = index.scale %units, %per_unit : index, offset -> offset
+  func.return %total : offset
+}
+
+// Loads unit `unit` of the weight row at byte `row`. The result is f16 codes in slot order and one f32 scale: weight = code * scale.
+func.def inline @inkling_experts_unit_load(%wtype: index, %w: buffer, %row: offset, %units: index, %unit: index) -> (vector<16xf16>, f32) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c4 = index.constant 4 : index
+  %is_fp4 = index.cmp eq, %wtype, %c0 : index
+  %is_q8 = index.cmp eq, %wtype, %c1 : index
+  %codes, %scale = scf.if %is_fp4 -> (vector<16xf16>, f32) {
+    %block = index.div %unit, %c4 : index
+    %sub = index.rem %unit, %c4 : index
+    %c9 = index.constant 9 : index
+    %words = index.mul %units, %c9 : index
+    %nwords = index.div %words, %c4 : index
+    %view = buffer.view %w[%row] : buffer -> view<[%nwords]xi32>
+    %w9 = index.mul %block, %c9 : index
+    %sub2 = index.mul %sub, %c2 : index
+    %q0 = index.add %w9, %sub2 : index
+    %i0 = index.add %q0, %c1 : index
+    %i1 = index.add %q0, %c2 : index
+    %scales = view.load %view[%w9] : view<[%nwords]xi32> -> i32
+    %v0 = view.load %view[%i0] : view<[%nwords]xi32> -> i32
+    %v1 = view.load %view[%i1] : view<[%nwords]xi32> -> i32
+    %raw = func.call @inkling_nvfp4_scale(%scales, %sub) : (i32, index) -> (f32)
+    %k14 = scalar.constant 16384.0 : f32
+    %scale = scalar.mulf %raw, %k14 : f32
+    %codes = func.call @inkling_nvfp4_codes(%v0, %v1) : (i32, i32) -> (vector<16xf16>)
+    scf.yield %codes, %scale : vector<16xf16>, f32
+  } else {
+    %c, %s = scf.if %is_q8 -> (vector<16xf16>, f32) {
+      %block = index.div %unit, %c2 : index
+      %half = index.rem %unit, %c2 : index
+      %block_bytes = index.constant 34 : offset
+      %block_off = index.scale %block, %block_bytes : index, offset -> offset
+      %base = index.add %row, %block_off : offset
+      %half_bytes = index.constant 16 : offset
+      %half_off = index.scale %half, %half_bytes : index, offset -> offset
+      %two = index.constant 2 : offset
+      %code_base = index.add %base, %two : offset
+      %code_off = index.add %code_base, %half_off : offset
+      %sv = buffer.view %w[%base] : buffer -> view<1xf16>
+      %cv = buffer.view %w[%code_off] : buffer -> view<16xi8>
+      %sh = view.load %sv[0] : view<1xf16> -> f16
+      %scale = scalar.extf %sh : f16 to f32
+      %raw = vector.load %cv[0] : view<16xi8> -> vector<16xi8>
+      %cf = vector.sitofp %raw : vector<16xi8> to vector<16xf16>
+      %packed = func.call @inkling_x_pack(%cf) : (vector<16xf16>) -> (vector<16xf16>)
+      scf.yield %packed, %scale : vector<16xf16>, f32
+    } else {
+      %bytes32 = index.constant 32 : offset
+      %off = index.scale %unit, %bytes32 : index, offset -> offset
+      %base = index.add %row, %off : offset
+      %bv = buffer.view %w[%base] : buffer -> view<16xbf16>
+      %wb = vector.load %bv[0] : view<16xbf16> -> vector<16xbf16>
+      %wf = vector.extf %wb : vector<16xbf16> to vector<16xf32>
+      %wh = vector.fptrunc %wf : vector<16xf32> to vector<16xf16>
+      %packed = func.call @inkling_x_pack(%wh) : (vector<16xf16>) -> (vector<16xf16>)
+      %one = scalar.constant 1.0 : f32
+      scf.yield %packed, %one : vector<16xf16>, f32
+    }
+    scf.yield %c, %s : vector<16xf16>, f32
+  }
+  func.return %codes, %scale : vector<16xf16>, f32
+}
+
+// Records needed for tiles of `tile` routes.
+func.def pure inline @inkling_experts_records_tile(%n: index, %tile: index) -> (index) {
+  %c8 = index.constant 8 : index
+  %c128 = index.constant 128 : index
+  %routes = index.mul %n, %c8 : index
+  %full = index.div %routes, %tile : index
+  %bound = index.add %full, %c128 : index
+  %less = index.cmp ult, %routes, %bound : index
+  %records = scf.select %less, %routes, %bound : index
+  func.return %records : index
+}
+
+// Real f16 weights of one unit in slot order (for matrix operations).
+func.def inline @inkling_experts_unit_f16(%wtype: index, %w: buffer, %row: offset, %units: index, %unit: index) -> (vector<16xf16>) {
+  %c0 = index.constant 0 : index
+  %is_fp4 = index.cmp eq, %wtype, %c0 : index
+  %codes, %scale = func.call @inkling_experts_unit_load(%wtype, %w, %row, %units, %unit) : (index, buffer, offset, index, index) -> (vector<16xf16>, f32)
+  %pre32 = scalar.constant 16384.0 : f32
+  %one32 = scalar.constant 1.0 : f32
+  %inv32 = scalar.constant 6.103515625e-05 : f32
+  %pre = scf.select %is_fp4, %pre32, %one32 : f32
+  %post = scf.select %is_fp4, %inv32, %one32 : f32
+  %pre16 = scalar.fptrunc %pre : f32 to f16
+  %fac = scalar.mulf %scale, %post : f32
+  %fac16 = scalar.fptrunc %fac : f32 to f16
+  %pre_v = vector.splat %pre16 : vector<16xf16>
+  %fac_v = vector.splat %fac16 : vector<16xf16>
+  %real = vector.mulf %codes, %pre_v : vector<16xf16>
+  %result = vector.mulf %real, %fac_v : vector<16xf16>
+  func.return %result : vector<16xf16>
+}
+
+// Second stage: f16 codes in slot order and the f32 scale of sub-block `sub` (unit mod 4).
+func.def inline @inkling_nvfp4_unit_decode(%scales: i32, %v0: i32, %v1: i32, %unit: index) -> (vector<16xf16>, f32) {
+  %c4 = index.constant 4 : index
+  %sub = index.rem %unit, %c4 : index
+  %raw = func.call @inkling_nvfp4_scale(%scales, %sub) : (i32, index) -> (f32)
+  %k14 = scalar.constant 16384.0 : f32
+  %scale = scalar.mulf %raw, %k14 : f32
+  %codes = func.call @inkling_nvfp4_codes_fast(%v0, %v1) : (i32, i32) -> (vector<16xf16>)
+  func.return %codes, %scale : vector<16xf16>, f32
+}
+
+// Nibble pair k (0..2) of word w as two f16 codes: the magnitude moves to bits 9..11, the sign to bit 15, of both halves.
+func.def inline @inkling_nvfp4_pair_shl(%w: i32, %mag_shift: i32, %sgn_shift: i32) -> (i32) {
+  %mag_mask = scalar.constant 234884608 : i32
+  %sgn_mask = scalar.constant -2147450880 : i32
+  %mag_moved = scalar.shli %w, %mag_shift : i32
+  %sgn_moved = scalar.shli %w, %sgn_shift : i32
+  %mag = scalar.andi %mag_moved, %mag_mask : i32
+  %sgn = scalar.andi %sgn_moved, %sgn_mask : i32
+  %pair = scalar.ori %mag, %sgn : i32
+  func.return %pair : i32
+}
+
+// Same for nibble pair 3: the sign is already in place.
+func.def inline @inkling_nvfp4_pair_top(%w: i32) -> (i32) {
+  %mag_mask = scalar.constant 234884608 : i32
+  %sgn_mask = scalar.constant -2147450880 : i32
+  %c3 = scalar.constant 3 : i32
+  %mag_moved = scalar.shrui %w, %c3 : i32
+  %mag = scalar.andi %mag_moved, %mag_mask : i32
+  %sgn = scalar.andi %w, %sgn_mask : i32
+  %pair = scalar.ori %mag, %sgn : i32
+  func.return %pair : i32
+}
+
+// Result equals inkling_nvfp4_codes with fewer operations (decode path only).
+func.def inline @inkling_nvfp4_codes_fast(%w0: i32, %w1: i32) -> (vector<16xf16>) {
+  %m0 = scalar.constant 9 : i32
+  %m1 = scalar.constant 5 : i32
+  %m2 = scalar.constant 1 : i32
+  %s0 = scalar.constant 12 : i32
+  %s1 = scalar.constant 8 : i32
+  %s2 = scalar.constant 4 : i32
+  %a0 = func.call @inkling_nvfp4_pair_shl(%w0, %m0, %s0) : (i32, i32, i32) -> (i32)
+  %a1 = func.call @inkling_nvfp4_pair_shl(%w0, %m1, %s1) : (i32, i32, i32) -> (i32)
+  %a2 = func.call @inkling_nvfp4_pair_shl(%w0, %m2, %s2) : (i32, i32, i32) -> (i32)
+  %a3 = func.call @inkling_nvfp4_pair_top(%w0) : (i32) -> (i32)
+  %b0 = func.call @inkling_nvfp4_pair_shl(%w1, %m0, %s0) : (i32, i32, i32) -> (i32)
+  %b1 = func.call @inkling_nvfp4_pair_shl(%w1, %m1, %s1) : (i32, i32, i32) -> (i32)
+  %b2 = func.call @inkling_nvfp4_pair_shl(%w1, %m2, %s2) : (i32, i32, i32) -> (i32)
+  %b3 = func.call @inkling_nvfp4_pair_top(%w1) : (i32) -> (i32)
+  %words = vector.from_elements %a0, %a1, %a2, %a3, %b0, %b1, %b2, %b3 : vector<8xi32>
+  %codes = vector.bitcast %words : vector<8xi32> to vector<16xf16>
+  func.return %codes : vector<16xf16>
+}
+
+// Decodes the 4 units of K block kb of one weight row into stage row `stage_row`.
+func.def inline @inkling_experts_stage_w(%wtype: index, %w: buffer, %row_byte: offset, %row_units: index, %kb: index, %w_stage: buffer, %stage_row: index) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c4 = index.constant 4 : index
+  %c16 = index.constant 16 : index
+  %origin = index.constant 0 : offset
+  %ws = buffer.view %w_stage[%origin] : buffer -> view<128x72xf16>
+  %row = index.assume %stage_row [ge(%stage_row, 0), lt(%stage_row, 128)] : index
+  %first = index.mul %kb, %c4 : index
+  scf.for %j = [%c0 to %c4 step %c1] unroll schedule(linear) {
+    %unit = index.add %first, %j : index
+    %v = func.call @inkling_experts_unit_f16(%wtype, %w, %row_byte, %row_units, %unit) : (index, buffer, offset, index, index) -> (vector<16xf16>)
+    %col_raw = index.mul %j, %c16 : index
+    %col = index.assume %col_raw [ge(%col_raw, 0), le(%col_raw, 48)] : index
+    vector.store %v, %ws[%row, %col] : vector<16xf16>, view<128x72xf16>
+  }
+  func.return
+}
+
+// Copies 16 f16 values (part p of K block kb) of row `src_row` of a [rows][cols] f16 matrix into x stage row `stage_row`.
+func.def inline @inkling_experts_stage_x(%src: buffer, %rows: index, %cols: index, %src_row: index, %kb: index, %part: index, %x_stage: buffer, %stage_row: index) {
+  %c16 = index.constant 16 : index
+  %c64 = index.constant 64 : index
+  %origin = index.constant 0 : offset
+  %xs = buffer.view %x_stage[%origin] : buffer -> view<64x72xf16>
+  %sv = buffer.view %src[%origin] : buffer -> view<[%rows]x[%cols]xf16>
+  %row = index.assume %stage_row [ge(%stage_row, 0), lt(%stage_row, 64)] : index
+  %r = index.assume %src_row [ge(%src_row, 0), lt(%src_row, %rows)] : index
+  %k0 = index.mul %kb, %c64 : index
+  %p16 = index.mul %part, %c16 : index
+  %scol_raw = index.add %k0, %p16 : index
+  %cm16 = index.sub %cols, %c16 : index
+  %scol = index.assume %scol_raw [ge(%scol_raw, 0), le(%scol_raw, %cm16)] : index
+  %dcol = index.assume %p16 [ge(%p16, 0), le(%p16, 48)] : index
+  %v = vector.load %sv[%r, %scol] : view<[%rows]x[%cols]xf16> -> vector<16xf16>
+  vector.store %v, %xs[%row, %dcol] : vector<16xf16>, view<64x72xf16>
+  func.return
+}
+
+// NVFP4 matrix path: the nine words of K block kb of one weight row (scale word, then eight code words), loaded without a decode so that the next block can be loaded before the current one is used.
+func.def inline @inkling_experts_w_raw(%w: buffer, %row_byte: offset, %row_units: index, %kb: index) -> (i32, i32, i32, i32, i32, i32, i32, i32, i32) {
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c5 = index.constant 5 : index
+  %c6 = index.constant 6 : index
+  %c7 = index.constant 7 : index
+  %c8 = index.constant 8 : index
+  %c9 = index.constant 9 : index
+  %words = index.mul %row_units, %c9 : index
+  %nwords = index.div %words, %c4 : index
+  %view = buffer.view %w[%row_byte] : buffer -> view<[%nwords]xi32>
+  %w9 = index.mul %kb, %c9 : index
+  %i1 = index.add %w9, %c1 : index
+  %i2 = index.add %w9, %c2 : index
+  %i3 = index.add %w9, %c3 : index
+  %i4 = index.add %w9, %c4 : index
+  %i5 = index.add %w9, %c5 : index
+  %i6 = index.add %w9, %c6 : index
+  %i7 = index.add %w9, %c7 : index
+  %i8 = index.add %w9, %c8 : index
+  %r0 = view.load %view[%w9] : view<[%nwords]xi32> -> i32
+  %r1 = view.load %view[%i1] : view<[%nwords]xi32> -> i32
+  %r2 = view.load %view[%i2] : view<[%nwords]xi32> -> i32
+  %r3 = view.load %view[%i3] : view<[%nwords]xi32> -> i32
+  %r4 = view.load %view[%i4] : view<[%nwords]xi32> -> i32
+  %r5 = view.load %view[%i5] : view<[%nwords]xi32> -> i32
+  %r6 = view.load %view[%i6] : view<[%nwords]xi32> -> i32
+  %r7 = view.load %view[%i7] : view<[%nwords]xi32> -> i32
+  %r8 = view.load %view[%i8] : view<[%nwords]xi32> -> i32
+  func.return %r0, %r1, %r2, %r3, %r4, %r5, %r6, %r7, %r8 : i32, i32, i32, i32, i32, i32, i32, i32, i32
+}
+
+// One unit of the matrix path in f16 (same arithmetic as inkling_experts_unit_f16 for NVFP4).
+func.def inline @inkling_experts_unit_f16_fp4(%scales: i32, %v0: i32, %v1: i32, %unit: index) -> (vector<16xf16>) {
+  %codes, %scale = func.call @inkling_nvfp4_unit_decode(%scales, %v0, %v1, %unit) : (i32, i32, i32, index) -> (vector<16xf16>, f32)
+  %pre32 = scalar.constant 16384.0 : f32
+  %inv32 = scalar.constant 6.103515625e-05 : f32
+  %pre16 = scalar.fptrunc %pre32 : f32 to f16
+  %fac = scalar.mulf %scale, %inv32 : f32
+  %fac16 = scalar.fptrunc %fac : f32 to f16
+  %pre_v = vector.splat %pre16 : vector<16xf16>
+  %fac_v = vector.splat %fac16 : vector<16xf16>
+  %real = vector.mulf %codes, %pre_v : vector<16xf16>
+  %result = vector.mulf %real, %fac_v : vector<16xf16>
+  func.return %result : vector<16xf16>
+}
+
+// Decodes the loaded block words of one weight row into stage row `stage_row`.
+func.def inline @inkling_experts_stage_w_fp4(%r0: i32, %r1: i32, %r2: i32, %r3: i32, %r4: i32, %r5: i32, %r6: i32, %r7: i32, %r8: i32, %w_stage: buffer, %stage_row: index) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c16 = index.constant 16 : index
+  %c32 = index.constant 32 : index
+  %c48 = index.constant 48 : index
+  %origin = index.constant 0 : offset
+  %ws = buffer.view %w_stage[%origin] : buffer -> view<128x72xf16>
+  %row = index.assume %stage_row [ge(%stage_row, 0), lt(%stage_row, 128)] : index
+  %u0 = func.call @inkling_experts_unit_f16_fp4(%r0, %r1, %r2, %c0) : (i32, i32, i32, index) -> (vector<16xf16>)
+  %u1 = func.call @inkling_experts_unit_f16_fp4(%r0, %r3, %r4, %c1) : (i32, i32, i32, index) -> (vector<16xf16>)
+  %u2 = func.call @inkling_experts_unit_f16_fp4(%r0, %r5, %r6, %c2) : (i32, i32, i32, index) -> (vector<16xf16>)
+  %u3 = func.call @inkling_experts_unit_f16_fp4(%r0, %r7, %r8, %c3) : (i32, i32, i32, index) -> (vector<16xf16>)
+  vector.store %u0, %ws[%row, %c0] : vector<16xf16>, view<128x72xf16>
+  vector.store %u1, %ws[%row, %c16] : vector<16xf16>, view<128x72xf16>
+  vector.store %u2, %ws[%row, %c32] : vector<16xf16>, view<128x72xf16>
+  vector.store %u3, %ws[%row, %c48] : vector<16xf16>, view<128x72xf16>
+  func.return
+}
+
+// Loads 16 f16 values (part p of K block kb) of row `src_row` of a [rows][cols] f16 matrix. The row must be valid.
+func.def inline @inkling_experts_x_load(%src: buffer, %rows: index, %cols: index, %src_row: index, %kb: index, %part: index) -> (vector<16xf16>) {
+  %c16 = index.constant 16 : index
+  %c64 = index.constant 64 : index
+  %origin = index.constant 0 : offset
+  %sv = buffer.view %src[%origin] : buffer -> view<[%rows]x[%cols]xf16>
+  %r = index.assume %src_row [ge(%src_row, 0), lt(%src_row, %rows)] : index
+  %k0 = index.mul %kb, %c64 : index
+  %p16 = index.mul %part, %c16 : index
+  %scol_raw = index.add %k0, %p16 : index
+  %cm16 = index.sub %cols, %c16 : index
+  %scol = index.assume %scol_raw [ge(%scol_raw, 0), le(%scol_raw, %cm16)] : index
+  %v = vector.load %sv[%r, %scol] : view<[%rows]x[%cols]xf16> -> vector<16xf16>
+  func.return %v : vector<16xf16>
+}
+
+func.def inline @inkling_experts_x_store(%v: vector<16xf16>, %x_stage: buffer, %stage_row: index, %part: index) {
+  %c16 = index.constant 16 : index
+  %origin = index.constant 0 : offset
+  %xs = buffer.view %x_stage[%origin] : buffer -> view<64x72xf16>
+  %row = index.assume %stage_row [ge(%stage_row, 0), lt(%stage_row, 64)] : index
+  %p16 = index.mul %part, %c16 : index
+  %dcol = index.assume %p16 [ge(%p16, 0), le(%p16, 48)] : index
+  vector.store %v, %xs[%row, %dcol] : vector<16xf16>, view<64x72xf16>
+  func.return
+}
+
+amdgpu.target<gfx11-generic> @inkling_experts_gfx11
+
+amdgpu.target<gfx12-generic> @inkling_experts_gfx12
+
+template.decl @inkling.mma.zero_acc() -> (vector<8xf32>)
+
+template.def<@inkling.mma.zero_acc> device target(@inkling_experts_gfx11) requires [#target.subgroup.size<32>] priority(20) @inkling_mma_zero_acc_gfx11() -> (vector<8xf32>) {
+  %c16 = index.constant 16 : index
+  %zero8 = vector.splatf 0.0 : vector<8xf32>
+  %init = vector.fragment<init> %zero8 shape [%c16, %c16] : vector<8xf32>
+  template.return %init : vector<8xf32>
+}
+
+template.def<@inkling.mma.zero_acc> device requires [#target.subgroup.size<32>] priority(1) @inkling_mma_zero_acc() -> (vector<8xf32>) {
+  %zero8 = vector.splatf 0.0 : vector<8xf32>
+  template.return %zero8 : vector<8xf32>
+}
+
+template.decl @inkling.mma.k64_2x2(%x_stage: buffer, %w_stage: buffer, %col0: index, %row0: index, %acc00: vector<8xf32>, %acc01: vector<8xf32>, %acc10: vector<8xf32>, %acc11: vector<8xf32>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>)
+
+template.def<@inkling.mma.k64_2x2> device target(@inkling_experts_gfx11) requires [#target.subgroup.size<32>] priority(20) @inkling_mma_k64_2x2_gfx11(%x_stage: buffer, %w_stage: buffer, %col0: index, %row0: index, %acc00: vector<8xf32>, %acc01: vector<8xf32>, %acc10: vector<8xf32>, %acc11: vector<8xf32>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>) {
+  %c0 = index.constant 0 : index
+  %c16 = index.constant 16 : index
+  %c64 = index.constant 64 : index
+  %c0_offset = index.constant 0 : offset
+  %m = index.constant 16 : index
+  %n = index.constant 16 : index
+  %k = index.constant 16 : index
+  %w_layout = encoding.layout.strided [1, 72] : encoding<layout>
+  %x_view = buffer.view %x_stage[%c0_offset] : buffer -> view<64x72xf16>
+  %w_view = buffer.view %w_stage[%c0_offset] : buffer -> view<64x128xf16, %w_layout>
+  %col1 = index.add %col0, %c16 : index
+  %row1 = index.add %row0, %c16 : index
+  %r00, %r01, %r10, %r11 = scf.for %kh = [%c0 to %c64 step %c16](%a00 = %acc00 : vector<8xf32>, %a01 = %acc01 : vector<8xf32>, %a10 = %acc10 : vector<8xf32>, %a11 = %acc11 : vector<8xf32>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>) unroll {
+    %lhs0 = vector.fragment.load<lhs> %x_view[%col0, %kh] shape [%m, %k] : view<64x72xf16> -> vector<16xf16>
+    %lhs1 = vector.fragment.load<lhs> %x_view[%col1, %kh] shape [%m, %k] : view<64x72xf16> -> vector<16xf16>
+    %rhs0 = vector.fragment.load<rhs> %w_view[%kh, %row0] shape [%k, %n] : view<64x128xf16, %w_layout> -> vector<16xf16>
+    %rhs1 = vector.fragment.load<rhs> %w_view[%kh, %row1] shape [%k, %n] : view<64x128xf16, %w_layout> -> vector<16xf16>
+    %n00 = vector.mma %lhs0, %rhs0, %a00 : vector<16xf16>, vector<16xf16>, vector<8xf32>
+    %n01 = vector.mma %lhs0, %rhs1, %a01 : vector<16xf16>, vector<16xf16>, vector<8xf32>
+    %n10 = vector.mma %lhs1, %rhs0, %a10 : vector<16xf16>, vector<16xf16>, vector<8xf32>
+    %n11 = vector.mma %lhs1, %rhs1, %a11 : vector<16xf16>, vector<16xf16>, vector<8xf32>
+    scf.yield %n00, %n01, %n10, %n11 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>
+  }
+  template.return %r00, %r01, %r10, %r11 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>
+}
+
+template.def<@inkling.mma.zero_acc> device target(@inkling_experts_gfx12) requires [#target.subgroup.size<32>] priority(20) @inkling_mma_zero_acc_gfx12() -> (vector<8xf32>) {
+  %c16 = index.constant 16 : index
+  %zero8 = vector.splatf 0.0 : vector<8xf32>
+  %init = vector.fragment<init> %zero8 shape [%c16, %c16] : vector<8xf32>
+  template.return %init : vector<8xf32>
+}
+
+// The gfx12 result layout is different from the gfx11 layout. The lhs row order changes the result to the gfx11 layout.
+func.def inline @inkling_mma_lhs_lane_gfx12() -> (index, index) {
+  %c2 = index.constant 2 : index
+  %c8 = index.constant 8 : index
+  %c16 = index.constant 16 : index
+  %lane0 = kernel.subgroup.lane.id : index
+  %lane = index.assume %lane0 [range(%lane0, 0, 31)] : index
+  %m = index.rem %lane, %c16 : index
+  %half = index.div %lane, %c16 : index
+  %m_high = index.div %m, %c8 : index
+  %m_low = index.rem %m, %c8 : index
+  %m_low2 = index.mul %m_low, %c2 : index
+  %row = index.add %m_high, %m_low2 : index
+  %k = index.mul %half, %c8 : index
+  func.return %row, %k : index, index
+}
+
+template.def<@inkling.mma.k64_2x2> device target(@inkling_experts_gfx12) requires [#target.subgroup.size<32>] priority(20) @inkling_mma_k64_2x2_gfx12(%x_stage: buffer, %w_stage: buffer, %col0: index, %row0: index, %acc00: vector<8xf32>, %acc01: vector<8xf32>, %acc10: vector<8xf32>, %acc11: vector<8xf32>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>) {
+  %c0 = index.constant 0 : index
+  %c16 = index.constant 16 : index
+  %c64 = index.constant 64 : index
+  %c0_offset = index.constant 0 : offset
+  %m = index.constant 16 : index
+  %w_layout = encoding.layout.strided [1, 72] : encoding<layout>
+  %x_view = buffer.view %x_stage[%c0_offset] : buffer -> view<64x72xf16>
+  %w_view = buffer.view %w_stage[%c0_offset] : buffer -> view<64x128xf16, %w_layout>
+  %lane_row, %lane_k = func.call @inkling_mma_lhs_lane_gfx12() : () -> (index, index)
+  %x_row0 = index.add %col0, %lane_row : index
+  %x_row1 = index.add %x_row0, %c16 : index
+  %row1 = index.add %row0, %c16 : index
+  %r00, %r01, %r10, %r11 = scf.for %kh = [%c0 to %c64 step %c16](%a00 = %acc00 : vector<8xf32>, %a01 = %acc01 : vector<8xf32>, %a10 = %acc10 : vector<8xf32>, %a11 = %acc11 : vector<8xf32>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>) unroll {
+    %xk = index.add %kh, %lane_k : index
+    %x0 = vector.load %x_view[%x_row0, %xk] : view<64x72xf16> -> vector<8xf16>
+    %x1 = vector.load %x_view[%x_row1, %xk] : view<64x72xf16> -> vector<8xf16>
+    %lhs0 = vector.fragment<lhs> %x0 shape [%m, %m] : vector<8xf16>
+    %lhs1 = vector.fragment<lhs> %x1 shape [%m, %m] : vector<8xf16>
+    %rhs0 = vector.fragment.load<rhs> %w_view[%kh, %row0] shape [%m, %m] : view<64x128xf16, %w_layout> -> vector<8xf16>
+    %rhs1 = vector.fragment.load<rhs> %w_view[%kh, %row1] shape [%m, %m] : view<64x128xf16, %w_layout> -> vector<8xf16>
+    %n00 = vector.mma %lhs0, %rhs0, %a00 : vector<8xf16>, vector<8xf16>, vector<8xf32>
+    %n01 = vector.mma %lhs0, %rhs1, %a01 : vector<8xf16>, vector<8xf16>, vector<8xf32>
+    %n10 = vector.mma %lhs1, %rhs0, %a10 : vector<8xf16>, vector<8xf16>, vector<8xf32>
+    %n11 = vector.mma %lhs1, %rhs1, %a11 : vector<8xf16>, vector<8xf16>, vector<8xf32>
+    scf.yield %n00, %n01, %n10, %n11 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>
+  }
+  template.return %r00, %r01, %r10, %r11 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>
+}
+
+func.def inline @inkling_mma_x(%x_stage: buffer, %x_rows: index, %col: index, %k: index) -> (f32) {
+  %c72 = index.constant 72 : index
+  %c0_offset = index.constant 0 : offset
+  %zero = scalar.constant 0.0 : f32
+  %x_view = buffer.view %x_stage[%c0_offset] : buffer -> view<[%x_rows]x72xf16>
+  %col_in = index.cmp ult, %col, %x_rows : index
+  %value = scf.if %col_in -> (f32) {
+    %k_in = index.cmp ult, %k, %c72 : index
+    %loaded = scf.if %k_in -> (f32) {
+      %half = view.load %x_view[%col, %k] : view<[%x_rows]x72xf16> -> f16
+      %wide = scalar.extf %half : f16 to f32
+      scf.yield %wide : f32
+    } else {
+      scf.yield %zero : f32
+    }
+    scf.yield %loaded : f32
+  } else {
+    scf.yield %zero : f32
+  }
+  func.return %value : f32
+}
+
+func.def inline @inkling_mma_w(%w_stage: buffer, %k: index, %row: index) -> (f32) {
+  %c64 = index.constant 64 : index
+  %c128 = index.constant 128 : index
+  %c0_offset = index.constant 0 : offset
+  %zero = scalar.constant 0.0 : f32
+  %w_layout = encoding.layout.strided [1, 72] : encoding<layout>
+  %w_view = buffer.view %w_stage[%c0_offset] : buffer -> view<64x128xf16, %w_layout>
+  %row_in = index.cmp ult, %row, %c128 : index
+  %value = scf.if %row_in -> (f32) {
+    %k_in = index.cmp ult, %k, %c64 : index
+    %loaded = scf.if %k_in -> (f32) {
+      %half = view.load %w_view[%k, %row] : view<64x128xf16, %w_layout> -> f16
+      %wide = scalar.extf %half : f16 to f32
+      scf.yield %wide : f32
+    } else {
+      scf.yield %zero : f32
+    }
+    scf.yield %loaded : f32
+  } else {
+    scf.yield %zero : f32
+  }
+  func.return %value : f32
+}
+
+func.def inline @inkling_mma_tile16(%x_stage: buffer, %x_rows: index, %w_stage: buffer, %col: index, %row: index, %acc: vector<8xf32>) -> (vector<8xf32>) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c4 = index.constant 4 : index
+  %c6 = index.constant 6 : index
+  %c8 = index.constant 8 : index
+  %c10 = index.constant 10 : index
+  %c12 = index.constant 12 : index
+  %c14 = index.constant 14 : index
+  %c16 = index.constant 16 : index
+  %c64 = index.constant 64 : index
+  %lane0 = kernel.subgroup.lane.id : index
+  %lane = index.assume %lane0 [range(%lane0, 0, 31)] : index
+  %lane_col = index.div %lane, %c16 : index
+  %lane_row = index.rem %lane, %c16 : index
+  %r = index.add %row, %lane_row : index
+  %col_e0 = index.add %col, %lane_col : index
+  %col_e1 = index.add %col_e0, %c2 : index
+  %col_e2 = index.add %col_e0, %c4 : index
+  %col_e3 = index.add %col_e0, %c6 : index
+  %col_e4 = index.add %col_e0, %c8 : index
+  %col_e5 = index.add %col_e0, %c10 : index
+  %col_e6 = index.add %col_e0, %c12 : index
+  %col_e7 = index.add %col_e0, %c14 : index
+  %result = scf.for %k = [%c0 to %c64 step %c1](%a = %acc : vector<8xf32>) -> (vector<8xf32>) {
+    %w = func.call @inkling_mma_w(%w_stage, %k, %r) : (buffer, index, index) -> (f32)
+    %x0 = func.call @inkling_mma_x(%x_stage, %x_rows, %col_e0, %k) : (buffer, index, index, index) -> (f32)
+    %x1 = func.call @inkling_mma_x(%x_stage, %x_rows, %col_e1, %k) : (buffer, index, index, index) -> (f32)
+    %x2 = func.call @inkling_mma_x(%x_stage, %x_rows, %col_e2, %k) : (buffer, index, index, index) -> (f32)
+    %x3 = func.call @inkling_mma_x(%x_stage, %x_rows, %col_e3, %k) : (buffer, index, index, index) -> (f32)
+    %x4 = func.call @inkling_mma_x(%x_stage, %x_rows, %col_e4, %k) : (buffer, index, index, index) -> (f32)
+    %x5 = func.call @inkling_mma_x(%x_stage, %x_rows, %col_e5, %k) : (buffer, index, index, index) -> (f32)
+    %x6 = func.call @inkling_mma_x(%x_stage, %x_rows, %col_e6, %k) : (buffer, index, index, index) -> (f32)
+    %x7 = func.call @inkling_mma_x(%x_stage, %x_rows, %col_e7, %k) : (buffer, index, index, index) -> (f32)
+    %xv = vector.from_elements %x0, %x1, %x2, %x3, %x4, %x5, %x6, %x7 : vector<8xf32>
+    %wv = vector.splat %w : vector<8xf32>
+    %next = vector.fmaf %xv, %wv, %a : vector<8xf32>
+    scf.yield %next : vector<8xf32>
+  }
+  func.return %result : vector<8xf32>
+}
+
+template.def<@inkling.mma.k64_2x2> device requires [#target.subgroup.size<32>] priority(1) @inkling_mma_k64_2x2(%x_stage: buffer, %w_stage: buffer, %col0: index, %row0: index, %acc00: vector<8xf32>, %acc01: vector<8xf32>, %acc10: vector<8xf32>, %acc11: vector<8xf32>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>) {
+  %c16 = index.constant 16 : index
+  %x_rows = index.constant 64 : index
+  %col1 = index.add %col0, %c16 : index
+  %row1 = index.add %row0, %c16 : index
+  %t00 = func.call @inkling_mma_tile16(%x_stage, %x_rows, %w_stage, %col0, %row0, %acc00) : (buffer, index, buffer, index, index, vector<8xf32>) -> (vector<8xf32>)
+  %t01 = func.call @inkling_mma_tile16(%x_stage, %x_rows, %w_stage, %col0, %row1, %acc01) : (buffer, index, buffer, index, index, vector<8xf32>) -> (vector<8xf32>)
+  %t10 = func.call @inkling_mma_tile16(%x_stage, %x_rows, %w_stage, %col1, %row0, %acc10) : (buffer, index, buffer, index, index, vector<8xf32>) -> (vector<8xf32>)
+  %t11 = func.call @inkling_mma_tile16(%x_stage, %x_rows, %w_stage, %col1, %row1, %acc11) : (buffer, index, buffer, index, index, vector<8xf32>) -> (vector<8xf32>)
+  template.return %t00, %t01, %t10, %t11 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>
+}
+
+// Nibble pair k of word w: nibbles k and k+4 become two f16 codes (sign, 3 magnitude bits shifted into the f16 exponent and mantissa).
+func.def inline @inkling_nvfp4_pair(%w: i32, %k: i32) -> (i32) {
+  %c2 = scalar.constant 2 : i32
+  %c9 = scalar.constant 9 : i32
+  %c12 = scalar.constant 12 : i32
+  %mag_mask = scalar.constant 458759 : i32
+  %sgn_mask = scalar.constant 524296 : i32
+  %k4 = scalar.shli %k, %c2 : i32
+  %mm = scalar.shli %mag_mask, %k4 : i32
+  %sm = scalar.shli %sgn_mask, %k4 : i32
+  %mag = scalar.andi %w, %mm : i32
+  %sgn = scalar.andi %w, %sm : i32
+  %mag_low = scalar.shrui %mag, %k4 : i32
+  %sgn_low = scalar.shrui %sgn, %k4 : i32
+  %mag_f = scalar.shli %mag_low, %c9 : i32
+  %sgn_f = scalar.shli %sgn_low, %c12 : i32
+  %pair = scalar.ori %mag_f, %sgn_f : i32
+  func.return %pair : i32
+}
+
+kernel.def retain export("inkling_experts_down_wmma") @inkling_experts_down_wmma(%n: index) {
+  %c1 = index.constant 1 : index
+  %c18 = index.constant 18 : index
+  %c64 = index.constant 64 : index
+  %c128 = index.constant 128 : index
+  %records = func.call pure @inkling_experts_records_tile(%n, %c64) : (index, index) -> (index)
+  kernel.launch.config workgroups(%c18, %records, %c1) workgroup_size(%c128, %c1, %c1) : index
+} launch(%n: index, %wtype: index, %act: buffer, %tasks: buffer, %w: buffer, %scales: buffer, %dout: buffer) {
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c4 = index.constant 4 : index
+  %c8 = index.constant 8 : index
+  %c16 = index.constant 16 : index
+  %c18 = index.constant 18 : index
+  %c32 = index.constant 32 : index
+  %c64 = index.constant 64 : index
+  %c72 = index.constant 72 : index
+  %c128 = index.constant 128 : index
+  %c1152 = index.constant 1152 : index
+  %c2304 = index.constant 2304 : index
+  %origin = index.constant 0 : offset
+  %records_origin = index.constant 16 : offset
+  %x_bytes = index.constant 9216 : offset
+  %w_bytes = index.constant 18432 : offset
+  %rec_raw = kernel.workgroup.id<y> : index
+  %gx = kernel.workgroup.id<x> : index
+  %tid = kernel.workitem.id<x> : index
+  %lane = kernel.subgroup.lane.id : index
+  %capacity = func.call pure @inkling_experts_records_tile(%n, %c64) : (index, index) -> (index)
+  %routes = index.mul %n, %c8 : index
+  %rec = index.assume %rec_raw [ge(%rec_raw, 0), lt(%rec_raw, %capacity)] : index
+  %header = buffer.view %tasks[%origin] : buffer -> view<1xi32>
+  %count32 = view.load %header[0] : view<1xi32> -> i32
+  %count = index.cast %count32 : i32 to index
+  %live_record = index.cmp ult, %rec, %count : index
+  scf.if %live_record {
+    %table = buffer.view %tasks[%records_origin] : buffer -> view<[%capacity]x66xi32>
+    %expert32 = view.load %table[%rec, 0] : view<[%capacity]x66xi32> -> i32
+    %live32 = view.load %table[%rec, 1] : view<[%capacity]x66xi32> -> i32
+    %expert_raw = index.cast %expert32 : i32 to index
+    %live_raw = index.cast %live32 : i32 to index
+    %expert = index.assume %expert_raw [ge(%expert_raw, 0), lt(%expert_raw, 128)] : index
+    %live = index.assume %live_raw [ge(%live_raw, 0), le(%live_raw, 64)] : index
+    %x_stage = buffer.alloca<workgroup> align(16) %x_bytes : buffer
+    %w_stage = buffer.alloca<workgroup> align(16) %w_bytes : buffer
+    %wave = index.div %tid, %c32 : index
+    %gx128 = index.mul %gx, %c128 : index
+    %mrow = index.add %gx128, %tid : index
+    %row_bytes = func.call @inkling_experts_row_bytes(%wtype, %c72) : (index, index) -> (offset)
+    %expert_rows = index.mul %expert, %c2304 : index
+    %w_row = index.add %expert_rows, %mrow : index
+    %w_byte = index.scale %w_row, %row_bytes : index, offset -> offset
+    %xrow = index.div %tid, %c4 : index
+    %xrow_hi = index.add %xrow, %c32 : index
+    %xpart = index.rem %tid, %c4 : index
+    %xvalid = index.cmp ult, %xrow, %live : index
+    %xvalid_hi = index.cmp ult, %xrow_hi, %live : index
+    %xfield_raw = index.add %xrow, %c2 : index
+    %xfield = index.assume %xfield_raw [ge(%xfield_raw, 2), le(%xfield_raw, 33)] : index
+    %xfield_hi_raw = index.add %xrow_hi, %c2 : index
+    %xfield_hi = index.assume %xfield_hi_raw [ge(%xfield_hi_raw, 34), le(%xfield_hi_raw, 65)] : index
+    %route32 = view.load %table[%rec, %xfield] : view<[%capacity]x66xi32> -> i32
+    %route_raw = index.cast %route32 : i32 to index
+    %xroute_sel = scf.select %xvalid, %route_raw, %c0 : index
+    %xroute = index.assume %xroute_sel [ge(%xroute_sel, 0), lt(%xroute_sel, %routes)] : index
+    %route_hi32 = view.load %table[%rec, %xfield_hi] : view<[%capacity]x66xi32> -> i32
+    %route_hi_raw = index.cast %route_hi32 : i32 to index
+    %xroute_hi_sel = scf.select %xvalid_hi, %route_hi_raw, %c0 : index
+    %xroute_hi = index.assume %xroute_hi_sel [ge(%xroute_hi_sel, 0), lt(%xroute_hi_sel, %routes)] : index
+    %acc0 = template.apply<@inkling.mma.zero_acc>() : () -> (vector<8xf32>)
+    // NVFP4: the words and the act rows of the next K block are loaded before the matrix operations of the current block.
+    %fast = index.cmp eq, %wtype, %c0 : index
+    %c17 = index.constant 17 : index
+    %a00, %a01, %a10, %a11, %b00, %b01, %b10, %b11 = scf.if %fast -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>) {
+      %pr0, %pr1, %pr2, %pr3, %pr4, %pr5, %pr6, %pr7, %pr8 = func.call @inkling_experts_w_raw(%w, %w_byte, %c72, %c0) : (buffer, offset, index, index) -> (i32, i32, i32, i32, i32, i32, i32, i32, i32)
+      %pxl = func.call @inkling_experts_x_load(%act, %routes, %c1152, %xroute, %c0, %xpart) : (buffer, index, index, index, index, index) -> (vector<16xf16>)
+      %pxh = func.call @inkling_experts_x_load(%act, %routes, %c1152, %xroute_hi, %c0, %xpart) : (buffer, index, index, index, index, index) -> (vector<16xf16>)
+      %g00, %g01, %g10, %g11, %h00, %h01, %h10, %h11, %l0, %l1, %l2, %l3, %l4, %l5, %l6, %l7, %l8, %lxl, %lxh = scf.for %kb = [%c0 to %c18 step %c1](%p00 = %acc0 : vector<8xf32>, %p01 = %acc0 : vector<8xf32>, %p10 = %acc0 : vector<8xf32>, %p11 = %acc0 : vector<8xf32>, %q00 = %acc0 : vector<8xf32>, %q01 = %acc0 : vector<8xf32>, %q10 = %acc0 : vector<8xf32>, %q11 = %acc0 : vector<8xf32>, %w0 = %pr0 : i32, %w1 = %pr1 : i32, %w2 = %pr2 : i32, %w3 = %pr3 : i32, %w4 = %pr4 : i32, %w5 = %pr5 : i32, %w6 = %pr6 : i32, %w7 = %pr7 : i32, %w8 = %pr8 : i32, %xl = %pxl : vector<16xf16>, %xh = %pxh : vector<16xf16>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, i32, i32, i32, i32, i32, i32, i32, i32, i32, vector<16xf16>, vector<16xf16>) {
+        kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+        func.call @inkling_experts_stage_w_fp4(%w0, %w1, %w2, %w3, %w4, %w5, %w6, %w7, %w8, %w_stage, %tid) : (i32, i32, i32, i32, i32, i32, i32, i32, i32, buffer, index)
+        scf.if %xvalid {
+          func.call @inkling_experts_x_store(%xl, %x_stage, %xrow, %xpart) : (vector<16xf16>, buffer, index, index)
+        }
+        scf.if %xvalid_hi {
+          func.call @inkling_experts_x_store(%xh, %x_stage, %xrow_hi, %xpart) : (vector<16xf16>, buffer, index, index)
+        }
+        kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+        %kb1 = index.add %kb, %c1 : index
+        %more = index.cmp ult, %kb1, %c18 : index
+        %kn = scf.select %more, %kb1, %c17 : index
+        %nr0, %nr1, %nr2, %nr3, %nr4, %nr5, %nr6, %nr7, %nr8 = func.call @inkling_experts_w_raw(%w, %w_byte, %c72, %kn) : (buffer, offset, index, index) -> (i32, i32, i32, i32, i32, i32, i32, i32, i32)
+        %nxl = func.call @inkling_experts_x_load(%act, %routes, %c1152, %xroute, %kn, %xpart) : (buffer, index, index, index, index, index) -> (vector<16xf16>)
+        %nxh = func.call @inkling_experts_x_load(%act, %routes, %c1152, %xroute_hi, %kn, %xpart) : (buffer, index, index, index, index, index) -> (vector<16xf16>)
+        %wave_row = index.mul %wave, %c32 : index
+        %n00, %n01, %n10, %n11 = template.apply<@inkling.mma.k64_2x2>(%x_stage, %w_stage, %c0, %wave_row, %p00, %p01, %p10, %p11) : (buffer, buffer, index, index, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>)
+        %m00, %m01, %m10, %m11 = template.apply<@inkling.mma.k64_2x2>(%x_stage, %w_stage, %c32, %wave_row, %q00, %q01, %q10, %q11) : (buffer, buffer, index, index, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>)
+        scf.yield %n00, %n01, %n10, %n11, %m00, %m01, %m10, %m11, %nr0, %nr1, %nr2, %nr3, %nr4, %nr5, %nr6, %nr7, %nr8, %nxl, %nxh : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, i32, i32, i32, i32, i32, i32, i32, i32, i32, vector<16xf16>, vector<16xf16>
+      }
+      scf.yield %g00, %g01, %g10, %g11, %h00, %h01, %h10, %h11 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>
+    } else {
+      %e00, %e01, %e10, %e11, %f00, %f01, %f10, %f11 = scf.for %kb = [%c0 to %c18 step %c1](%p00 = %acc0 : vector<8xf32>, %p01 = %acc0 : vector<8xf32>, %p10 = %acc0 : vector<8xf32>, %p11 = %acc0 : vector<8xf32>, %q00 = %acc0 : vector<8xf32>, %q01 = %acc0 : vector<8xf32>, %q10 = %acc0 : vector<8xf32>, %q11 = %acc0 : vector<8xf32>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>) {
+        kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+        func.call @inkling_experts_stage_w(%wtype, %w, %w_byte, %c72, %kb, %w_stage, %tid) : (index, buffer, offset, index, index, buffer, index)
+        scf.if %xvalid {
+          func.call @inkling_experts_stage_x(%act, %routes, %c1152, %xroute, %kb, %xpart, %x_stage, %xrow) : (buffer, index, index, index, index, index, buffer, index)
+        }
+        scf.if %xvalid_hi {
+          func.call @inkling_experts_stage_x(%act, %routes, %c1152, %xroute_hi, %kb, %xpart, %x_stage, %xrow_hi) : (buffer, index, index, index, index, index, buffer, index)
+        }
+        kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+        %wave_row = index.mul %wave, %c32 : index
+        %n00, %n01, %n10, %n11 = template.apply<@inkling.mma.k64_2x2>(%x_stage, %w_stage, %c0, %wave_row, %p00, %p01, %p10, %p11) : (buffer, buffer, index, index, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>)
+        %m00, %m01, %m10, %m11 = template.apply<@inkling.mma.k64_2x2>(%x_stage, %w_stage, %c32, %wave_row, %q00, %q01, %q10, %q11) : (buffer, buffer, index, index, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>) -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>)
+        scf.yield %n00, %n01, %n10, %n11, %m00, %m01, %m10, %m11 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>
+      }
+      scf.yield %e00, %e01, %e10, %e11, %f00, %f01, %f10, %f11 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>
+    }
+    %is_fp4 = index.cmp eq, %wtype, %c0 : index
+    %sv = buffer.view %scales[%origin] : buffer -> view<128xf32>
+    %es = view.load %sv[%expert] : view<128xf32> -> f32
+    %one = scalar.constant 1.0 : f32
+    %outer = scf.select %is_fp4, %es, %one : f32
+    %wave32 = index.mul %wave, %c32 : index
+    %row_base = index.add %gx128, %wave32 : index
+    func.call @inkling_experts_down_store(%tasks, %capacity, %dout, %routes, %live, %rec, %c0, %row_base, %outer, %a00, %a01, %a10, %a11) : (buffer, index, buffer, index, index, index, index, index, f32, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>)
+    func.call @inkling_experts_down_store(%tasks, %capacity, %dout, %routes, %live, %rec, %c32, %row_base, %outer, %b00, %b01, %b10, %b11) : (buffer, index, buffer, index, index, index, index, index, f32, vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>)
+  }
+  kernel.return
+}
+
+func.def @inkling_experts_down_store(%tasks: buffer, %capacity: index, %dout: buffer, %routes: index, %live: index, %rec_in: index, %token0: index, %row_base: index, %outer: f32, %a00: vector<8xf32>, %a01: vector<8xf32>, %a10: vector<8xf32>, %a11: vector<8xf32>) {
+  %rec = index.assume %rec_in [ge(%rec_in, 0), lt(%rec_in, %capacity)] : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c8 = index.constant 8 : index
+  %c16 = index.constant 16 : index
+  %c2304 = index.constant 2304 : index
+  %records_origin = index.constant 16 : offset
+  %origin = index.constant 0 : offset
+  %lane = kernel.subgroup.lane.id : index
+  %table = buffer.view %tasks[%records_origin] : buffer -> view<[%capacity]x66xi32>
+  %dv = buffer.view %dout[%origin] : buffer -> view<[%routes]x[%c2304]xf32>
+  %lane_row = index.rem %lane, %c16 : index
+  %lane_col = index.div %lane, %c16 : index
+  scf.for %rf = [%c0 to %c2 step %c1] unroll schedule(linear) {
+    %rf16 = index.mul %rf, %c16 : index
+    %rbase = index.add %row_base, %rf16 : index
+    %orow_raw = index.add %rbase, %lane_row : index
+    %orow = index.assume %orow_raw [ge(%orow_raw, 0), lt(%orow_raw, 2304)] : index
+    %rzero = index.cmp eq, %rf, %c0 : index
+    scf.for %f = [%c0 to %c2 step %c1] unroll schedule(linear) {
+      %fzero = index.cmp eq, %f, %c0 : index
+      %c0v = scf.select %rzero, %a00, %a01 : vector<8xf32>
+      %c1v = scf.select %rzero, %a10, %a11 : vector<8xf32>
+      %v = scf.select %fzero, %c0v, %c1v : vector<8xf32>
+      scf.for %e = [%c0 to %c8 step %c1] unroll schedule(linear) {
+        %f16 = index.mul %f, %c16 : index
+        %e2 = index.mul %e, %c2 : index
+        %t0 = index.add %f16, %lane_col : index
+        %t1 = index.add %t0, %e2 : index
+        %token = index.add %t1, %token0 : index
+        %active = index.cmp ult, %token, %live : index
+        scf.if %active {
+          %field_raw = index.add %token, %c2 : index
+          %field = index.assume %field_raw [ge(%field_raw, 2), le(%field_raw, 65)] : index
+          %rt32 = view.load %table[%rec, %field] : view<[%capacity]x66xi32> -> i32
+          %rt_raw = index.cast %rt32 : i32 to index
+          %rt = index.assume %rt_raw [ge(%rt_raw, 0), lt(%rt_raw, %routes)] : index
+          %raw = vector.extract %v[%e] : vector<8xf32> -> f32
+          %value = scalar.mulf %raw, %outer : f32
+          view.store %value, %dv[%rt, %orow] : f32, view<[%routes]x[%c2304]xf32>
+        }
+      }
+    }
+  }
+  func.return
+}

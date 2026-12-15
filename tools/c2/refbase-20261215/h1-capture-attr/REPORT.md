@@ -434,3 +434,69 @@ stream (77.3 % busy in phase A vs 99.1 % in phase B), not the prefill.
    per batch of rows, the same question applies to our program's step accounting before the
    199.09 vs 238.72 tok/s comparison is treated as per-step comparable.
 
+---
+
+## Correction 2026-12-15T04:23Z — the per-token decode verdict (§6 "Row width", the §6 Verdict
+paragraph, the §7 closing sentence) and the "~4.7×" figure are retracted
+
+Filed by lane W2-C (`tools/c2/refbase-20261215/w2c-our-attr/`, bundle `step.irpf`, sha256
+`d9471d3807bd730c311daab8146c17b05f0bf8dde736300235b710c6d03b2f6d` re-verified). The whole
+original report (lines 1–436) above is preserved verbatim; **this block supersedes the claims
+named in its heading** — the
+"ours 1,982 / 50 / 21.43 ms (35.8 % / 31.1 %)" cell of §6, the "our step serves 1 row" claim,
+the "~3.8×" and "~4.7×" verdict numbers, and the "~4× slower per token" clause of §7.
+
+**Retracted, as written (§6 item 3):** "our step serves 1 row in 21.432 ms ⇒ 21.43 ms/token" and
+(Verdict) "The reference is faster per output token on decode by ~3.8× in device time (5.64 vs
+21.43 ms/token …), and ~4.7× per token on the aggregate metric its harness reports (238.72 vs
+199.09 tok/s)".
+
+**Why it is wrong.** Our decode program executes **4 rows** per launch — proven three independent
+ways in `w2c-our-attr/evidence/analysis.json → row_proxy`: (i) the `g_embed` grid ÷ 256 = 4 for
+each of the 8 target programs (H1's own row rule, applied to our bundle); (ii) `g_token_info`
+carries the token count directly — its grid is 4 for all 11 decode/draft programs (and 4,096 for
+the 33 prefill programs, matching the 4-session × 1,024-token chunking); (iii) the decode body's
+kernel names carry the tile shape (`g_mv_q8_0_k2304_t4_q8_r1`, `g_ink_moe_gu_nvfp4_w1_k2304_r4`,
+`g_head_mv_t4_q8_p40` = t4/r4 = 4 tokens per launch). H1's own §6 row-width rule was applied to
+the reference but not to ours, and 21.432 ÷ 5.6395 = 3.80 — the entire "3.8×" is that divisor
+mismatch, not a device-time gap.
+
+**Corrected numbers table (supersedes the figures named above).** Both programs serve 4 rows per
+step, same card (casper GPU 1), same 4x33K workload (4 sessions × 33,390 prompt tokens,
+`--max-new 16`, temp 0, seed 7):
+
+| metric | ours `113c95b7` | reference `540ca170` | corrected ratio |
+|---|---:|---:|---|
+| decode step, target program | 21.432 ms busy / 1,982 launches / 50 kernels / span 23.220 ms / 92.3 % | 22.558 ms busy / 882 launches / 25 kernels / span 23.672 ms / 95.3 % | reference 1.0525× |
+| **decode ms per token (4 rows/step)** | **5.3581** | **5.6395** | **reference is 5.3 % more expensive, not 3.8× cheaper** |
+| our step including its drafter program (2,114 launches, 22.660 ms, span 69.787 ms) | 5.6651 ms/token | 5.6395 ms/token | within 0.5 % |
+| aggregate throughput (both 4-stream) | 199.0869 tok/s | 238.72 tok/s | **1.199×**, not 4.7× |
+| the "4.7×" arithmetic | — | — | 4.7 = 238.72 ÷ **49.76**, i.e. the reference's 4-stream aggregate divided by our **per-stream** rate (199.0869 ÷ 4 = 49.77); like-for-like it is 1.20× |
+| prefill device busy | 30.5545 s / 70,817 dispatches / 33 programs | 39.7276 s / 91,022 dispatches / 71 intact programs | ours 1.300× faster (0.22877 vs 0.29745 s per 1K prompt tokens) |
+
+**Also invalidated by the same check.** (a) The §6 "ours" column (1,982 / 50 / 21.432 ms, span
+23.194 ms, 92.4 %, attention 35.83 % / moe 31.10 % / dense-mv 20.23 % / norm-other 12.36 % /
+kv 0.48 %) is the prior lane's substring-bucket output for a step cut on `g_head_select`; on our
+bundle `113c95b7` the same program measures span 23.220 ms / 92.3 % and, re-bucketed with **this
+report's own family map** applied to our exported names, is attention 36.6 % / moe-experts
+30.2 % / dense-matmul 18.9 % / mix-conv 4.0 % / norm 3.4 % / head-sample-embed 2.5 % /
+kv-commit 1.8 % / loop-ctrl 1.6 % / moe-router 0.9 % / prologue 0.1 % (source:
+`w2c-our-attr/out.md §4`). Their 12.36 % "norm" for our step is 3.4 % once `g_row_scale_f16*`
+(1,420.7 ms across the capture), `g_ink_bf16_proj` (566.7 ms) and `g_dfl_tap` (10.9 ms) go to the
+families the reference uses for the equivalent `inkling_gemv_q8_0`/`gemm_q8_0` and
+`inkling_sample_*` work. (b) §7's "our decode is ~4× slower per token" inherits the same error —
+see the table. (c) §7's "3,407 tok/s" for the reference uses 134,144 rows while its own §5
+prompt-token base is 133,560 (→ 3,361.9 tok/s); ours is 4,371.2 tok/s on 133,560 prompt tokens
+(4,424 on rows), so the 1.30× prefill ratio stands either way.
+
+**H1 finding 5, answered from our bundle.** Our capture contains **8** target programs
+(7 × 1,982 launches + 1 × 1,746) and **3** drafter programs (132 each) — 16,016 decode dispatches
+in a 0.347 s window (0.174 s busy) — not the 7 steps the prior lane tabulated. 8 steps × 4 rows
+= 32 rows; with `draft_depth 2` each target step yields 2 sampled tokens per row ⇒ 64 tokens,
+which is exactly the workload's 4 sessions × 16 tokens. The prior lane's 324.1 ms of decode span
+matches our measured 347 ms window; neither contradicts 64 tokens once the row width is counted.
+
+Full derivation: `tools/c2/refbase-20261215/w2c-our-attr/{REPORT.md,out.md,analyze.py,
+evidence/analysis.json}` — every number above is emitted by that `analyze.py` from the verified
+bundle; none is hand-copied.
+

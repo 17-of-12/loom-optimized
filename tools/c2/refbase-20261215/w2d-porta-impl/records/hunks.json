@@ -1,0 +1,418 @@
+{
+ "lane": "w2d-porta-impl",
+ "date": "2026-12-15",
+ "design_of_record": "tools/c2/refbase-20261215/q2-fp8kv/PLAN.md section 2 (Option A)",
+ "skeleton_syntax_source": "q2-fp8kv/skeleton/skel_fp8_attn_tile.loom, skel_fp8_kv_write.loom (compile-checked 2026-12-15)",
+ "source_of_truth": "/home/user/projects/loom-optimized/tmp/ref-r9700",
+ "pristine_copy": "tmp_ref_ref (untouched cp -r of the source tree)",
+ "patched_copy": "tmp_ref",
+ "expected_site_counts": {
+  "program/storage.loom": 5,
+  "program/config.loom": 1,
+  "program/dispatch/hooks_attn.loom": 6,
+  "program/kernel/attn/attn_kv_append.loom": 6,
+  "program/kernel/attn/attn_tile.loom": 6,
+  "program/dispatch/spans.loom": 8
+ },
+ "expected_total_hunks": 32,
+ "removed_lines": 33,
+ "added_lines": 37,
+ "files": [
+  {
+   "path": "program/config.loom",
+   "sites": 1,
+   "sha256_pristine": "b7bbd0ef6e4768d5be832dd1642280bdc4c1505ce11a0985950789521013bdd9",
+   "sha256_patched": "6e2fde446d6aa6be04b44b76859f393d5f9aa496ee5a9397f71d6e7284e59dae"
+  },
+  {
+   "path": "program/dispatch/hooks_attn.loom",
+   "sites": 6,
+   "sha256_pristine": "a2c0949a0ffbd9a845e3fc1be94dc7619c017eee7fb7791675ef916c7ed317f9",
+   "sha256_patched": "3b615f513c85fced13192e3130f96ae40b859e9b95b679bbe7967eb15ac37421"
+  },
+  {
+   "path": "program/dispatch/spans.loom",
+   "sites": 8,
+   "sha256_pristine": "ccf2f977ddd825ca9a6e8965a3f11d8e8c5fcc331c919b941ddff76f4330e41b",
+   "sha256_patched": "3f1ce36a3c82a7e6ff848dc0fde0a7b2b74ab56faeea386806559f89cfda8803"
+  },
+  {
+   "path": "program/kernel/attn/attn_kv_append.loom",
+   "sites": 6,
+   "sha256_pristine": "b66e77ebebffc2c86ef276e69967c5c269bf9a65c99a40c6b0b07820e8f68aac",
+   "sha256_patched": "c953df426ec622aace9e4416a139f5ab05a425add0f5f34bf3f28d7f93feed53"
+  },
+  {
+   "path": "program/kernel/attn/attn_tile.loom",
+   "sites": 6,
+   "sha256_pristine": "a320c25bb8b5b470b8591b1420fb7e84c26aac14a220a1b2f9a08df1bd89a3fd",
+   "sha256_patched": "d8ac0888a4a7ffbfab9819448d4aee0e0687544b3f56e8ff4e07420719833e62"
+  },
+  {
+   "path": "program/storage.loom",
+   "sites": 5,
+   "sha256_pristine": "78575909fc39c2d7df114c60adc1402e8f165f3729f976a9fee2c7119e9b7c21",
+   "sha256_patched": "d64f31aff8aa1afcd23ee1b7ab4fb8600616dd012eb9baa47f8333ad7815b6ae"
+  }
+ ],
+ "hunks": [
+  {
+   "file": "program/config.loom",
+   "line": 33,
+   "removed": [
+    "config.def @inkling.kv_token_bytes = 4096 : index"
+   ],
+   "added": [
+    "config.def @inkling.kv_token_bytes = 2048 : index"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/dispatch/hooks_attn.loom",
+   "line": 55,
+   "removed": [
+    "  %o4096 = index.constant 4096 : offset"
+   ],
+   "added": [
+    "  %o4096 = index.constant 2048 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/dispatch/hooks_attn.loom",
+   "line": 57,
+   "removed": [
+    "  %o4194304 = index.constant 4194304 : offset"
+   ],
+   "added": [
+    "  %o4194304 = index.constant 2097152 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/dispatch/hooks_attn.loom",
+   "line": 62,
+   "removed": [
+    "  %o167772160 = index.constant 167772160 : offset"
+   ],
+   "added": [
+    "  %o167772160 = index.constant 83886080 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/dispatch/hooks_attn.loom",
+   "line": 88,
+   "removed": [
+    "  %o4096 = index.constant 4096 : offset"
+   ],
+   "added": [
+    "  %o4096 = index.constant 2048 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/dispatch/hooks_attn.loom",
+   "line": 90,
+   "removed": [
+    "  %o4194304 = index.constant 4194304 : offset"
+   ],
+   "added": [
+    "  %o4194304 = index.constant 2097152 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/dispatch/hooks_attn.loom",
+   "line": 95,
+   "removed": [
+    "  %o167772160 = index.constant 167772160 : offset"
+   ],
+   "added": [
+    "  %o167772160 = index.constant 83886080 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/dispatch/spans.loom",
+   "line": 100,
+   "removed": [
+    "// Grid: x = 1024 chunks of 41896 words (the region is 42,901,504 words), y = span."
+   ],
+   "added": [
+    "// Grid: x = 1024 chunks of 21416 words (the region is 21,929,984 words), y = span."
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/dispatch/spans.loom",
+   "line": 113,
+   "removed": [
+    "  %chunk_bytes = index.constant 167584 : offset"
+   ],
+   "added": [
+    "  %chunk_bytes = index.constant 85664 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/dispatch/spans.loom",
+   "line": 114,
+   "removed": [
+    "  %words = index.constant 41896 : index"
+   ],
+   "added": [
+    "  %words = index.constant 21416 : index"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/dispatch/spans.loom",
+   "line": 150,
+   "removed": [
+    "      %src = buffer.view %arena[%src_at] : buffer -> view<41896xi32>"
+   ],
+   "added": [
+    "      %src = buffer.view %arena[%src_at] : buffer -> view<21416xi32>"
+   ],
+   "origin": "forced"
+  },
+  {
+   "file": "program/dispatch/spans.loom",
+   "line": 151,
+   "removed": [
+    "      %dst = buffer.view %arena[%dst_at] : buffer -> view<41896xi32>"
+   ],
+   "added": [
+    "      %dst = buffer.view %arena[%dst_at] : buffer -> view<21416xi32>"
+   ],
+   "origin": "forced"
+  },
+  {
+   "file": "program/dispatch/spans.loom",
+   "line": 153,
+   "removed": [
+    "        %at = index.assume %j [range(%j, 0, 41895)] : index"
+   ],
+   "added": [
+    "        %at = index.assume %j [range(%j, 0, 21415)] : index"
+   ],
+   "origin": "forced"
+  },
+  {
+   "file": "program/dispatch/spans.loom",
+   "line": 154,
+   "removed": [
+    "        %value = view.load %src[%at] : view<41896xi32> -> i32"
+   ],
+   "added": [
+    "        %value = view.load %src[%at] : view<21416xi32> -> i32"
+   ],
+   "origin": "forced"
+  },
+  {
+   "file": "program/dispatch/spans.loom",
+   "line": 155,
+   "removed": [
+    "        view.store %value, %dst[%at] : i32, view<41896xi32>"
+   ],
+   "added": [
+    "        view.store %value, %dst[%at] : i32, view<21416xi32>"
+   ],
+   "origin": "forced"
+  },
+  {
+   "file": "program/kernel/attn/attn_kv_append.loom",
+   "line": 16,
+   "removed": [
+    "  %c16_o = index.constant 16 : offset"
+   ],
+   "added": [
+    "  %c16_o = index.constant 8 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/kernel/attn/attn_kv_append.loom",
+   "line": 18,
+   "removed": [
+    "  %c262144 = index.constant 262144 : offset"
+   ],
+   "added": [
+    "  %c262144 = index.constant 131072 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/kernel/attn/attn_kv_append.loom",
+   "line": 19,
+   "removed": [
+    "  %c32768 = index.constant 32768 : offset"
+   ],
+   "added": [
+    "  %c32768 = index.constant 16384 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/kernel/attn/attn_kv_append.loom",
+   "line": 20,
+   "removed": [
+    "  %c16384 = index.constant 16384 : offset"
+   ],
+   "added": [
+    "  %c16384 = index.constant 8192 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/kernel/attn/attn_kv_append.loom",
+   "line": 21,
+   "removed": [
+    "  %c256_o = index.constant 256 : offset"
+   ],
+   "added": [
+    "  %c256_o = index.constant 128 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/kernel/attn/attn_kv_append.loom",
+   "line": 90,
+   "removed": [
+    "        %dst = buffer.view %state[%dst_off] : buffer -> view<8xf16>",
+    "        vector.store %value, %dst[0] : vector<8xf16>, view<8xf16>"
+   ],
+   "added": [
+    "        %dstf = vector.extf %value : vector<8xf16> to vector<8xf32>",
+    "        %dst8 = vector.fptrunc %dstf : vector<8xf32> to vector<8xf8E4M3>",
+    "        %dst = buffer.view %state[%dst_off] : buffer -> view<8xf8E4M3>",
+    "        vector.store %dst8, %dst[0] : vector<8xf8E4M3>, view<8xf8E4M3>"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/kernel/attn/attn_tile.loom",
+   "line": 43,
+   "removed": [
+    "  %cache_view = buffer.view %state[%cache_off] : buffer -> view<8192xf16>"
+   ],
+   "added": [
+    "  %cache_view = buffer.view %state[%cache_off] : buffer -> view<8192xf8E4M3>"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/kernel/attn/attn_tile.loom",
+   "line": 72,
+   "removed": [
+    "      %c = vector.load %cache_view[%at] : view<8192xf16> -> vector<8xf16>"
+   ],
+   "added": [
+    "      %c8 = vector.load %cache_view[%at] : view<8192xf8E4M3> -> vector<8xf8E4M3>",
+    "      %c = vector.extf %c8 : vector<8xf8E4M3> to vector<8xf16>"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/kernel/attn/attn_tile.loom",
+   "line": 89,
+   "removed": [
+    "      %c = vector.load %cache_view[%at] : view<8192xf16> -> vector<8xf16>"
+   ],
+   "added": [
+    "      %c8 = vector.load %cache_view[%at] : view<8192xf8E4M3> -> vector<8xf8E4M3>",
+    "      %c = vector.extf %c8 : vector<8xf8E4M3> to vector<8xf16>"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/kernel/attn/attn_tile.loom",
+   "line": 231,
+   "removed": [
+    "  %c32768 = index.constant 32768 : index"
+   ],
+   "added": [
+    "  %c32768 = index.constant 16384 : index"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/kernel/attn/attn_tile.loom",
+   "line": 232,
+   "removed": [
+    "  %c16384 = index.constant 16384 : offset"
+   ],
+   "added": [
+    "  %c16384 = index.constant 8192 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/kernel/attn/attn_tile.loom",
+   "line": 234,
+   "removed": [
+    "  %c262144 = index.constant 262144 : offset"
+   ],
+   "added": [
+    "  %c262144 = index.constant 131072 : offset"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/storage.loom",
+   "line": 12,
+   "removed": [
+    "// Recurrent region: local ring of 40 visits (4096 B per entry, 1024 entries), then the conv state of 48 visits at ring_bytes + visit * 79872."
+   ],
+   "added": [
+    "// Recurrent region: local ring of 40 visits (2048 B per entry, 1024 entries), then the conv state of 48 visits at ring_bytes + visit * 79872."
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/storage.loom",
+   "line": 31,
+   "removed": [
+    "  %kv_token_bytes = scalar.constant 32768 : i64"
+   ],
+   "added": [
+    "  %kv_token_bytes = scalar.constant 16384 : i64"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/storage.loom",
+   "line": 32,
+   "removed": [
+    "  %page_bytes = scalar.constant 262144 : i64"
+   ],
+   "added": [
+    "  %page_bytes = scalar.constant 131072 : i64"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/storage.loom",
+   "line": 34,
+   "removed": [
+    "  %plane_token_bytes = scalar.constant 4096 : i64"
+   ],
+   "added": [
+    "  %plane_token_bytes = scalar.constant 2048 : i64"
+   ],
+   "origin": "plan"
+  },
+  {
+   "file": "program/storage.loom",
+   "line": 37,
+   "removed": [
+    "  %recurrent_bytes = scalar.constant 171606016 : i64"
+   ],
+   "added": [
+    "  %recurrent_bytes = scalar.constant 87719936 : i64"
+   ],
+   "origin": "plan"
+  }
+ ]
+}
