@@ -1,0 +1,93 @@
+W6-B evidence — output-variant matrix at 33,390 prompt tokens, computed 2026-12-15
+by this session (no card activity; inputs listed below).
+
+Input corpora (all pre-existing, committed):
+  A. tools/c2/attnvar-window-20261213/runs/c*_A.summary.json          17 slots, program 113c95b7
+     tools/c2/attnvar-window-20261213/runs/c*_B.summary.json          17 slots, program eecaa2dd (v1)
+     tools/c2/attnvar-window-20261213/runs/c*_C.summary.json          17 slots, program 9f9f0426 (v2)
+     (prompts_sha 9beebe042a47214e...; cycle 1 warm-up included; T=0 seed 7, max_new 256, 4 sessions)
+  B. tools/c2/refbase-20261215/w5a-gemvgroup-window/evidence/equiv-phase/
+     e0_a, e1_a, x3_a (program 113c95b7), e2_b (program 3c56d474) — text sidecars content\0reason
+  C. tools/c2/refbase-20261215/w5a-gemvgroup-window/evidence/diag_equiv.json (short ~102-token runs)
+     and evidence/t1_diag.json
+
+--------------------------------------------------------------------------------
+1. Program 113c95b7 (deployed, "arm A") at 33,390 tokens — 20 slots of 113c95b7
+   (17 attnvar cycles incl. warm-up + W5-A e0_a, e1_a, x3_a) plus W5-A's e2_b slot
+   (program 3c56d474) = 21 runs; the variant counts below are computed over those 21 runs.
+   text sha256[:12] per session:
+
+  session 0: 4 variants  861089a4cfa9 x9 | 6cf3969e1585 x6 | dddf3b532375 x5 | 97381798abdd x1
+  session 1: 3 variants  06c740c323ea x8 | 76a0c9ff2b80 x8 | a3f9f180fa24 x5
+  session 2: 3 variants  7a68923ba195 x15 | 8dadd754d8a5 x5 | 559c67c10a8b x1
+  session 3: 4 variants  9a180dc16711 x6 | 1d5b57d991d2 x6 | ea9c74fa277c x5 | 0a081fb31c50 x4
+
+  W5-A per-run rows (sidecar-derived, match the window's own summary fields):
+    e0_a [6cf3969e1585, 06c740c323ea, 7a68923ba195, 9a180dc16711]
+    e1_a [6cf3969e1585, 76a0c9ff2b80, 7a68923ba195, 0a081fb31c50]
+    x3_a [861089a4cfa9, 76a0c9ff2b80, 7a68923ba195, ea9c74fa277c]
+    e2_b [861089a4cfa9, a3f9f180fa24, 7a68923ba195, 9a180dc16711]  (program 3c56d474, W4-B fused)
+  All four W5-A per-run sha sets are contained (4/4, each run) in the 17-slot attnvar arm-A
+  set above; e2_b's set is also contained 4/4 in the arm-A set (861089a4 x7 there, a3f9f180 x4,
+  7a68923b x11, 9a180dc1 x4). No W5-A run produced any text never produced on 2026-12-13.
+
+  Pairwise agreement over the C(20,2)=190 pairs of program-113c95b7 33k slots
+  (plus e2_b: 210 pairs total):
+    0 of 4 sessions agree: 47 pairs
+    1 of 4: 71 | 2 of 4: 69 | 3 of 4: 13 | 4 of 4: 10  (~4.8% of pairs fully identical)
+
+2. Cross-program variant pools at 33,390 (attnvar 2026-12-13, all three programs):
+   arm A 113c95b7: sess0 {861089a4:7, 6cf3969e:4, dddf3b53:5, 97381798:1}  sess1 {06c740c3:7, 76a0c9ff:6, a3f9f180:4}  sess2 {7a68923b:11, 8dadd754:5, 559c67c1:1}  sess3 {9a180dc1:4, 1d5b57d9:6, ea9c74fa:4, 0a081fb3:3}
+   arm B eecaa2dd: sess0 {861089a4:5, 6cf3969e:5, 97381798:5, dddf3b53:2}  sess1 {a3f9f180:2, 06c740c3:11, 76a0c9ff:4} sess2 {7a68923b:10, 8dadd754:7}                              sess3 {9a180dc1:5, 1d5b57d9:4, 0a081fb3:5, ea9c74fa:3}
+   arm C 9f9f0426: sess0 {861089a4:2, 6cf3969e:8, dddf3b53:5, 97381798:2}  sess1 {a3f9f180:1, 06c740c3:11, 76a0c9ff:5} sess2 {7a68923b:11, 559c67c1:3, 8dadd754:3}                sess3 {1d5b57d9:7, 0a081fb3:4, ea9c74fa:5, 9a180dc1:1}
+   -> three different programs draw from the same per-session pools (~3-4 fixed texts each).
+
+3. Short context (~102 tokens, W5-A Addendum B): diag_equiv.json
+   short_determinism.s0_eq_s1 = true; short_arm_equiv.s0_eq_s2 = true
+   s0_a == s1_a == s2_b session-for-session:
+     [037660081999a613..., 83f7e599c130486d..., 5fdf2293a6a1a0c7..., f3e57db63777dced...]
+   t1_diag t1d_a session-0 text sha 037660081999a613... == s0_a session 0 (t=1 result equals t=4).
+   (Note: t1_diag prompt_sha 388acf4cdbe1... differs from the short-run prompt set c61154254e99...;
+   the two "same" prompts are not byte-identical across the two files.)
+
+4. First-difference positions, W5-A A-arm 33k texts (computed from sidecars):
+   e0_a vs e1_a: sess0 first diff char 285 (len 1092 vs 1088); sess1 first diff char 10
+   (reason text starts char 1 -> the FIRST token itself differs; content field empty in all
+   runs: sha of content files == e3b0c44298fc...); sess2 equal; sess3 first diff char 250
+   (len 1141 vs 1114).
+   e0_a vs x3_a: sess0 first diff char 285; sess1 first diff char 10; sess2 equal;
+   sess3 first diff char 250.
+   e1_a vs x3_a (W5-A report row): sess3 first diff char 1056 — texts share a 1056-char
+   prefix and differ only at the tail.
+
+5. Program genealogy (static, this session):
+   sha256sum tmp/from-tmp-20261210/feat/casper-deployed.loom
+     = 113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224
+   sha256sum tools/c2/apu-spanl1-lds-20261203/base.llm
+     = 4632583b80b36cfe0795e9176fb973d6f69ca99a58afc52249271b502fb315ef
+       (= the "arm A" program of the APU determinism-defect lane, per its FINDINGS.md header)
+   diff between the two files: 232 changed lines out of ~83.6k. All FINDINGS-cited lines match
+   exactly: @g_kv_offset8 :37; g_head_select :17655; g_ink_sconv_replay_all :20932;
+   g_ink_swa_fork_copy_all :21075. Nature of the differences:
+     - 5 x `index.assume %pool_arg [range(%pool_arg, 16, 4194304)]` (APU) vs `..., 2097152]`
+       (casper) — pool-size constants (64 GiB vs 32 GiB at 16 KiB pages).
+     - g_ink_attn_split: base.llm stages K/V pages through workgroup LDS
+       (`%lds = buffer.alloca<workgroup>` :23426-23429 + barrier); the casper build loads
+       from the arena directly (no `%lds`).
+   The relationship to the spanl1-lds lane's arm A/arm B (bbd1589a) genealogy is not resolvable
+   from the files alone; see report Notes.
+
+6. Deck provenance for the W5-A slots (from W5-A's own pins.json, driver.log, bin/*.py):
+     dropin PROD 7c5804bf71b47ffa... (= live production drop-in, backed up and restored)
+     dropin D0   bb3135a82ee024f8... generated from deck 50b7453cb4e59af4... (PLAN.md:36
+     "read back on casper"); bin/setup_casper.sh:15, bin/run_window.sh:366, bin/diag_equiv.py:42,
+     bin/t1_diag.py:29 all pin D0 = bb3135a8.
+   Provenance chain cross-checked this session (sha256sum):
+     tools/c2/refbase-20261215/w4a-draft0-c4/deck-draft0.json  = 50b7453cb4e59af4... (identical
+       to the deck W5-A pinned; W4-A c4 swap.log records the generated drop-in
+       bb3135a82ee024f8... — the exact D0 W5-A used)
+     tools/c2/refbase-20261215/w4a-draft0-c4/deck-prod.json     = ab5de9d35b12f06e... (identical
+       to W5-A's prod deck pin)
+   All W5-A slots (e0_a, e1_a, e2_b, x3_a, t1_diag, diag) ran the D0 draft0 deck
+   (driver.log:7,16,24 "dropin draft0 active"); draft_depth 0 — the production deck
+   (ab5de9d3..., draft_depth 2) was NOT active for any measured slot.
