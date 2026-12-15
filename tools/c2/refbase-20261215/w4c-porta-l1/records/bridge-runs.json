@@ -1,0 +1,57 @@
+{
+ "date": "2026-12-15",
+ "bridge": "lean-kernel/scripts/rocjitsu-qual/loom-bridge (QUAL=/home/austinsr/rocjitsu-venus, gfx1201_r9700 preset)",
+ "hsaco_used": {
+  "path": "w2d-porta-impl/build/tmp_ref/inkling_attn_kv_append.hsaco",
+  "sha256": "5192860e9e343531b9f68d21ab677272ae7b36958181d6e64b20ac3218d79cc6",
+  "copy_to_workdirs": "byte-identical copy (same sha256) into bridge/w-global and bridge/w-local"
+ },
+ "runs": [
+  {
+   "workdir": "bridge/w-global",
+   "kernel": "inkling_attn_kv_append",
+   "grid": [
+    8,
+    1,
+    1
+   ],
+   "block": [
+    128,
+    1,
+    1
+   ],
+   "args_n": 10,
+   "rc": 0,
+   "check": "bridge-w-global-check.json",
+   "status": "PASS",
+   "mismatch_count": 0,
+   "state_sha256": "3b418cce664ce5c2cec27093cce0717bd72cd5668bb6dcf58ad0cbbc56ef5fd7",
+   "expected_sha256": "3b418cce664ce5c2cec27093cce0717bd72cd5668bb6dcf58ad0cbbc56ef5fd7",
+   "counters": "bridge-w-global-counters.json",
+   "harness_stderr": "harness: ok kernel=inkling_attn_kv_append grid=[8,1,1] block=[128,1,1] args=10"
+  },
+  {
+   "workdir": "bridge/w-local",
+   "kernel": "inkling_attn_kv_append",
+   "grid": [
+    8,
+    1,
+    1
+   ],
+   "block": [
+    128,
+    1,
+    1
+   ],
+   "args_n": 10,
+   "rc": 0,
+   "check": "bridge-w-local-check.json",
+   "status": "PASS",
+   "mismatch_count": 0,
+   "state_sha256": "3b418cce664ce5c2cec27093cce0717bd72cd5668bb6dcf58ad0cbbc56ef5fd7",
+   "counters": "bridge-w-local-counters.json",
+   "harness_stderr": "harness: ok kernel=inkling_attn_kv_append grid=[8,1,1] block=[128,1,1] args=10"
+  }
+ ],
+ "note": "state.raw byte-identical to expected.raw in both runs (same sha256) -> device f16->f32->e4m3 fptrunc == fp8_e4m3_encode_rne for all 16384 written bytes, both addressing paths (page-map global, ring local)"
+}

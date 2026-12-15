@@ -1,0 +1,67 @@
+{
+  "window": "w4a-draft0-c4",
+  "date_utc": "2026-12-15",
+  "question": "is the 218.8 vs 229.8 c4_steady gap drafting overhead?",
+  "host": "casper 192.168.4.15:8402, GPU 1 (GPU-df296ae94fa9916a), unit loom-serve-gfx12",
+  "arm": {
+    "program_sha": "113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224",
+    "deck": "/home/austinsr/draft195/arm-docs/deploy-fp8-4x192k-big.draft0.json",
+    "deck_sha": "50b7453cb4e59af4a7ce0de30616a3fc03b88d9ab8e6884e4d2fe06ac0891516",
+    "model_id": "inkling-fp8-4x192k",
+    "draft_depth": 0,
+    "swap": "drop-in only: production 10-variant.conf (sha 7c5804bf...) with exactly the --model= line retargeted; device and pool flags preserved; dropin_draft0.conf sha bb3135a82ee024f865a06315febfb5a6744e826555bedf8d2181e9bfd510d163"
+  },
+  "measurement": {
+    "script": "/home/austinsr/refwin-20261214/c4_steady.py (same as the 218.8 and 229.8 references)",
+    "cmd": "python3 c4_steady.py http://127.0.0.1:8402 4 --model inkling-fp8-4x192k",
+    "streams": 4, "max_tokens_per_stream": 400,
+    "passes": 5,
+    "pass_lines": [
+      {"pass": 1, "agg_tps": 231.3, "window_s": 6.88, "warmup_agg_tps": [231.7, 220.7, 221.1], "acceptance": null},
+      {"pass": 2, "agg_tps": 219.9, "window_s": 7.23, "warmup_agg_tps": [230.4, 228.6, 225.4], "acceptance": null},
+      {"pass": 3, "agg_tps": 232.8, "window_s": 6.82, "warmup_agg_tps": [229.7, 219.4, 222.4], "acceptance": null},
+      {"pass": 4, "agg_tps": 226.1, "window_s": 7.03, "warmup_agg_tps": [224.5, 224.7, 226.7], "acceptance": null},
+      {"pass": 5, "agg_tps": 223.4, "window_s": 7.10, "warmup_agg_tps": [224.5, 227.6, 221.0], "acceptance": null}
+    ],
+    "median_agg_tps": 226.1,
+    "min_agg_tps": 219.9,
+    "max_agg_tps": 232.8,
+    "spread_pct_of_median": 5.71,
+    "acceptance_note": "acceptance field ABSENT in all 5 passes (draft_depth 0: no drafter) — undrafted payload confirmed at the metrics level"
+  },
+  "decision_rule": {
+    "source": "PLAN.md, pre-registered before the first swap (mtime 2026-12-15 08:24:18 -0500)",
+    "band_reference": "[224.055, 235.545] (229.8 +/- 2.5%)",
+    "band_ours": "[213.33, 224.27] (218.8 +/- 2.5%)",
+    "band_membership_median": "reference band only (226.1 > 224.27) -> GAP WAS DRAFTING by band",
+    "spread_clause": "min-max 12.9 = 5.71% of median > 5% -> UNDERPOWERED flag + one-level downgrade",
+    "per_pass_bands": {"pass1": "reference", "pass2": "ours", "pass3": "reference", "pass4": "reference", "pass5": "ours"}
+  },
+  "verdict": {
+    "claim_status": "inconclusive_underpowered",
+    "direction": "drafting overhead",
+    "text": "Per the pre-registered rule: median 226.1 sits in the reference band only (+3.3% over ours, -1.6% under reference), which points to GAP WAS DRAFTING, but the 5.71% pass spread triggers the pre-registered UNDERPOWERED downgrade, so the formal verdict is INCONCLUSIVE. Drift control rules out card drift: post-restore draft2 pass 218.3 vs baseline 218.8 (-0.23%)."
+  },
+  "drift_control": {
+    "pass": "post-restore, production deck inkling-4x192k-agent",
+    "agg_tps": 218.3, "window_s": 7.23, "warmup_agg_tps": [219.5, 219.4, 219.9], "acceptance": 0.002,
+    "baseline_20261215": 218.8, "delta_pct": -0.23,
+    "note": "drafted deck acceptance 0.002 (and 0.0 in the baseline record): the in-model drafter runs at ~0% acceptance on this workload — consistent with drafting being pure overhead here"
+  },
+  "restore": {
+    "at": "2026-12-15T13:28:28Z",
+    "dropin_sha": "7c5804bf71b47ffae61ea261207eb6ea41af7a128eaf6a99b898ee4077e0f302",
+    "program_sha": "113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224",
+    "prepare_sha": "3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54",
+    "model_id": "inkling-4x192k-agent",
+    "ready_script": "lean-kernel scripts/casper-serve-ready.sh -> 'READY: models=1 probe=READY' (exit 0)",
+    "receipt": "casper-receipts/restore_receipt.json"
+  },
+  "artifacts": {
+    "plan": "PLAN.md",
+    "deck_diff": "deck-draft0.json vs deck-prod.json (both sha-verified on casper)",
+    "pass_files": "casper-receipts/pass1..5.jsonl, pass-drift.jsonl",
+    "logs": "casper-receipts/swap.log, restore.log",
+    "baseline_record": "../c4-steady-ours-20261215.json"
+  }
+}

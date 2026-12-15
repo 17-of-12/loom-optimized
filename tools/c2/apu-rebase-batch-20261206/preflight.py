@@ -159,23 +159,28 @@ def policy_table(text, origin):
 
 # --------------------------------------------------------------------------- checkpoint (gguf)
 
+# GGUF tensor dtype ids -> (elements per block, bytes per block). These are the *ggml enum's* ids.
+# The table this replaces was a shifted copy of them: id 2 was labelled BF16 where the enum has
+# Q4_0, id 7 was labelled Q8_0 where the enum has Q5_1, id 8 was spelled Q8_1 (64,68) where these
+# files are Q8_0 (32,34), and it stopped at 16 - so ids 30 (BF16) and 40 (NVFP4), the two the
+# unsloth Inkling-2-Mini GGUFs actually use, were missing and every one of those tensors was
+# unsizable. An id's size is listed only when a record binds it: `tools/c2/refbase-20261215/
+# h2-ckpt-diff/DIFF.md` §3 (spans measured on both files, 734/734 and 744/744 exact, summing to the
+# data section) and the W2-E geometry checks (30/32, 40/40). Ids not listed are deliberately absent
+# rather than guessed: an unknown dtype must raise (see gguf_tensors), never become a silent PASS.
+# (9-29, i.e. Q8_1/Q8_K/Q2_K..Q6_K/IQ*/I8..F64, had entries here before, but they sat on the wrong
+# ids and their geometry was a mix of right and wrong - e.g. old id 12 was Q5_K's 192 B/256 where
+# the enum's id 12 is Q4_K. They need a record before they can come back.)
 GGUF_TYPE_BYTES = {                                       # (elements per block, bytes per block)
-    0: (1, 4),      # FP32
-    1: (1, 2),      # FP16
-    2: (1, 2),      # BF16
-    3: (32, 18),    # Q4_0
-    4: (32, 20),    # Q4_1
-    5: (32, 21),    # Q5_0
-    6: (32, 24),    # Q5_1
-    7: (32, 33),    # Q8_0
-    8: (64, 68),    # Q8_1
-    9: (256, 84),   # Q2_K
-    10: (256, 110),  # Q3_K
-    11: (256, 144),  # Q4_K
-    12: (256, 192),  # Q5_K
-    13: (256, 208),  # Q6_K
-    14: (256, 132),  # IQ4_XS
-    16: (256, 144),  # IQA_IQ4_N
+    0: (1, 4),      # F32
+    1: (1, 2),      # F16
+    2: (32, 18),    # Q4_0
+    3: (32, 20),    # Q4_1
+    6: (32, 22),    # Q5_0
+    7: (32, 24),    # Q5_1
+    8: (32, 34),    # Q8_0: 2-byte scale + 32 one-byte values per 32 (not Q8_1 64/68)
+    30: (1, 2),     # BF16
+    40: (64, 36),   # NVFP4: 4x UE4M3 block scale + 32 B of nibbles per 64 values (0.5625 B/elem)
 }
 
 
@@ -224,7 +229,7 @@ def gguf_tensors(path, max_read=64 * 1024 * 1024):
             name = head[off:off + nlen].decode("utf-8", "replace"); off += nlen
             dtype = struct.unpack_from("<I", head, off)[0]; off += 4
             ndim = struct.unpack_from("<I", head, off)[0]; off += 4
-            dims = struct.unpack_from("<%dQ" % ndim, head, off)[0]; off += 8 * ndim
+            dims = struct.unpack_from("<%dQ" % ndim, head, off); off += 8 * ndim
             off += 8                                      # alignment
             off += 8                                      # data offset (not needed here)
             if dtype not in GGUF_TYPE_BYTES:
@@ -510,6 +515,13 @@ SELFTEST = [
      lambda: _pair_refuses()),
     ("check: a matching package/program pair passes", lambda: _pair_passes()),
     ("check: a card that points at a missing file is refused", lambda: _missing_file_refuses()),
+    ("gguf table: ids 2/6/7/8 are the ggml enumerators, not the shifted spellings", lambda: (
+        GGUF_TYPE_BYTES[2], GGUF_TYPE_BYTES[6], GGUF_TYPE_BYTES[7], GGUF_TYPE_BYTES[8])
+        == ((32, 18), (32, 22), (32, 24), (32, 34))),
+    ("gguf table: the four dtype ids of the Inkling-2 GGUFs reproduce their measured spans", lambda:
+        _gguf_spans_reproduce()),
+    ("gguf table: an id with no record raises instead of being sized with a guess", lambda:
+        _gguf_raises(gguf_tensors, _gguf_fixture([("blk.0.ffn_gate.weight", 12, [256, 8])]))),
 ]
 _POLICY_OLD = """
 func.decl import("weights") @input(%source: i32, %key: buffer, %key_offset: i64, %key_length:
@@ -548,6 +560,46 @@ def _raises(fn, *args):
 
 def _raises_free(fn, *args):
     return fn(*args)
+
+
+def _gguf_raises(fn, *args):
+    """GgufError is its own exception (gguf_tensors' contract), so it needs its own probe."""
+    try:
+        fn(*args)
+    except GgufError:
+        return True
+    return False
+
+
+def _gguf_fixture(tensors):
+    """A minimal GGUF v3 header (no metadata keys) carrying (name, dtype_id, dims) records."""
+    import tempfile
+    out = bytearray(b"GGUF") + struct.pack("<I", 3)
+    out += struct.pack("<Q", len(tensors)) + struct.pack("<Q", 0)          # n_tensors, n_kv
+    for name, dtype, dims in tensors:
+        nb = name.encode("utf-8")
+        out += struct.pack("<Q", len(nb)) + nb + struct.pack("<I", dtype)
+        out += struct.pack("<I", len(dims)) + b"".join(struct.pack("<Q", d) for d in dims)
+        out += struct.pack("<Q", 0) + struct.pack("<Q", 0)                  # alignment, offset
+    fd, path = tempfile.mkstemp(prefix="preflight-gguf-", suffix=".gguf")
+    with os.fdopen(fd, "wb") as f:
+        f.write(bytes(out))
+    return path
+
+
+def _gguf_spans_reproduce():
+    """Four real records from the two Inkling-2-Mini GGUFs (dims, dtype id and measured span from
+    `tools/c2/refbase-20261215/h2-ckpt-diff/out_casper/spans.json`, where the spans sum exactly to
+    each file's data section). Ids 30 and 40 are the ones the table printed `? unknown` for; id 8 is
+    the one it spelled q8_1."""
+    cases = [
+        ("output.weight", 8, [2304, 201024], 492106752),                    # q8_0, 32 / 34
+        ("blk.0.attn_sink_proj.weight", 30, [2304, 24], 110592),             # bf16, 1 / 2
+        ("blk.0.ffn_down_exps.weight", 40, [1152, 2304, 128], 191102976),    # nvfp4, 64 / 36
+        ("loop_kv_res_query.weight", 0, [2304, 24], 221184),                 # f32, 1 / 4
+    ]
+    got = gguf_tensors(_gguf_fixture([(n, d, dims) for n, d, dims, _ in cases]))
+    return got == {n: span for n, _d, _dims, span in cases}
 
 
 def _fixture_package(policy_text, program_text, extra_files=None):

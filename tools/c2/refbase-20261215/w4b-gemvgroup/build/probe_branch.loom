@@ -1,0 +1,28 @@
+// probe: does the DSL accept (a) void scf.if with no else, (b) an else-less empty then branch,
+// (c) a then branch holding only a constant binding?
+kernel.def export("g_probe_branch") @g_probe_branch(%t: index) {
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c1, %c1, %c1) : index
+} launch(%t_arg: index) {
+  %t = index.assume %t_arg [range(%t_arg, 1, 8192)] : index
+  %c4 = index.constant 4 : index
+  %c5 = index.constant 5 : index
+  %le4 = index.cmp ule, %t, %c4 : index
+  %gt4 = index.cmp ugt, %t, %c4 : index
+  scf.if %le4 {
+    // (a) then-only, non-empty
+    %dummy_a = index.constant 1 : index
+  }
+  scf.if %gt4 {
+  } else {
+    // (b) empty then branch
+    %dummy_b = index.constant 2 : index
+  }
+  scf.if %le4 {
+    // (c) then branch with only a binding, else with a launch-free statement
+    %dummy_c = index.constant 3 : index
+  } else {
+    %dummy_d = index.constant 4 : index
+  }
+  kernel.return
+}

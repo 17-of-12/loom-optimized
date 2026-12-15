@@ -1,0 +1,94 @@
+static_instruction_mix per target (top line gfx1151, bottom gfx1201); `instruction_count` = emission.instruction_count
+root                       shape      |        gfx1151: wmma_c matrix dot_co conver vector scalar global global regist
+                                      |        gfx1201: wmma_c matrix dot_co conver vector scalar global global regist
+----------------------------------------------------------------------------------------------------------------------
+inkling_attn_prep          plain      |      0      0      0      2    232    115     19      3     40    507  <== DIFF
+                                      |      0      0      0      2    226    116     19      3     40    546
+inkling_attn_tile          plain      |     16     16      0     24   1795    250     93      4    250   2951  <== DIFF
+                                      |     16     16      0     24   1628    180     93      4    216   2665
+inkling_attn_merge         plain      |      0      0      0      2     47     86      5      1      4    189  <== DIFF
+                                      |      0      0      0      2     45     87      5      1      4    202
+inkling_attn_conv_commit   plain      |      0      0      0      0     20     46      2      1      9    103  <== DIFF
+                                      |      0      0      0      0     20     47      2      1      6    119
+inkling_attn_kv_append     plain      |      0      0      0      0     28     86      2      1     14    186  <== DIFF
+                                      |      0      0      0      0     28     86      2      1     14    194
+inkling_attn_post          plain      |      0      0      0      2     99    224     10      3     28    483  <== DIFF
+                                      |      0      0      0      2     97    224     10      3     29    517
+inkling_router_logits      plain      |      0      0      0     64    986    288    106     12     21   1561  <== DIFF
+                                      |      0      0      0     64    986    160    106     12     19   1461
+inkling_router_select      plain      |      0      0      0      0    414     40      2     16     16    648  <== DIFF
+                                      |      0      0      0      0    414     40      2     16     18    731
+inkling_router_decode      plain      |      0      0      0      2    719     72      7     24     75   1169  <== DIFF
+                                      |      0      0      0      2    719     72      7     24     75   1310
+inkling_experts_routes     plain      |      0      0      0      2    176     26      2      4     20    324  <== DIFF
+                                      |      0      0      0      2    176     26      2      4     20    350
+inkling_experts_gate_up    plain      |      0      0    160     42   1730    134     80      8    141   2349  <== DIFF
+                                      |      0      0    160     48   1580    127     80      8    142   2271
+inkling_experts_down       plain      |      0      0     72     17    753    119     51      8     89   1243  <== DIFF
+                                      |      0      0     72     19    703    116     51      8     89   1261
+inkling_experts_combine    plain      |      0      0      0      0     10     45      8      1      0     91  <== DIFF
+                                      |      0      0      0      0     10     25      8      1      0     71
+inkling_experts_gate_up_wmma plain      |     64     64      0    108   2566    258     81     32    287   3989  <== DIFF
+                                      |     64     64      0    112   2492    254     81     32    281   4210
+inkling_experts_down_wmma  plain      |     64     64      0     76   2201    578    113     64    325   3978  <== DIFF
+                                      |     64     64      0     80   2127    574    113     64    314   4369
+inkling_mix_states         plain      |      0      0      0      0   1335    429    198      6    163   2456  <== DIFF
+                                      |      0      0      0      0   1277    201    198      6    167   2254
+inkling_ctrl_down          plain      |      0      0      0      0     79     80     32      1      3    251  <== DIFF
+                                      |      0      0      0      0     79     82     32      1      2    256
+inkling_ctrl_z             plain      |      0      0      0      0     21    130     18      1      2    215  <== DIFF
+                                      |      0      0      0      0     21    131     18      1      1    215
+inkling_ctrl_apply         plain      |      0      0      0      0    205     38     35      1     17    386  <== DIFF
+                                      |      0      0      0      0    205     40     35      1     17    413
+inkling_ctrl_apply_z       plain      |      0      0      0      0    124    144     24      1     12    371  <== DIFF
+                                      |      0      0      0      0    124    146     24      1     12    418
+inkling_ctrl_down_msg      plain      |      0      0      0      0   1001    406     72      3    108   2036  <== DIFF
+                                      |      0      0      0      0    949    359     72      3    118   2161
+inkling_mix_norm           plain      |      0      0      0      0     96     48      6      3      4    206  <== DIFF
+                                      |      0      0      0      0     96     41      6      3      7    205
+inkling_conv_res           plain      |      0      0      0      0    183     43     14      3     17    304  <== DIFF
+                                      |      0      0      0      0    183     44     14      3     16    333
+inkling_conv_commit        plain      |      0      0      0      0     79     30      5      3     10    148  <== DIFF
+                                      |      0      0      0      0     79     31      5      3     10    164
+inkling_conv_res_combine   plain      |      0      0      0      0     49    107     25      3     16    242  <== DIFF
+                                      |      0      0      0      0     49     87     25      3      6    230
+inkling_ctrl_down          decode-q4  |      0      0      0      0     79     80     32      1      3    251  <== DIFF
+                                      |      0      0      0      0     79     82     32      1      2    256
+inkling_ctrl_down          prefill-q4 |      0      0      0      0     47     70     16      1      1    184  <== DIFF
+                                      |      0      0      0      0     47     72     16      1      1    191
+inkling_ctrl_down          decode-q8  |      0      0      0      0    143     80     32      1      1    323  <== DIFF
+                                      |      0      0      0      0    143     82     32      1      1    328
+inkling_ctrl_down          prefill-q8 |      0      0      0      0     79     70     16      1      1    224  <== DIFF
+                                      |      0      0      0      0     79     72     16      1      1    230
+inkling_ctrl_z             decode-q4  |      0      0      0      0     21    130     18      1      2    215  <== DIFF
+                                      |      0      0      0      0     21    131     18      1      1    215
+inkling_ctrl_z             prefill-q4 |      0      0      0      0     39    238     36      1      2    385  <== DIFF
+                                      |      0      0      0      0     39    239     36      1      1    385
+inkling_ctrl_z             decode-q8  |      0      0      0      0     21    130     18      1      2    215  <== DIFF
+                                      |      0      0      0      0     21    131     18      1      1    215
+inkling_ctrl_z             prefill-q8 |      0      0      0      0     39    238     36      1      2    385  <== DIFF
+                                      |      0      0      0      0     39    239     36      1      1    385
+inkling_ctrl_apply         decode-q4  |      0      0      0      0    205     38     35      1     17    386  <== DIFF
+                                      |      0      0      0      0    205     40     35      1     17    413
+inkling_ctrl_apply         prefill-q4 |      0      0      0      0    842    111     41      4     59   1326  <== DIFF
+                                      |      0      0      0      0    842     89     41      4     56   1361
+inkling_ctrl_apply         decode-q8  |      0      0      0      0    333     38     35      1     17    536  <== DIFF
+                                      |      0      0      0      0    333     40     35      1     17    546
+inkling_ctrl_apply         prefill-q8 |      0      0      0      0    970    111     41      4     59   1488  <== DIFF
+                                      |      0      0      0      0    970     89     41      4     56   1519
+inkling_ctrl_apply_z       decode-q4  |      0      0      0      0    124    144     24      1     12    371  <== DIFF
+                                      |      0      0      0      0    124    146     24      1     12    418
+inkling_ctrl_apply_z       prefill-q4 |      0      0      0      0    142    252     42      1     12    541  <== DIFF
+                                      |      0      0      0      0    142    254     42      1     12    602
+inkling_ctrl_apply_z       decode-q8  |      0      0      0      0    140    144     24      1     12    388  <== DIFF
+                                      |      0      0      0      0    140    146     24      1     12    436
+inkling_ctrl_apply_z       prefill-q8 |      0      0      0      0    158    252     42      1     12    558  <== DIFF
+                                      |      0      0      0      0    158    254     42      1     12    620
+inkling_ctrl_down_msg      decode-q4  |      0      0      0      0   1001    406     72      3    108   2036  <== DIFF
+                                      |      0      0      0      0    949    359     72      3    118   2161
+inkling_ctrl_down_msg      prefill-q4 |      0      0      0      0    937    350     56      3     92   1834  <== DIFF
+                                      |      0      0      0      0    885    303     56      3    102   1912
+inkling_ctrl_down_msg      decode-q8  |      0      0      0      0   1065    406     72      3    108   2105  <== DIFF
+                                      |      0      0      0      0   1013    359     72      3    117   2207
+inkling_ctrl_down_msg      prefill-q8 |      0      0      0      0    969    350     56      3     93   1871  <== DIFF
+                                      |      0      0      0      0    917    303     56      3    101   1938

@@ -1,0 +1,15 @@
+=== L1.1 e4m3 round-trip oracle (port-a conversion pair, RNE) ===
+group1 all finite e4m3 codes (127+ 126): mismatches [] -> BYTE-EXACT   (-0 (0x80) encodes to +0 in the harness model (hardware keeps the sign); affects only the value -0.0, never a nonzero KV value)
+group2 all f16 |x|<=448 (48642 values) + 14846 values >448 (all saturate: True):
+  max_abs=16  max_rel(normal range)=0.0588235  achievable-theory=1/17=0.0588235 (machine eps 2^-4=0.0625)  mean_rel=0.252874
+  worst normal x=0.0166016 -> 0.015625; all odd-mantissa ties pick even code: True
+group3 model distributions (FP8-RESULTS preconditions):
+  K_norm_clipped_22.627    n= 40960 max_abs=0.125 max_rel_norm=0.0588235 mean_rel=0.0240729
+  V_unit_RMS               n= 40960 max_abs=0.015625 max_rel_norm=0.0588235 mean_rel=0.0407139
+group4 attention output (softmax-weighted sum, f16 K/V vs fp8 K/V):
+  rel_l2_tile_64keys                     mean=0.0369446 median=0.0359668 p99=0.0572719 max=0.0655227 n=320
+  rel_l2_window_1024keys                 mean=0.0379689 median=0.0377064 p99=0.0512455 max=0.0612714 n=320
+  rel_l2_matched_precondition_1024keys   mean=0.0383332 median=0.0379567 p99=0.0498867 max=0.0548471 n=320
+  rel_l2_K_only_1024keys                 mean=0.0271111 median=0.0264264 p99=0.0409042 max=0.0538642 n=320
+  rel_l2_V_only_1024keys                 mean=0.0265553 median=0.0263314 p99=0.0322426 max=0.0341349 n=320
+wrote oracle-results.json

@@ -1,0 +1,57 @@
+gfx1201 cross-check: this lane's gfx1201 compile vs the published w2b census
+(linked module sha256 + hsaco sha256 + rc/status equality).
+
+`w2b_src` names WHICH w2b row each line is joined to. For the 5 ctrl roots, w2b
+publishes two rows holding different modules: the *unconfigured* plain row
+(status=compile_failed, SYMBOL/007, no hsaco) and the configured shape rows. This
+lane links a ctrl root's plain row WITH the served decode-q4 values (the task's
+rule, since an unconfigured ctrl link cannot reach final compilation), so its
+comparable w2b row is decode-q4 - those 5 lines say so explicitly and quote w2b's
+own unconfigured row alongside. All other lines are exact joins on root+shape.
+
+inkling_attn_prep [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=58c5f6031bce1ed1 hsaco_w2b=58c5f6031bce1ed1  [w2b_src: plain (exact)]
+inkling_attn_tile [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=c4ba2cfc4c8b928a hsaco_w2b=c4ba2cfc4c8b928a  [w2b_src: plain (exact)]
+inkling_attn_merge [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=bd99372589b7f84f hsaco_w2b=bd99372589b7f84f  [w2b_src: plain (exact)]
+inkling_attn_conv_commit [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=6ce00c13133fb723 hsaco_w2b=6ce00c13133fb723  [w2b_src: plain (exact)]
+inkling_attn_kv_append [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=0d40e7c0ad6fd932 hsaco_w2b=0d40e7c0ad6fd932  [w2b_src: plain (exact)]
+inkling_attn_post [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=4fc4a280185bd7c6 hsaco_w2b=4fc4a280185bd7c6  [w2b_src: plain (exact)]
+inkling_router_logits [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=325b2c994d648a4a hsaco_w2b=325b2c994d648a4a  [w2b_src: plain (exact)]
+inkling_router_select [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=20e1f1350083eaa4 hsaco_w2b=20e1f1350083eaa4  [w2b_src: plain (exact)]
+inkling_router_decode [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=5f9bc43df2950597 hsaco_w2b=5f9bc43df2950597  [w2b_src: plain (exact)]
+inkling_experts_routes [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=399b53be8f8122bb hsaco_w2b=399b53be8f8122bb  [w2b_src: plain (exact)]
+inkling_experts_gate_up [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=df7a9623dfd34125 hsaco_w2b=df7a9623dfd34125  [w2b_src: plain (exact)]
+inkling_experts_down [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=610d9d090d97423b hsaco_w2b=610d9d090d97423b  [w2b_src: plain (exact)]
+inkling_experts_down_w64 [plain] link_match=True mine(rc=1,status=compile_failed) w2b(rc=1,status=compile_failed) hsaco_mine=- hsaco_w2b=-  [w2b_src: plain (exact)]
+inkling_experts_combine [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=8f4e94acbb92f5b7 hsaco_w2b=8f4e94acbb92f5b7  [w2b_src: plain (exact)]
+inkling_experts_gate_up_wmma [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=59f50560e74e05c7 hsaco_w2b=59f50560e74e05c7  [w2b_src: plain (exact)]
+inkling_experts_down_wmma [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=e3fd8ad37e09c500 hsaco_w2b=e3fd8ad37e09c500  [w2b_src: plain (exact)]
+inkling_mix_states [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=c4eed414424a6460 hsaco_w2b=c4eed414424a6460  [w2b_src: plain (exact)]
+inkling_ctrl_down [plain] link_match=True mine(rc=0,status=ok) w2b(rc=1,status=compile_failed) hsaco_mine=5346204da8b61379 hsaco_w2b=-  [w2b_src: joined to w2b's decode-q4 row (module 04bbceff630dcfb8); w2b's own plain row = compile_failed module 8bb42267bb03418e - plain ctrl link requires ctrl configs (SYMBOL/007)]
+inkling_ctrl_z [plain] link_match=True mine(rc=0,status=ok) w2b(rc=1,status=compile_failed) hsaco_mine=af0cb5a73458ba64 hsaco_w2b=-  [w2b_src: joined to w2b's decode-q4 row (module ae823cd64a25bc61); w2b's own plain row = compile_failed module b4a35af07b508630 - plain ctrl link requires ctrl configs (SYMBOL/007)]
+inkling_ctrl_apply [plain] link_match=True mine(rc=0,status=ok) w2b(rc=1,status=compile_failed) hsaco_mine=f8a2da982397d4de hsaco_w2b=-  [w2b_src: joined to w2b's decode-q4 row (module ab81196f715ffcb2); w2b's own plain row = compile_failed module 527f046649765e6e - plain ctrl link requires ctrl configs (SYMBOL/007)]
+inkling_ctrl_apply_z [plain] link_match=True mine(rc=0,status=ok) w2b(rc=1,status=compile_failed) hsaco_mine=9553db90124ebbb1 hsaco_w2b=-  [w2b_src: joined to w2b's decode-q4 row (module e10dceac1b645564); w2b's own plain row = compile_failed module fa4d08c5d4796444 - plain ctrl link requires ctrl configs (SYMBOL/007)]
+inkling_ctrl_down_msg [plain] link_match=True mine(rc=0,status=ok) w2b(rc=1,status=compile_failed) hsaco_mine=a6e1395f402654f0 hsaco_w2b=-  [w2b_src: joined to w2b's decode-q4 row (module 4912b4d12e9b22f3); w2b's own plain row = compile_failed module f7fcdc94308a79fb - plain ctrl link requires ctrl configs (SYMBOL/007)]
+inkling_mix_norm [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=c87fb6274f232de9 hsaco_w2b=c87fb6274f232de9  [w2b_src: plain (exact)]
+inkling_conv_res [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=ed8b501f4711dcb1 hsaco_w2b=ed8b501f4711dcb1  [w2b_src: plain (exact)]
+inkling_conv_commit [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=037ad447771c505c hsaco_w2b=037ad447771c505c  [w2b_src: plain (exact)]
+inkling_conv_res_combine [plain] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=8bda0e182896c805 hsaco_w2b=8bda0e182896c805  [w2b_src: plain (exact)]
+inkling_ctrl_down [decode-q4] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=5346204da8b61379 hsaco_w2b=5346204da8b61379  [w2b_src: decode-q4 (exact)]
+inkling_ctrl_down [prefill-q4] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=bd1dacedbcaa519b hsaco_w2b=bd1dacedbcaa519b  [w2b_src: prefill-q4 (exact)]
+inkling_ctrl_down [decode-q8] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=16a852ed0986a4d9 hsaco_w2b=16a852ed0986a4d9  [w2b_src: decode-q8 (exact)]
+inkling_ctrl_down [prefill-q8] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=487591d5dcfce15c hsaco_w2b=487591d5dcfce15c  [w2b_src: prefill-q8 (exact)]
+inkling_ctrl_z [decode-q4] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=af0cb5a73458ba64 hsaco_w2b=af0cb5a73458ba64  [w2b_src: decode-q4 (exact)]
+inkling_ctrl_z [prefill-q4] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=1d322faeae55bf56 hsaco_w2b=1d322faeae55bf56  [w2b_src: prefill-q4 (exact)]
+inkling_ctrl_z [decode-q8] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=af0cb5a73458ba64 hsaco_w2b=af0cb5a73458ba64  [w2b_src: decode-q8 (exact)]
+inkling_ctrl_z [prefill-q8] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=1d322faeae55bf56 hsaco_w2b=1d322faeae55bf56  [w2b_src: prefill-q8 (exact)]
+inkling_ctrl_apply [decode-q4] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=f8a2da982397d4de hsaco_w2b=f8a2da982397d4de  [w2b_src: decode-q4 (exact)]
+inkling_ctrl_apply [prefill-q4] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=6dc6631566500658 hsaco_w2b=6dc6631566500658  [w2b_src: prefill-q4 (exact)]
+inkling_ctrl_apply [decode-q8] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=3f072bba72c4c6c7 hsaco_w2b=3f072bba72c4c6c7  [w2b_src: decode-q8 (exact)]
+inkling_ctrl_apply [prefill-q8] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=92d577d3f06e0219 hsaco_w2b=92d577d3f06e0219  [w2b_src: prefill-q8 (exact)]
+inkling_ctrl_apply_z [decode-q4] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=9553db90124ebbb1 hsaco_w2b=9553db90124ebbb1  [w2b_src: decode-q4 (exact)]
+inkling_ctrl_apply_z [prefill-q4] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=44bbd2bb80c17d9a hsaco_w2b=44bbd2bb80c17d9a  [w2b_src: prefill-q4 (exact)]
+inkling_ctrl_apply_z [decode-q8] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=72f86784959ada7f hsaco_w2b=72f86784959ada7f  [w2b_src: decode-q8 (exact)]
+inkling_ctrl_apply_z [prefill-q8] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=374b6c30f880fd88 hsaco_w2b=374b6c30f880fd88  [w2b_src: prefill-q8 (exact)]
+inkling_ctrl_down_msg [decode-q4] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=a6e1395f402654f0 hsaco_w2b=a6e1395f402654f0  [w2b_src: decode-q4 (exact)]
+inkling_ctrl_down_msg [prefill-q4] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=63919e6287ac103e hsaco_w2b=63919e6287ac103e  [w2b_src: prefill-q4 (exact)]
+inkling_ctrl_down_msg [decode-q8] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=425ccce1a338637a hsaco_w2b=425ccce1a338637a  [w2b_src: decode-q8 (exact)]
+inkling_ctrl_down_msg [prefill-q8] link_match=True mine(rc=0,status=ok) w2b(rc=0,status=ok) hsaco_mine=505ab0d729cf8638 hsaco_w2b=505ab0d729cf8638  [w2b_src: prefill-q8 (exact)]

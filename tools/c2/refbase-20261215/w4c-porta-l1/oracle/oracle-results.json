@@ -1,0 +1,101 @@
+{
+  "task": "W4-C Port A L1.1 fp8 e4m3 KV round-trip oracle",
+  "date": "2026-12-15",
+  "work_dir": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w4c-porta-l1/oracle",
+  "seed": 20261215,
+  "encoder_source": "/home/user/projects/loom-optimized/tools/c2/apu-l1-harness-20261206/work/gen_inputs.py::fp8_e4m3_encode_rne/fp8_e4m3_decode (measured-vs-device record, apu-l1-harness-20261206)",
+  "conversion_pair_under_test": "writer vector.extf f16->f32 + vector.fptrunc f32->e4m3; reader vector.extf e4m3->f16 (w2d port-a.diff)",
+  "group1_all_e4m3_codes": {
+    "positive_finite_codes_checked": 127,
+    "positive_codes_mismatched": [],
+    "negative_nonzero_codes_checked": 126,
+    "negative_codes_mismatched": [],
+    "max_abs_err": 0.0,
+    "max_rel_err": 0.0,
+    "note_minus_zero": "-0 (0x80) encodes to +0 in the harness model (hardware keeps the sign); affects only the value -0.0, never a nonzero KV value"
+  },
+  "group2_all_f16_upto_448": {
+    "values_checked_within_range": 48642,
+    "values_above_448_saturating": 14846,
+    "above_448_all_saturate_to_0x7E": true,
+    "max_abs_err": 16.0,
+    "max_rel_err_normal_range": 0.058823529411764705,
+    "achievable_theory_max_rel": 0.058823529411764705,
+    "rne_machine_epsilon_rel": 0.0625,
+    "mean_rel_err_nonzero": 0.25287446922012136,
+    "worst_normal_value": 0.0166015625,
+    "worst_normal_decoded": 0.015625,
+    "odd_mantissa_ties_all_even": true,
+    "odd_mantissa_ties_sampled": [
+      {
+        "x": 0.0185546875,
+        "code": 10,
+        "decoded": 0.01953125
+      },
+      {
+        "x": 0.0224609375,
+        "code": 12,
+        "decoded": 0.0234375
+      },
+      {
+        "x": 0.0263671875,
+        "code": 14,
+        "decoded": 0.02734375
+      }
+    ]
+  },
+  "group3_model_distributions": {
+    "K_norm_clipped_22.627": {
+      "values": 40960,
+      "max_abs_err": 0.125,
+      "max_rel_err": 1.0,
+      "max_rel_err_normal_range": 0.058823529411764705,
+      "mean_rel_err": 0.024072880807841614
+    },
+    "V_unit_RMS": {
+      "values": 40960,
+      "max_abs_err": 0.015625,
+      "max_rel_err": 1.0,
+      "max_rel_err_normal_range": 0.058823529411764705,
+      "mean_rel_err": 0.04071385950049149
+    }
+  },
+  "group4_attention_output": {
+    "rel_l2_tile_64keys": {
+      "mean": 0.03694456674416906,
+      "median": 0.035966813057312225,
+      "p99": 0.057271879726784235,
+      "max": 0.06552270399098578,
+      "n": 320
+    },
+    "rel_l2_window_1024keys": {
+      "mean": 0.03796891044633622,
+      "median": 0.03770644876429757,
+      "p99": 0.05124552659333411,
+      "max": 0.06127136631213263,
+      "n": 320
+    },
+    "rel_l2_matched_precondition_1024keys": {
+      "mean": 0.03833321314969309,
+      "median": 0.037956728123867675,
+      "p99": 0.04988667943264971,
+      "max": 0.05484708370771272,
+      "n": 320,
+      "FP8_RESULTS_precedent_mean": 0.0393
+    },
+    "rel_l2_K_only_1024keys": {
+      "mean": 0.027111059031257444,
+      "median": 0.026426359032794527,
+      "p99": 0.04090417762806878,
+      "max": 0.05386422111217365,
+      "n": 320
+    },
+    "rel_l2_V_only_1024keys": {
+      "mean": 0.026555250827680222,
+      "median": 0.02633140666972743,
+      "p99": 0.032242560774933024,
+      "max": 0.03413492157001737,
+      "n": 320
+    }
+  }
+}
