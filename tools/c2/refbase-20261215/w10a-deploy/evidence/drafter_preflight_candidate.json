@@ -1,0 +1,68 @@
+{
+  "verdict": "PASS",
+  "exit": 0,
+  "draft_depth": 2,
+  "target_region": {
+    "plane_count": 16,
+    "plane_stride": 1024,
+    "block_bytes": 16384,
+    "block_size": 16
+  },
+  "draft_region": {
+    "plane_count": 2,
+    "plane_stride": 2048,
+    "block_bytes": 32768,
+    "positions_per_page": 16,
+    "provenance": {
+      "position_bytes": "draft_pos_bytes",
+      "plane_count": "draft_planes",
+      "block_bytes": "draft_block_bytes"
+    }
+  },
+  "bindings": {
+    "propose": {
+      "table": "draft_origins",
+      "pool": "draft_cache",
+      "region": "draft",
+      "line": 4303,
+      "wrapper": 5
+    },
+    "verify": {
+      "table": "origins",
+      "pool": "state",
+      "region": "target",
+      "line": 4308,
+      "wrapper": 7
+    },
+    "advance": {
+      "table": "origins",
+      "pool": "state",
+      "region": "target",
+      "line": 4316,
+      "wrapper": 6
+    },
+    "warm": {
+      "table": "draft_origins",
+      "pool": "draft_cache",
+      "region": "draft",
+      "line": 4330,
+      "wrapper": 6
+    }
+  },
+  "lines": [
+    "  target region : 16 planes, 1,024 B/position, block 16,384 (16 positions/page)  [storage.loom]",
+    "  draft region  : 2 planes, 2,048 B/position, block 32,768 (16 positions/page, own page-table copy)",
+    "  stage bindings  (control.loom @epoch):",
+    "    propose  table %draft_origins  pool %draft_cache  -> draft region  (line 4303, @execute_5)",
+    "    warm     table %draft_origins  pool %draft_cache  -> draft region  (line 4330, @execute_6)",
+    "    advance  table %origins        pool %state        -> target region  (line 4316, @execute_6)",
+    "    verify   table %origins        pool %state        -> target region  (line 4308, @execute_7)",
+    "  program       : casper-deployed.w8a-combined.loom (sha256 534f6e7353c0544f\u2026)",
+    "  draft_depth   : 2",
+    "  drafter kernels: 16 total, 2 address a pool",
+    "    g_dsp_kv_store_paged       @g_kv_offset (bound draft pool)  2,048 B/position  view<8x128xf16> (f16)  via @llm_dflash_warm (warm)",
+    "    g_dsp_attn_split_full      @g_kv_offset (bound draft pool)  2,048 B/position  view<8x32x4xf16> (f16)  via @llm_dflash_propose (propose)",
+    "  drafter region-vs-binding agreement verified: every pool-addressing g_dsp_* kernel",
+    "  strides and views the region its dispatching stage is bound to (stride + element type)."
+  ]
+}
