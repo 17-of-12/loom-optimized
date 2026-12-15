@@ -19,11 +19,11 @@
  "reasons": [
   {
    "rule": "BLOCKED_NO_PROMPT_SET",
-   "detail": "PROMPT_SET_MISSING: nothing for these depths under /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w8c-l2-harness/prompts"
+   "detail": "blocked"
   },
   {
    "rule": "IMPOSSIBLE_MISSING_INSTRUMENT",
-   "detail": "no logprob route for package porta_f16_ref9700: kl-patch-seq.py requires program/{llm,control,service}.loom; this layout has a program/control/ *directory* and no service.loom, and its llm.loom is a 15-byte \"Entry not found\" stub (f36668ddf224\u2026, not in files.txt); the r9700 layout is not patchable by inkling:bin/kl-patch-seq.py and the only sequence binaries on record are aarch64-x86_64"
+   "detail": "no logprob route for package porta_fp8_impl: same as porta_f16_ref9700; the r9700 layout is not patchable by inkling:bin/kl-patch-seq.py and the only sequence binaries on record are aarch64-x86_64"
   },
   {
    "rule": "REFUSED_OUT_OF_RANGE",
@@ -34,12 +34,15 @@
   "per_replicate_seconds": 106.0,
   "total_seconds": 530.0,
   "total_minutes": 8.83,
+  "groups_run": 1,
+  "total_seconds_all_groups": 530.0,
+  "total_minutes_all_groups": 8.83,
   "registered_cost_min": 10,
   "registered_cost_text": "~10 card-min",
   "detail": [
    {
     "depth": 31996,
-    "tier": "f16",
+    "tier": "fp8kv",
     "max_new_tokens": 64,
     "seconds": 106.0,
     "basis": "measured 126K context (106 s)",
@@ -47,10 +50,10 @@
     "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"
    }
   ],
-  "note": "the draft budgets ~10 card-min per arm pair at 184k; the measured model says otherwise for the deep cells, and both numbers are printed"
+  "note": "the draft budgets ~10 card-min per arm pair at 184k; the measured model says otherwise for the deep cells, and both numbers are printed. Since W9-C the per-group total is multiplied by the groups the cell runs (amendment \u00a77 R4), which the draft's column never covered"
  },
  "manifest": {
-  "manifest": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref_ref/files.txt",
+  "manifest": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref/files.txt",
   "manifest_sha256": "f92c60570db5b3cdc7d355d20f8dde0fbfe9c4df780bc4cb275f9d13b675a6ea",
   "verified_via": "pinned sha in PACKAGES"
  },
@@ -59,12 +62,152 @@
   "depths": [
    31996
   ],
-  "status": "PROMPT_SET_MISSING: nothing for these depths under /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w8c-l2-harness/prompts",
+  "status": "blocked",
   "files": [],
   "prompt_set_sha256": null,
   "n_texts": 0,
   "char_totals": {},
-  "source": null
+  "source": null,
+  "by_group": {
+   "plain_qa": {
+    "cell": "L2.5#plain_qa",
+    "status": "READY",
+    "files": [],
+    "prompt_set_sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3",
+    "n_texts": 0,
+    "source": "tools/c2/kl-capture-corpus/kl-entropy.txt",
+    "registered_via": "L2-PREREG-AMENDMENT-canary.md \u00a74",
+    "corpus_tokens": 184000
+   },
+   "tool_call": {
+    "cell": "L2.5#tool_call",
+    "status": "blocked",
+    "files": [],
+    "prompt_set_sha256": null,
+    "n_texts": 0
+   }
+  }
+ },
+ "groups": [
+  {
+   "cell": "L2.5#plain_qa",
+   "depths": [
+    31996
+   ],
+   "regime": "\u2265 8,192",
+   "instrument_text": "KL capture + C1",
+   "instruments": [
+    "kl"
+   ],
+   "registered_reps": {
+    "A": 5,
+    "B": 5
+   },
+   "registered_cost_min": 10,
+   "note": "",
+   "observed_results": 0,
+   "verdict": "IMPOSSIBLE",
+   "reasons": [
+    {
+     "rule": "IMPOSSIBLE_MISSING_INSTRUMENT",
+     "detail": "no logprob route for package porta_fp8_impl: same as porta_f16_ref9700; the r9700 layout is not patchable by inkling:bin/kl-patch-seq.py and the only sequence binaries on record are aarch64-x86_64"
+    },
+    {
+     "rule": "REFUSED_OUT_OF_RANGE",
+     "detail": "depth 31996 is outside \u00b11 epoch of the only measured prompt set (512-token epoch); per \u00a77 the band cannot be applied \u2014 the retracted 0.0489 is exactly a number computed in this position"
+    }
+   ],
+   "cost": {
+    "per_replicate_seconds": 106.0,
+    "total_seconds": 530.0,
+    "total_minutes": 8.83,
+    "groups_run": 1,
+    "total_seconds_all_groups": 530.0,
+    "total_minutes_all_groups": 8.83,
+    "registered_cost_min": 10,
+    "registered_cost_text": "~10 card-min",
+    "detail": [
+     {
+      "depth": 31996,
+      "tier": "fp8kv",
+      "max_new_tokens": 64,
+      "seconds": 106.0,
+      "basis": "measured 126K context (106 s)",
+      "source": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/results/tier1.json",
+      "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"
+     }
+    ],
+    "note": "the draft budgets ~10 card-min per arm pair at 184k; the measured model says otherwise for the deep cells, and both numbers are printed. Since W9-C the per-group total is multiplied by the groups the cell runs (amendment \u00a77 R4), which the draft's column never covered"
+   },
+   "manifest": {
+    "manifest": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref/files.txt",
+    "manifest_sha256": "f92c60570db5b3cdc7d355d20f8dde0fbfe9c4df780bc4cb275f9d13b675a6ea",
+    "verified_via": "pinned sha in PACKAGES"
+   },
+   "prompt_set": {
+    "cell": "L2.5#plain_qa",
+    "status": "READY",
+    "files": [],
+    "prompt_set_sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3",
+    "n_texts": 0,
+    "source": "tools/c2/kl-capture-corpus/kl-entropy.txt",
+    "registered_via": "L2-PREREG-AMENDMENT-canary.md \u00a74",
+    "corpus_tokens": 184000
+   },
+   "band": {
+    "value": 0.00304,
+    "source": "23 \u00a7Correction 2026-12-10 (C2)",
+    "applies_within_epochs_of": 512,
+    "applicable": false,
+    "note": "the 0.00304 scale was measured at the 512-token epoch on the 184k corpus; \u00a77 forbids applying it outside \u00b11 epoch"
+   },
+   "group": "plain_qa",
+   "parent_cell": "L2.5",
+   "registered_status": "run"
+  },
+  {
+   "cell": "L2.5#tool_call",
+   "group": "tool_call",
+   "parent_cell": "L2.5",
+   "registered_status": "blocked",
+   "verdict": "NOT_MEASURABLE",
+   "observed_results": 0,
+   "reasons": [
+    {
+     "rule": "GROUP_CORPUS_BLOCKED",
+     "detail": "CORPUS_BLOCKED: the tool_call corpora hold at most 1099 tokens and the cell registers depth 31996; a prompt shorter than the depth cannot fill the window (amendment \u00a78 A-2)"
+    }
+   ],
+   "cost": {
+    "per_replicate_seconds": 106.0,
+    "total_seconds": 530.0,
+    "total_minutes": 8.83,
+    "groups_run": 1,
+    "total_seconds_all_groups": 530.0,
+    "total_minutes_all_groups": 8.83,
+    "registered_cost_min": 10,
+    "registered_cost_text": "~10 card-min",
+    "detail": [
+     {
+      "depth": 31996,
+      "tier": "fp8kv",
+      "max_new_tokens": 64,
+      "seconds": 106.0,
+      "basis": "measured 126K context (106 s)",
+      "source": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/results/tier1.json",
+      "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"
+     }
+    ],
+    "note": "the draft budgets ~10 card-min per arm pair at 184k; the measured model says otherwise for the deep cells, and both numbers are printed. Since W9-C the per-group total is multiplied by the groups the cell runs (amendment \u00a77 R4), which the draft's column never covered"
+   }
+  }
+ ],
+ "group_rule": {
+  "rule": "R3b (L2-PREREG-AMENDMENT-canary.md \u00a77, from arXiv:2612.19731): a registered prompt group that fails its budget blocks the cell even when the aggregate passes. A group measured UNINTERPRETABLE or BLOCKED demotes the cell instead; a group the registration itself marks unmeasurable (no corpus at that depth) is reported as NOT_MEASURABLE and neither passes nor blocks, so a PASS is only ever issued over groups that were actually measured.",
+  "applied": false,
+  "blocking": [],
+  "aggregate_verdict": "IMPOSSIBLE",
+  "reason": null
  },
  "band": {
   "value": 0.00304,
@@ -74,7 +217,14 @@
   "note": "the 0.00304 scale was measured at the 512-token epoch on the 184k corpus; \u00a77 forbids applying it outside \u00b11 epoch"
  },
  "regression": {
-  "status": "NO_PRIOR",
-  "detail": "first result for this cell \u2014 nothing to compare; the prior set stays unbuilt"
+  "status": "CHANGED",
+  "fields_changed": [
+   "cost",
+   "prompt_set"
+  ],
+  "prior": {
+   "verdict": "IMPOSSIBLE"
+  },
+  "rule": "a cell's result is compared with the stored one before the store is overwritten, so a regression in a cell that already passed is visible rather than silently replaced"
  }
 }

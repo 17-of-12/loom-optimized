@@ -1,0 +1,167 @@
+{
+ "cell": "L2.1#tool_call",
+ "depths": [
+  102
+ ],
+ "regime": "< one epoch \u2192 byte-equality stands",
+ "instrument_text": "token/KL capture and byte compare; C1 required",
+ "instruments": [
+  "kl",
+  "byte"
+ ],
+ "registered_reps": {
+  "A": 3,
+  "B": 3
+ },
+ "registered_cost_min": 10,
+ "note": "",
+ "observed_results": 6,
+ "verdict": "IMPOSSIBLE",
+ "reasons": [
+  {
+   "rule": "IMPOSSIBLE_MISSING_INSTRUMENT",
+   "detail": "no logprob route for package porta_fp8_impl: same as porta_f16_ref9700; the r9700 layout is not patchable by inkling:bin/kl-patch-seq.py and the only sequence binaries on record are aarch64-x86_64"
+  }
+ ],
+ "cost": {
+  "per_replicate_seconds": 9.4,
+  "total_seconds": 28.2,
+  "total_minutes": 0.47,
+  "groups_run": 1,
+  "total_seconds_all_groups": 28.2,
+  "total_minutes_all_groups": 0.47,
+  "registered_cost_min": 10,
+  "registered_cost_text": "~10 card-min (arm pair at 184k)",
+  "detail": [
+   {
+    "depth": 102,
+    "tier": "fp8kv",
+    "max_new_tokens": 64,
+    "seconds": 9.4,
+    "basis": "unmeasured at 102 tokens \u2014 clamped to the measured fp8kv 16K/64-token baseline (9.4 s), which is an upper bound, not a measurement",
+    "source": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/results/tier1.json",
+    "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"
+   }
+  ],
+  "note": "the draft budgets ~10 card-min per arm pair at 184k; the measured model says otherwise for the deep cells, and both numbers are printed. Since W9-C the per-group total is multiplied by the groups the cell runs (amendment \u00a77 R4), which the draft's column never covered"
+ },
+ "manifest": {
+  "manifest": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref/files.txt",
+  "manifest_sha256": "f92c60570db5b3cdc7d355d20f8dde0fbfe9c4df780bc4cb275f9d13b675a6ea",
+  "verified_via": "pinned sha in PACKAGES"
+ },
+ "prompt_set": {
+  "cell": "L2.1#tool_call",
+  "status": "READY",
+  "files": [],
+  "prompt_set_sha256": "bccfa574e67219b49bb65ca37df2d099a85f9b220069d3248e69e4aaf6a93d0c",
+  "n_texts": 0,
+  "source": "tools/c2/refbase-20261215/w9c-canary-l2/corpora/tool_call.json",
+  "registered_via": "L2-PREREG-AMENDMENT-canary.md \u00a74",
+  "corpus_tokens": 1099
+ },
+ "c1": {
+  "cell": "L2.1#tool_call",
+  "depths": [
+   102
+  ],
+  "rule": "C1 requires the registered replicate count; a control measured with a different count is UNINTERPRETABLE (draft \u00a75, D-A's failure mode)",
+  "arms": {
+   "A": {
+    "registered_reps": 3,
+    "observed": 3,
+    "n_generations": 3,
+    "distinct": 2,
+    "c1": 0.5,
+    "reference_content_hashes": {
+     "text": {
+      "n_obs": 3,
+      "n_distinct": 2,
+      "all_empty": false
+     }
+    },
+    "content_rule": "sha over (text, reason) per generation \u2014 a cell whose text is empty but whose reason carries content is NOT more deterministic (F3; refwin mainline set: 4 empty texts, 4 distinct reasons)",
+    "verdict": "FAIL",
+    "histogram_desc": [
+     2,
+     1
+    ],
+    "empty_responses": 0,
+    "n_requested_vs_returned": [],
+    "reason": "2 distinct outputs over 3 generations (50.0% variation) \u2014 a lower bound on the response space, not the service's invariance (23 \u00a7'Three things to count', item 3)"
+   },
+   "B": {
+    "registered_reps": 3,
+    "observed": 3,
+    "n_generations": 3,
+    "distinct": 2,
+    "c1": 0.5,
+    "reference_content_hashes": {
+     "text": {
+      "n_obs": 3,
+      "n_distinct": 2,
+      "all_empty": false
+     }
+    },
+    "content_rule": "sha over (text, reason) per generation \u2014 a cell whose text is empty but whose reason carries content is NOT more deterministic (F3; refwin mainline set: 4 empty texts, 4 distinct reasons)",
+    "verdict": "FAIL",
+    "histogram_desc": [
+     2,
+     1
+    ],
+    "empty_responses": 0,
+    "n_requested_vs_returned": [],
+    "reason": "2 distinct outputs over 3 generations (50.0% variation) \u2014 a lower bound on the response space, not the service's invariance (23 \u00a7'Three things to count', item 3)"
+   }
+  },
+  "c1": 0.5,
+  "verdict": "FAIL"
+ },
+ "functional": {
+  "metric": "tool_call_json_validity",
+  "rule": "the tool-call group is scored on whether its generations still contain a complete parseable tool call, not only on KL (amendment \u00a76, R5). A reference arm with zero parseable calls makes the check vacuous, never passing.",
+  "arms": {
+   "A": {
+    "n_gen": 3,
+    "n_parseable": 3,
+    "n_empty": 0,
+    "n_without_body": 0,
+    "examples": [
+     "{\"name\": \"get_weather\", \"arguments\": {\"city\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}}}",
+     "{\"name\": \"search_flights\", \"arguments\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}, \"depart_date\":",
+     "{\"name\": \"search_flights\", \"arguments\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}, \"depart_date\":"
+    ],
+    "parse_rate": 1.0
+   },
+   "B": {
+    "n_gen": 3,
+    "n_parseable": 3,
+    "n_empty": 0,
+    "n_without_body": 0,
+    "examples": [
+     "{\"name\": \"get_weather\", \"arguments\": {\"city\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}}}",
+     "{\"name\": \"search_flights\", \"arguments\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}, \"depart_date\":",
+     "{\"name\": \"search_flights\", \"arguments\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}, \"depart_date\":"
+    ],
+    "parse_rate": 1.0
+   }
+  },
+  "reference_arm": "B",
+  "vacuous": false,
+  "detail": "arm B parses 3/3 100%"
+ },
+ "band": {
+  "value": 0.00304,
+  "source": "23 \u00a7Correction 2026-12-10 (C2)",
+  "applies_within_epochs_of": 512,
+  "applicable": true,
+  "note": "the 0.00304 scale was measured at the 512-token epoch on the 184k corpus; \u00a77 forbids applying it outside \u00b11 epoch"
+ },
+ "group": "tool_call",
+ "parent_cell": "L2.1",
+ "registered_status": "run",
+ "regression": {
+  "status": "NO_PRIOR",
+  "detail": "first result for this cell \u2014 nothing to compare; the prior set stays unbuilt"
+ }
+}

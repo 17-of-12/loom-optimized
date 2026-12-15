@@ -1,0 +1,949 @@
+ 
+ A Calibrated Canary: Per-Input Verification forSub-8-Bit KV Compression in On-Device Agents 
+ Skip to main content 
+ Report GitHub Issue 
+ × 
+ Title: 
+ Content selection saved. Describe the issue below: 
+ Description: 
+ Submit without GitHub 
+ Submit in GitHub 
+ Why HTML? 
+ Report Issue 
+ Back to Abstract 
+ Download PDF 
+ Contents 
+ Reading mode 
+ Colour theme 
+ Abstract 
+ 1 Why per-input, and why on-device 
+ 2 Method 
+ The probe. 
+ The policies. 
+ Calibration. 
+ From hand-set threshold to declared budget. 
+ 3 Results 
+ Fragility depends on the input, and the dependence is
+model-specific. 
+ Calibration is what earns the adherence; the ladder is not. 
+ The probe responds to fragility that offline statistics miss. 
+ Below 4 bits, fragility stops being one family’s problem. 
+ Truncating the probe is cheap, and not free. 
+ The gate needs a side, not a value. 
+ 4 What the canary does not catch 
+ It declines compression it has already measured as safe. 
+ The threshold can land inside the probe’s own noise. 
+ Perplexity is a poor proxy for behaviour. 
+ At INT4, a model-name heuristic would match us. 
+ 5 Limitations and conclusion 
+ References 
+ A Checkpoints 
+ B Readings and baseline difficulty 
+ Calibration ratio and fit by model. 
+ C Robustness checks 
+ Leave-one-model-out κ \kappa . 
+ Static baselines. 
+ Tool-call ordering without Qwen2.5-3B. 
+ Intervals. 
+ D Probe truncation details 
+ E Reproducibility 
+ F Use of large language models 
+ License: CC BY 4.0
+arXiv:2612.19731v1 [cs.LG] 12 Dec 2026 
+ \workshoptitle 
+ SLMs for Agentic Systems, Paris, France, 2026 
+ A Calibrated Canary: Per-Input Verification for
+ Sub-8-Bit KV Compression in On-Device Agents 
+ Dev Patel
+ Affiliation:  R.N.G. Patel Institute of Technology 
+ Email:  devp7967@gmail.com 
+ Krrish Bhagat
+ Affiliation:  R.N.G. Patel Institute of Technology 
+ Email:  krrishbhagat7201@gmail.com 
+ Meet Purohit
+ Affiliation:  R.N.G. Patel Institute of Technology 
+ Shis Maheta
+ Email:  meetrajpurohit0221@gmail.com , shismehta77@gmail.com * Equal contribution. Authors are listed alphabetically by first name. 
+ Affiliation:  R.N.G. Patel Institute of Technology 
+ Affiliation:  Flowlytix AI Solutions LLP 
+ Abstract 
+ An on-device agent’s standing memory cost is its key–value (KV) cache, and
+compressing it below 8 bits is free on one model and catastrophic on another.
+Per-model schemes are indexed by model and cannot adapt to the input; with
+weights fixed, tool-call traces are the safest input for two Llama models and
+the most damaging for Qwen2.5-3B. We run one probe forward that applies INT4 to
+the live input and calibrate it: damage tracks the reading by a measured ratio
+ κ \kappa , so a declared quality budget q q sets the threshold κ ​ q \kappa q . On 75
+cells the gate holds 74 / 75 74/75 inside a 1.2 % 1.2\% budget against 57 / 75 57/75 for a fixed
+fuse, at 1.94 × 1.94\times compression. This is in-sample (refitting κ \kappa with a model held out gives
+ 67 67 – 72 / 75 72/75 ), and it matches rather than
+beats a hindsight-tuned threshold or a static per-model policy. A probe that
+stops early costs 54 % 54\% of a full one. Two results are negative: a graded
+ladder adds at most 0.02 × 0.02\times , and the gate declines compression it had
+measured as safe. 
+ 1 Why per-input, and why on-device 
+ An agent session is not a chat turn. Multi-step tool use accumulates KV state
+across calls, prefix caching makes it persistent rather than transient, and
+concurrent contexts multiply it: the cache is live for minutes and reused
+dozens of times. For a decoder-only model it grows as 
+ M KV = 2 ​ L ​ H kv ​ d h ​ T ​ b , M_{\mathrm{KV}}=2\,L\,H_{\mathrm{kv}}\,d_{h}\,T\,b, 
+ (1) 
+ with L L layers, H kv H_{\mathrm{kv}} KV heads, head dimension d h d_{h} , context T T 
+and b b bytes per element – on a 12 GB device the binding constraint well
+before the weights are. 
+ Sub-8-bit KV quantization is the obvious lever [ 9 , 11 ] and it is
+not uniformly safe. The prevailing response is to decide offline: KVTuner
+searches layer-wise precision per model, reporting nearly-lossless 3.25 3.25 -bit
+for Llama-3.1-8B but 4.0 4.0 -bit for sensitive models such as Qwen2.5-7B
+ [ 2 ] ; QAQ and KVQuant adapt precision per KV pair with outlier
+handling [ 3 , 11 ] ; eviction discards tokens outright
+ [ 10 ] ; Don’t Waste Bits! learns a controller over
+token-level saliency on-device at exactly our model scale [ 4 ] ; and a
+concurrent “role probe” [ 5 ] is, despite the name, a
+classifier trained offline over a window of token identities (its main
+experiments use a structural parser) rather than a measurement of realized
+damage. These work. Our objection is not that they fail but that they
+are indexed by model, and so cannot represent a quantity that changes with the
+request being served. CompilerKV states the assumption plainly: the mapping
+from prompt-level risk to a safe retention threshold “is a property of the
+calibration distribution, not any individual prompt” [ 6 ] . That
+assumption does not hold on our grid. We run none of these per-model schemes:
+the only per-model comparator here is a static policy built from our own
+measurements (App.  C ). Verification during inference is also live —
+VeriCache drafts with a compressed cache and verifies against the full cache in
+host memory, reaching identical outputs at up to 4 × 4\times full-KV throughput
+ [ 1 ] — but it pursues losslessness and retains the full cache;
+ours selects a policy, retains nothing, and runs once before committing, which
+matters exactly where a full-precision copy is what you cannot afford. 
+ 2 Method 
+ The probe. 
+ Before committing to a lossy policy, run one forward
+pass with the candidate degradation applied to the actual input and record the
+relative perplexity change. Call it the reading r r . It costs one prefill,
+needs no labels and no calibration corpus, and measures model and input
+jointly. 
+ The policies. 
+ Probe and policies quantise K and V identically:
+symmetric abs-max integers, one fp16 scale per group of 32 channels along the
+head dimension, per token and per KV head, with no zero-point; the cache is
+dequantised to fp16 for attention. The probe stores every K and V vector
+of every layer in INT4 and exempts nothing. The deployed policy (rung 0,
+“the full INT4 policy”) is tiered: in each layer tokens are ranked by an
+importance score (recency, hidden-state change, attention received, entropy and
+a chunk-boundary term; the first four tokens always rank first), the top 3 % 3\% 
+stay in FP16 ( 10 % 10\% in the first and last 12 % 12\% of layers), and the rest split
+ 70 % 70\% INT8 and 30 % 30\% INT4, so INT4 holds about 27 27 – 29 % 29\% of tokens, not all
+of them. The INT8 floor keeps the same FP16 tokens and stores every other
+token in INT8. No token is merged or evicted at 4K. The compression ratio is the
+FP16 K and V bytes of the full sequence divided by the bytes actually stored
+(FP16 tier, packed integers and fp16 scales, summed over layers): 2.07 × 2.07\times 
+for rung 0 and 1.80 × 1.80\times for the floor, and the fuse’s 2.01 × 2.01\times is a mix
+of the two. It is a storage ratio only; the dequantised working copy is not
+counted. 
+ Calibration. 
+ Realized degradation scales with r r , so
+ Δ ​ PPL ^ = r / κ \widehat{\Delta\mathrm{PPL}}=r/\kappa . Fitting κ \kappa only on cells the gate
+left uncompressed would be circular – those are selected for low readings –
+so we ran the full INT4 policy on all 75 cells regardless of reading. These
+cells give the per-model values, 2.93 2.93 (Nemo-12B) to 13.0 13.0 (Qwen2.5-3B;
+App.  B ), and the fit statistics below; the deployed κ \kappa was
+not fit on them.
+Qwen’s outlier is mechanical: the probe applies uniform INT4, catastrophic for
+it, while the gated policy keeps most tokens above INT4 – probe and policy
+diverge most where a model is fragile. 
+ The gate needs a lower bound on κ \kappa , not an accurate value:
+while κ deployed ≤ κ true \kappa_{\text{deployed}}\leq\kappa_{\text{true}} , r / κ r/\kappa 
+over-estimates damage and the decision is conservative in expectation 
+– not per cell, since κ \kappa is a regression slope and cells scatter around
+it, which is why adherence is 88 88 – 100 % 100\% rather than 100 % 100\% . We
+therefore deploy κ = 2.684 \kappa=2.684 , the lower end of the 95 % 95\% confidence
+interval of an earlier fit, rather than that fit’s 2.948 2.948 point estimate —
+which sits above Nemo-12B’s 2.93 2.93 and would break the property on our own
+grid. 2.684 2.684 is below every per-model value from the 75 cells, so the guarantee
+holds on every model we measured; substituting it for true per-model values changes 3 3 – 6 6 of 75
+gate decisions depending on budget ( 6 6 – 10 10 if the graded ladder is used),
+none of them permissive. The earlier fit is a through-origin fit to 55 55 ungated
+cells from a previous campaign (WikiText-2 and PG-19, 1K–16K tokens, eight
+models, no Qwen2.5-3B); 12 12 of its cells match a grid cell in model, corpus,
+length and seed, but were run under earlier code. We chose the bound over the
+point estimate after seeing the per-model values above, so the 74 / 75 74/75 below is
+not a held-out result. 
+ Fit quality is modest, and a bound is what we claim: pooled R 2 R^{2} is 0.61 0.61 
+over all 75 cells ( 0.84 0.84 without Qwen) and within-model R 2 R^{2} is 0.20 0.20 – 0.66 0.66 
+(App.  B ). Nemo’s low value reflects near-constant readings, not a
+failed relationship. 
+ From hand-set threshold to declared budget. 
+ With κ \kappa measured, the threshold
+stops being hand-set. An operator declares q q ; the gate applies the full INT4
+policy when r / κ < q r/\kappa<q and otherwise floors at INT8. The threshold
+ κ ​ q \kappa q is derived and logged, never typed. We also built a graded version,
+ rung ⁡ ( r , q ) = min ⁡ { ℓ : r / κ < m ℓ ​ q } \mathrm{rung}(r,q)=\min\{\ell:r/\kappa<m_{\ell}q\} with
+ m = ( 1 , 2 , 5 , ∞ ) m=(1,2,5,\infty) , where rung 1 halves INT4 exposure and rungs 2–3 floor at
+INT8; the trailing ∞ \infty makes rung 3 the fallback when no lower rung
+qualifies, as on every fragile cell.
+§ 3 shows the ladder is not worth its cost, so the binary form
+above is what we recommend. 
+ 3 Results 
+ All measurements use one 12 GB consumer GPU (NVIDIA GeForce RTX 5070) with the
+whole model resident on it and no CPU or disk offload. Weights are fp16 for Llama-3.2-1B, Gemma-2-2B and
+Qwen2.5-3B and 4-bit NF4 (double-quantised, fp16 compute) for Llama-3.1-8B,
+Mistral-Nemo-12B and StarCoder2-7B, which do not fit the card at 16 bits; the
+KV cache under study is fp16 before compression. Readings for the NF4 models are
+relative to their own NF4 baseline, so weight quantization may shift their
+absolute sensitivity and κ \kappa ( 3.13 3.13 , 2.93 2.93 ); we did not measure that
+effect. Contexts reach 16K, and eleven
+checkpoints of 0.5B–12B parameters over five corpora at 4K, with PG-19 for the 16K runs;
+App.  A lists them with dimensions, corpora and gate results.
+Each clears a patched-path exactness gate before
+any compressed result from it is admitted: ten measure 0.0000 % 0.0000\% against the
+unmodified reference forward and Gemma-2-2B measures 0.028 0.028 – 0.037 % 0.037\% , from
+chunked soft-capped attention numerics, all inside a 0.1 % 0.1\% bar. 
+ Figure 1: The corpus ordering is a property of the model, not of the corpus.
+Rank of each corpus by canary reading within each model ( 1 1 = safest). The
+two Llama models rank all five corpora identically – their lines coincide and
+are offset by ± 0.06 \pm 0.06 rank so both remain visible – while Qwen2.5-3B crosses
+every other line, making code its safest input and tool-call traces its
+most damaging. Ranks come from unrounded readings, which breaks Nemo-12B’s
+reasoning/code tie; absolute readings in App.  B . 
+ Fragility depends on the input, and the dependence is
+model-specific. 
+ Fig.  1 holds weights fixed and varies only
+the corpus. The reading moves 7.9 7.9  pp ( 2.4 × 2.4\times ) on Llama-3.2-1B and
+ 3.8 3.8  pp ( 6.7 × 6.7\times ) on Llama-3.1-8B. It is not uniform: Mistral-Nemo-12B
+is flat (range 1.7 1.7  pp, all readings ≤ 1.3 % \leq 1.3\% ), so input sensitivity is
+itself a per-model property. The load-bearing observation is the ordering. It
+is shared inside a family – the two Llama models rank all five corpora
+identically – but not across families, and Qwen2.5-3B inverts it: tool-call
+traces are the Llamas’ safest input and Qwen’s most damaging ( 1303 % 1303\% ),
+while code, Qwen’s safest ( 500 % 500\% ), is second-worst for the Llamas. A
+per-model policy cannot capture a 6.7 × 6.7\times within-model spread; a
+per-corpus policy cannot capture an ordering that reverses for one family.
+This bears on agentic deployment directly: the input class an agent emits most
+is the one whose safety varies most between candidate models. 
+ A reader should ask whether the reading merely tracks corpus difficulty. The
+cleanest test needs no correlation coefficient: hold difficulty roughly fixed
+and see whether the reading follows. Code and tool-call traces are the two
+easiest corpora for almost every model in our grid (App.  B ), yet
+they sit at opposite ends of the reading. Code is the second-easiest input for
+Llama-3.2-1B, Gemma-2-2B, Llama-3.1-8B and Nemo-12B, and draws the
+ second-most-damaging reading on the first three of those; for
+Qwen2.5-3B it is both the easiest input and the safest. Tool calls invert the
+same way – near-easiest everywhere, safest for three models (Llama-3.2-1B, Llama-3.1-8B,
+Nemo-12B; second-safest for Gemma-2-2B, where WikiText-2 reads lower), and the
+single most damaging input for Qwen. Same corpus, opposite relation to difficulty, in
+two families. That rests on one model: without Qwen2.5-3B the other four agree
+that tool calls are near-easiest and safest (reading ranks 1 , 1 , 1 , 2 1,1,1,2 of 5 5 ),
+and Gemma-2-2B, the only other non-Llama family, shows only a weak baseline
+correlation. Rank correlations
+between baseline and reading ( + 0.85 +0.85 Nemo-12B, + 0.70 +0.70 both Llamas, + 0.30 +0.30 
+Qwen2.5-3B, − 0.10 -0.10 Gemma-2-2B) point the same way, but with n = 5 n{=}5 corpora they are indicative
+only and the argument does not rest on them. 
+ Calibration is what earns the adherence; the ladder is not. 
+ Table  1 is in-sample: κ \kappa ’s bound was set against this
+grid (§ 2 ). Refitting the bound with each model left out gives
+ 72 / 75 72/75 at q = 1.2 % q{=}1.2\% when Qwen2.5-3B is kept out of the fit and 67 / 75 67/75 when it
+is in, its κ \kappa of 13 13 making the bound far too permissive for the Llama
+models (App.  C ). It separates two things the calibrated gate does at once.
+A fixed fuse cannot see q q , so comparing against it alone would credit the
+whole gain to our design. The middle arm isolates the part that matters: the
+same calibrated threshold κ ​ q \kappa q , but binary — rung 0 if
+ r / κ < q r/\kappa<q , otherwise the INT8 floor, with no intermediate rung. It
+captures the entire improvement, taking q = 1.2 % q{=}1.2\% adherence from 76 % 76\% to
+ 99 % 99\% at 2.01 × → 1.94 × 2.01\times\rightarrow 1.94\times . The ladder on top trades
+adherence for a little compression, and the trade is poor: at the tightest
+budget it gives up two cells ( 66 / 75 66/75 against 68 / 75 68/75 ) for + 0.01 × +0.01\times ,
+because rung 1 compresses where the floor would have held; at the looser two it
+holds adherence and gains + 0.01 +0.01 – 0.02 × 0.02\times . Set against that, its interior
+boundaries give readings more edges to straddle – two cells flap a rung
+boundary at q = 1.2 % q{=}1.2\% where the binary gate is stable (§ 4 ).
+We recommend the binary calibrated gate. 
+ A natural next question is how κ ​ q \kappa q compares to a threshold someone tuned
+by hand. Sweeping every fixed reading threshold and keeping the best in
+hindsight, κ ​ q \kappa q lands within one cell and 0.01 × 0.01\times of the oracle at
+ q = 1.2 % q{=}1.2\% ( 74 / 75 74/75 at 1.94 × 1.94\times versus 75 / 75 75/75 at 1.93 × 1.93\times ) and
+matches it at q = 3.0 % q{=}3.0\% . At q = 0.5 % q{=}0.5\% the oracle degenerates – the best
+fixed threshold floors every cell, buying 75 / 75 75/75 by giving up adaptive
+compression entirely ( 1.80 × 1.80\times ), where κ ​ q \kappa q keeps 1.90 × 1.90\times for
+ 68 / 75 68/75 . Calibration recovers hand-tuning without the hindsight, which is the
+point: κ \kappa tells an operator what to set. It does not beat a static
+per-model policy (rung 0 on a model only if it met the budget on all four other
+corpora): at q = 1.2 % q{=}1.2\% that scores 75 / 75 75/75 at 1.91 × 1.91\times against the gate’s
+ 74 / 75 74/75 at 1.94 × 1.94\times , and at q = 0.5 % q{=}0.5\% it floors everything for 75 / 75 75/75 at
+ 1.80 × 1.80\times against 68 / 75 68/75 at 1.90 × 1.90\times . On this grid input-dependence buys
+no adherence over a per-model policy; the contribution is a threshold derived
+from a declared budget. 
+ Table 1: Paired budget adherence, 75 cells (5 models × \times 5 corpora
+ × \times 3 seeds, 4K), all arms from the deployed κ = 2.684 \kappa{=}2.684 and the
+identical probe reading. Fuse : fixed 25 % 25\% reading threshold, binary.
+ Calibrated : threshold κ ​ q \kappa q , binary. Ladder : threshold
+ κ ​ q \kappa q , four rungs. The fuse’s compression is constant across budgets by
+construction — a fixed threshold does not see q q . Arms are scored from
+measured outcomes, not simulated (App.  C ). 
+ Budget q q 
+ Cells within budget 
+ Mean compression 
+ Fuse 
+ Calibrated 
+ Ladder 
+ Fuse 
+ Calibrated 
+ Ladder 
+ 0.5 % 0.5\% 
+ 39/75 (52%) 
+ 68/75 (91%) 
+ 66/75 (88%) 
+ 2.01 × 2.01\times 
+ 1.90 × \mathbf{1.90\times} 
+ 1.91 × 1.91\times 
+ 1.2 % 1.2\% 
+ 57/75 (76%) 
+ 74/75 (99%) 
+ 74/75 (99%) 
+ 2.01 × 2.01\times 
+ 1.94 × \mathbf{1.94\times} 
+ 1.95 × 1.95\times 
+ 3.0 % 3.0\% 
+ 71/75 (95%) 
+ 75/75 (100%) 
+ 75/75 (100%) 
+ 2.01 × 2.01\times 
+ 1.98 × \mathbf{1.98\times} 
+ 2.00 × 2.00\times 
+ The probe responds to fragility that offline statistics miss. 
+ A controlled outlier-injection study, reported separately, finds that the
+reading tracks induced fragility across 14 14 – 71 × 71\times where the corresponding
+INT4 reconstruction error moves only 1.05 1.05 – 1.09 × 1.09\times : the reading responds
+to damage the cached-tensor statistics do not see. 
+ Below 4 bits, fragility stops being one family’s problem. 
+ Applied uniformly, INT3 costs Llama-3.2-1B 114 % 114\% perplexity and Gemma-2-2B
+ 11.6 % 11.6\% – both are fine at INT8 – and a naive per-channel 2-bit scheme
+costs 549 549 – 4084 % 4084\% across every model tested. The probe reads all of it,
+but under uniform application probe and policy are the same operation, so this
+validates the measurement path, not the predictor. Gating converts those into
+ ≤ 0.06 % \leq\!0.06\% at 1.80 × 1.80\times by retreating to INT8, so the probe prevents
+a regression rather than unlocking 4 4 – 8 × 8\times ; and our 2-bit scheme omits
+the residual full-precision window of published systems, so these numbers
+describe naive 2-bit. Concurrent work reaching 2-bit by offline rotation likewise
+reports naive INT2 collapse [ 8 ] . 
+ Truncating the probe is cheap, and not free. 
+ One prefill per
+request is the dominant cost, and probing only a prefix cuts it. On a 36-cell 4K
+grid fixed in advance, at q = 1.2 % q{=}1.2\% a 512 512 -token probe costs 15 % 15\% of the
+full probe but two of its five disagreements with the full-context decision are
+ permissive (more aggressive than the full probe), while 2048 2048 tokens
+reproduce all 36 36 . The catch is the long end: on the thinner 16K grid (10
+cells) no truncation we tested was free of permissive disagreement
+(App.  D ). Truncation alone is a cost optimisation with a measured
+safety price. 
+ The gate needs a side, not a value. 
+ The gate needs only which side
+of κ ​ q \kappa q the reading falls on, and most inputs are nowhere near it:
+Qwen2.5-3B reads 1303 % 1303\% where κ ​ q \kappa q at q = 1.2 % q{=}1.2\% is 3.22 3.22  pp. So read
+a prefix, bracket where the full reading can still land (the measured range of
+full minus prefix, per model and truncation depth), and stop once the bracket
+lies on one side. Brackets are fit leave-one-corpus-out: on four corpora and
+measured on the fifth. Timed end to end over the 75 cells, the probe costs
+ 54.1 % 54.1\% of a full probe at q = 1.2 % q{=}1.2\% ( 1.006 1.006  s → \rightarrow 0.594 0.594  s) and
+agrees with the full-context decision on 74 / 75 74/75 cells with no permissive
+disagreement; at q = 3.0 % q{=}3.0\% it costs 45.2 % 45.2\% ( 75 / 75 75/75 ), and at q = 0.5 % q{=}0.5\% 
+ 67.5 % 67.5\% with one permissive cell. Weighting by total time rather than per-request
+ratios moves the 1.2 % 1.2\% saving from 45.9 % 45.9\% to 40.9 % 40.9\% . Two honest costs:
+inputs near κ ​ q \kappa q pay the full price, which is correct, and brackets need
+calibrating per model and per input distribution — brackets fit on
+PG-19 alone give seven permissive decisions across the same 225 225 pairs. 
+ 4 What the canary does not catch 
+ It declines compression it has already measured as safe. 
+ Gemma-2-2B under uniform INT4 measures + 0.54 % +0.54\% Δ ​ PPL \Delta\mathrm{PPL} , inside a 1.2 % 1.2\% 
+budget, at 3.56 × 3.56\times . The gate reads 0.57 % 0.57\% , correctly decides to compress,
+and delivers 2.07 × 2.07\times – because its compressed setting is the tiered
+policy, not uniform low-tier. That leaves 1.72 × 1.72\times on the table; extending
+the policy space below the full INT4 tier is the obvious fix. 
+ The threshold can land inside the probe’s own noise. 
+ A stability
+grid of six cells — Llama-3.2-1B, Gemma-2-2B and Qwen2.5-3B × \times 
+tool calls and WikiText-2, at 4K, fixed in advance — was re-probed at ten
+slice offsets each, 60 60 probes in all. Across the four non-fragile cells the
+reading standard deviation is 0.45 0.45 – 1.94 1.94  pp. Whether that matters depends
+on where the budget puts κ ​ q \kappa q relative to the readings, and it is not
+monotone in q q : at q = 1.2 % q{=}1.2\% every cell sits at least 2.1 ​ σ 2.1\sigma from the
+threshold and none flaps, but at q = 0.5 % q{=}0.5\% and q = 3.0 % q{=}3.0\% the
+nearest cell is 0.24 ​ σ 0.24\sigma and 0.22 ​ σ 0.22\sigma away and two of the six flap,
+selecting different decisions on different slices of the same input. The
+graded ladder is worse, since its interior boundaries give readings more edges
+to straddle: two cells flap a rung boundary at q = 1.2 % q{=}1.2\% where the binary
+gate is stable, and the flap is not free – rung 1 held budget on 4 / 5 4/5 of
+those cells against 10 / 10 10/10 for rung 2. 
+ Perplexity is a poor proxy for behaviour. 
+ Reading a behavioural
+signal instead – greedy-token divergence between clean and compressed
+continuations – over a grid of 45 cells (5 models × \times 3 corpora × \times 
+3 seeds, fixed in advance) shows that of the 25 the perplexity gate rates
+safe, 16 change more than 20 % 20\% of generated tokens, median first divergence
+at token 20 20 of 48 48 ; Mistral-Nemo on tool traces reads − 0.4 % -0.4\% perplexity,
+better than baseline, while 32 % 32\% of its tokens differ. Concurrent work reports
+the sharper version for safety alignment [ 7 ] .
+Two qualifications keep us honest. Greedy divergence cascades, so
+first-divergence position is sounder than the raw percentage. And our one
+ functional check was uninformative: JSON validity applies to the 15 15 
+tool-call cells, and in all 15 15 the uncompressed continuation was
+already invalid at 48 48 greedy tokens, so nothing remained for compression to
+break – zero breakage here is vacuous, not reassuring, and a usable
+functional gate needs generations long enough to close the object.
+Divergence is not automatically damage. The narrow claim is that the probe
+mechanism is metric-agnostic: gate on what the deployment cares about, not on
+perplexity. 
+ At INT4, a model-name heuristic would match us. 
+ Every fragile model
+on our grid is Qwen2.5, at three scales. Of the non-Qwen candidates screened,
+DeepSeek-7B passed the gate and is robust and two failed it; Qwen3-4B is
+robust, so the effect is specific to one generation rather than one vendor, and
+elevated Qwen2.5 sensitivity is independently reported [ 2 ] . We
+concede the point: at INT4 a per-family lookup reproduces our separation here.
+It would not survive Fig.  1 , nor the sub-8-bit regime where
+every model is fragile. 
+ 5 Limitations and conclusion 
+ Single 12 GB GPU, ≤ \leq 16K context, 0.5B–12B parameters, so no claim about
+30B or 70B models; no 128K+, no multi-batch, no fused dequantization kernels.
+Quality is measured by perplexity alone, apart from one greedy-divergence probe;
+there is no task-level or agent metric. No latency, throughput or memory result
+is reported for the compressed cache, so no speedup is claimed (the probe
+timings in § 3 concern the probe only). The tool-call ordering
+rests on one model, Qwen2.5-3B. Further: eight model/context
+configurations exceed the card at prefill and are reported as not measurable
+rather than asterisked (App.  A ). The probe costs memory as well as time – peak prefill
+is binding – and amortizes only when the cache is reused, favouring persistent
+agent contexts. It verifies the prompt in hand, not the one arriving twelve
+tool calls later. Only five models received full policy runs, so κ \kappa ’s
+held-out set is n = 4 n{=}4 : indicative, not validation. Our tool-call corpus is
+synthetic, largely single-turn function-calling data; real agent traces
+interleave tool results, errors and accumulated state, are longer and more
+heterogeneous, and whether the corpus ordering survives that shift is untested. What the paper
+offers is a budget-derived threshold, not a demonstrated advantage over
+per-model tuning: the calibrated gate matches a hindsight-tuned threshold and a
+static per-model policy on our grid, its headline counts are in-sample, and
+per-input verification is untested on inputs outside the five corpora. 
+ References 
+ [1] 
+ J. Yao, S. Shen, K. Du, S. Feng, D. Seo, R. Zhang, Y. Huang,
+Y. Liu, S. Lu, J. Jiang. VeriCache: Turning lossy KV cache into lossless LLM
+inference. arXiv:2605.17613, 2026.
+ [2] 
+ X. Li, Z. Xing, Y. Li, L. Qu, H.-L. Zhen, W. Liu, Y. Yao,
+S. J. Pan, M. Yuan. KVTuner: Sensitivity-aware layer-wise mixed-precision KV
+cache quantization for efficient and nearly lossless LLM inference.
+ ICML , 2025. arXiv:2502.04420.
+ [3] 
+ S. Dong, W. Cheng, J. Qin, W. Wang. QAQ: Quality adaptive
+quantization for LLM KV cache. arXiv:2403.04643, 2024.
+ [4] 
+ S. P. Haeri Boroujeni, N. Mehrabi, P. Woods, G. Hillesheim,
+A. Razi. Don’t waste bits! Adaptive KV-cache quantization for lightweight
+on-device LLMs. CVPR , 2026. arXiv:2604.04722.
+ [5] 
+ S. Mandal. Adaptive filtering of the KV cache: Diagnosing
+and correcting structural-role bias in LLM inference. arXiv:2607.13205, 2026.
+ [6] 
+ N. Yang, C. Wang, Y. Liu, B. Tian, H. Zhang. CompilerKV:
+Risk-adaptive KV compression via offline experience compilation.
+arXiv:2602.08686, 2026.
+ [7] 
+ B. C. Xu, A. Kumarappan, M. Zhou. Alignment collapse
+under KV cache quantization: Diagnosis and mitigation. arXiv:2606.09864, 2026.
+ [8] 
+ Z. Zhou, D. Zhuang, J. Li, Z. Chen, S. L. Song,
+B. Athiwaratkun, X. Wu. OSCAR: Offline spectral covariance-aware rotation for
+2-bit KV cache quantization. arXiv:2605.17757, 2026.
+ [9] 
+ Z. Liu, J. Yuan, H. Jin, S. Zhong, Z. Xu, V. Braverman, B. Chen,
+X. Hu. KIVI: A tuning-free asymmetric 2bit quantization for KV cache.
+ ICML , 2024. arXiv:2402.02750.
+ [10] 
+ G. Xiao, Y. Tian, B. Chen, S. Han, M. Lewis. Efficient
+streaming language models with attention sinks. ICLR , 2024.
+arXiv:2309.17453.
+ [11] 
+ C. Hooper, S. Kim, H. Mohammadzadeh, M. W. Mahoney,
+Y. S. Shao, K. Keutzer, A. Gholami. KVQuant: Towards 10 million context length
+LLM inference with KV cache quantization. NeurIPS , 2024.
+arXiv:2401.18079.
+ [12] 
+ Llama Team, AI @ Meta (A. Grattafiori, A. Dubey, A. Jauhri,
+et al.). The Llama 3 herd of models. arXiv:2407.21783, 2024.
+ [13] 
+ Qwen Team (A. Yang, B. Yang, B. Zhang, et al.). Qwen2.5
+technical report. arXiv:2412.15115, 2024.
+ [14] 
+ Qwen Team (A. Yang, A. Li, B. Yang, et al.). Qwen3 technical
+report. arXiv:2505.09388, 2025.
+ [15] 
+ Gemma Team (M. Riviere, S. Pathak, P. G. Sessa, et al.).
+Gemma 2: Improving open language models at a practical size.
+arXiv:2408.00118, 2024.
+ [16] 
+ A. Young, B. Chen, C. Li, et al. Yi: Open foundation models by
+01.AI. arXiv:2403.04652, 2024.
+ [17] 
+ M. Bellagente, J. Tow, D. Mahan, D. Phung,
+M. Zhuravinskyi, R. Adithyan, J. Baicoianu, B. Brooks, N. Cooper, A. Datta,
+M. Lee, E. Mostaque, M. Pieler, N. Pinnaparju, P. Rocha, H. Saini, H. Teufel,
+N. Zanichelli, C. Riquelme. Stable LM 2 1.6B technical report.
+arXiv:2402.17834, 2024.
+ [18] 
+ A. Lozhkov, R. Li, L. Ben Allal, et al. StarCoder 2 and
+The Stack v2: The next generation. arXiv:2402.19173, 2024.
+ [19] 
+ DeepSeek-AI (X. Bi, D. Chen, G. Chen, et al.). DeepSeek
+LLM: Scaling open-source language models with longtermism.
+arXiv:2401.02954, 2024.
+ [20] 
+ Mistral AI. Mistral NeMo, 2024.
+ https://mistral.ai/news/mistral-nemo 
+ [21] 
+ S. Merity, C. Xiong, J. Bradbury, R. Socher. Pointer
+sentinel mixture models. arXiv:1609.07843, 2016.
+ [22] 
+ J. W. Rae, A. Potapenko, S. M. Jayakumar, T. P. Lillicrap.
+Compressive transformers for long-range sequence modelling.
+arXiv:1911.05507, 2019.
+ [23] 
+ Glaive AI. glaive-function-calling-v2, 2023.
+ https://huggingface.co/datasets/glaiveai/glaive-function-calling-v2 
+ [24] 
+ CodeParrot. codeparrot-clean, 2022.
+ https://huggingface.co/datasets/codeparrot/codeparrot-clean 
+ [25] 
+ Wikimedia Foundation. Wikipedia (Chinese) dump, 2023.
+ https://huggingface.co/datasets/wikimedia/wikipedia 
+ [26] 
+ OpenThoughts-114k reasoning traces, 2025.
+ https://huggingface.co/datasets/open-thoughts/OpenThoughts-114k 
+ Appendix A Checkpoints 
+ The eleven checkpoints admitted to the grid, with layer count L L , KV heads
+ H kv H_{\mathrm{kv}} , head dimension d h d_{h} , and the V0 exactness gate result
+(max | Δ ​ PPL | |\Delta\mathrm{PPL}| against the unmodified reference forward; bar is 0.1 % 0.1\% ).
+The five marked ⋆ \star received the full policy runs behind
+Fig.  1 and Table  1 . 
+ Checkpoint 
+ Ref. 
+ L L 
+ H kv H_{\mathrm{kv}} 
+ d h d_{h} 
+ V0 max | Δ ​ PPL | |\Delta\mathrm{PPL}| 
+ Llama-3.2-1B-Instruct ⋆ \star 
+ [ 12 ] 
+ 16 
+ 8 
+ 64 
+ 0.0000 % 0.0000\% 
+ StableLM-2-1.6B-Chat 
+ [ 17 ] 
+ 24 
+ 32 
+ 64 
+ 0.0000 % 0.0000\% 
+ Gemma-2-2B-it ⋆ \star 
+ [ 15 ] 
+ 26 
+ 4 
+ 256 
+ 0.0368 % 0.0368\% 
+ Qwen2.5-0.5B-Instruct 
+ [ 13 ] 
+ 24 
+ 2 
+ 64 
+ 0.0000 % 0.0000\% 
+ Qwen2.5-1.5B-Instruct 
+ [ 13 ] 
+ 28 
+ 2 
+ 128 
+ 0.0000 % 0.0000\% 
+ Qwen2.5-3B-Instruct ⋆ \star 
+ [ 13 ] 
+ 36 
+ 2 
+ 128 
+ 0.0000 % 0.0000\% 
+ Qwen3-4B 
+ [ 14 ] 
+ 36 
+ 8 
+ 128 
+ 0.0000 % 0.0000\% 
+ Yi-1.5-6B-Chat 
+ [ 16 ] 
+ 32 
+ 4 
+ 128 
+ 0.0000 % 0.0000\% 
+ StarCoder2-7B (base) 
+ [ 18 ] 
+ 32 
+ 4 
+ 128 
+ 0.0000 % 0.0000\% 
+ Llama-3.1-8B-Instruct ⋆ \star 
+ [ 12 ] 
+ 32 
+ 8 
+ 128 
+ 0.0000 % 0.0000\% 
+ Mistral-Nemo-Instruct-2407 ⋆ \star 
+ [ 20 ] 
+ 40 
+ 8 
+ 128 
+ 0.0000 % 0.0000\% 
+ DeepSeek-LLM-7B-Chat [ 19 ] is not one of the eleven. It
+was added later for the non-Qwen fragility screen of § 4 ,
+passed the same gate at 0.0000 % 0.0000\% , and reads 2.9 2.9 – 5.4 % 5.4\% across four
+corpora, i.e. robust. Two further candidates (OLMo-2-7B, Falcon3-7B) failed
+the exactness gate and were dropped without any compressed result being
+reported. We also implemented cosine-gated token fusion with its own merge
+probe and removed it before the final system: measured against an identical
+scorer and gate, it bought + 0.001 × +0.001\times compression for 3 3 – 6 × 6\times the
+wall time. Eight model/context configurations exceeded the card’s memory at
+prefill; each was re-measured once under a preflight guard and recorded as
+ not measurable on 12 GB rather than reported with a spill caveat.
+Corpora are WikiText-2 [ 21 ] , Glaive function-calling
+traces [ 23 ] , CodeParrot [ 24 ] , Chinese Wikipedia
+ [ 25 ] , and OpenThoughts reasoning traces [ 26 ] ;
+PG-19 [ 22 ] is used only for the 16K probe-truncation runs. 
+ Appendix B Readings and baseline difficulty 
+ Both halves of the dissociation argued in § 3 , on one page.
+The upper block is the mean canary reading (% Δ ​ PPL \Delta\mathrm{PPL} , 4K, 3 seeds) plotted
+as ranks in Fig.  1 ; the lower block is uncompressed
+perplexity over the same slices, the difficulty control. Range is in
+percentage points; a ratio is undefined where readings straddle zero. Ranges
+and ratios quoted in the text are computed from unrounded values, so they need
+not reproduce exactly from the rounded entries here. The rank correlation
+ ρ \rho between a model’s baseline perplexity and its reading is reported for
+completeness; with n = 5 n{=}5 corpora none of these values is individually
+distinguishable from zero, and no claim rests on them. 
+ Corpus 
+ Llama-1B 
+ Gemma-2B 
+ Qwen2.5-3B 
+ Llama-8B 
+ Nemo-12B 
+ Canary reading (% Δ ​ PPL \Delta\mathrm{PPL} ), uniform INT4 probe 
+ tool calls 
+ 5.7 
+ 0.7 
+ 1303.2 
+ 0.7 
+ − 0.4 -0.4 
+ reasoning 
+ 7.2 
+ 1.1 
+ 730.3 
+ 1.7 
+ 1.0 
+ WikiText-2 
+ 9.5 
+ 0.5 
+ 1253.4 
+ 3.0 
+ 1.1 
+ code 
+ 11.1 
+ 1.3 
+ 499.6 
+ 3.7 
+ 1.0 
+ multilingual 
+ 13.7 
+ 1.8 
+ 845.5 
+ 4.5 
+ 1.3 
+ range 
+ 7.9 pp 
+ 1.3 pp 
+ 803.6 pp 
+ 3.8 pp 
+ 1.7 pp 
+ Uncompressed perplexity (difficulty control) 
+ tool calls 
+ 2.68 
+ 2.47 
+ 3.16 
+ 2.43 
+ 2.18 
+ reasoning 
+ 4.45 
+ 3.89 
+ 3.26 
+ 3.36 
+ 3.04 
+ WikiText-2 
+ 11.60 
+ 31.40 
+ 7.44 
+ 6.99 
+ 19.70 
+ code 
+ 3.76 
+ 2.72 
+ 2.44 
+ 2.72 
+ 2.39 
+ multilingual 
+ 22.27 
+ 24.70 
+ 11.17 
+ 10.00 
+ 7.10 
+ ρ \rho (baseline, reading) 
+ + 0.70 +0.70 
+ − 0.10 -0.10 
+ + 0.30 +0.30 
+ + 0.70 +0.70 
+ + 0.85 +0.85 
+ Calibration ratio and fit by model. 
+ Per-model κ \kappa (full INT4
+policy, 4K, 15 cells each) and within-model R 2 R^{2} of realized damage on reading;
+pooled R 2 R^{2} is 0.61 0.61 ( 0.84 0.84 without Qwen). 
+ Llama-1B 
+ Gemma-2B 
+ Qwen2.5-3B 
+ Llama-8B 
+ Nemo-12B 
+ κ \kappa 
+ 4.09 4.09 
+ 3.70 3.70 
+ 13.0 13.0 
+ 3.13 3.13 
+ 2.93 2.93 
+ within-model R 2 R^{2} 
+ 0.66 0.66 
+ 0.27 0.27 
+ 0.20 0.20 
+ 0.61 0.61 
+ 0.20 0.20 
+ Appendix C Robustness checks 
+ All are assembled from outcomes already measured: every one of the 75 cells has
+a measured rung-0 outcome and a measured INT8-floor outcome, so a decision is
+scored by what it produced. No new run was made. 
+ Leave-one-model-out κ \kappa . 
+ The 95 % 95\% lower bound of the
+through-origin fit is recomputed without the held-out model and applied to its
+cells. With Qwen2.5-3B in the training set the bound is 6.4 6.4 – 6.5 6.5 for the four
+other folds (the Qwen fold, trained without it, gives 3.6 3.6 ); with Qwen never in
+the training set it is 2.8 2.8 – 3.7 3.7 . Cells within budget out of 75, and mean
+compression: 
+ q q 
+ 0.5 % 0.5\% 
+ 1.2 % 1.2\% 
+ 3.0 % 3.0\% 
+ Deployed κ = 2.684 \kappa{=}2.684 
+ 68 / 1.90 × 1.90\times 
+ 74 / 1.94 × 1.94\times 
+ 75 / 1.98 × 1.98\times 
+ Leave-one-model-out, Qwen in fit 
+ 61 / 1.94 × 1.94\times 
+ 67 / 1.98 × 1.98\times 
+ 71 / 2.01 × 2.01\times 
+ Leave-one-model-out, Qwen never in fit 
+ 65 / 1.92 × 1.92\times 
+ 72 / 1.95 × 1.95\times 
+ 75 / 1.98 × 1.98\times 
+ Static baselines. 
+ A static policy picks rung 0 or the INT8 floor
+without a probe. Per model : rung 0 only if it met the budget on every cell
+of the other four corpora. Per model and corpus : only if it met the budget
+on every cell of the other two seeds. The hindsight rows choose the best static
+policy on the same cells, an upper bound for any such rule. 
+ Cells within budget / compression 
+ q = 0.5 % q{=}0.5\% 
+ q = 1.2 % q{=}1.2\% 
+ q = 3.0 % q{=}3.0\% 
+ Calibrated gate 
+ 68 / 1.90 × 1.90\times 
+ 74 / 1.94 × 1.94\times 
+ 75 / 1.98 × 1.98\times 
+ Fixed fuse 
+ 39 / 2.01 × 2.01\times 
+ 57 / 2.01 × 2.01\times 
+ 71 / 2.01 × 2.01\times 
+ Static per model (leave-one-corpus-out) 
+ 75 / 1.80 × 1.80\times 
+ 75 / 1.91 × 1.91\times 
+ 75 / 1.96 × 1.96\times 
+ Static per model and corpus (leave-one-seed-out) 
+ 69 / 1.86 × 1.86\times 
+ 73 / 1.94 × 1.94\times 
+ 75 / 1.99 × 1.99\times 
+ Static per model, hindsight 
+ 75 / 1.80 × 1.80\times 
+ 75 / 1.91 × 1.91\times 
+ 75 / 1.96 × 1.96\times 
+ Static per model and corpus, hindsight 
+ 75 / 1.83 × 1.83\times 
+ 75 / 1.93 × 1.93\times 
+ 75 / 1.99 × 1.99\times 
+ A per-model policy chosen on the other corpora matches the gate here,
+so this grid shows no adherence advantage for per-input verification. 
+ Tool-call ordering without Qwen2.5-3B. 
+ By reading, tool calls rank
+ 1 1 , 1 1 , 1 1 and 2 2 of 5 5 for Llama-3.2-1B, Llama-3.1-8B, Nemo-12B and
+Gemma-2-2B, and are the easiest corpus by baseline perplexity for all four. Only
+Qwen2.5-3B ranks them last by reading (rank 5 5 , difficulty rank 2 2 ). The
+inversion therefore rests on one model; Gemma-2-2B’s rank correlation between
+baseline and reading is − 0.10 -0.10 . 
+ Intervals. 
+ Cluster bootstrap ( 10,000 10{,}000 resamples) over the 25
+model × \times corpus clusters, since the three seeds of a cell are not
+independent. Adherence, with the calibrated-minus-fuse difference in points.
+The interval at q = 3.0 % q{=}3.0\% is degenerate for the gate because it has no
+violations to resample. 
+ q q 
+ Gate 
+ Fuse 
+ Difference 
+ 0.5 % 0.5\% 
+ 90.7 90.7 [ 84.0 84.0 , 97.3 97.3 ] 
+ 52.0 52.0 [ 36.0 36.0 , 68.0 68.0 ] 
+ + 38.7 +38.7 [ + 21.3 +21.3 , + 56.0 +56.0 ] 
+ 1.2 % 1.2\% 
+ 98.7 98.7 [ 96.0 96.0 , 100 100 ] 
+ 76.0 76.0 [ 60.0 60.0 , 89.3 89.3 ] 
+ + 22.7 +22.7 [ + 9.3 +9.3 , + 38.7 +38.7 ] 
+ 3.0 % 3.0\% 
+ 100 100 [ 100 100 , 100 100 ] 
+ 94.7 94.7 [ 86.7 86.7 , 100 100 ] 
+ + 5.3 +5.3 [ 0.0 0.0 , + 13.3 +13.3 ] 
+ Appendix D Probe truncation details 
+ The 4K grid is 36 cells: Gemma-2-2B, Qwen2.5-3B, Llama-3.1-8B and Nemo-12B
+ × \times tool calls, code and WikiText-2 × \times 3 seeds. At q = 1.2 % q{=}1.2\% a
+ 512 512 -token probe costs 15 % 15\% of the full probe and reproduces the
+full-context decision on 31 / 36 31/36 cells, with 2 2 of the 5 5 disagreements
+permissive; 1024 1024 tokens give 35 / 36 35/36 with one permissive, and 2048 2048 reproduce
+all 36 36 with none. The probe needs a roughly fixed token count rather than a
+fixed fraction: 2048 2048 tokens are half of a 4K prefill but an eighth of a 16K
+one, so relative cost falls as context grows. The 16K grid has 10 of a possible
+12 cells (Llama-3.2-1B and Gemma-2-2B × \times tool calls and WikiText-2 × \times 
+3 seeds; two Gemma tool-call runs exceeded the card and are excluded rather than
+reported), and 2048 2048 tokens reproduce only 9 / 10 9/10 decisions. Decision
+agreement, not correlation, is the operational quantity: pooled r = 0.95 r{=}0.95 is
+inflated by one model orders of magnitude above the rest. 
+ Appendix E Reproducibility 
+ Every number here was produced by an instrumented harness that writes one CSV
+row per measured cell, and every derived quantity is recomputed by a script
+rather than transcribed — an earlier draft carried figures that went stale
+when the deployed κ \kappa changed, having been copied once and never
+regenerated. 
+ The harness, the experiment scripts and the complete per-cell logs are
+available from the authors on request. 
+ Result 
+ Script ( .py elided) 
+ Log ( results/ ) 
+ Fig.  1 , App.  B readings 
+ exp_budget_adherence --arm forcerung 
+ exp_forcerung.csv 
+ Table  1 fuse arm 
+ exp_budget_adherence --arm fuse 
+ exp_budget_fuse_arm.csv 
+ Table  1 ladder arm 
+ exp_budget_adherence --arm controller 
+ exp_budget_adherence.csv 
+ Table  1 INT8 floor 
+ ’’ --arm forcerung --force-rung 2 
+ exp_forcerung_int8.csv 
+ Calibrated arm, oracle sweep 
+ analyze_arms 
+ (derived) 
+ κ \kappa fit, CI, per-model values 
+ t1_kappa_calibration 
+ t1_calibration.json 
+ Probe truncation 
+ exp_probe_truncation 
+ exp_probe_truncation.csv 
+ Truncation agreement and cost 
+ analyze_probe_truncation 
+ (derived) 
+ Early-exit brackets 
+ exp_probe_sampling 
+ exp_brackets_corpora.csv 
+ Bracket generalisation (LOCO) 
+ analyze_bracket_generalization 
+ (derived) 
+ Timed sequential probe 
+ exp_sequential_probe 
+ exp_sequential_probe.csv 
+ Outlier injection 
+ exp_injection_dose 
+ exp_injection_dose.csv 
+ Sub-8-bit gating 
+ exp_sub8bit 
+ exp_sub8bit.csv 
+ Behavioural divergence, JSON 
+ exp_metric_disagreement 
+ exp_metric_disagreement.csv 
+ Probe stability 
+ exp_probe_stability 
+ exp_probe_stability.csv 
+ Non-Qwen fragility screen 
+ exp_fragile_screen 
+ exp_fragile_screen.csv 
+ V0 gates and breadth 
+ phase_runner 
+ validation.csv , t8_breadth.csv 
+ Not measurable on 12 GB 
+ exp_spill_remediation 
+ exp_spill_remediation.csv 
+ Robustness checks (App.  C ) 
+ analyze_camera_ready 
+ camera_ready_analyses.json 
+ Cosine-gated fusion (removed) 
+ exp_fusion_decision 
+ exp_fusion_decision.csv 
+ Two files no reported number depends on also ship, so that the corrections
+described here are checkable: the adherence sweep under the earlier
+ κ = 2.948 \kappa{=}2.948 estimate, and a quarantined first injection run whose baseline
+never entered the patched path and whose reconstruction hook fired before
+rotary, so it measured nothing. 
+ Appendix F Use of large language models 
+ An LLM was used substantially throughout: as an editorial critic (finding
+internal inconsistencies, stale numbers and overclaims), to draft and revise
+prose, and to write the experiment and analysis scripts under the authors’
+direction. It proposed analyses that changed the conclusions — the arm
+decomposition in Table  1 and the hindsight-oracle sweep among
+them — and surfaced related work for verification. Measurements come from the
+harness of App.  E and are traceable to its logs; the authors set
+the experimental design, verified every reported number against those logs,
+made the framing and claim decisions, and take full responsibility for all
+content, including any errors. 
+ Experimental support, please
+ view the build logs 
+ for errors. Generated by
+ L
+ A 
+ T
+ E 
+ xml 
+ .
+ Instructions for reporting errors 
+ We are continuing to improve HTML versions of papers, and your feedback helps enhance accessibility and mobile
+ support. To report errors in the HTML that will help us improve conversion and rendering, choose any of the
+ methods listed below: 
+ Click the "Report Issue" ( 
+ ) button, located in the page header. 
+ Tip: You can select the relevant text first, to include it in your report. 
+ Our team has already identified the following issues . We appreciate your time reviewing and reporting rendering errors we
+ may not have found yet. Your efforts will help us improve the HTML versions for all readers, because disability
+ should not be a barrier to accessing research. Thank you for your continued support in championing open access for
+ all. 
+ Have a free development cycle? Help support accessibility at arXiv! Our collaborators at LaTeXML maintain a list of packages that need conversion , and welcome developer contributions . 
+ We gratefully acknowledge support from our major funders ,
+ member institutions , ,
+ and all contributors.
+ About · 
+ Help · 
+ Contact · 
+ Subscribe · 
+ Copyright · 
+ Privacy · 
+ Accessibility · 
+ Operational Status (opens in new tab) 

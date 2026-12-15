@@ -29,10 +29,26 @@ registration it enforces or (b) a measurement.
      (0.00304, applies only within ±1 epoch of the measured prompt set), and the per-depth
      cost cell reconciled against `tools/c2/apu-test-tiers-20261206/NOTES.md`.
 
+  4. THE PROMPT GROUPS     — since W9-C, a cell is scored per *input class* as well as per
+     depth. The groups (`plain_qa`, `tool_call`), their corpora and their budgets are parsed
+     out of `../w9c-canary-l2/L2-PREREG-AMENDMENT-canary.md` §4/§6 (`parse_amendment`) and the
+     (cell × group) matrix is derived from those two registrations (`group_cell_matrix`,
+     printable with `--groups [--markdown]`) — the same "generated, not edited" rule as §1.
+     R3b then decides the cell's verdict from its groups (`compose_cell_verdict`), so an
+     aggregate that passes while the tool-call class fails is not booked as a pass. The reason
+     is measured, not theoretical: arXiv:2612.19731 showed KV-compression harm is
+     input-dependent — the same quantisation that is harmless on a Llama tool-call trace costs
+     Qwen2.5-3B 1303 % of its quality — and Port A puts e4m3 on all 48 visits, so nothing in
+     the aggregate generalises to the traffic the candidate will actually serve.
+
   Usage
     python3 l2battery.py --check-cells | --write-cells | --inventory | --selftest
+    python3 l2battery.py --groups [--markdown]        # the prompt-group registration + matrix
     python3 l2battery.py --cell L2.2 --serve-recipe [--arm A]
     python3 l2battery.py --cell L2.2 --dry-run --from-summary /path/summary.json [--prompts-dir DIR]
+    python3 l2battery.py --cell L2.1 --group tool_call --dry-run    # one registered group alone
+    python3 l2battery.py --cell L2.1 --group tool_call --execute --url http://HOST:PORT --arm B \
+        --tool-call-audit captured_tool_calls.json                   # R5 needs the text, not a sha
     python3 l2battery.py --execute --cell L2.1 --arm A --url http://HOST:PORT [--model ID]
     python3 l2battery.py --execute --cell L2.2 --arm A --ssh user@host --port 8402
     python3 l2battery.py --execute --all --url http://HOST:PORT --arm A   # the whole matrix
@@ -69,6 +85,8 @@ REPO = os.path.abspath(os.path.join(C2, "..", ".."))            # loom-optimized
 INKLING = os.path.join(os.path.dirname(REPO), "inkling")        # sibling repo (the old card)
 REFBASE = os.path.abspath(os.path.join(HERE, ".."))             # refbase-20261215
 DRAFT = os.path.join(REFBASE, "w7c-porta-l12b", "L2-PREREG-DRAFT.md")
+W9C = os.path.join(REFBASE, "w9c-canary-l2")                    # the per-input amendment's dir
+AMENDMENT = os.path.join(W9C, "L2-PREREG-AMENDMENT-canary.md")
 W2D = os.path.join(REFBASE, "w2d-porta-impl")
 RECORDS = os.path.join(HERE, "records")
 EVIDENCE = os.path.join(HERE, "evidence")
@@ -400,6 +418,405 @@ def verify_pin(name: str) -> tuple[str, str]:
     return "verified", "re-hash matches the pin" if want else "no hash pinned"
 
 
+# --------------------------------------------------------- per-input prompt groups (W9-C)
+# The draft scores a cell from one aggregate number per arm. arXiv:2612.19731 ("A Calibrated
+# Canary: Per-Input Verification for Sub-8-Bit KV Compression in On-Device Agents",
+# https://arxiv.org/abs/2612.19731) measured that KV-compression harm is input-dependent —
+# tool-call traces are the safest input for two Llama models and the most damaging for
+# Qwen2.5-3B — so an aggregate can pass while the input class an agent serves fails. W7-C's
+# draft never registered an input dimension; W9-C's amendment does, and the groups are *parsed*
+# here the way the §6 matrix is parsed: a registration is read, never retyped, and its sha is
+# recorded so an edit is a visible diff (--check-cells) instead of a silent change of scope.
+PAPER = {
+    "id": "arXiv:2612.19731",
+    "title": "A Calibrated Canary: Per-Input Verification for Sub-8-Bit KV Compression in "
+             "On-Device Agents",
+    "url": "https://arxiv.org/abs/2612.19731",
+    "html_url": "https://arxiv.org/html/2612.19731v1",
+    "published": "2026-12-12",
+    "fetch_receipt": os.path.join(W9C, "evidence", "paper-arXiv-2612.19731.txt"),
+    "corpora": os.path.join(W9C, "corpora"),
+    "grid": "75 cells = 5 models x 5 corpora x 3 seeds at 4K (Table 1); corpora = WikiText-2, "
+            "Glaive function-calling traces, CodeParrot, Chinese Wikipedia, OpenThoughts "
+            "reasoning traces (App. A)",
+    "finding": "74/75 cells inside a declared 1.2 % budget at 1.94x compression (57/75 for a "
+               "fixed fuse); in-sample — refitting kappa with a model held out gives 67-72/75",
+}
+
+# The shape a tool-call generation must have for the functional check to have something to
+# parse (amendment §6); the registered tool_call corpora hold the full four-trace set.
+TOOLCALL_OK = ('<tool_call>{"name": "get_weather", "arguments": {"city": "Paris"}}'
+               "<|im_end|>")
+
+# Registered replicate counts and budgets became per (cell, group) — amendment §7 R4. The
+# severity order below is the order in which a group verdict is allowed to speak for the cell.
+SEVERITY = {"PASS": 0, "NOT_MEASURABLE": 0, "DIAGNOSTIC_ONLY": 1, "FAIL": 2, "NOT_RUN": 3,
+            "UNINTERPRETABLE": 4, "BLOCKED": 5, "IMPOSSIBLE": 6}
+AMENDMENT_CACHE: dict = {}          # the parsed §4/§6 registration, set by parse_registered_cells
+
+GROUP_RULE_TEXT = (
+    "R3b (L2-PREREG-AMENDMENT-canary.md §7, from arXiv:2612.19731): a registered prompt group "
+    "that fails its budget blocks the cell even when the aggregate passes. A group measured "
+    "UNINTERPRETABLE or BLOCKED demotes the cell instead; a group the registration itself marks "
+    "unmeasurable (no corpus at that depth) is reported as NOT_MEASURABLE and neither passes nor "
+    "blocks, so a PASS is only ever issued over groups that were actually measured.")
+
+# The repo's only registered token count is kl-entropy.txt's 184,000 tokens; its size on disk is
+# 567,210 bytes (hashed this session, PINNED["corpus.kl-entropy.txt"]), so 567210/184000 =
+# 3.082663 bytes per token is a measured pair rather than an invented constant. amendment §8 A-1
+# keeps the missing tokenizer as an open item.
+CHARS_PER_TOKEN = 567210 / 184000
+
+
+def estimate_tokens(n_chars: int) -> int:
+    """Token count of a corpus from its character count, using the measured bytes/token pair."""
+    return int(round(n_chars / CHARS_PER_TOKEN))
+
+
+def _md_rows(text: str, heading_prefix: str) -> list[list[str]]:
+    """The markdown table under `heading_prefix`, as a list of cell-lists (header row first).
+
+    Cells are unwrapped from markdown markup (`` `code` `` spans, `**bold**``) because the
+    registration is written that way and the parsed value is what the code hashes and compares
+    — a sha stored with backticks around it is a sha that never matches.
+    """
+    m = re.search(rf"^{re.escape(heading_prefix)}.*?(?=^## |\Z)", text, re.S | re.M)
+    if not m:
+        raise ValueError(f"no {heading_prefix!r} block in {AMENDMENT}")
+    rows = []
+    for line in m.group(0).splitlines():
+        if not line.strip().startswith("|"):
+            continue
+        rows.append([c.strip().strip("`").strip("*").strip("`") for c in
+                     line.strip().strip("|").split("|")])
+    if len(rows) < 3:
+        raise ValueError(f"{heading_prefix!r} table has no body rows")
+    return rows
+
+
+def corpus_measurement(path: str) -> dict:
+    """How big a corpus is, on the basis the registry uses — and the basis has to be named.
+
+    A `.json` corpus keeps its prompts in a `texts` map, so the registered size is the length of
+    their concatenation (the file is bigger: keys, quotes and braces are not prompt text). A
+    plain `.txt` corpus *is* its text, and the registered figure for `kl-entropy.txt` is the
+    file's byte size — the same number PINNED stores — which is not its decoded character count
+    (567210 bytes vs 565699 chars, because it holds multi-byte characters). Registered sizes
+    and recomputed sizes must share one basis, or every row reads as a mismatch; picking the
+    basis silently is the M1 failure mode in miniature.
+    """
+    raw_bytes = os.path.getsize(path)
+    if os.path.splitext(path)[1].lower() == ".json":
+        text = corpus_text(path)
+        chars = len(text) if text is not None else raw_bytes
+        basis = "concatenated texts of a json corpus"
+    else:
+        chars, basis = raw_bytes, "file size in bytes (a plain corpus file is its own text)"
+    return {"chars": chars, "bytes": raw_bytes, "basis": basis,
+            "est_tokens": estimate_tokens(chars)}
+
+
+def verify_group_corpus(spec: dict) -> dict:
+    """Re-hash one registered corpus and say *how* the value was obtained (the PINNED rule).
+
+    A value verified now says so (`verified`); a value that cannot be checked from here is
+    marked `quoted` instead of being presented as a working fact; a file that moved is
+    `mismatch`, which is the M1 failure mode and must fail the selftest, not be corrected.
+    """
+    raw_path = spec["corpus"]
+    path = raw_path if os.path.isabs(raw_path) else os.path.normpath(os.path.join(REPO, raw_path))
+    if not os.path.isfile(path):
+        return {"status": "quoted", "path": path, "sha256": spec["sha256"],
+                "detail": f"{path} is not readable from here; the sha is taken as registered"}
+    actual = sha256_file(path)
+    m = corpus_measurement(path)
+    chars, est = m["chars"], m["est_tokens"]
+    if actual != spec["sha256"]:
+        return {"status": "mismatch", "path": path, "sha256": actual,
+                "detail": f"disk sha {actual} != registered {spec['sha256']}"}
+    if chars != spec["chars"] or est != spec["est_tokens"]:
+        return {"status": "mismatch", "path": path, "sha256": actual,
+                "detail": f"registered {spec['chars']} chars / {spec['est_tokens']} tokens "
+                          f"recomputed as {chars} chars / {est} tokens on the {m['basis']} "
+                          f"basis"}
+    return {"status": "verified", "path": path, "sha256": actual, "measured": m,
+            "detail": f"re-hash matches the registered sha; {chars} chars ({m['basis']}) "
+                      f"→ {est} estimated tokens, both as registered"}
+
+
+def corpus_text(path: str) -> str | None:
+    """The measured text of a corpus: the concatenation of a JSON corpus's texts, or the file."""
+    raw = open(path, "rb").read()
+    try:
+        doc = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return raw.decode("utf-8", errors="replace")
+    if isinstance(doc, dict) and isinstance(doc.get("texts"), dict):
+        return "".join(v for v in doc["texts"].values() if isinstance(v, str))
+    return raw.decode("utf-8", errors="replace")
+
+
+def render_group_matrix_markdown(tab: dict) -> str:
+    """Render the derived (cell × group) matrix as the markdown table §5 of the amendment holds.
+
+    The section is generated for the same reason `cells.json` is: a matrix that is typed can
+    disagree with the two registrations it is derived from, and the reader cannot tell which one
+    moved. `--groups --markdown` prints exactly this, and the amendment pastes it.
+    """
+    rows = ["| cell | depths | " + " | ".join(sorted(tab.get("prompt_groups") or {})) + " |",
+            "|---" * (2 + len(tab.get("prompt_groups") or {})) + "|"]
+    for cell in tab["cells"]:
+        cells = {e["group"]: e for e in cell.get("groups") or []}
+        out = []
+        for gid in sorted(tab.get("prompt_groups") or {}):
+            e = cells.get(gid, {})
+            if e.get("status") == "run":
+                out.append(f"run ({os.path.basename(str(e.get('corpus', '')))}, "
+                           f"{e.get('corpus_tokens')} tok)")
+            else:
+                out.append("blocked")
+        rows.append(f"| {cell['id']} | {', '.join(str(d) for d in cell['depths'])} | "
+                    + " | ".join(out) + " |")
+    return "\n".join(rows)
+
+
+def parse_amendment(text: str | None = None) -> dict | None:
+    """Parse the W9-C amendment: its §4 corpus registry and its §6 per-group budget table.
+
+    None when the amendment does not exist (the harness still runs on the draft alone).
+    A present-but-unparsable amendment is a hard error, for the same reason the §6 table is:
+    a silently skipped row is how a registered group disappears from a matrix.
+    """
+    if text is None:
+        if not os.path.isfile(AMENDMENT):
+            return None
+        text = open(AMENDMENT).read()
+    out: dict = {"source": os.path.relpath(AMENDMENT, REPO), "sha256": sha256_text(text),
+                 "paper": PAPER["url"], "paper_title": PAPER["title"], "groups": {},
+                 "budgets": {}, "provenance": {}}
+
+    reg = _md_rows(text, "## 4. Registered prompt groups")
+    if reg[0][:2] != ["group", "corpus"]:
+        raise ValueError(f"unexpected §4 header: {reg[0][:2]}")
+    for row in reg[1:]:
+        if all(set(c) <= {"-"} for c in row) or len(row) < 6 or not row[0]:
+            continue
+        gid, corpus, sha, chars, est, source = row[:6]
+        if not re.fullmatch(r"[a-z_]+", gid):
+            raise ValueError(f"bad §4 group id: {row[0]!r}")
+        spec = {"corpus": corpus, "sha256": sha, "chars": int(chars), "est_tokens": int(est),
+                "source": source}
+        spec["verify"] = verify_group_corpus(spec)
+        out["groups"].setdefault(gid, []).append(spec)
+    if sorted(out["groups"]) != ["plain_qa", "tool_call"]:
+        raise ValueError(f"§4 registers {sorted(out['groups'])}; the amendment registers "
+                         f"exactly plain_qa and tool_call")
+
+    bud = _md_rows(text, "## 6. Per-group budgets")
+    if bud[0][:2] != ["group", "metric"]:
+        raise ValueError(f"unexpected §6 header: {bud[0][:2]}")
+    for row in bud[1:]:
+        if all(set(c) <= {"-"} for c in row) or len(row) < 4 or not row[0]:
+            continue
+        out["budgets"].setdefault(row[0], []).append(
+            {"metric": row[1], "budget": row[2], "source": row[3]})
+    for gid in out["groups"]:
+        if not out["budgets"].get(gid):
+            raise ValueError(f"group {gid} is registered in §4 but has no budget in §6")
+    out["provenance"] = {k: v for k, v in PAPER.items()}
+    return out
+
+
+def _pick_corpus(specs: list[dict], depth: int) -> dict | None:
+    """The registered corpus of a group that can actually fill `depth` tokens, or None."""
+    usable = [s for s in specs if s["verify"]["status"] in ("verified", "quoted")
+              and s["est_tokens"] >= depth]
+    return max(usable, key=lambda s: s["est_tokens"]) if usable else None
+
+
+def group_cell_matrix(cells: list[dict], amendment: dict) -> dict[str, list[dict]]:
+    """Derive every (cell, group) status from the two registrations — nothing is hand-typed.
+
+    A group is `run` on a cell when one of its registered corpora can fill the cell's shallowest
+    depth (a prompt shorter than the depth cannot fill the window, so the cell is not measured on
+    that group rather than being measured on a lie); otherwise it is `blocked` with the reason
+    and the amendment open item that names it.
+    """
+    matrix: dict[str, list[dict]] = {}
+    for cell in cells:
+        depth = min(cell["depths"])
+        entries = []
+        for gid in sorted(amendment["groups"]):
+            spec = _pick_corpus(amendment["groups"][gid], depth)
+            if spec:
+                entries.append({"group": gid, "status": "run", "corpus": spec["corpus"],
+                                "corpus_sha256": spec["sha256"],
+                                "corpus_verify": spec["verify"]["status"],
+                                "corpus_tokens": spec["est_tokens"],
+                                "reason": f"{spec['corpus']} ({spec['est_tokens']} tokens) "
+                                          f"fills depth {depth}"})
+            else:
+                longest = max(s["est_tokens"] for s in amendment["groups"][gid])
+                entries.append({"group": gid, "status": "blocked",
+                                "corpus": amendment["groups"][gid][0]["corpus"],
+                                "corpus_sha256": amendment["groups"][gid][0]["sha256"],
+                                "corpus_verify": amendment["groups"][gid][0]["verify"]["status"],
+                                "corpus_tokens": longest,
+                                "reason": f"CORPUS_BLOCKED: the {gid} corpora hold at most "
+                                          f"{longest} tokens and the cell registers depth "
+                                          f"{depth}; a prompt shorter than the depth cannot fill "
+                                          f"the window (amendment §8 A-2)"})
+        matrix[cell["id"]] = entries
+    return matrix
+
+
+def cell_for_group(cell: dict, group: str) -> dict:
+    """The same cell, scoped to one registered group (the unit the amendment scores)."""
+    entry = next((e for e in (cell.get("groups") or []) if e["group"] == group), None)
+    if entry is None:
+        raise ValueError(f"{cell['id']} does not register group {group!r}")
+    sub = dict(cell)
+    sub["id"] = f"{cell['id']}#{group}"
+    sub["groups"] = []                      # the scoped cell has no further dimensions
+    sub["parent_cell"] = cell["id"]
+    sub["group"] = group
+    sub["group_entry"] = entry
+    sub["functional"] = "tool_call_json" if any(
+        b["metric"] == "tool_call_json_validity"
+        for b in (AMENDMENT_CACHE.get("budgets") or {}).get(group, [])) else None
+    return sub
+
+
+def _first_json_object(text: str) -> str | None:
+    """The first balanced `{...}` object in `text` (string- and escape-aware), else None."""
+    start = text.find("{")
+    if start < 0:
+        return None
+    depth, in_str, esc = 0, False, False
+    for i in range(start, len(text)):
+        ch = text[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start:i + 1]
+    return None            # an unclosed object is exactly the truncated-call failure mode
+
+
+def tool_call_functional(results: list[dict]) -> dict:
+    """The tool-call group's functional check, and the rule that stops it flattering itself.
+
+    A KL number says nothing about whether the agent output is still a usable object, and the
+    paper's own attempt is the cautionary tale: "JSON validity applies to the 15 tool-call cells,
+    and in all 15 the uncompressed continuation was already invalid at 48 greedy tokens, so
+    nothing remained for compression to break — zero breakage here is vacuous, not
+    reassuring" (arXiv:2612.19731 §4). So a reference arm that produces no parseable call makes
+    the check `vacuous`, which is reported instead of being booked as a pass.
+    """
+    per_arm: dict[str, dict] = {}
+    for r in results:
+        arm = r.get("arm") or "unassigned"
+        slot = per_arm.setdefault(arm, {"n_gen": 0, "n_parseable": 0, "n_empty": 0,
+                                        "n_without_body": 0, "examples": []})
+        text = r.get("text")
+        if text is None:
+            slot["n_without_body"] += 1        # a sha-only record cannot be parsed (F3 family)
+            continue
+        slot["n_gen"] += 1
+        if text == "":
+            slot["n_empty"] += 1
+            continue
+        obj = _first_json_object(text)
+        if obj is None:
+            continue
+        try:
+            json.loads(obj)
+        except json.JSONDecodeError:
+            continue
+        slot["n_parseable"] += 1
+        if len(slot["examples"]) < 3:
+            slot["examples"].append(obj[:120])
+    out = {"metric": "tool_call_json_validity",
+           "rule": "the tool-call group is scored on whether its generations still contain a "
+                   "complete parseable tool call, not only on KL (amendment §6, R5). A reference "
+                   "arm with zero parseable calls makes the check vacuous, never passing.",
+           "arms": {}}
+    for arm, slot in sorted(per_arm.items()):
+        out["arms"][arm] = {**slot,
+                            "parse_rate": (None if slot["n_gen"] == 0
+                                           else round(slot["n_parseable"] / slot["n_gen"], 6))}
+    ref = out["arms"].get("B")
+    if ref is None:
+        out["reference_arm"], out["vacuous"] = "B", None
+        out["detail"] = ("the reference arm (B) has no scored generation for this group, so the "
+                         "functional check cannot be performed yet")
+    elif ref["n_gen"] == 0:
+        out["reference_arm"], out["vacuous"] = "B", None
+        out["detail"] = (f"arm B has {ref['n_without_body']} sha-only records and no body to "
+                         f"parse; the check needs generation text")
+    else:
+        out["reference_arm"] = "B"
+        out["vacuous"] = ref["n_parseable"] == 0
+        out["detail"] = ("arm B produced no parseable tool call: the check is vacuous (the "
+                         "paper's 15/15 already-invalid-uncompressed receipt) and cannot credit "
+                         "the candidate" if out["vacuous"] else
+                         f"arm B parses {ref['n_parseable']}/{ref['n_gen']} "
+                         f"{ref['parse_rate']:.0%}")
+    return out
+
+
+def load_tool_call_audit(path: str) -> list[dict]:
+    """Read a captured tool-call generation set as observation records.
+
+    Accepted shapes — both are keyed by what the amendment scores (group, arm, text):
+      `{"arms": {"A": [text…], "B": [text…]}, "group": "tool_call"}`
+      `{"groups": {"tool_call": {"A": [text…], "B": [text…]}, "plain_qa": {…}}}`
+
+    Executed generations keep only a sha in the observation record, so a lane that captured the
+    bodies elsewhere passes them here; without this the functional check could never be run on a
+    real measurement (and the amendment would be a document, not a gate).
+    """
+    doc = json.load(open(path))
+    if not isinstance(doc, dict):
+        raise ValueError(f"{path}: expected an object, got {type(doc).__name__}")
+    if isinstance(doc.get("groups"), dict):
+        items: list[tuple] = list(doc["groups"].items())
+    elif isinstance(doc.get("arms"), dict):
+        items = [(doc.get("group"), doc["arms"])]
+    elif set(doc) <= {"A", "B", "group"}:
+        items = [(doc.get("group"), {k: v for k, v in doc.items() if k != "group"})]
+    else:
+        raise ValueError(f"{path}: neither {{'arms': {{A, B}}}} nor {{'groups': {{gid: {{A, " \
+                         f"B}}}}}}")
+    out: list[dict] = []
+    for gid, payload in items:
+        if not isinstance(payload, dict):
+            continue
+        for arm, texts in payload.items():
+            if arm not in ("A", "B") or not isinstance(texts, list):
+                continue
+            for i, text in enumerate(texts):
+                if not isinstance(text, str):
+                    continue
+                out.append({"group": gid, "arm": arm, "session": f"audit-{arm}-{i}",
+                            "text": text, "text_sha8": sha8(text), "text_len": len(text),
+                            "empty": text == "", "n_returned": 1, "requested_n": 1,
+                            "source": os.path.relpath(path, REPO) if not os.path.isabs(path)
+                            else path})
+    return out
+
+
 def _extract_function(path: str, fname: str) -> str:
     """Pull one top-level `def fname(...)` out of a script and return its source.
 
@@ -474,6 +891,10 @@ def parse_registered_cells(draft_text: str | None = None) -> dict:
     The row grammar is `| L2.n | depths | regime | instrument | n replicates | cost |`.
     Anything unexpected raises: a registration whose table cannot be parsed is a hard error,
     because a silently-skipped row is how a cell disappears from a matrix.
+
+    Since the W9-C amendment every cell also carries `groups`: the per-input dimension is
+    *derived* from `parse_amendment()` (§4 corpora + §6 budgets) by `group_cell_matrix`, never
+    typed into the row, so the two registrations cannot disagree by accident.
     """
     if draft_text is None:
         with open(DRAFT) as f:
@@ -534,8 +955,25 @@ def parse_registered_cells(draft_text: str | None = None) -> dict:
         })
     if len(cells) < 6:
         raise ValueError(f"§6 yielded {len(cells)} cells, expected 6")
-    return {"source": os.path.relpath(DRAFT, REPO), "draft_sha256": sha256_text(draft_text),
-            "parsed_by": "l2battery.py:parse_registered_cells", "cells": cells}
+    global AMENDMENT_CACHE
+    amendment = parse_amendment()
+    AMENDMENT_CACHE = amendment or {}
+    matrix = group_cell_matrix(cells, amendment) if amendment else {}
+    for cell in cells:
+        cell["groups"] = matrix.get(cell["id"], [])
+    out = {"source": os.path.relpath(DRAFT, REPO), "draft_sha256": sha256_text(draft_text),
+           "parsed_by": "l2battery.py:parse_registered_cells", "cells": cells}
+    if amendment:
+        out["amendment"] = {"source": amendment["source"], "sha256": amendment["sha256"],
+                            "status": "parsed", "paper": amendment["paper"]}
+        out["amendment_sha256"] = amendment["sha256"]
+        out["prompt_groups"] = amendment["groups"]
+        out["group_budgets"] = amendment["budgets"]
+        out["group_matrix"] = matrix
+    else:
+        out["amendment"] = {"source": os.path.relpath(AMENDMENT, REPO), "status": "missing"}
+        out["amendment_sha256"] = None
+    return out
 
 
 def registered_cells(cache: bool = True) -> dict:
@@ -566,7 +1004,9 @@ def check_cells() -> int:
         print(f"cells.json missing — run --write-cells", file=sys.stderr)
         return 2
     old = json.load(open(path))
-    drift = [k for k in ("cells", "draft_sha256") if old.get(k) != current.get(k)]
+    drift = [k for k in ("cells", "draft_sha256", "amendment", "amendment_sha256",
+                         "prompt_groups", "group_budgets", "group_matrix")
+             if old.get(k) != current.get(k)]
     if not drift:
         print(f"cells.json matches {current['source']} (sha {current['draft_sha256'][:12]}…)")
         return 0
@@ -608,18 +1048,30 @@ def cost_model(depth: int, max_new_tokens: int, tier: str = "f16") -> dict:
 
 
 def cell_cost(cell: dict, tier: str = "f16", max_new: int = DEFAULT_MAX_NEW) -> dict:
-    """What a cell costs: measured model vs the draft's own budget column."""
+    """What a cell costs: measured model vs the draft's own budget column.
+
+    After the W9-C amendment the registered replicate count is per (cell, group) (R4), so the
+    cell's true cost is its per-group cost times the number of groups it can actually run — one
+    number the draft's budget column never had to state, because the draft had no groups.
+    """
     per_rep = sum(cost_model(d, max_new, tier)["seconds"] for d in cell["depths"])
     arms = max(len(cell["reps"]) or 1, 1)
     total = per_rep * max(max(cell["reps"].values()) if cell["reps"] else 1, 1)
+    groups_run = len([g for g in (cell.get("groups") or []) if g.get("status") == "run"]) or 1
+    all_groups = total * groups_run
     return {"per_replicate_seconds": round(per_rep, 2),
             "total_seconds": round(total, 2),
             "total_minutes": round(total / 60, 2),
+            "groups_run": groups_run,
+            "total_seconds_all_groups": round(all_groups, 2),
+            "total_minutes_all_groups": round(all_groups / 60, 2),
             "registered_cost_min": cell.get("registered_cost_min"),
             "registered_cost_text": cell.get("cost_text"),
             "detail": [cost_model(d, max_new, tier) for d in cell["depths"]],
             "note": ("the draft budgets ~10 card-min per arm pair at 184k; the measured model "
-                     "says otherwise for the deep cells, and both numbers are printed")}
+                     "says otherwise for the deep cells, and both numbers are printed. Since "
+                     "W9-C the per-group total is multiplied by the groups the cell runs "
+                     "(amendment §7 R4), which the draft's column never covered")}
 
 
 # -------------------------------------------------------------------- the archive
@@ -921,6 +1373,16 @@ def log_softmax(x: np.ndarray) -> np.ndarray:
     return s - np.log(np.exp(s).sum(axis=-1, keepdims=True))
 
 
+def synth_logits(scale: float, rows: int, vocab: int = 64, seed: int = 7) -> np.ndarray:
+    """A deterministic logits matrix, for the checks that need a pair rather than a file.
+
+    `kl_stats` is a pure function of two matrices, so a scaled pair stands in for a capture
+    exactly the way the `log_softmax matches the reference formula` check does: every
+    expectation below is computed from the same arrays it is asserted against.
+    """
+    return np.random.default_rng(seed).normal(size=(rows, vocab)) * float(scale)
+
+
 def kl_stats(ref: np.ndarray, cand: np.ndarray) -> dict:
     """kl-stats.py's full output plus the four columns the draft §5 adds.
 
@@ -958,6 +1420,30 @@ def kl_stats(ref: np.ndarray, cand: np.ndarray) -> dict:
         "logits_nonfinite_ref": int(np.count_nonzero(~np.isfinite(ref))),   # W8-C
         "logits_nonfinite_cand": int(np.count_nonzero(~np.isfinite(cand))),  # W8-C
     }
+
+
+def describe_logit_source(value) -> object:
+    """A JSON-safe description of one logits source: a path stays a path, an array becomes its
+    shape (a record must serialise, and an in-memory array has no sha to print)."""
+    if isinstance(value, np.ndarray):
+        return {"in_memory_array": True, "shape": list(value.shape),
+                "rows": value.shape[0], "vocab": value.shape[1] if value.ndim > 1 else None}
+    return value
+
+
+def kl_pair(logits) -> "tuple[np.ndarray, np.ndarray] | None":
+    """The (reference, candidate) pair a logits argument carries.
+
+    Accepts paths to capture artifacts (.npz/.json/.json.gz) and in-memory arrays, so the
+    selftest and a captured run go through the same code path — a formula only tested on
+    strings is a formula only tested on strings.
+    """
+    if not isinstance(logits, dict) or "ref" not in logits or "cand" not in logits:
+        return None
+    ref = logits["ref"] if isinstance(logits["ref"], np.ndarray) else load_logits(logits["ref"])
+    cand = (logits["cand"] if isinstance(logits["cand"], np.ndarray)
+            else load_logits(logits["cand"]))
+    return None if ref is None or cand is None else (ref, cand)
 
 
 def load_logits(path: str) -> np.ndarray | None:
@@ -1185,19 +1671,156 @@ def c3_fingerprint(results: list[dict]) -> dict:
             "observed_sessions": len(got)}
 
 
+def group_of(result: dict) -> str | None:
+    """The prompt group an observation belongs to (amendment §7 R1: an unlabelled result is
+    never pooled into a registered cell). Falls back to the source path, which is how a file
+    named `depth-102-tool_call.json` labels itself."""
+    g = result.get("group")
+    if isinstance(g, str) and g:
+        return g
+    src = str(result.get("source") or "")
+    for gid in sorted((AMENDMENT_CACHE.get("groups") or {}) or ["plain_qa", "tool_call"]):
+        if gid in src:
+            return gid
+    return None
+
+
+def group_logit_set(logits: dict | None, group: str) -> dict | None:
+    """A group's own captured logits: `--logits-ref/--logits-cand` carry the aggregate, and a
+    grouped cell may also carry `{"by_group": {gid: {ref, cand}}}`."""
+    if not isinstance(logits, dict) or not logits:
+        return None
+    by = logits.get("by_group")
+    if isinstance(by, dict) and group in by:
+        return by[group]
+    # a bare {ref, cand} pair is what `--group X` was handed for X: the capture *is* the group's
+    return {"ref": logits["ref"], "cand": logits["cand"]} if "ref" in logits else None
+
+
+def group_prompt_set(prompts: dict | None, sub: dict) -> dict | None:
+    """The group's prompt-set record — from `resolve_prompts`' by_group, else from §4 itself."""
+    if prompts and isinstance(prompts.get("by_group"), dict):
+        return prompts["by_group"].get(sub["group"])
+    entry = sub.get("group_entry") or {}
+    if entry.get("status") != "run":
+        return {"cell": sub["id"], "status": entry.get("status", "UNREGISTERED"), "files": [],
+                "prompt_set_sha256": None, "n_texts": 0}
+    if entry.get("corpus_verify") != "verified":
+        return {"cell": sub["id"], "status": f"PROMPT_SET_UNREADABLE: {entry.get('corpus')}",
+                "files": [], "prompt_set_sha256": entry.get("corpus_sha256"), "n_texts": 0,
+                "source": entry.get("corpus")}
+    return {"cell": sub["id"], "status": "READY", "files": [],
+            "prompt_set_sha256": entry.get("corpus_sha256"), "n_texts": 0,
+            "source": entry.get("corpus"),
+            "registered_via": "L2-PREREG-AMENDMENT-canary.md §4",
+            "corpus_tokens": entry.get("corpus_tokens")}
+
+
+COMPOSED_C1_RULE = (
+    "R4 (amendment §7): the registered replicate count is per (cell, group), so a grouped "
+    "cell's C1 is reported per group as well as pooled — the pooled figure alone would either "
+    "hide a group measured on the wrong count or manufacture a REPLICATE_COUNT failure out of "
+    "two correct per-group measurements (D-A's failure mode)")
+
+
+def composed_c1(cell: dict, entries: list[dict]) -> dict:
+    """R4 — the per-group C1 composition a grouped cell reports beside its pooled figure."""
+    got = {e["group"]: e.get("c1") for e in entries if isinstance(e.get("c1"), dict)}
+    vals = [v.get("c1") for v in got.values() if v.get("c1") is not None]
+    vs = [v.get("verdict") for v in got.values() if v.get("verdict")]
+    return {"rule": COMPOSED_C1_RULE, "per_group": True, "groups": got,
+            "c1": max(vals) if vals else None,
+            "verdict": max(vs, key=lambda v: SEVERITY.get(v, 99)) if vs else None}
+
+
+REGISTRATION_VERDICTS = ("IMPOSSIBLE", "BLOCKED", "DIAGNOSTIC_ONLY")
+
+
+def compose_cell_verdict(agg: str, entries: list[dict]) -> tuple[str, dict]:
+    """R3b — the cell's verdict once the per-input dimension exists (amendment §7).
+
+    * A cell that cannot be measured at all (`IMPOSSIBLE` / `BLOCKED` / `DIAGNOSTIC_ONLY`)
+      reports that answer: no group verdict can manufacture a measurement the cell does not
+      have, and the draft's own rule for such a cell is "recorded and re-run, never booked as
+      a pass or a fail".
+    * Otherwise the cell's verdict is the worst verdict among the groups it actually measured.
+      That is the paper's point applied to a battery — an aggregate that passes while one input
+      class fails is not a pass — and it also stops a *pooled* figure from voiding two correct
+      per-group measurements (the R4 replicate-count case), because the pooled figure is no
+      longer the registered unit.
+    * A group the registration itself cannot measure (`NOT_MEASURABLE`) neither passes nor
+      blocks; it is reported, and a PASS is issued only over groups that were measured.
+
+    Returns the verdict and the composition record the cell reports in `group_rule`.
+    """
+    measured = [e for e in entries if e.get("verdict") not in (None, "NOT_MEASURABLE")]
+    if agg in REGISTRATION_VERDICTS or not measured:
+        return agg, {"aggregate_verdict": agg, "applied": False, "blocking": [], "reason": None}
+    worst = max((e["verdict"] for e in measured), key=lambda v: SEVERITY.get(v, 99))
+    blocking = sorted(e["group"] for e in measured if e.get("verdict") == worst)
+    reason: dict | None
+    if agg == "PASS" and worst != "PASS":
+        reason = {"rule": "GROUP_BUDGET_BLOCK",
+                  "detail": f"{', '.join(blocking)}: {worst} while the aggregate passed — "
+                            f"{GROUP_RULE_TEXT}"}
+    elif worst == "PASS":
+        reason = None
+    else:
+        reason = {"rule": "GROUP_VERDICT",
+                  "detail": f"{', '.join(blocking)}: {worst} \u2014 {GROUP_RULE_TEXT}"}
+    return worst, {"aggregate_verdict": agg, "applied": True, "blocking": blocking,
+                   "reason": reason}
+
+
+def group_rule_block_rule() -> str:
+    return GROUP_RULE_TEXT
+
+
+def score_groups(cell: dict, results: list[dict], transport: dict, package: str | None,
+                 logits: dict | None, prompts: dict | None, reference_c1: dict | None,
+                 tier: str, evalue: "EValue | None", manifest: dict | None) -> list[dict]:
+    """Score every registered group of a cell (R2 — per-group reporting is the requirement)."""
+    return [score_cell(cell, results, transport, package, logits, prompts, reference_c1, tier,
+                       evalue, manifest, group=e["group"])
+            for e in (cell.get("groups") or [])]
+
+
 def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
                package: str | None = None, logits: dict | None = None,
                prompts: dict | None = None, reference_c1: dict | None = None,
                tier: str = "f16", evalue: "EValue | None" = None,
-               manifest: dict | None = None) -> dict:
-    """One verdict per cell, in the order §7 prescribes: instrument → C1 → band → cost.
+               manifest: dict | None = None, group: str | None = None) -> dict:
+    """One verdict per cell, in the order §7 prescribes: instrument → C1 → band → cost, then
+    the per-input rule of `L2-PREREG-AMENDMENT-canary.md` §7 on top of that verdict.
 
     Ranks of "no result" are separated on purpose. The earlier field note that "0.0489 is
     the *correct* KL for a 4-of-202 subset" was right about the arithmetic and wrong about
     the cell: it measured a different prompt set than L2.1 registers. So a cell whose
     observations do not come from the registered set is BLOCKED, not judged.
+
+    `group=...` scores one registered group on its own (`--group`): the returned record is that
+    group's record, which is also what the parent cell reports in `groups.<gid>`.
     """
     transport = transport or {}
+    if group is not None:
+        sub = cell_for_group(cell, group)
+        entry = sub["group_entry"]
+        if entry.get("status") != "run":
+            return {"cell": sub["id"], "group": group, "parent_cell": cell["id"],
+                    "registered_status": entry["status"], "verdict": "NOT_MEASURABLE",
+                    "observed_results": 0,
+                    "reasons": [{"rule": "GROUP_CORPUS_BLOCKED",
+                                 "detail": entry.get("reason", "")}],
+                    "cost": cell_cost(sub, tier)}
+        rec = dict(score_cell(sub, [dict(r, cell=sub["id"]) for r in results
+                                   if group_of(r) == group], transport, package,
+                              group_logit_set(logits, group), group_prompt_set(prompts, sub),
+                              reference_c1, tier, evalue, manifest))
+        rec["group"] = group
+        rec["parent_cell"] = cell["id"]
+        rec["registered_status"] = "run"
+        return rec
+
     out = {"cell": cell["id"], "depths": cell["depths"], "regime": cell["regime"],
            "instrument_text": cell["instrument_text"], "instruments": cell["instruments"],
            "registered_reps": cell["reps"], "registered_cost_min": cell.get("registered_cost_min"),
@@ -1219,10 +1842,21 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
         if prompts.get("status") and prompts["status"] != "READY":
             out["reasons"].append({"rule": "BLOCKED_NO_PROMPT_SET",
                                    "detail": prompts["status"]})
-    if logits and logits.get("ref") and logits.get("cand"):
-        out["kl"] = kl_stats(load_logits(logits["ref"]), load_logits(logits["cand"]))
+    # the W9-C per-input dimension: every registered group is scored, then R3b decides whether
+    # the aggregate verdict survives. The cell's own aggregate KL stays in the record next to
+    # the per-group numbers, never instead of them (R2).
+    entries = score_groups(cell, results, transport, package, logits, prompts, reference_c1,
+                           tier, evalue, manifest) if cell.get("groups") else None
+    if entries is not None:
+        out["groups"] = entries
+        out["group_rule"] = {"rule": group_rule_block_rule(), "applied": False, "blocking": []}
+    pair = kl_pair(logits)
+    if pair is not None:
+        out["kl"] = kl_stats(pair[0], pair[1])
         out["kl"]["instrument"] = "sequence_get_sampled_logprobs"
-        out["kl"]["sources"] = logits
+        out["kl"]["sources"] = ({k: describe_logit_source(v) for k, v in logits.items()}
+                                if isinstance(logits, dict)
+                                else describe_logit_source(logits))
     elif "kl" in cell["instruments"]:
         probe = probe_logprobs(transport, package) if transport else {"available": False}
         if probe.get("available"):
@@ -1243,6 +1877,13 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
     if "byte" in cell["instruments"]:
         c1 = c1_for_cell(cell, [r for r in results if r.get("cell") == cell["id"]],
                          reference_c1, package)
+        if entries is not None:
+            # R4: replicate counts are registered per (cell, group), so the pooled figure alone
+            # cannot describe a grouped cell — the per-group controls are attached beside it
+            # rather than replacing it (composed_c1 is what the group rule judges).
+            c1 = {**c1, "per_group": {e["group"]: e.get("c1") for e in entries
+                                      if isinstance(e.get("c1"), dict)},
+                  "composition": COMPOSED_C1_RULE}
         out["c1"] = c1
         arm_with_reason = next((a for a in c1.get("arms", {}).values() if a.get("reason")), None)
         if c1.get("verdict") is None and arm_with_reason is not None:
@@ -1252,6 +1893,13 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
         elif c1.get("verdict") is None:
             out["reasons"].append({"rule": "NOT_RUN",
                                    "detail": "byte compare registered, no generations recorded"})
+    if cell.get("functional") == "tool_call_json" and results:
+        # R5: a functional check whose reference arm parses nothing is vacuous, and a vacuous
+        # check cannot be booked as a pass (the paper's 15/15 already-invalid receipt, §4).
+        out["functional"] = tool_call_functional(results)
+        if out["functional"].get("vacuous"):
+            out["reasons"].append({"rule": "FUNCTIONAL_VACUOUS",
+                                   "detail": out["functional"]["detail"]})
     # the band's applicability, recorded even when the cell is refused (retraction two: a
     # range that contained no comparable data was published as if it did)
     out["band"] = {"value": 0.00304, "source": "23 §Correction 2026-12-10 (C2)",
@@ -1269,7 +1917,7 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
         codes = [r["rule"] for r in out["reasons"]]
         out["verdict"] = ("IMPOSSIBLE" if "IMPOSSIBLE_MISSING_INSTRUMENT" in codes else
                           "BLOCKED" if "BLOCKED_NO_PROMPT_SET" in codes else
-                          "UNINTERPRETABLE" if any(c.startswith(("C1", "REFUSED"))
+                          "UNINTERPRETABLE" if any(c.startswith(("C1", "REFUSED", "FUNCTIONAL"))
                                                    for c in codes) else "NOT_RUN")
     elif out.get("kl", {}).get("kl_full_mean") is not None:
         out["verdict"] = "PASS" if out["kl"]["kl_full_mean"] <= 0.00304 else "FAIL"
@@ -1281,10 +1929,95 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
         out["verdict"] = "DIAGNOSTIC_ONLY"       # L2.6 reports, never blocks
     if out.get("c1", {}).get("verdict") == "FAIL" and out["verdict"] == "PASS":
         out["verdict"] = "UNINTERPRETABLE"       # §5 rule 3: a failing control voids the cell
+    if entries is not None:
+        # §7 R3b: from here on the cell's verdict is composed from its groups, and the aggregate
+        # above is kept as the reported aggregate (`group_rule.aggregate_verdict`).
+        agg = out["verdict"]
+        out["verdict"], composition = compose_cell_verdict(agg, entries)
+        out["group_rule"] = {**out["group_rule"], **composition}
+        if composition["reason"] is not None:
+            out["reasons"].append(composition["reason"])
     return out
 
 
 # --------------------------------------------------------------------- prompt sets
+def prompt_file_record(path: str, depth: int | None = None) -> dict:
+    """Describe one prompt file — the one implementation, used for a cell's own depth file, for a
+    `--from-summary` artifact and for every registered group corpus (§4).
+
+    It records the sha, the size, how many texts it holds and whether the body is complete or a
+    prefix (`truncation`) — a scan cell needs the whole text, and a 64-char preview is not one.
+    """
+    raw = open(path, "rb").read()
+    rel = os.path.relpath(path, HERE)
+    rec = {"file": rel if not rel.startswith("..") else os.path.abspath(path),
+           "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+    if depth is not None:
+        rec["depth"] = depth
+    try:
+        doc = json.loads(raw)
+    except json.JSONDecodeError:
+        doc = None
+    if isinstance(doc, dict):
+        for key in ("kinds", "n_texts", "char_totals", "content_sha1", "stored", "group",
+                    "expect_json"):
+            if key in doc:
+                rec[key] = doc[key]
+        texts = doc.get("texts") or {}
+        if isinstance(texts, dict):
+            rec["samples"] = {k: (v[:64] if isinstance(v, str) else v) for k, v in texts.items()}
+            rec["text_char_totals"] = {k: len(v) for k, v in texts.items()
+                                       if isinstance(v, str)}
+            rec["n_texts"] = max(len(texts), rec.get("n_texts") or 0)
+            if doc.get("stored") == "prefix64":
+                rec["truncation"] = ("files hold the first 64 chars per text; the full body "
+                                     "lives in the archive — a scan cell needs the whole text")
+    elif isinstance(doc, list):
+        rec["n_texts"] = len(doc)
+    else:
+        rec["n_texts"] = rec.get("n_texts") or 1
+    return rec
+
+
+def with_groups(prompts: dict, cell: dict, prompts_dir: str) -> dict:
+    """Attach the W9-C per-group prompt sets to a cell's resolution (amendment §7 R1/R4).
+
+    A group's set is, in order: a group-specific file the lane supplied
+    (`prompts/depth-<d>-<group>.json|txt`), else the registered §4 corpus itself, else a named
+    reason. The cell's aggregate status is the worst of its groups' statuses — a cell cannot be
+    READY while a registered group has no set to run on.
+    """
+    out = dict(prompts)
+    by_group, statuses = {}, []
+    for entry in cell.get("groups") or []:
+        gid = entry["group"]
+        found = None
+        for depth in cell["depths"]:
+            for cand in (f"depth-{depth}-{gid}.json", f"depth-{depth}-{gid}.txt"):
+                p = os.path.join(prompts_dir, cand)
+                if os.path.isfile(p):
+                    found = prompt_file_record(p, depth)
+                    break
+            if found:
+                break
+        if found:
+            g = {"cell": f"{cell['id']}#{gid}", "status": "READY", "files": [found],
+                 "prompt_set_sha256": found["sha256"], "n_texts": found.get("n_texts", 1),
+                 "source": found["file"], "via": "lane-supplied file"}
+        else:
+            # nothing local for this group → the §4 registration answers for it
+            g = group_prompt_set(None, {"id": f"{cell['id']}#{gid}", "group": gid,
+                                        "group_entry": entry}) or {
+                "cell": f"{cell['id']}#{gid}", "status": "UNREGISTERED_PROMPT_SET", "files": [],
+                "prompt_set_sha256": None, "n_texts": 0}
+        by_group[gid] = g
+        statuses.append(g["status"])
+    out["by_group"] = by_group
+    if out.get("status") == "READY":
+        out["status"] = next((s for s in statuses if s != "READY"), "READY")
+    return out
+
+
 def resolve_prompts(cell: dict, prompts_dir: str, package: str | None) -> dict:
     """The exact prompt set a cell will run on, or a named reason it has none.
 
@@ -1311,31 +2044,13 @@ def resolve_prompts(cell: dict, prompts_dir: str, package: str | None) -> dict:
     if matches:
         blobs, chars = [], {}
         for depth, p in matches:
-            raw = open(p, "rb").read()
-            rec = {"depth": depth, "file": os.path.relpath(p, HERE), "bytes": len(raw),
-                   "sha256": hashlib.sha256(raw).hexdigest()}
-            try:
-                doc = json.loads(raw)
-                if isinstance(doc, dict):
-                    rec["kinds"] = sorted(k for k in doc.get("kinds", []) or [])
-                    rec["n_texts"] = doc.get("n_texts") or len(doc.get("texts", {}))
-                    rec["char_totals"] = doc.get("char_totals")
-                    rec["content_sha1"] = doc.get("content_sha1")
-                    rec["stored"] = doc.get("stored")
-                    rec["samples"] = {k: (v[:64] if isinstance(v, str) else v)
-                                      for k, v in (doc.get("texts") or {}).items()}
-                    chars.update({k: len(v) for k, v in (doc.get("texts") or {}).items()
-                                  if isinstance(v, str)})
-                    if doc.get("stored") == "prefix64":
-                        rec["truncation"] = ("files hold the first 64 chars per text; the full "
-                                             "body lives in the archive — a scan cell needs the "
-                                             "whole text")
-            except json.JSONDecodeError:
-                pass
+            rec = prompt_file_record(p, depth)
             out["files"].append(rec)
             blobs.append(rec["sha256"])
+            if isinstance(rec.get("text_char_totals"), dict):
+                chars.update(rec["text_char_totals"])
         out["prompt_set_sha256"] = hashlib.sha256(json.dumps(blobs).encode()).hexdigest()
-        out["n_texts"] = sum(len(x) for x in [blobs])
+        out["n_texts"] = len(blobs)
         if chars:
             out["char_totals"].update(chars)
         known = next((k for k, v in PINNED.items()
@@ -1347,7 +2062,11 @@ def resolve_prompts(cell: dict, prompts_dir: str, package: str | None) -> dict:
                              f"in PINNED; the draft names only the L2.1 set "
                              f"(f3d1eb22…) and the mainline set (9beebe04…), so this set cannot "
                              f"score a registered cell")
-        return out
+        return with_groups(out, cell, prompts_dir) if cell.get("groups") else out
+    if cell.get("groups"):
+        # the cell registers groups but has no depth file of its own: the groups answer
+        # for it (§4 corpora, or a named reason per group).
+        return with_groups(out, cell, prompts_dir)
     if pkg.get("launch"):
         out["status"] = (f"PROMPT_SET_NOT_LOCAL: the set lives on the target host "
                          f"({pkg['launch']}); it must be read off the host before the cell can "
@@ -1513,30 +2232,45 @@ def check_regression(cell_id: str, new_rec: dict, prev: dict | None) -> dict:
 def run_cell(cell: dict, arm: str, transport: dict, package: str | None,
              prompts_dir: str, max_new: int, from_summary: str | None,
              logits: dict | None, persist: bool, dry_run: bool,
-             evalue: "EValue | None" = None, manifest: dict | None = None) -> dict:
-    """Execute one cell for one arm and write its record."""
+             evalue: "EValue | None" = None, manifest: dict | None = None,
+             group: str | None = None, tool_call_audit: str | None = None) -> dict:
+    """Execute one cell for one arm and write its record.
+
+    `group=` narrows the run to one registered prompt group (amendment §7 R2): the prompts, the
+    observations file, the logits and the record are all that group's, so `--group tool_call`
+    cannot silently score a cell on a corpus it did not run.
+    """
+    target = cell if group is None else cell_for_group(cell, group)
     prompts = resolve_prompts(cell, prompts_dir, package)
-    stored_path = os.path.join(RECORDS, f"observations-{cell['id']}.json")
+    exec_prompts = group_prompt_set(prompts, target) if group is not None else prompts
+    stored_path = os.path.join(RECORDS, f"observations-{target['id']}.json")
     stored = json.load(open(stored_path)) if os.path.isfile(stored_path) else []
     results: list[dict] = []
     if from_summary and os.path.isfile(from_summary):
-        results = ingest_summary(from_summary, cell["id"])
-    elif prompts["status"] == "READY" and not dry_run and (transport.get("url")
-                                                           or transport.get("ssh")):
+        results = [dict(r, cell=target["id"], group=group or r.get("group"))
+                   for r in ingest_summary(from_summary, target["id"])]
+    elif exec_prompts["status"] == "READY" and not dry_run and (transport.get("url")
+                                                                or transport.get("ssh")):
         fresh, bodies = [], {}
-        for f in prompts["files"]:
+        for f in exec_prompts["files"]:
             body = archive_load(os.path.join(HERE, f["file"])) if f["file"].endswith(".gz") \
                 else open(os.path.join(HERE, f["file"])).read()
-            for rep in range(max(cell["reps"].get(arm, 1), 1)):
+            for rep in range(max(target["reps"].get(arm, 1), 1)):
                 r = chat_response(transport, route_for(package, "text") or "/v1/completions",
                                   body, max_new)
-                r.update({"cell": cell["id"], "arm": arm, "depth": f["depth"], "rep": rep})
+                r.update({"cell": target["id"], "arm": arm, "depth": f["depth"], "rep": rep,
+                          "group": group})
                 fresh.append(r)
                 if r.get("ok"):
-                    archive_save(f"{cell['id']}-{arm}-{f['depth']}-r{rep}", r)
-        results = merge_observations(stored, fresh + [x for x in stored if x.get("arm") != arm])
+                    archive_save(f"{target['id']}-{arm}-{f['depth']}-r{rep}", r)
+            bodies[f["sha256"]] = body
+        results = merge_observations(stored, fresh)
     else:
         results = stored
+    if tool_call_audit:
+        results = merge_observations(
+            results, [dict(r, cell=target["id"], group=group or r.get("group"))
+                      for r in load_tool_call_audit(tool_call_audit)])
     reference_c1 = None
     pkg = PACKAGES.get(package or "", {})
     if pkg.get("observed_at_32k") and cell["depths"][0] == 31996:
@@ -1556,11 +2290,12 @@ def run_cell(cell: dict, arm: str, transport: dict, package: str | None,
     if results and not os.path.isfile(stored_path):
         with open(stored_path, "w") as f:
             json.dump(results, f, indent=1)
-    prev_path = os.path.join(RECORDS, f"{cell['id']}-{'execute' if not dry_run else 'dry'}-{arm}.json")
+    prev_path = os.path.join(RECORDS,
+                             f"{target['id']}-{'execute' if not dry_run else 'dry'}-{arm}.json")
     prev = json.load(open(prev_path)) if os.path.isfile(prev_path) else None
     rec = score_cell(cell, results, transport, package, logits, prompts, reference_c1,
                      tier="fp8kv" if "fp8" in (package or "") else "f16",
-                     evalue=evalue, manifest=manifest)
+                     evalue=evalue, manifest=manifest, group=group)
     rec["regression"] = check_regression(cell["id"], rec, prev)
     if persist:
         os.makedirs(RECORDS, exist_ok=True)
@@ -1718,6 +2453,79 @@ def selftest() -> int:
                        {"cell": "L2.3", "status": "PROMPT_SET_MISSING", "files": []})
         ck("L2.3 on the r9700 package → IMPOSSIBLE (no logprob route)",
            r["verdict"] in ("IMPOSSIBLE", "BLOCKED"), json.dumps(r["reasons"])[:160])
+
+        # 7b. the W9-C per-input rule (amendment §7 R3b, from arXiv:2612.19731): an aggregate
+        #     pass does not survive a group that fails its own budget, because KV harm is
+        #     input-dependent and the paper measured the same compression helping one input
+        #     class and wrecking another.
+        cell1 = next(c for c in tab["cells"] if c["id"] == "L2.1")
+        body = {"plain_qa": {"A": "The capital of France is Paris.",
+                             "B": "The capital of France is Paris."},
+                "tool_call": {"A": TOOLCALL_OK, "B": TOOLCALL_OK}}
+        # plain_qa is the bulk of the token mass and barely moves; tool_call moves a lot but is
+        # only 10 of the 510 rows, so the aggregate sits inside the band — the paper's exact
+        # failure shape, where a 1.2 % budget hides a wrecked input class.
+        a_pq, a_tc = synth_logits(1.02, 500), synth_logits(1.02, 10)
+        b_pq, b_tc = synth_logits(1.0201, 500), synth_logits(1.60, 10)
+        lg = {"ref": np.vstack([a_pq, a_tc]), "cand": np.vstack([b_pq, b_tc]),
+              "by_group": {"plain_qa": {"ref": a_pq, "cand": b_pq},
+                           "tool_call": {"ref": a_tc, "cand": b_tc}}}
+        res = [{"cell": "L2.1", "group": g, "arm": arm, "depth": 102, "text": body[g][arm],
+                "text_sha8": sha8(body[g][arm]), "text_len": len(body[g][arm]), "empty": False,
+                "n_returned": 1, "requested_n": 1, "source": "depth-102-" + g + ".json"}
+               for g in ("plain_qa", "tool_call") for arm in ("A", "B") for _ in range(3)]
+        prompts1 = resolve_prompts(cell1, pdir, "d_a_reference")
+        ck("a grouped cell resolves a prompt set per group (R1)",
+           set(prompts1.get("by_group") or {}) == {"plain_qa", "tool_call"}
+           and prompts1["status"] == "READY", json.dumps(prompts1.get("by_group"))[:170])
+        gr = score_cell(cell1, res, {}, "d_a_reference", lg, prompts1)
+        per = {e["group"]: e["verdict"] for e in gr["groups"]}
+        ck("the aggregate passes but tool_call fails its budget, so the cell FAILs (R3b)",
+           gr["verdict"] == "FAIL" and per == {"plain_qa": "PASS", "tool_call": "FAIL"}
+           and gr["group_rule"]["blocking"] == ["tool_call"],
+           json.dumps({"verdict": gr["verdict"], "groups": per,
+                       "blocking": gr["group_rule"]["blocking"]})[:170])
+        ck("both group KLs are reported, not only the aggregate (R2)",
+           {e["group"]: round(e["kl"]["kl_full_mean"], 6) for e in gr["groups"]}
+           == {"plain_qa": round(kl_stats(a_pq, b_pq)["kl_full_mean"], 6),
+               "tool_call": round(kl_stats(a_tc, b_tc)["kl_full_mean"], 6)}
+           and gr["groups"][1]["kl"]["kl_full_mean"] > 0.02,
+           json.dumps({e["group"]: e["kl"]["kl_full_mean"] for e in gr["groups"]})[:120])
+        ck("C1 is composed per group instead of from the pooled list (R4)",
+           bool(gr["c1"]["per_group"]) and set(gr["c1"]["per_group"]) == {"plain_qa", "tool_call"}
+           and all(gr["c1"]["per_group"][g]["arms"][a]["registered_reps"] == cell1["reps"][a]
+                   for g in ("plain_qa", "tool_call") for a in ("A", "B"))
+           and gr["c1"]["per_group"]["plain_qa"]["arms"]["A"]["observed"] == 3
+           and gr["c1"]["arms"]["A"]["observed"] == 6,
+           json.dumps({k: gr["c1"][k] for k in ("per_group", "arms")})[:170])
+        bad = [{"cell": "L2.1", "group": "tool_call", "arm": arm, "depth": 102,
+                "text": "not a tool call at all", "text_sha8": sha8("not a tool call at all"),
+                "text_len": 22, "empty": False, "n_returned": 1, "requested_n": 1}
+               for arm in ("A", "B") for _ in range(3)]
+        fn = tool_call_functional(bad)
+        ck("an unparseable reference arm makes the check vacuous, not passing (R5)",
+           fn["vacuous"] is True and fn["arms"]["B"]["n_parseable"] == 0, json.dumps(fn)[:170])
+        ck("a parseable arm reports its parse rate instead",
+           tool_call_functional([r for r in res if r["group"] == "tool_call"
+                                 and r["arm"] == "A"])["arms"]["A"]["parse_rate"] == 1.0)
+        sub = score_cell(cell1, res[0:6], {}, "d_a_reference", {"ref": a_pq, "cand": b_pq},
+                         {"cell": "L2.1", "status": "READY", "files": [],
+                          "prompt_set_sha256": "0" * 64, "n_texts": 1,
+                          "by_group": {"plain_qa": prompts1["by_group"]["plain_qa"],
+                                       "tool_call": prompts1["by_group"]["tool_call"]}},
+                         group="plain_qa")
+        ck("--group plain_qa scores that group alone and names it",
+           sub["cell"] == "L2.1#plain_qa" and sub["group"] == "plain_qa"
+           and sub["verdict"] == "PASS", json.dumps(sub)[:150])
+        blocked = score_cell(next(c for c in tab["cells"] if c["id"] == "L2.2"), [], {},
+                             "d_a_reference", None,
+                             {"cell": "L2.2", "status": "READY", "files": [],
+                              "prompt_set_sha256": "0" * 64, "n_texts": 1},
+                             group="tool_call")
+        ck("a group with no corpus at that depth is NOT_MEASURABLE, never a silent pass",
+           blocked["verdict"] == "NOT_MEASURABLE"
+           and blocked["reasons"][0]["rule"] == "GROUP_CORPUS_BLOCKED",
+           json.dumps(blocked)[:170])
         # regression check: the stored result is compared before being overwritten (task j)
         prev = {"cell": "L2.2", "depths": [4090], "verdict": "PASS", "c1": 0.0,
                 "generated_at": 1}
@@ -1815,6 +2623,12 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--cell", help="L2.1 … L2.6 (or --all)")
     g.add_argument("--all", action="store_true", help="every registered cell")
     g.add_argument("--selftest", action="store_true")
+    g.add_argument("--groups", action="store_true",
+                   help="print the W9-C prompt-group registration, its per-group budgets and "
+                        "the derived (cell, group) matrix, then exit")
+    g.add_argument("--markdown", action="store_true",
+                   help="with --groups: print the derived matrix as the markdown table the "
+                        "amendment's §5 pastes, instead of the full json registration")
     g.add_argument("--write-cells", action="store_true", help="emit cells.json from the draft")
     g.add_argument("--check-cells", action="store_true", help="fail if cells.json is stale")
     g.add_argument("--inventory", action="store_true", help="print the pin inventory")
@@ -1839,6 +2653,16 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--from-summary", default=None, help="a reference summary.json to ingest")
     s.add_argument("--logits-ref", default=None, help=".npz/.json/.json.gz capture artifact")
     s.add_argument("--logits-cand", default=None)
+    s.add_argument("--logits-by-group", default=None,
+                   help="per-group captures as a json map group to {ref, cand}; needed to score "
+                        "each group's own KL when a cell registers more than one group "
+                        "(amendment §7 R2)")
+    s.add_argument("--group", default=None,
+                   help="score or execute ONE registered prompt group of the cell (plain_qa or "
+                        "tool_call) instead of all of them; needs --cell")
+    s.add_argument("--tool-call-audit", default=None,
+                   help="captured generation text as an arms/groups json map: the tool-call "
+                        "group's functional check (R5) cannot run on sha-only records")
     s.add_argument("--max-new-tokens", type=int, default=DEFAULT_MAX_NEW)
     s.add_argument("--evalue", default=None,
                    help="e-value per cli-options.md ({e_value, observed}); the observed form "
@@ -1863,13 +2687,20 @@ def main(argv: list[str] | None = None) -> int:
         return selftest()
     if args.check_cells:
         return check_cells()
+    if args.groups:
+        tab = parse_registered_cells()
+        if args.markdown:
+            print(render_group_matrix_markdown(tab))
+            return 0
+        print(json.dumps({"amendment": tab.get("amendment"),
+                          "prompt_groups": tab.get("prompt_groups"),
+                          "group_budgets": tab.get("group_budgets"),
+                          "group_matrix": tab.get("group_matrix")}, indent=1))
+        return 0
     if args.write_cells:
         path = os.path.join(HERE, "cells.json")
         with open(path, "w") as f:
-            json.dump({"source": os.path.relpath(DRAFT, REPO),
-                       "parsed_by": "l2battery.py:parse_registered_cells",
-                       "draft_sha256": sha256_text(open(DRAFT).read()),
-                       "cells": parse_registered_cells()["cells"]}, f, indent=1)
+            json.dump(parse_registered_cells(), f, indent=1)
             f.write("\n")
         print(f"wrote {path}")
         return 0
@@ -1909,8 +2740,15 @@ def main(argv: list[str] | None = None) -> int:
         if not cells:
             ap.error(f"unregistered cell {args.cell!r}")
     else:
-        ap.error("one of --cell/--all/--plan/--selftest/--write-cells/--check-cells/"
+        ap.error("one of --cell/--all/--plan/--selftest/--write-cells/--check-cells/--groups/"
                  "--inventory/--serve-recipe/--prune is required")
+    if args.group:
+        if not args.cell:
+            ap.error("--group needs --cell: a group narrows one cell, not the battery")
+        registered = {g["group"] for g in (cells[0].get("groups") or [])}
+        if args.group not in registered:
+            ap.error(f"{args.cell} does not register group {args.group!r}; it registers "
+                     f"{sorted(registered)}")
 
     transport = {"url": args.url, "ssh": args.ssh, "port": args.port}
     evalue = (EValue.from_cli(args.evalue, args.evalue_observed or args.evalue,
@@ -1923,12 +2761,15 @@ def main(argv: list[str] | None = None) -> int:
                           "cost_source": MEASURED_COSTS["source"],
                           "docs": MEASURED_COSTS["docs"]}, indent=1))
         return 0
-    logits = {"ref": args.logits_ref, "cand": args.logits_cand}
+    logits: dict = {"ref": args.logits_ref, "cand": args.logits_cand}
+    if args.logits_by_group:
+        logits["by_group"] = json.load(open(args.logits_by_group))
     for cell in cells:
         rec = run_cell(cell, args.arm, transport, package, args.prompts_dir,
                        args.max_new_tokens, args.from_summary, logits,
                        not args.no_persist, not args.execute, evalue,
-                       read_manifest(args.manifest) if args.manifest else None)
+                       read_manifest(args.manifest) if args.manifest else None,
+                       group=args.group, tool_call_audit=args.tool_call_audit)
         text = json.dumps(rec, indent=1)
         if args.out and len(cells) == 1:
             with open(args.out, "w") as f:
