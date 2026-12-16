@@ -1,0 +1,146 @@
+{
+ "record": "w16a-porta-reader-window",
+ "lane": "W16-A (implement-qwen4) — Port A fp8 KV reader, first device execution (decode / multi-step)",
+ "date": "2026-12-16",
+ "host": "casper (192.168.4.15), GPU 1, gfx12 R9700 GPU-df296ae94fa9916a, /opt/loom/venv03/bin/loom-serve (hrx_loom 0.3.0)",
+ "plan": {
+  "path": "tools/c2/refbase-20261215/w15c-porta-fixed/PLAN.md",
+  "sha256": "60f9fbc3fe9fae30c27fe5f8c48fced2b1b1b3b33b682ad78ceae6b667930626",
+  "note": "battery executed exactly as pre-registered; no acceptance rule changed; the plan's optional capture_id-99 extension fired (condition: finite-but-anomalous position)"
+ },
+ "trees": {
+  "fp8_fixed": {
+   "venus_tree": "tools/c2/refbase-20261215/w15c-porta-fixed/tree/",
+   "l0_gate": "PASS (0 errors, 4 ok) re-run before window on the fixed tree",
+   "assemble_verify": "python3 assemble_tree.py --verify rc=0",
+   "pkg": "/home/austinsr/wt/w16a/pkg-fp8 (casper) = cp -al of /home/austinsr/wt/w14a-nan/pkg",
+   "pkg_verification": "72/72 pkg-relevant files sha256-match the venus fixed tree (/tmp manifest transferred; 72 OK, 0 mismatch)",
+   "hooks_mix.loom": "517106bb6596ec434f0d30fec2ee3bd9509eaeaa0354fd78338eb5f53e92571f",
+   "hooks_experts.loom": "f401b0b22d6a08a77b58d22e9f323ef9f979c8ee7acd4910ee69e9e2a8ae6d53",
+   "model.json": "1832d2e3e7b0b3bb8bb5e74ae081b2c4822e667bf9d1939833c598951e8f6c55 (capture_id 31, capture_width 200064)",
+   "sequence.loom": "f3bbd3ab979e0570523f42bdcbe4f4ebcb46fd0da9a527a1f49f4f0106e15d27"
+  },
+  "f16_partner": {
+   "pkg": "/home/austinsr/wt/w13a-sequence/pkg-f16 (used in place, never written)",
+   "verification": "hooks_mix.loom cee64e4a90a930b0e80ffd8d586689ea9e19ac930c38faca97471c7e2291583a (pristine f16-consistent value pinned by W14-A); model.json 1832d2e3...; sequence.loom f3bbd3ab...; tokenizer a45fdc4e...; llm_config b835de03...; weights fb3c96e1...",
+   "diff_vs_fp8_pkg": "8 files differ (config.loom, hooks_attn, hooks_experts, hooks_mix, spans.loom, attn_kv_append, attn_tile, storage.loom) = the fp8-port file set; all other program files byte-equal"
+  },
+  "gguf": {
+   "path": "pkg parameter/Inkling-2-Mini-UD-Q4_K_XL.gguf (hardlink, both trees)",
+   "sha256_readback": "e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3",
+   "bytes": 17629760736,
+   "note": "Mainline checkpoint e6427665, NOT the production e62d463c (W13-A gguf_pairing)"
+  },
+  "cap99_variants": {
+   "pkg-fp8-cap99": "cp -al of pkg-fp8; model.json capture_id 31->99 (1 site), new sha 2664a44c7bc14cefe8228269412d608594b2c98d3bc356b156d326b603544eb3",
+   "pkg-f16-cap99": "cp -al of pkg-f16; same single-site edit, same new sha",
+   "originals_untouched": "pkg-fp8/model.json and pkg-f16/model.json still 1832d2e3... after the edit (re-hashed)"
+  }
+ },
+ "service": {
+  "production_stopped": "sudo -n systemctl stop loom-serve-gfx12; 8402/8405 free; no loom-serve processes (pre-start check)",
+  "lane_cmdline": "/opt/loom/venv03/bin/loom-serve --device=amdgpu://GPU-df296ae94fa9916a --pool_backing=elastic --memory_bytes=32256mib --listen=127.0.0.1:8405",
+  "lane_pid": 2650603,
+  "pid_file": "records/my.pid",
+  "registration": "POST /v1/models/register with deck docs (records/deck-*.json); decks kind sequence, max_sessions 1, rows 1, context_capacity 196608, prefill_capacity 1024, options {}",
+  "decks": ["inkling-sequence-w15c-fp8", "inkling-sequence-w15c-f16", "inkling-sequence-w15c-fp8-cap99", "inkling-sequence-w15c-f16-cap99"],
+  "ready_times": "fp8 deck READY ~5s after register (prep 2.85s); all four decks co-registered on one instance, no memory refusal",
+  "capture_width_trap": "avoided: every model.json kept capture_width 200064; probe row was 800256 B non-zero on first try",
+  "one_registration_failure": "f16-cap99 first registration failed: wrong model.json path (sed produced /home/austinsr/wt/w13a-sequence/pkg-f16-cap99/...); fixed path, unregistered with {\"model\":name}, re-registered -> READY. Class: operator path error, not service defect"
+ },
+ "battery_design_as_executed": {
+  "row": "every capture = 800256 B = 200064 f32; body = first 200058 f32; pad = last 6 f32 (expected -inf x6); asserted on every capture",
+  "A": "single-shot, position 0, token_ids [200000,200004,35240,150720], no session (W13-A/W14-A anchor recipe)",
+  "B": "new session: 8-token prompt 'The capital of France is the city of' = [371,151451,149879,151194,149884,149876,152652,149879] in one request (row@7), then single-token appends of 150720 at positions 8..12 (rows@8..12); cache-read rows = 8..12",
+  "BTOK": "new session: the same 8 tokens one per request, positions 0..7 (rows@0..7); positions 1..7 are separate spans -> cache reads",
+  "CCHUNK": "new session: 256-token text in 64-token page chunks at positions 0,64,128,192 (rows@63,127,191,255); cache-read rows = 127,191,255 (63 = last of first span)",
+  "CTOK": "new session: the same 256 tokens one per request, positions 0..255 (rows@0..255); reader at every position, page boundaries crossed at 64/128/192",
+  "D": "exact repeat of B (new session) -> determinism",
+  "C_text": "fixed paragraph (w16a_battery.py C_TEXT), encodes to 268 tokens, first 256 used; C_IDS sha256 8de91d37f4053594... (both manifests identical)",
+  "harness": "w16a_battery.py sha256 02cad66ed41abfa037943f91ba1913a2565c09680b3f0f87e0477ad7940ef9ce; w16a_analyze.py sha256 d6159c31f83ed849380d2f7980eb52cd05863e0ee22169b753a1bf4a560cb40d"
+ },
+ "results": {
+  "captures": {"fp8": 281, "f16": 281, "cap99": 8, "errors": 0, "retries": 0},
+  "A": {
+   "fp8_sha256": "167124a8b6adbfb47ae7b2d887315e455374c42972ef39fe8ef2c6ce39bc93aa",
+   "f16_sha256": "167124a8b6adbfb47ae7b2d887315e455374c42972ef39fe8ef2c6ce39bc93aa",
+   "anchor_match": true,
+   "note": "bit-identical to the W13-A/W14-A anchor in BOTH trees; window valid (plan rule 2 not fired)"
+  },
+  "probe_crosscheck": "1-token position-0 row sha256 5d7a528971807d3391087883c9a39a9e52ad76385e4be1dfb85a977654177781 — identical on BOTH trees (fp8 probe session bf9e891e..., f16 probe session 151c45d5...); pos 0 writes the cache, never reads it",
+  "per_battery": {
+   "B":     {"rows": 6, "positions": [7,8,9,10,11,12], "top1_flips": 0, "max_kl_fp8_f16": 0.0175, "max_abs_dlogit": 1.608, "min_top5_overlap": 4},
+   "BTOK":  {"rows": 8, "positions": [0,1,2,3,4,5,6,7], "top1_flips": 0, "max_kl_fp8_f16": 0.0014, "max_abs_dlogit": 0.817, "min_top5_overlap": 5},
+   "CCHUNK":{"rows": 4, "positions": [63,127,191,255], "top1_flips": 0, "max_kl_fp8_f16": 0.0082, "max_abs_dlogit": 1.526, "min_top5_overlap": 5},
+   "CTOK":  {"rows": 256, "positions": "0..255", "top1_flips": 11, "max_kl_fp8_f16": 0.218, "max_abs_dlogit": 8.349, "max_abs_dlogit_pos": 209, "min_top5_overlap": 3},
+   "D":     {"rows": 6, "determinism_vs_B": "all 6 positions sha-identical (plan rule 4 holds)"}
+  },
+  "finiteness": "0 NaN, 0 +/-inf in body, pad = -inf x6 on ALL 281 fp8 rows and ALL 281 f16 rows (plan rule 1 not fired)",
+  "flips_CTOK": [
+   {"pos": 4,   "fp8_argmax": 149876, "f16_argmax": 220,    "f16_margin": 0.026,  "band": "inconclusive-near-tie"},
+   {"pos": 9,   "fp8_argmax": 220,    "f16_argmax": 164881, "f16_margin": 0.1259, "band": "flip-recorded"},
+   {"pos": 10,  "fp8_argmax": 95453,  "f16_argmax": 34325,  "f16_margin": 0.7603, "band": "defect-evidence"},
+   {"pos": 11,  "fp8_argmax": 150594, "f16_argmax": 164881, "f16_margin": 0.0764, "band": "flip-recorded"},
+   {"pos": 55,  "fp8_argmax": 149878, "f16_argmax": 149935, "f16_margin": 0.1182, "band": "flip-recorded"},
+   {"pos": 62,  "fp8_argmax": 151787, "f16_argmax": 149917, "f16_margin": 0.0132, "band": "inconclusive-near-tie"},
+   {"pos": 92,  "fp8_argmax": 153176, "f16_argmax": 150757, "f16_margin": 0.0188, "band": "inconclusive-near-tie"},
+   {"pos": 93,  "fp8_argmax": 150563, "f16_argmax": 153665, "f16_margin": 0.1052, "band": "flip-recorded"},
+   {"pos": 147, "fp8_argmax": 149876, "f16_argmax": 149984, "f16_margin": 0.0265, "band": "inconclusive-near-tie"},
+   {"pos": 153, "fp8_argmax": 158887, "f16_argmax": 153535, "f16_margin": 0.0768, "band": "flip-recorded"},
+   {"pos": 166, "fp8_argmax": 157347, "f16_argmax": 150255, "f16_margin": 0.033,  "band": "inconclusive-near-tie"}
+  ],
+  "flip_position_10_detail": {
+   "fp8": {"top1": 95453, "logit": 19.6741, "top2": 34325, "top2_logit": 19.5937, "margin": 0.0804},
+   "f16": {"top1": 34325, "logit": 20.0917, "top2": 95453, "top2_logit": 19.3314, "margin": 0.7603},
+   "top5_ids_both_trees": [95453, 34325, 12, 62743, 143439],
+   "top5_overlap": 5,
+   "max_abs_dlogit": 1.181,
+   "kl_fp8_f16": 0.0513,
+   "note": "same top-5 set, top-2 re-ranked: the 95453-vs-34325 logit gap is 0.08 in fp8 and -0.76 in f16; a ~0.26 logit shift reordered the top two. Full top-5 tables for all 11 flips: records/w16a-flip-top5.json"
+  },
+  "cap99_extension": {
+   "why": "plan's optional extension: B/C finite but a position looks anomalous (CTOK@10 defect-evidence flip)",
+   "captures": "visit-0 tensor rows (capture_id 99, capture_width 200064) at positions 9,10,11,12 on both trees; records/rows-99/*.bin; manifest records/manifest-cap99.jsonl",
+   "bracket_positions_9_to_12": {
+    "bit_identical_columns": "xn norm_in, q proj, k proj, v proj, r proj, gate, small, q prep, k_act, v_act, r prep, tail[33432:] — ALL bit-identical at every position 9..12",
+    "first_divergent_column": "ab post-attn (id 16, attn_tile output incl. KV append): max|delta| 0.026 (pos 9), 0.048 (pos 10), 0.071 (pos 11), 0.030 (pos 12)",
+    "downstream": "ob / cur post_attn / xn norm_ffn / router / y experts / cur post_ffn all diverge (propagation); amplification at pos 10: y experts max|delta| 0.415, cur post_ffn max|delta| 0.620",
+    "x_post_mix": "diverges at all positions (max|delta| 0.24..0.28) — residual stream carries earlier divergence",
+    "finiteness": "0 NaN in any cap99 column on either tree",
+    "reading": "divergence enters exactly where cached (e4m3-quantized) K/V are read; reader inputs (current-token projections) are bit-identical; this is the signature of the fp8 reader executing on the quantized cache, not of foreign memory"
+   }
+  },
+  "verdict": {
+   "rule_1_reject_nonfinite": "NOT FIRED — 0 NaN / 0 non-pad inf in 281 fp8 rows (+281 f16)",
+   "rule_2_reject_invalid_anchor": "NOT FIRED — A bit-identical to 167124a8... in both trees",
+   "rule_3_reader_works": "NOT CONFIRMED — 11 top-1 mismatches at cache-read positions (all CTOK); 1 flip in the >=0.5-margin band (CTOK@10, f16 margin 0.7603) = reader-defect evidence per the pre-registered interpretation aid; 5 flips inconclusive-near-tie (<0.05), 5 flips recorded mid-band",
+   "rule_4_determinism": "HOLDS — D sha-identical to B at all 6 positions",
+   "rule_5_escalation": "finite-but-divergent: max KL(fp8||f16) 0.218, max|delta logit| 8.35; escalate to the L2 content lane with the numbers (per plan)",
+   "task_verdict": "reader works = REFUTED (rule 3); not a binary REJECT (rules 1/2 did not fire); defect evidence at CTOK@10 per pre-registered bands; determinism holds. Claim: tested (device, casper GPU 1, sequence control plane, positions 0..255, draft0 deck)"
+  }
+ },
+ "restore": {
+  "lane_killed": "kill 2650603 (own PID from records/my.pid; no pkill); verified no loom-serve processes and 8402/8405 free afterwards",
+  "unit_started": "sudo -n systemctl start loom-serve-gfx12; active; models answering after 10s; READY after 5s",
+  "pins_verified": {
+   "llm.loom": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb",
+   "model.json": "00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607",
+   "prepare.loom": "3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54",
+   "deck": "ab5de9d35b12f06e55db515117e9be94a0a3677991d9d9b9ec20caef4efcdbed"
+  },
+  "models_endpoint": "inkling-4x192k-agent text ready ctx 196608",
+  "real_completion": "POST /v1/chat/completions 'Say ok' max_tokens 2048 reasoning low -> finish_reason stop, content 'ok', completion_tokens 91",
+  "prod_backup": "records/backup-prod/SHA256SUMS (llm.loom, prepare.loom, control.loom, model.json, deploy json — 5/5 OK at backup time; window never wrote to /opt/loom)"
+ },
+ "unproven": [
+  "depth: positions <= 255 only; the L2 instrument is content-only at depth (>= 8k) — long-context reader behaviour stays unproven",
+  "the chat/text service path (unregistrable on this binary, W13-A) and any production-tree claim",
+  "golden dequant equality of the e4m3 reader (L1/L2 lanes' object)",
+  "whether the CTOK@10 flip is an fp8-reader defect or expected e4m3 noise amplified through residual+experts — the pre-registered band calls it defect evidence; adjudication belongs to the L2 content lane",
+  "GGUF pairing asserted by hash, not tensor-content equality"
+ ],
+ "artifacts": {
+  "rows_full": "casper /home/austinsr/wt/w16a/work/rows-fp8 (281) + rows-f16 (281); venus keeps the 44+44 selected rows (A/B/BTOK/CCHUNK/D all; CTOK flips + boundaries + pos 209) + rows-99 (8)",
+  "shas": "records/ARTIFACT-SHAS.txt"
+ }
+}
