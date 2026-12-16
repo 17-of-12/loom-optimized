@@ -51,14 +51,24 @@ poll_reg() { # <tag>
     || { tail -5 "$LOG/poll-$1.log"; die "REGISTRATION_FAILED ($1)"; }
 }
 
-# probe_search <target> <outdir> — W20-A w20a-scan.sh pattern with three recorded
-# deviations: (1) seed range +/-12% of the linear guess, <= 18 probes (incl. the
-# full-prompt probe), accept |prompt_tokens - target| <= 2; (2) the probe request
-# streams with stream_options.include_usage — measured 2026-12-16: this service's
-# NON-streaming /v1/chat/completions response is a single JSON object with no
-# `data:` lines, so the never-executed w20a-scan.sh parser sees no usage there
-# (PROBE_ERROR on full prompt 0, first attempt of this window); streaming +
-# include_usage is the w6a_workload.py-proven shape. Logs every probe.
+# probe_search <target> <outdir> — EXACT-DEPTH probe search (refbase wave-21
+# methodology fix, filed by W21-B against this lane's verdict 2026-12-16):
+#   (1) acceptance is usage.prompt_tokens == target — NO +-2 tolerance (the W21-A
+#       tolerance edge landed the nominal 1024/1025 arms at 1026/1027, so the
+#       claimed 1024 straddle was never measured); bisection over char offsets
+#       (seeded at the linear-rate guess), then a linear sweep of the final <= 8-char
+#       bracket, <= MAX_PROBES probes per prompt;
+#   (2) the ACHIEVED token count is pinned per prompt in offsets.json as part of the
+#       arm identity (offsets.json + sha-pinned prompts.json are the arm receipt);
+#   (3) fail closed: if the exact depth is not pinnable (budget exhausted, tokenizer
+#       jump over the target, prompt shorter than target) the search exits
+#       PROBE_INEXACT and no round may run at a non-target depth;
+#   (4) the probe request streams with stream_options.include_usage — measured
+#       2026-12-16: this service's NON-streaming /v1/chat/completions response is a
+#       single JSON object with no `data:` lines (W21-A attempt-1 receipt); streaming
+#       + include_usage is the w6a_workload.py-proven shape. Logs every probe.
+# This heredoc must stay byte-identical to the one in w20a-ablation-window/bin/
+# w20a-scan.sh (probe_search_exact_test.py enforces it).
 probe_search() {
   local target=$1 outdir=$2
   mkdir -p "$outdir"
@@ -67,6 +77,7 @@ probe_search() {
 import json, sys, urllib.request
 target, prompts_path, outdir, port, model, probe_log = int(sys.argv[1]), sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5], sys.argv[6]
 prompts = json.load(open(prompts_path))
+MAX_PROBES = 26
 def probe(text):
     body = json.dumps({"model": model,
                        "messages": [{"role": "user", "content": text}],
@@ -87,44 +98,68 @@ def probe(text):
             if ev.get("usage"):
                 pt = ev["usage"].get("prompt_tokens")
     return pt
-offsets, report = [], []
-for i, p in enumerate(prompts):
-    probes = 0
-    full_pt = probe(p); probes += 1
+def logline(s):
+    open(probe_log, "a").write(s + "\n")
+def find_exact(p, i):
+    # returns (offset, achieved_prompt_tokens) with achieved == target, or exits
+    # PROBE_ERROR / PROBE_INEXACT / PROBE_BUDGET_EXHAUSTED (fail closed).
+    n = 0
+    def spend():
+        nonlocal n
+        n += 1
+        if n > MAX_PROBES:
+            raise SystemExit("PROBE_BUDGET_EXHAUSTED: prompt %d target=%d after %d probes" % (i, target, n))
+    full_pt = probe(p); spend()
+    logline("prompt[%d] full off=%d pt=%s target=%d" % (i, len(p), full_pt, target))
     if full_pt is None:
         raise SystemExit("PROBE_ERROR: no usage.prompt_tokens on full prompt %d" % i)
-    report.append({"prompt": i, "probe": probes, "full": True, "offset": len(p), "prompt_tokens": full_pt})
-    open(probe_log, "a").write("prompt[%d] full off=%d pt=%s target=%d\n" % (i, len(p), full_pt, target))
-    guess = int(target * len(p) / full_pt)
-    lo = max(64, int(guess * 0.88)); hi = min(len(p) - 64, int(guess * 1.12))
-    best = None
-    while probes < 18:
-        off = min(max(guess, lo), hi)
-        pt = probe(p[:off]); probes += 1
-        report.append({"prompt": i, "probe": probes, "offset": off, "prompt_tokens": pt})
-        open(probe_log, "a").write("prompt[%d] probe[%d] off=%d pt=%s target=%d\n" % (i, probes, off, pt, target))
+    if full_pt == target:
+        return len(p), full_pt
+    if full_pt < target:
+        raise SystemExit("PROBE_INEXACT: prompt %d full-prompt depth %d < target %d (no cut reaches target)" % (i, full_pt, target))
+    # monotone bisection over char offsets; invariant f(lo) < target <= f(hi)
+    lo, hi = 0, len(p)
+    off, pt = None, None
+    while hi - lo > 8:
+        if off is None:
+            off = int(target * len(p) / full_pt)  # linear-rate seed guess
+        else:
+            off = (lo + hi) // 2
+        off = min(max(off, lo + 1), hi - 1)
+        pt = probe(p[:off]); spend()
+        logline("prompt[%d] bisect off=%d pt=%s target=%d [lo=%d hi=%d]" % (i, off, pt, target, lo, hi))
         if pt is None:
-            raise SystemExit("PROBE_ERROR: no usage on prompt %d probe %d" % (i, probes))
-        if abs(pt - target) <= 2:
-            best = off
-            break
+            raise SystemExit("PROBE_ERROR: no usage on prompt %d off=%d" % (i, off))
+        if pt == target:
+            return off, pt
         if pt < target:
             lo = off
         else:
             hi = off
-        guess = (lo + hi) // 2
-    if best is None:
-        best = min(max(guess, lo), hi)
-        report.append({"prompt": i, "bracketing_only": True, "offset": best,
-                       "note": "achieved depth recorded; +-2 unreachable in 18 probes"})
-        open(probe_log, "a").write("prompt %d BRACKETING-ONLY offset=%d\n" % (i, best))
-    offsets.append({"prompt": i, "offset": best})
+    # linear sweep of the narrow final bracket (<= 8 chars)
+    for o in range(lo + 1, hi + 1):
+        pt = probe(p[:o]); spend()
+        logline("prompt[%d] sweep off=%d pt=%s target=%d" % (i, o, pt, target))
+        if pt is None:
+            raise SystemExit("PROBE_ERROR: no usage on prompt %d off=%d" % (i, o))
+        if pt == target:
+            return o, pt
+    pt_hi = probe(p[:hi]); spend()
+    logline("prompt[%d] BRACKET-FAIL [lo=%d hi=%d] pt(hi)=%s target=%d" % (i, lo, hi, pt_hi, target))
+    raise SystemExit("PROBE_INEXACT: prompt %d target=%d unreachable (bracket [%d,%d], pt(hi)=%s); no round at this depth" % (i, target, lo, hi, pt_hi))
+offsets = []
+for i, p in enumerate(prompts):
+    off, ach = find_exact(p, i)
+    offsets.append({"prompt": i, "offset": off, "achieved_prompt_tokens": ach})
 trunc = [p[:o["offset"]] for p, o in zip(prompts, offsets)]
 assert len(set(trunc)) == 4, "PROMPTS_BAD: truncated prompts not distinct"
 json.dump(trunc, open(outdir + "/prompts.json", "w"))
-json.dump({"target": target, "offsets": offsets, "probes": report},
+json.dump({"target": target, "tolerance": 0,
+           "achieved_prompt_tokens": [o["achieved_prompt_tokens"] for o in offsets],
+           "offsets": offsets,
+           "note": "exact-depth cut: acceptance is usage.prompt_tokens == target (no +-2 tolerance); achieved depth pinned per prompt as part of the arm identity (wave-21 probe-search cut-resolution fix; W21-A verdict 2026-12-16)"},
           open(outdir + "/offsets.json", "w"), indent=1)
-print("probe_search done target=%d" % target)
+print("probe_search done target=%d achieved=%s" % (target, [o["achieved_prompt_tokens"] for o in offsets]))
 PY
   [ $? -eq 0 ] || die "PROBE_SEARCH_FAILED target=$target"
 }
