@@ -1,0 +1,139 @@
+{
+  "record": "pins-index",
+  "campaign": "tools/c2/refbase-20261215",
+  "created": "2026-12-16T23:55:00Z",
+  "purpose": "Single index of packages, decks, cards and llm.loom sha -> served artifact for the refbase-20261215 campaign. Created after the W22-B investigation ('documented deck pins do not resolve to files'): the identifiers 416dcf13 / 69e53f87 / 4608e5a8 resolved to no committed file, and inkling/reference/inkling-package looked indistinguishable from the live program. Greppable by sha prefix: grep -rl <prefix> this directory first.",
+  "source_of_truth": "This index cites per-lane records (w18d-kl-twoarm/records/w18d-inputs-20261217.json, w22d-kl-followup/records/w22d-inputs-20261217.json, w17a-draft-ab/records/pins.json) and the lean-kernel docs/34-DEPLOYMENT-LEDGER.md; it does not replace them. Live entries were re-hashed read-only on casper (192.168.4.15) on 2026-12-16 (this record's creation).",
+  "llm_loom_sha_map": {
+    "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb": {
+      "artifact": "LIVE deployed program (served)",
+      "served_by": "casper loom-serve-gfx12.service :8402, model inkling-4x192k-agent (service active at creation)",
+      "location": "casper /opt/loom/Inkling-2-Mini-fp8kv/program/llm.loom",
+      "rehashed_this_session": true,
+      "evidence": "live sha256sum 2026-12-16; w18d-kl-twoarm/records/w18d-inputs-20261217.json arms.B_candidate (live=casper, re-verified read-only 2026-12-17); superseded 113c95b7... on 2026-12-15 20:47 UTC per inkling AGENTS.md / deployment ledger row 20"
+    },
+    "9e5c760f9e3fee2a1b018844f11956528fa428823442a2e1b69c2c239792b159": {
+      "artifact": "pkg-kl-B llm.loom — capture package for the LIVE program: 534f6e73 + inkling/bin/kl-patch-seq.py @ d2edf75 (comment-only 6-line delta; identity_rule llm_diff 2287 lines). This is the 'kl-B' the W22-B lane should have pinned.",
+      "served_by": "installed on casper by W20-D for the 2026-12-16 twin window (depth102_row 588ca82f5cd7a9e5), then production package restored",
+      "location": "this tree: tmp/w18d-20261217/pkg-kl-B (untracked tmp)",
+      "evidence": "w18d-kl-twoarm/records/w18d-inputs-20261217.json capture_packages.pkg-kl-B + identity_rule + armB_vs_w15a_served_pkg"
+    },
+    "8a0dc174f5a2ef3c430755d4084e238b80f6d1887bbcfa13ed151436b08949ef": {
+      "artifact": "pkg-kl-A llm.loom — capture package for the reference-arm program 113c95b7... (pre-2026-12-15 deployed program) + d2edf75 patch. NOT the live program.",
+      "location": "this tree: tmp/w18d-20261217/pkg-kl-A (untracked tmp)",
+      "evidence": "w18d-kl-twoarm/records/w18d-inputs-20261217.json capture_packages.pkg-kl-A + arms.A_reference"
+    },
+    "113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224": {
+      "artifact": "reference-arm program — deployed 2026-11-28 -> 2026-12-15 20:47 UTC, superseded by 534f6e73. NOT live.",
+      "location": "casper backup /home/austinsr/deploy/llm.loom.pre-w10acombined.20261215T204719Z; local copy inkling tmp/reproduce/live/llm.loom",
+      "evidence": "w18d-kl-twoarm/records/w18d-inputs-20261217.json arms.A_reference; inkling AGENTS.md pin table"
+    },
+    "4608e5a8": {
+      "artifact": "PREFIX ONLY (file gone) — llm.loom of inkling/reference/inkling-package (gitignored local scratch). NOT the live program; do not use the reference package to read the deployed program.",
+      "state_20261216": "the file is no longer present; only control.loom 7a1f20791de110168583e27292a355a124a8e69c2deb90f641835a52e27fcd43, prepare.loom 885e51c636ac37ff1c282469f23757a124bf021df4d810b2df12bd5cd24e5eb7, service.loom 5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db remain, and none matches a production package pin (re-hashed this session)",
+      "evidence": "issue W22-B + w22b-logit-export/REPORT.md (untracked lane) section 1.5; inkling .gitignore line 13"
+    },
+    "416dcf13": {
+      "artifact": "UNRESOLVED in the committed tree. The W22-B lane brief called it the 'kl-B' llm; no committed record in loom-optimized or inkling contains it. The w22b report attributes it to a different arm pkg-kl-B2 (W20-D p0007 24004d05); that attribution is not corroborated by any committed w18d/w20d record.",
+      "grep_20261216": "grep -rl 416dcf13 over both repos -> only tools/c2/refbase-20261215/w22b-logit-export/REPORT.md (untracked lane, quoting the brief)",
+      "evidence": "grep run for this record"
+    },
+    "69e53f87": {
+      "artifact": "UNRESOLVED in the committed tree. Package pin quoted by the W22-B lane brief ('kl-B 69e53f87 with llm 416dcf13'); no file in either repo contains it. The capture package whose llm equals the deployed program is 9e5c760f (above).",
+      "grep_20261216": "grep -rl 69e53f87 over both repos -> only tools/c2/refbase-20261215/w22b-logit-export/REPORT.md (untracked lane, quoting the brief)",
+      "evidence": "grep run for this record"
+    }
+  },
+  "packages": {
+    "production_live_casper": {
+      "aka": "pkg-base / tmp/w15a/pkg-base local mirror",
+      "location": "casper /opt/loom/Inkling-2-Mini-fp8kv/",
+      "pins": {
+        "program/llm.loom": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb",
+        "program/prepare.loom": "3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54",
+        "program/control.loom": "ebe653e0ea884177987fd98058b2b06d8adfd22580d4d88effd8f0091b01a633",
+        "program/service.loom": "a390abcfc00a5cd0a2969751194f79bf064f8174d1ed045e985006a2cfd8832b",
+        "program/storage.loom": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+        "model.json": "00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607"
+      },
+      "live_rehash_20261216": "llm.loom and model.json re-hashed on casper this session: match; the four support .loom pins are the w18d record's base_package_pins_tmp_w15a_pkg_base (casper read-only check 2026-12-17 in that record)",
+      "evidence": "w18d-kl-twoarm/records/w18d-inputs-20261217.json base_package_pins_tmp_w15a_pkg_base + casper_state_readonly_20261217"
+    },
+    "pkg-kl-B_capture_live_arm": {
+      "location": "this tree: tmp/w18d-20261217/pkg-kl-B (untracked tmp)",
+      "pins": {
+        "program/llm.loom": "9e5c760f9e3fee2a1b018844f11956528fa428823442a2e1b69c2c239792b159",
+        "program/storage.loom": "5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793",
+        "program/prepare.loom": "aa8d5185fca6a0e05e67c29f482282ab16f4b9ac0881daf97fbc1ad2ec34b946",
+        "program/control.loom": "3d9ac16a7ddc308f792a976df86b7ae89d38fd1353b1bf7f696d43525aca3af9",
+        "program/service.loom": "b1c75c8e73e247da31266c74129bcfdb54f79f34e1766527727fd501185815f7",
+        "model.json": "ea19784b8eef95dc51fec8863ebc96aaa962bb6eb9de4093447e63ec203458d5"
+      },
+      "evidence": "w18d-kl-twoarm/records/w18d-inputs-20261217.json capture_packages.pkg-kl-B (llm) + identity_rule.support_files_identical_between_arms (the other five)"
+    },
+    "pkg-kl-A_capture_reference_arm": {
+      "location": "this tree: tmp/w18d-20261217/pkg-kl-A (untracked tmp)",
+      "pins": {
+        "program/llm.loom": "8a0dc174f5a2ef3c430755d4084e238b80f6d1887bbcfa13ed151436b08949ef",
+        "support_files": "identical to pkg-kl-B per identity_rule (patcher touches llm.loom only)"
+      },
+      "evidence": "w18d-kl-twoarm/records/w18d-inputs-20261217.json capture_packages.pkg-kl-A + identity_rule"
+    }
+  },
+  "cards": {
+    "00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607": {
+      "artifact": "PRODUCTION card (casper /opt/loom/Inkling-2-Mini-fp8kv/model.json, re-hashed live 2026-12-16)",
+      "logits_keys": "EXACTLY ONE: variants.gguf.services.chat.config.llm.logits = false (recursive key scan this session). NO llm.logprobs key exists — any document quoting 'llm.logprobs: false' about production is quoting the KL card ea19784b instead."
+    },
+    "ea19784b8eef95dc51fec8863ebc96aaa962bb6eb9de4093447e63ec203458d5": {
+      "artifact": "KL capture card (pkg-kl-B model.json)",
+      "logits_keys": "carries llm.logprobs: false, llm.capture_logits on, llm.prefix_cache '0' (per w22b report section 2, verified by that lane's read of the file)"
+    }
+  },
+  "decks": {
+    "production_4x192k": {
+      "sha256": "7581042bd1cfc139c03dc9b773ee98dfe8985bfe3833eb2d7cfc94d46987d49e",
+      "name": "inkling-4x192k-agent",
+      "kind": "text",
+      "location": "casper /home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.json",
+      "geometry": "max_sessions 4, context_capacity 196608, prefill_capacity 4096, max_tokens 8192, draft_depth 0 (deck body read live 2026-12-16; prefill per w22b report section 1.2 table)",
+      "rehashed_this_session": true,
+      "evidence": "live sha256sum 2026-12-16; w17a-draft-ab/records/pins.json d0"
+    },
+    "w18d-kl": {
+      "sha256": "5a2d7b11b4a063a13e246daadfde59e778103ed7a0c38b891575cf5ec8c0b871",
+      "name": "w18d-kl-seq",
+      "kind": "sequence",
+      "location": "this tree: tools/c2/refbase-20261215/w18d-kl-twoarm/bin/deploy-w18d-kl.json (committed)",
+      "geometry": "rows 4, context_capacity 8192, prefill_capacity 512",
+      "evidence": "w18d-kl-twoarm/records/w18d-inputs-20261217.json deck"
+    },
+    "w22a-rows1": {
+      "sha256": "41ee65fe4fc4f19c0250ce56fbf22cf2dc7294692080720df3274ef79085936c",
+      "name": "w22a rows1 text deck",
+      "location": "casper /home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.w22a-rows1.json",
+      "geometry": "rows 1, context_capacity 196608, prefill_capacity 4096",
+      "evidence": "w22a-exact-bisect/bin/w22a-driver.sh PIN_ROWS1_DECK + records/casper-records/window2-deck.json (untracked lane directory)"
+    },
+    "w22d-kl-corpus": {
+      "sha256": "dbddd6379f9ed1177d033ec63ff09ea067fda36b48b98a70a396e3750056962b",
+      "name": "w22d-kl-corpus",
+      "kind": "sequence",
+      "location": "this tree: tools/c2/refbase-20261215/w22d-kl-followup/bin/deploy-w22d-kl-corpus.json (untracked lane directory)",
+      "geometry": "rows 1, context_capacity 200704, prefill_capacity 1024",
+      "evidence": "w22d-kl-followup/records/w22d-inputs-20261217.json decks.corpus"
+    }
+  },
+  "patcher": {
+    "path": "/home/user/projects/inkling/bin/kl-patch-seq.py",
+    "commit": "d2edf75",
+    "sha256": "2a7fba05039e3c5178b46a23e2d3c4c638eb5d97fef4e7ed295d28685ea83986",
+    "note": "pkg-kl-B is rebuildable from this pinned script (re-hashed identical in the W22-B session); install the recorded package rather than rebuilding",
+    "evidence": "w18d-kl-twoarm/records/w18d-inputs-20261217.json patcher"
+  },
+  "reference_package_inkling": {
+    "location": "/home/user/projects/inkling/reference/inkling-package/",
+    "git_status": "gitignored local scratch (inkling .gitignore line 13); nothing in it is tracked",
+    "rule": "NOT the live program. Its former llm.loom was 4608e5a8 (prefix, file now gone). The three remaining .loom files (hashes in llm_loom_sha_map.4608e5a8.state_20261216) match no production pin. Use this index + the deployment ledger for what is deployed; see reference/inkling-package/PINS.md for the re-pin."
+  }
+}
