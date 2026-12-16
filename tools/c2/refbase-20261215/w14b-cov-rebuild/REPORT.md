@@ -291,13 +291,13 @@ the inlined `@g_gdn_slots` change but compile to identical code; that is expecte
 
 The task's phrasing ("the Loom half … is built + parity OK (w13b exact variant)") refers to
 `w13b-cov-hostloom`, whose artifacts patch `control.loom`-derived programs
-(`bb3a727b…`/`d27e515e…`) and whose manifest never lists `casper-deployed.w11a-det.loom`. W14-B's
-base is W11-A's own file and W14-B's own rendering is `aec0ddcd…` — the earlier session's note that
-"W13-B's manifest gives `casper-deployed.w11a-det.loom = aec0ddcd…`" is **corrected** here: that
-hash belongs to W14-B's artifact, and W13-B's manifest does not mention W11-A's file at all. The
-chain is internally consistent; nothing is in conflict, and the earlier concern was a misreading.
-(W13-B's manifest also contains one stale entry — `casper-deployed.w11a-det.loom` with a hash that
-belongs to neither lane's file — filed as an investigation; see Friction 3.)
+(`casper-deployed.w13b-control-cov-exact.loom` = `bb3a727b…`, `…-dual.loom` = `d27e515e…`, plus
+`tmp/w10a-deploy/control.loom` = `ebe653e0…` — its manifest lists no `casper-deployed.w11a-det.loom`
+entry at all). W14-B's base is W11-A's own file (`ff1433ea…`) and W14-B's own rendering is
+`aec0ddcd…`. The earlier session's note that "W13-B's manifest gives `casper-deployed.w11a-det.loom
+= aec0ddcd…`" is **corrected** here by reading both files: `aec0ddcd…` is W14-B's artifact hash and
+W13-B's manifest never names W11-A's file. The chain is internally consistent; the earlier concern
+was a misreading, and there is nothing to file.
 
 ## Friction
 
@@ -311,12 +311,13 @@ belongs to neither lane's file — filed as an investigation; see Friction 3.)
 2. **Lane manifest format is prose-plus-hash, not machine-checkable.** `gate/derive.py --check`
    validates `records/*.json` per campaign, not the `artifacts.sha256` files that lanes actually
    write, so a stale entry inside a manifest (Friction 3) is invisible to the gate.
-3. **A lane can be half-written and still look complete.** `w13b-cov-hostloom/artifacts.sha256`
-   pins `casper-deployed.w11a-det.loom` to a hash that matches neither
-   `w11a-determinism-a/casper-deployed.w11a-det.loom` (`ff1433ea…`) nor W13-B's own file. Filed as
-   an investigation.
+3. **Unverified claims propagate between lanes.** This session inherited "W13-B's manifest gives
+   `casper-deployed.w11a-det.loom = aec0ddcd…`" and repeated it until the file was read: W13-B's
+   manifest names its own two artifacts and `tmp/w10a-deploy/control.loom`, nothing else. Any
+   cross-lane hash claim needs a `sha256sum`/read in the same session that repeats it.
 4. **Root lists from `grep` instead of a parser** (see "Root list" above) — fixed in this lane, and
    the same class of bug that hid the 30 qualified roots in three earlier lanes.
 5. **No `./bin/test` in this repo.** The harness rule names `./bin/test`; this campaign's gate is
-   `bash gate/check.sh` (+ `python3 gate/derive.py --check`). Ran both; see the session report for
-   the W13-B-derived failure.
+   `bash gate/check.sh` (+ `python3 gate/derive.py --check`). Run at 08:47 today: exits 0 — "derive:
+   registries and rendering match the records", 174/184 verified, 5 `REVIEW_REQUIRED` claims and 5
+   waivers (all pre-existing, none blocking).
