@@ -1,0 +1,166 @@
+{
+  "lane": "W22-D (implement-qwen4) — fp8-twin KL follow-up: multi-position measurement + writer/reader bisect plan",
+  "created": "2026-12-17T00:40:00Z",
+  "host": "venus (builds, compiles, disassembly; no card, no service touched by this lane)",
+  "scope": "All artifacts below were produced on venus. No casper connection was made by this lane.",
+
+  "source_programs": {
+    "llm_534f6e73": {
+      "path": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w8a-combined/build/casper-deployed.w8a-combined.loom",
+      "sha256": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb",
+      "role": "current production / W20-D arm B base"
+    },
+    "llm_3037bff8": {
+      "path": "/home/austinsr/kl-arm/build/base-pkg/program/llm.loom",
+      "sha256": "3037bff8d13c88a22bb882b91592175bb2f7818f0b3ed5f2efdeb0ff38cf66d2",
+      "role": "November deployed fp8 program (C=256, pre-sconvt); W11-A A-seq"
+    },
+    "llm_6ed9429d": {
+      "path": "/home/austinsr/kl-arm/pull/seqf16-prog/llm.loom",
+      "sha256": "6ed9429ddbd4eca1c88038ff4b352d0e1f6d576488026962c2a7b1bed8b1a836",
+      "role": "November band f16 arm (C=64), November kl-patched; capture kernel FAILS SDK 0.3.0 (TARGET/005, evidence/cap-6ed9-nov.log)"
+    },
+    "twin_a9a9bd03": {
+      "path": "/home/user/projects/loom-optimized/tmp/w18c-fp8-twin/build/twin-f16-llm.loom",
+      "sha256_prefix": "a9a9bd032efe0146",
+      "role": "W18-C f16 twin of 534f6e73 (12 defs reverted); source of the twin-form span_l1 def"
+    },
+    "patcher_d2edf75": {
+      "path": "/home/user/projects/inkling/bin/kl-patch-seq.py",
+      "sha256": "2a7fba05039e3c5178b46a23e2d3c4c638eb5d97fef4e7ed295d28685ea83986",
+      "role": "kl-patch-seq.py @ commit d2edf75 (W18-D/W20-D instrument generation)"
+    }
+  },
+
+  "corpus": {
+    "text": {
+      "path": "/home/austinsr/kl-arm/pull/kl-entropy.txt",
+      "sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3",
+      "role": "November entropy corpus (concatenated pygments Python source)"
+    },
+    "tokenizer": {
+      "path": "/home/austinsr/kl-arm/pull/tokenizer.json",
+      "sha256": "a45fdc4e7e66a035de236d2694742fed5645327051caace5f8312013a879f9b1"
+    },
+    "ids_file": {
+      "path": "/home/user/projects/loom-optimized/tmp/w22d-kl-followup/corpus-ids-184k.json",
+      "sha256": "21aa0ec738689e1ce2d302b8c9995a6fb7c739b53df189b5f443cfdaa8cc9d08",
+      "n_ids": 184000,
+      "format": "{\"ids\": [...]}",
+      "verification": "re-tokenized kl-entropy.txt with the November tokenizer on 2026-12-17 (venus, /home/austinsr/kl-arm/venv/bin/python3): 184000 ids, element-wise IDENTICAL to this file"
+    }
+  },
+
+  "built_arms_this_lane": {
+    "pkg-armD": {
+      "path": "/home/user/projects/loom-optimized/tmp/w22d-kl-followup/pkg-armD",
+      "provenance": "534f6e73 with ONLY the g_ink_attn_split_span_l1 def swapped to the twin's f16-form def (sconvt stays fp8) + d2edf75 patch, built from PKG_BASE=/home/user/projects/loom-optimized/tmp/w15a/pkg-base (December production support)",
+      "unpatched_source": {"path": "/home/user/projects/loom-optimized/tmp/w22d-kl-followup/armD-llm.loom", "sha256": "2dae5af2eb2b3fd8a9fceb2a804ea4471daa63abedf426fd24c0b5222a6e6893", "diff_vs_534f6e73": "76 changed lines, confined to the span_l1 def (verified)"},
+      "llm": "c5639f248050fe9d6ab71c607494682f9103b06ae153cc2c78a0eb9ce4566a7b",
+      "storage": "5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793 (fp8 geometry)",
+      "support": "identical to pkg-kl-B (aa8d5185/3d9ac16a/b1c75c8e/ea19784b)",
+      "capture_kernel_hsaco": "21fb8573677068db316bcad06910429da20f2844e20e7f7fcd2183656f145409 (== W20-D instrument)"
+    },
+    "pkg-oldfp8": {
+      "path": "/home/user/projects/loom-optimized/tmp/w22d-kl-followup/pkg-oldfp8",
+      "provenance": "3037bff8 + d2edf75 patch, built from PKG_BASE (December support)",
+      "llm": "ca67f6e9b6d6ebdad85ed4ef3fa537afbeafdbf1d3b63ad703a207c809f93b1a",
+      "storage": "5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793 (fp8 geometry)",
+      "support": "identical to pkg-kl-B",
+      "capture_kernel_hsaco": "21fb8573677068db316bcad06910429da20f2844e20e7f7fcd2183656f145409"
+    },
+    "pkg-oldf16": {
+      "path": "/home/user/projects/loom-optimized/tmp/w22d-kl-followup/pkg-oldf16",
+      "provenance": "6ed9429d reverse-patched to its unpatched form P' (bin/reverse_nov_patch.py, round-trip verified: re-applying d2edf75 to P' reproduces 6ed9429d up to the known 13-line instrument-generation delta), then d2edf75 patch, built from PKG_BASE; storage swapped to the November f16 arm's own 798d36ca (f16 geometry)",
+      "reconstructed_unpatched": {"path": "/home/user/projects/loom-optimized/tmp/w22d-kl-followup/P-f16-reconstructed.loom", "sha256": "10d92c99e9241270a526885bca4a3f993cb144f1d2cd03aac16b8a7085cfaa88", "note": "the unpatched 6ed9429d was never recorded; P' is reconstructed, not recovered — its validity rests on the round-trip + compile gates below"},
+      "llm": "2a89f07604389d347eaf7ff40e65d5cd54688ee8dd1c969d720ee4f7346ed504",
+      "storage": "798d36cab5ed1b23e1224d6575bb4df2ee1e438815031f648b4109a3543da0f3 (f16 geometry, kv_position_bytes 2048 / block_bytes 32768; carries the d2edf75 storage hunks exactly once each — audited)",
+      "support": "glue identical to pkg-kl-B; storage is the f16-geometry variant (the intervention under comparison)",
+      "capture_kernel_hsaco": "21fb8573677068db316bcad06910429da20f2844e20e7f7fcd2183656f145409",
+      "model_kernel_compile": "P' rooted at g_ink_kv_prep_store compiles clean, reproducible (hsaco a3e49e9b6bb3697f763714546bd71fda6a6ba265590751c881c60d50fcb2ed93; evidence/kvprep-Pf16.log)"
+    }
+  },
+
+  "carryover_arms_w20d": {
+    "pkg-kl-B": {
+      "path": "/home/user/projects/loom-optimized/tmp/w18d-20261217/pkg-kl-B",
+      "llm": "9e5c760f9e3fee2a1b018844f11956528fa428823442a2e1b69c2c239792b159",
+      "storage": "5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793",
+      "depth102_row": "588ca82f5cd7a9e5a47bd71b07fe570f0d16b0301d72b6ad23e6f9fdb2eaa858"
+    },
+    "pkg-kl-C": {
+      "path": "/home/user/projects/loom-optimized/tmp/w18c-fp8-twin/build/pkg-kl-C",
+      "llm": "75ed0d64f74d75786434b7c7c0b06960fa70669d396f7f297dffa27dd8c1b357",
+      "storage": "798d36cab5ed1b23e1224d6575bb4df2ee1e438815031f648b4109a3543da0f3",
+      "depth102_row": "7f81b1b96680495e9220789634d99bfdafc0b1f3ea211f0ae6393d3911ab223f (C1 == C2)"
+    },
+    "npz": {
+      "B1": "940f9d6c066b3558d64b00ce (prefix)",
+      "C1": "b6cd569956e36ed3ea9c11a7 (prefix)",
+      "C2": "b6cd569956e36ed3ea9c11a7 (prefix) — byte-identical to C1"
+    }
+  },
+
+  "november_npz_anchors": {
+    "kl-a1.npz": {"path": "/home/austinsr/kl-arm/build/kl-a1.npz", "sha256": "e9a43ff7efef106c142f604b04ce00bdea55e4abfc14f0d0b582275d0a674694", "rows": 360, "positions": "512..183808 step 512 + tail 183999", "identity": "byte-identical to kl-ent-fp8.npz (pull/), kl-a2.npz, kl-b.npz — all sha e9a43ff7... (verified 2026-12-17)"},
+    "kl-f16-fresh.npz": {"path": "/home/austinsr/kl-arm/build/kl-f16-fresh.npz", "sha256": "46ca61a7543b426dec2fc6bc7d0e76d477522b09cf550a8af9c4732ac00b862c", "rows": 360, "identity": "byte-identical to kl-ent-f16.npz (pull/) — sha 46ca61a7... (verified 2026-12-17)"},
+    "pad_columns": "cols 200058..200063 = 0x80644000 x6 sentinel in BOTH the November npz and the December capture gate (verified by reading kl-a1.npz pad bytes 2026-12-17) — so whole-row byte-compare is valid across instrument generations",
+    "band_directions": "authoritative fresh record score-A1vsF16.json: kl_mean 0.0028036 = KL(ref=fp8 3037bff8 || cand=f16 6ed9429d), fp8-first; p50 5.97e-5, p95 0.01426, p99 0.04131, max 0.08133, top-1 359/360. The '0.00304' used by W20-D/W21-A is the ORIGINAL C=64-fp8-arm run (~7% above the fresh record); W21-A's FAIL 0.004956 exceeds both. Both directions re-scored exactly on venus 2026-12-17 (analyze-old-band.py): KL(f16||fp8) 0.0030427, KL(fp8||f16) 0.0028036."
+  },
+
+  "row_identity_helper": {
+    "script": "bin/w22d-row-identity.py",
+    "purpose": "PLAN §6.2 O1/O2 stack-drift check: position-align two corpus npz's, verdict on vocab-only (cols 0..200057) byte identity, pad reported separately",
+    "tested_20261217": {
+      "identity_case": "kl-a1.npz vs kl-ent-fp8.npz -> 360/360 vocab-byte-identical, exit 0 (confirms F5)",
+      "divergence_case": "kl-a1.npz vs kl-f16-fresh.npz -> 0/360 identical, first divergent pos 512, max |logit delta| 1.353e+01 at pos 58880, exit 1 (fp8 vs f16 arms, as expected)"
+    }
+  },
+
+  "decks": {
+    "depth102": {"path": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w18d-kl-twoarm/bin/deploy-w18d-kl.json", "sha256": "5a2d7b11b4a063a13e246daadfde59e778103ed7a0c38b891575cf5ec8c0b871", "name": "w18d-kl-seq", "rows": 4, "context_capacity": 8192, "prefill_capacity": 512},
+    "corpus": {"path": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w22d-kl-followup/bin/deploy-w22d-kl-corpus.json", "sha256": "dbddd6379f9ed1177d033ec63ff09ea067fda36b48b98a70a396e3750056962b", "name": "w22d-kl-corpus", "rows": 1, "context_capacity": 200704, "prefill_capacity": 1024, "note": "NEW deck this lane; November-shape (rows 1, context 200704) matching the band's capture geometry"}
+  },
+
+  "tools": {
+    "kl_probe": {"sha256": "6a743635334b55e3ff99030bdec948fa763fd8ed52e2de453c3a30061438f9b4"},
+    "kl_capture": {"sha256": "b4a003df5dc51eb0b6e2aef1d011ed9e9c921ed5511045e5c9ed8bd3dfb5b552", "note": "keys meta positions by SEMANTIC position (kept[pos+n] after pos += n) — corpus capture yields d512..d183999, directly comparable to the November npz; verified against W20-D work/C1.meta.json ([102])"},
+    "registration_poll": {"sha256": "06a414420630c85e107a93d70e890531fbefdc2f85c8ef6952ffbde51d307725"},
+    "l2_ids_103": {"sha256": "b43011dc4a8f1f28da340b65e2fdbefcd8cc9de3eb5f0329565abc925aaf3d52"},
+    "kl_npz": {"path": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w15a-gates-window/bin/kl_npz.py", "note": "d<position> keys, kl-stats.py-compatible"}
+  },
+
+  "compile_gates": {
+    "sdk": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile (SDK 0.3.0), target amdgpu:gfx1201",
+    "receipt_regeneration": "bin/w22d-compile-receipts.sh re-ran every rooted gate on 2026-12-17 and recorded command+exit+hsaco-sha in evidence/cap-pkg-*.log, evidence/spanl1-armD.log, evidence/kvprep-Pf16.log -> COMPILE-RECEIPTS PASS; each regenerated hsaco is byte-identical (cmp) to the audit-verified tmp/hsaco/ artifact, i.e. the compiler is deterministic on these inputs. The earlier standalone cap-3037-d2edf75 build is superseded by cap-pkg-oldfp8 (same 3037bff8+d2edf75 program); its hsaco remains audit-verified at 21fb8573.",
+    "capture_kernel_all_arms": "g_logits_capture rooted compile == 21fb8573677068db316bcad06910429da20f2844e20e7f7fcd2183656f145409 for pkg-armD, pkg-oldfp8, pkg-oldf16 (3 regenerated receipts, evidence/cap-pkg-*.log)",
+    "nov_capture_kernel_rejected": "6ed9429d as-is: g_logits_capture rooted compile FAILS exit=1 on gfx1201 AND gfx1151 — error [TARGET/005] index.cast requires non-negative range (evidence/cap-6ed9-nov.log, cap-6ed9-nov-1151.log); this is why the old arms carry the December-generation instrument",
+    "unrooted_profiles": "pkg-armD/pkg-oldfp8/pkg-oldf16: exactly 1 error each, [COMPILE/REQUEST] mixed default entry categories, STRUCTURE 0 — the documented profile of the served packages (evidence/unrooted-pkg-*.log)",
+    "armD_spanl1": "twin-form span_l1 def rooted compile clean on the fp8 program, reproducible (hsaco 1f52c96ba31ba8fbcec333f85668b12f466da1df210326211f50c271b267a44a; evidence/spanl1-armD.log)"
+  },
+
+  "audit": {
+    "script": "bin/w22d-audit-pins.py",
+    "result": "AUDIT PASSED — 80 checks, 0 failures (evidence/evidence-audit.txt, 2026-12-17)",
+    "coverage": "every pin literal in both drivers recomputed from source artifacts: arm lls recomputed from their sources (534f6e73 / 3037bff8 / 6ed9429d + d2edf75 hunks; arm D additionally recomputes the span_l1 def swap), storage recomputed (5133094f + hunks), support files byte-identical across all five packages, capture-kernel hsaco receipts, decks/ids/tools, 64-hex format of every literal"
+  },
+
+  "stage_check": {
+    "script": "bin/w22d-stage-check.sh",
+    "result": "STAGE-CHECK PASS for both window drivers (pin verification + pairwise integrity against real staged files, no card)",
+    "mirrors": "/home/user/projects/loom-optimized/tmp/w22d-kl-followup/work/stage-mirror-{m,o}"
+  },
+
+  "bisect_evidence": {
+    "writer_reader_pairing": "in 534f6e73, g_ink_sconvt_dyn_kv_prep_store (writer) and g_ink_attn_split_span_l1 (reader) launch at the SAME layer slots (5,11,17,23,29,35,41,47; 16 launch sites each; writer at lines 53187/54807/... and reader 15 lines later at 53202/54822/...), sharing %pool/%blocks/%fslot_N; geometry constants live in storage.loom (kv_position_bytes 1024 fp8 vs 2048 f16; block_bytes 16384 vs 32768 — W18-C intervention manifest) and are GLOBAL per package",
+    "span_l1_identity": "g_ink_attn_split_span_l1 def is BYTE-IDENTICAL between 3037bff8 and 534f6e73 (extract_defs diff: 0 lines)",
+    "span_l1_launch_wiring": "3037bff8 launches span_l1 16x (plus kv_prep_store 16x + kv_prep_store_lv 8x + attn_split_span 16x); 69fe2cdb/6ed9429d launch span_l1 0x; 534f6e73 launches sconvt 16x + span_l1 16x + attn_split_span 16x (no kv_prep_store)",
+    "empirical_inertness": "capture(3037bff8) == capture(69fe2cdb) byte-identical over the 184k corpus (kl-a1.npz == kl-ent-fp8.npz, sha e9a43ff7...): adding span_l1 launches (and the C=64->256 constants) changed NO captured row — class: tested, scope: this corpus/deck/November stack; NOT proved for other serve paths",
+    "november_13line_delta": "November vs d2edf75 capture-kernel text differs by exactly 13 lines (comment block, %tail vs %tail_arg, index.assume bound); the assume is an annotation, not arithmetic — instrument rows are patch-generation-invariant (audited in w22d-audit-pins.py round-trip)"
+  },
+
+  "not_constructible": {
+    "mixed_format_arms": "a writer-only or reader-only twin in the pre-registered sense (fp8-format KV written by one kernel class, read by the other) cannot be built as a valid arm: sconvt_dyn and span_l1 are paired over the same layers through ONE pool geometry (global storage constants); a mixed arm reads two stride schemes out of one pool — garbage reads, not a measurement. A per-layer mixed-geometry arm would require storage.loom surgery (page-table offsets per layer class) — out of scope, not pre-registered",
+    "nov_arms_as_is": "the November-patched arms (6ed9429d, 69fe2cdb, 28101983) cannot be served on the current SDK: their capture kernel fails TARGET/005 (measured, above). The W22-D old arms therefore carry the December-generation instrument; the round-trip audit proves the model code is untouched"
+  }
+}
