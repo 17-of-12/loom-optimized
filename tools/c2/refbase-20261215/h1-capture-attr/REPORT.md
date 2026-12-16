@@ -500,3 +500,63 @@ Full derivation: `tools/c2/refbase-20261215/w2c-our-attr/{REPORT.md,out.md,analy
 evidence/analysis.json}` — every number above is emitted by that `analyze.py` from the verified
 bundle; none is hand-copied.
 
+
+---
+
+## Correction, 2026-12-17 (added by W20-B; the text above is unchanged)
+
+W19-C (`tools/c2/refbase-20261215/w19c-prefill-gap/REPORT.md`) re-derived the TTFT comparison from
+both windows' own records and §7's row is **not apples-to-apples**. The cell this block supersedes,
+verbatim from the §7 table:
+
+> | our program's same-workload TTFT | 37.2 s (capture span 31.26 s, busy 30.73 s) | `casper-profwin-20261214/REPORT.md` |
+
+and the §7 closing sentence that reads off it ("Our program's same-workload TTFT was 37.2 s with
+30.73 s of device busy in a 31.26 s capture.").
+
+**Three regime differences sit inside that one comparison.**
+
+1. **Ours is a cold-process number, all four sessions.** 37.209 s is the profwin window's TTFT with
+   `--max-new 16` on a process that had never served a completion
+   (`tools/c2/casper-profwin-20261214/evidence/summary.json`, rows 37.209/37.208/37.208/37.207).
+   **5.95 s of it happens before the capture's first dispatch** (37.209 − 31.2599 s span): one-time
+   parameter activation, first touch of the 17.385 GB weight set. It is not prefill and it is not
+   host overhead inside the measured span.
+2. **The reference's 29.84 s is three of its four sessions.** The committed reference record
+   `tools/c2/refwin-20261214/summary-mainline-20261215.json` gives per-session TTFT
+   **29.843 / 29.841 / 40.103 / 29.839 s** (`wall_s` 40.3). The 40.103 s session is the *third*
+   (index 2) — `refwin-20261214/REPORT.md`'s "the fourth 40.10 s" mislabels its position, though not
+   its presence. Any all-four reading of the reference is ≥ 40.103 s, not 29.84 s.
+3. **Warm, our prefill is device-bound, and the number is 30.8–31.2 s, not 37.2 s.** Every window of
+   ours that probes a completion before measuring reports TTFT 30.77–31.24 s (e.g.
+   `tools/c2/refbase-20261215/w12a-expert-window/.../pregen/summary.json`: 30.844–30.848 s, same
+   prompts, same 4 × 33,390):
+   against **30.5545 s** of prefill device busy (`casper-profwin-20261214/evidence/analysis.json`
+   `startup_prefill.busy_s`), i.e. 98–99 % device-bound with ~0.05 s of profiled-vs-plain
+   difference. The 6.0–6.4 s gap to the cold 37.209 s is the activation component of item 1.
+
+**The like-for-like ratios** (recomputed 2026-12-17 from the committed records; both quotients are
+the same measurement class on each side):
+
+| comparison | ours | reference | ratio |
+|---|---:|---:|---:|
+| prefill device busy | 30.5545 s | 39.374 s (§7 phase B, 134,144 rows) | **0.776** |
+| prefill device busy | 30.5545 s | 39.7276 s (whole-capture prefill, §6 corrected table) | 0.769 |
+| warm TTFT vs the reference's pool-serialized TTFT | 30.884 s (W19-C's warm probe) | 40.103 s (the serialized session) | **0.770** |
+
+The 0.776 W19-C quotes is the phase-B denominator; 0.769 is the whole-capture one. They agree to
+0.9 % and the choice of denominator does not change the verdict. **Not used:** W19-C also reports
+45.99 s as the reference's "fair pool all four" TTFT; no record committed in this tree derives that
+figure — the committed record gives 40.103 s for the pooled first token and 40.3 s of session wall —
+so it is recorded as unreproduced here and no claim in this block rests on it.
+
+**What stands.** The reference's prefill is device-bound (99.07 % of its phase B); its prefill
+device time is 1.30× ours per prompt token (0.29745 vs 0.22877 s per 1K prompt tokens, §6 corrected
+table); its decode is 5.3 % more expensive per token, not 3.8× cheaper (the 2026-12-15T04:23Z block
+below). Those three survive untouched.
+
+**What changes.** The row's implied "reference TTFT 29.84 s vs ours 37.2 s ⇒ a 7.4 s host gap" is a
+regime difference: ours pays ~6 s of cold activation in that window, the reference figure excludes
+its own worst session, and on equal footing (warm probe both sides) the ratio is 0.770–0.776 in our
+favour. Row 283 of `lean-kernel:docs/50-OPEN-ITEMS.md` files this; row 282 files the profwin span
+arithmetic that fed it.

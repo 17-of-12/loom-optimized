@@ -129,3 +129,52 @@ at 22:30:03-22:30:11 with model `inkling-4x192k-agent`, program `113c95b7…` ve
   was copied to the scratch and its sha checked against `pins.json`.
 - The driver's final restore completion printed `''` (content empty, reasoning consumed the 12
   tokens); `scripts/casper-serve-ready.sh` was the readiness proof used instead.
+
+---
+
+## Correction, 2026-12-17 (added by W20-B; the text above is unchanged)
+
+W19-C (`tools/c2/refbase-20261215/w19c-prefill-gap/REPORT.md`) re-derived this capture's span from
+its own records and the `## Result` paragraph's decomposition does not hold. The sentence above —
+
+> Wall span of the captured service 31.26 s (5.5 s startup + ~30.6 s prefill/attn + 0.36 s decode),
+> device busy 30.73 s of 31.26 s.
+
+— is the claim this block supersedes. Its three terms sum to **36.46 s**, 5.2 s more than the span
+it decomposes, and the 5.5 s is not in the capture at all.
+
+**What the records say** (re-derived 2026-12-17 from the committed evidence, not from prose):
+
+| quantity | value | source |
+|---|---:|---|
+| capture span | **31.2599 s** | `evidence/analysis.json`: `records` 86,837, `first` 0.0, `last` 31,259,929,840 ns |
+| in-capture device busy | 30.73 s (98.3 % of span) | this report's own figure; prefill `startup_prefill.busy_s` = 30.5553 s + the decode records |
+| in-capture host idle | **0.53 s** = 31.2599 − 30.73 | subtraction |
+| window TTFT (all four sessions) | **37.209 s** | `evidence/summary.json` `rows[].ttft` 37.209/37.208/37.208/37.207, `max_new` 16 |
+| pre-dispatch wall, before the capture's first record | **5.95 s** = 37.209 − 31.2599 | subtraction |
+| first capture record | the first dispatch, `g_prep_q8_0_q4_0` | W19-C, `w19c-prefill-gap/REPORT.md`; the 8.9 MB bundle is not committed, so the kernel name is quoted from that lane and is not re-derivable in this tree |
+
+**Why the 5.5 s is outside the span.** The dispatch capture opens at the first dispatch
+(`analysis.json` `first` = 0.0 is that dispatch), so nothing that happens before the first dispatch
+can be inside a span measured from it. The 5.5 s is process-side one-time work — parameter
+activation / first touch of the 17.385 GB weight set — and it appears **only in windows that never
+served a completion before measuring** (this one, and W17-A's phase-P profiles: both
+`--max-new 16`, cold). W19-C measures the same window's in-capture idle at 0.53 s, of which ~0.15–0.17 s
+is serialised submit→drain→publish over the 33 prefill epochs, and queueing at 0 (TTFT spread
+1–4 ms across the four sessions, `summary.json`).
+
+**What stands, unchanged.** Prefill inside the capture is 70,801 dispatches / 30.5553 s device busy
+and the family shares in the table below are computed from exactly those records; the decode step
+tables (1,982 dispatches, 21.432 ms busy, span 23.194 ms) are unaffected; the truncation accounting
+(86,837 read of ~100,315 emitted) is unaffected. The capture's span is device-bound: 30.73 s of
+31.2599 s is device work.
+
+**What changes.** (a) The parenthetical is not a decomposition of the span — the span is
+`31.2599 s = 30.56 s prefill/attn busy + ~0.18 s decode busy + 0.53 s host idle`, and the 5.5 s
+startup sits *before* it. (b) Any document reading "5.5 s startup" as in-capture overhead is
+reading a number this capture cannot carry; the correct statement of the same fact is 5.95 s of
+cold-process parameter activation ahead of the first dispatch, measurable only as
+TTFT − span. (c) The "~30.6 s prefill/attn" figure is right and is unchanged.
+
+The dedupe-relevant filing is `lean-kernel:docs/50-OPEN-ITEMS.md` row 282 (this arithmetic defect)
+and row 284 (the cold/warm corpus confound that let the two regimes share one table).
