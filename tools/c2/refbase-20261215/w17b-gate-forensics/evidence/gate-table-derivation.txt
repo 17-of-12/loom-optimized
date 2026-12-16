@@ -1,0 +1,20 @@
+limit  count  decode-shapes(tokens==spans)  gate slots s<32 (excl. s=1)
+     4     6  1,2,4                          2,4
+     8    10  1,2,4,8                        2,4,8
+    16    15  1,2,4,8,16                     2,4,8,16
+    64    28  1,2,4,8,16,32,64               2,4,8,16
+   256    45  1,2,4,8,16,32,64               2,4,8,16
+  2048    78  1,2,4,8,16,32,64               2,4,8,16
+  4096    91  1,2,4,8,16,32,64               2,4,8,16
+  8192   105  1,2,4,8,16,32,64               2,4,8,16
+196608   190  1,2,4,8,16,32,64               2,4,8,16
+
+read-back for the deployed program (rows=4, prefill_capacity=4096,
+max_tokens=8192, rows/shape set from
+  tools/c2/refbase-20261215/w10a-deploy/evidence/preflight-inputs/prod-deck.json
+  tmp/ref-r9700/model.json presets/chat/execution/rows = 4):
+  * the (4,4) decode shape exists in every limit >= 4, so control_state[1704]
+    is non-zero and rows=4 is a gated batch size;
+  * empirically confirmed in tools/c2/casper-profwin-20261214 capture: 7
+    executed (4,4) verify commands (7 g_spec_accept dispatches, grid 4x1x1).
+

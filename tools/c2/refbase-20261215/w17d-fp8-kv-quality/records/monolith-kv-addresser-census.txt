@@ -1,0 +1,59 @@
+source: 534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb  casper-deployed.w8a-combined.loom
+method: awk - attributable to the first @-identifier on each 'kernel.def'/'func.def' line
+
+definition                                   f8E4M3   off8   off_f16
+@g16_ink_attn_split_listed                        6      1         0
+@g_dsp_attn_split_full                            0      0         1
+@g_dsp_kv_store_paged                             0      0         1
+@g_ink_attn_split                                12      1         0
+@g_ink_attn_split_span                           12      1         0
+@g_ink_attn_split_span_l1                        36      1         0
+@g_ink_kv_prep_store                              6      1         0
+@g_ink_kv_prep_store_lv                           6      1         0
+@g_ink_sconv1_dyn_kv_prep_store                   6      1         0
+@g_ink_sconvt_dyn_kv_prep_store                   6      1         0
+@g_ink_swa_commit                                 0      0         1
+@g_kv_offset                                      0      0         1
+@g_kv_offset8                                     0      1         0
+@rdna3                                           48      8         0
+@rdna4                                           48      8         0
+
+all 25 @g_kv_offset8 call sites (line -> definition):
+    37 @g_kv_offset8
+ 21399 @g_ink_sconv1_dyn_kv_prep_store
+ 22615 @g_ink_sconvt_dyn_kv_prep_store
+ 23999 @g_ink_kv_prep_store
+ 24141 @g_ink_attn_split
+ 24750 @g_ink_attn_split_span
+ 25148 @g_ink_attn_split_span_l1
+ 25974 @rdna3
+ 25998 @rdna3
+ 27028 @rdna4
+ 27052 @rdna4
+ 28072 @rdna3
+ 28095 @rdna3
+ 28119 @rdna3
+ 28832 @rdna3
+ 28855 @rdna3
+ 28879 @rdna3
+ 30320 @rdna4
+ 30343 @rdna4
+ 30367 @rdna4
+ 31040 @rdna4
+ 31063 @rdna4
+ 31087 @rdna4
+ 32278 @g16_ink_attn_split_listed
+ 84485 @g_ink_kv_prep_store_lv
+
+note: the @rdna3 / @rdna4 rows aggregate the target-qualified flash2 kernels (awk takes the first @-token,
+which is the target). The split, from `grep -n "g_kv_offset8"` on the same file:
+  def 25722 @g_ink_attention_flash2_ts2           (target @rdna3)  2 sites  (25974, 25998)
+  def 26765 @g_ink_attention_flash2_ts2_rdna4                     2 sites  (27028, 27052)
+  def 27779 @g_ink_attention_flash2_partial       (target @rdna3)  6 sites  (28072, 28095, 28119, 28832, 28855, 28879)
+  def 30016 @g_ink_attention_flash2_partial_rdna4                 6 sites  (30320, 30343, 30367, 31040, 31063, 31087)
+launch counts in the step function (`grep -c "kernel.launch @K["`):
+  @g_ink_sconv1_dyn_kv_prep_store 16   @g_ink_sconvt_dyn_kv_prep_store 16   @g_ink_swa_commit 80
+  @g_ink_kv_prep_store 0 (dead)        @g_ink_kv_prep_store_lv 0 (dead)
+  @g_ink_attn_split 16   @g_ink_attn_split_span 16   @g_ink_attn_split_span_l1 16   @g16_ink_attn_split_listed 16
+  @g_ink_attn_split_swa 80 (f16)   @g_ink_attn_split_swa_span 80 (f16)   @g16_ink_attn_split_listed_swa 80 (f16)
+  @g_ink_attention_flash2_ts2 1    @g_ink_attention_flash2_partial 1    @g_ink_attention_flash2_swa 1    @g_ink_attention_flash2_partial_swa 1

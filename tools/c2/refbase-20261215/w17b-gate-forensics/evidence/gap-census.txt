@@ -1,0 +1,40 @@
+capture            : tmp/profwin-20261214/dispatches.json
+records            : 86837  (ids dispatch-events:1..dispatch-events:86837, ids strictly increasing: True)
+timestamp span     : 31259.930 ms
+queues / agents    : ['HRX queue 0'] / ['HRX device 0 (amd-gpu)']
+
+== gap census (all 86836 queues, every record pair) ==
+positive gaps      : 86836, median 1.88 us, total 528.099 ms
+gaps >= 10 ms      : 4
+gaps >= 1 ms       : 14
+     67.252 ms  idx=  74915  prev=g_ink_mix2                     cur=g_token_info
+     45.654 ms  idx=  79011  prev=g_ink_mix2                     cur=g_token_info
+     45.246 ms  idx=  83107  prev=g_ink_mix2                     cur=g_token_info
+     30.784 ms  idx=      1  prev=g_prep_q8_0_q4_0               cur=g_token_info
+      2.242 ms  idx=   4293  prev=g_dsp_kv_store_swa             cur=g_token_info
+      2.036 ms  idx=   2147  prev=g_dsp_kv_store_swa             cur=g_token_info
+kernel durations   : median 118.68 us, mean 353.90 us
+
+== decode phase (rows=4): records 70819..86836, 16018 records ==
+span               : 347.353 ms
+recorded busy      : 174.262 ms (50.2% of span)
+recorded gaps      : 173.092 ms, of which 158.152 ms in the 3 gaps >= 10 ms
+app-side decode_s  : 301.0 ms for 16 tokens (49.76 tok/s/session) => 18.81 ms per 4-row epoch
+
+g_token_info occurrences: 85 (2 distinct consecutive grid runs)
+  grid 4096 × 1 × 1   n= 66 first_idx=      1
+  grid 4 × 1 × 1      n= 19 first_idx=  70819
+
+g_spec_accept indices and their start-to-start deltas (one per executed target/verify command):
+  idx=  72783 start=30935648550
+  idx=  74765 start=30958613150  delta=   22.965 ms
+  idx=  76879 start=31050054380  delta=   91.441 ms
+  idx=  78861 start=31073209610  delta=   23.155 ms
+  idx=  80975 start=31143756870  delta=   70.547 ms
+  idx=  82957 start=31166974850  delta=   23.218 ms
+  idx=  85071 start=31236691220  delta=   69.716 ms
+
+block 74783..74914 (132 rec, ends g_ink_mix2) vs 74915..75046:
+  identical kernel multiset: True ; identical durations in 17/132 pairs
+  -> a partially written record batch for a command whose remaining
+     1,833 dispatches were never emitted (profwin reports 13,478 dropped records ~= 7 whole 1,965-record commands).
