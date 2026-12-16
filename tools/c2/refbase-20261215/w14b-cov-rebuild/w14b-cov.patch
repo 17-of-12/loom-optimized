@@ -1,0 +1,46 @@
+--- casper-deployed.w11a-det.loom
++++ casper-deployed.w14b-cov.loom
+@@ -18082,7 +18082,18 @@
+   %at_fork = scalar.cmpi eq, %start64, %fork64 : i64
+   %cw11a_zero32 = scalar.constant 0 : i32
+   %cw11a_nz32 = scalar.cmpi ne, %start32, %cw11a_zero32 : i32
+-  %cw11a_cov_eq = scalar.cmpi eq, %start64, %cov64 : i64
++  // W14-B: cov is DERIVED, not read. The host writes one 4-word record per row
++  // (hrx-system control.c:68 `4ull * state->row_count * sizeof(int64_t)`;
++  // model.c:1148-1153 stores {row index, read slot, write slot, row->position}), and
++  // control.loom @encode_state lays those into rows[row][0]/[1]/[3] — the record it publishes
++  // has no word for rows[row][2]. The one host quantity that names this step's frontier is
++  // therefore rows[row][3] == row->position, which is exactly the plan POSITION the %start32
++  // above is loaded from (epoch_plan.c:34, copied verbatim by control.loom:2612), so a row
++  // published by this submit has cov == start by construction. Reading the stored word keeps
++  // the predicate firing for a host that does stamp it (W13-B's C half) in the fork-first
++  // ordering, where the record names a frontier other than this start.
++  %w14b_cov64 = scf.select %at_fork, %start64, %cov64 : i64
++  %cw11a_cov_eq = scalar.cmpi eq, %start64, %w14b_cov64 : i64
+   %covers = scalar.andi %cw11a_cov_eq, %cw11a_nz32 : i1
+   %cw11a_diff = scalar.cmpi ne, %read64, %write64 : i64
+   %cw11a_parent_or_fork = scalar.ori %at_fork, %covers : i1
+@@ -21794,11 +21805,22 @@
+     %at_fork = scalar.cmpi eq, %start64, %fork64 : i64
+     %diff_slot = scalar.cmpi ne, %read64, %write64 : i64
+     %short_span = index.cmp ult, %length, %cWIN : index
+-    %cw11a_cov_eq = scalar.cmpi eq, %start64, %cov64 : i64
++    // W14-B: cov := at_fork ? start : records[2] — see @g_gdn_slots for the derivation. The
++    // store below is the contract's host write performed by the program; the value is the
++    // derived word (== start64 whenever W12-B wrote start64, so W12-B's artifact is subsumed)
++    // and the gate is the derivation's own condition, widened from W12-B's triple by dropping
++    // diff_slot: a row published at start==0 is still covered by the new value even though the
++    // writer never fires there (W8-B SOUNDNESS 4.4, the frozen zero-start case).
++    %w14b_cov64 = scf.select %at_fork, %start64, %cov64 : i64
++    %cw11a_cov_eq = scalar.cmpi eq, %start64, %w14b_cov64 : i64
+     %cw11a_fork_or_cov = scalar.ori %at_fork, %cw11a_cov_eq : i1
+     %a0 = scalar.andi %nz_start, %cw11a_fork_or_cov : i1
+     %a1 = scalar.andi %a0, %diff_slot : i1
+     %need = scalar.andi %a1, %short_span : i1
++    %w14b_mark = scalar.andi %nz_start, %at_fork : i1
++    scf.if %w14b_mark {
++      view.store %w14b_cov64, %recs[2] : i64, view<5xi64>
++    }
+     scf.if %need {
+       %rb = scalar.assume %read64 [range(%read64, 0, 9223372036854775807)] : i64
+       %wb = scalar.assume %write64 [range(%write64, 0, 9223372036854775807)] : i64

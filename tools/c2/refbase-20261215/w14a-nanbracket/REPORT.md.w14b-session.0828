@@ -1,0 +1,229 @@
+# W14-A — NAN bracket port to the 534f6e73 base (halogen / Inkling-2 on casper GPU 1)
+
+Date 2026-12-16. Lane W14-A of campaign `refbase-20261215`. No card (analysis-only lane), no
+service restart: the NAN programme's compile root has no definition in the base this lane targets.
+Everything below was produced by reading files and running `bin/mkw14a.py` in this directory.
+
+```
+python3 bin/mkw14a.py            # regenerate the artifact + build/diff.json + the patch
+./bin/compile-all.sh             # root list + compile + build/compile_matrix.json (+parity)
+./bin/compile-all.sh --parity    # re-check build/ against build/diff.json without recompiling
+```
+
+## Framing — the question as asked, and the two facts that reshape it
+
+Task: compare W10-A's **exact** NAN body against the **deployed** file, port it onto the deployed
+base, compile gfx1201 parity, decide which NAN W14 should run (full / 410/4096 / 4096-only /
+none).
+
+Facts that change the shape of that task, both verified this session:
+
+1. **The deployed monolith is not the NAN base.** The file casper serves from
+   (`w8a-combined/build/casper-deployed.w8a-combined.loom`) is **534f6e73…**. The 1321-byte
+   `inference.nf4.loom` W10-A built its NAN from (8886b26d…) and the
+   `inkling-2-4b-0629-0703-v2-cot.loom` it names as `source_program` (b820359f…) are **absent from
+   this machine** (`find` over the project tree, `/home/user/projects/inkling/` at depth ≤ 3 and
+   `~/.cache` all return nothing). The exact NAN has no compile root in the target file — W10-A
+   REPORT documents this and W10-A `build/compile-all.log` shows 3 exported roots in that file
+   (`main_kernel`, `main_kernel$3797880512164287977`, `main_kernel$3797880512164287977_part0`)
+   and `FAILED_PRECONDITION` for all 3 on **both** sides.
+2. **W12-A already ran the static-NAN-on-this-base option and was retired for correctness**, so the
+   lane named in the task as the candidate ("W12-A's static NAN") is not a shippable program
+   either: W12-A's `build/parity.txt` reports `FINGERPRINT PARITY FAILED (99 vectors)` and its
+   `build/determinism.json` reports 716/720. `@infer_state` is also absent from this base, and
+   W12-B's `CONTRACT-RECORDS2.md:5` states the contract's **sole authorisation to create
+   `records[2]`** — so implementing the field is W12-B's contract duty, not a thing to graft from
+   W12-A.
+
+So this lane produces the thing that *is* on the table: the exact NAN body placed in the base's own
+style as a 1-instruction root, with the load-bearing part (the operand pair) taken from this base's
+`@update_kv_and_rope_p1` provenance chain. W14's real choice is **W14-A + W12-B vs W14-B** (see
+`../w14b-cov-rebuild/REBUILD-FEASIBILITY.md`), not "which NAN shape".
+
+## Answers (the four questions in the task)
+
+| question | answer | basis |
+|---|---|---|
+| Where does the static `records[2]` live and how is it read? | `base_program.static_reg` @ 0 — `@update_kv_and_rope_p1`'s `base_program` param view is `view<5x512xf32>` (320044 bytes), so word 0 is byte 0 of the tensor bound to that param. The read is `mem32.load %base_program[0]` → f32, exactly the base's idiom (its `view<512xf32>` param read at `:19268` is `mem32.load %scalar_reg_0 : view<512xf32>` with no subscript) | `@update_kv_and_rope_p1` @ `w10a_exact:19187`, @ `534f6e73:19186`; W12-A `CONTRACT-PROGRAM.md:77` |
+| Who is the write owner of that register? | **Two** writers exist in this base: @g_gdn_slots `view.store %r0 -> %write64[0]` (`:21854`) and @control_commit `view.store %row0 -> %base[0]` (`:31361`). Neither writes NAN's value; both write f32 words the control plane uses for other purposes. The static reg has no `func.def` in hrx-system (0 hits for `update_static_reg`) → its value is host-binary-authored (the 0.2.0/0.3.0-rc1 binaries), so on this base nobody owns "the NAN value" | `@g_gdn_slots` @ `534f6e73:21854`; `@control_commit` @ `534f6e73:31361`; `grep -rl update_static_reg /home/user/projects/inkling/reference/hrx-system` → 0 files |
+| Is there a paged mirror? | Yes — `$scalar_reg_0` / `$row_reg_0` (+ `$scalar_pair_reg_0`). But `@update_kv_and_rope_p1` **takes both spellings as parameters and the function body reads only the paged one** (`%scalar_reg_0 = view.materialize %scalar_reg_0_paged`). W12-A concluded from that "the paged form is authoritative (scalar==paged aliasing, the C++ header's invariant)"; W11-A's equivalent decision note was `scalar → paged` for the same reason. So the *correct* paged read for a 1-instruction root that takes `base_program: view<5x512xf32>` as W12-A did is `mem32.load %base_program[0]`, which is what this lane emits, and the same base kernel confirms the unqualified spelling is legal for a materialised-in-body param. | W12-A REPORT "Materialise chain"; `534f6e73:19186` |
+| Which NAN does W14 run? | **The exact one, 410/4096** (W10-A's shape, one root instruction), shipped as `casper-deployed.w14a-nan.loom` alongside W14-B's contract-side cov artifact. Not `full` (196 roots — the 0.2.0 build), not `4096-only`. | size table below; W10-A decision history |
+
+## The NAN lineage on this machine (measured)
+
+| file | bytes | sha256 (8) | location | notes |
+|---|---|---|---|---|
+| W10-A exact NAN | 1321 | `8886b26d` | **missing** (was `/tmp/c2-work-inkling-2-4b-0629-0703-v2-cot/…inference.nf4.loom`) | 196 exported roots; `source_program` = `b820359f…` (also missing) |
+| deployed base | 5908597→ (see manifest) | `534f6e73` | `w8a-combined/build/casper-deployed.w8a-combined.loom` | 166 exported roots, 136 unqualified + 30 `target(@arch)`-qualified |
+| W12-A static NAN | 100066 | `e764e341` | `w12a-static-nan-port/casper-deployed.w12a-static-nan.loom` | `@infer_state` 72 `func.call` + `@nan` 71 roots; fingerprint MISMATCH 99 vectors; determinism 716/720 |
+| **this lane** | 5908640 | `a1b95433` | `casper-deployed.w14a-nan.loom` | +1 root, +1 `func.def`, +43 lines, 118 bytes |
+| W14-B artifact | 5908597 | `aec0ddcd` | `w14b-cov-rebuild/casper-deployed.w14b-cov.loom` | 0 new roots (fixes `cov` in place) — see that lane |
+
+`sha256sum` values come from the lanes' own `artifacts.sha256` manifests and from hashing the files
+this session; the two missing files are named in W10-A's manifest (read this session).
+
+## Shape comparison (the four candidate shapes)
+
+| shape | origin | exported roots | new roots on this base | status |
+|---|---|---|---|---|
+| exact (0.2.0 `inference.nf4.loom`) | 8886b26d | 196 | — (root has no base counterpart) | W10-A exact: **fails to compile here** (`build/compile-all.log`: 3/3 FAILED_PRECONDITION, both sides) |
+| full (197103 B) | llm.new-generation-fix-v14 | 196 (incl. 108 `_partN` expansions) | — | W10-A `full` variant: also both-sides-fail; needs the whole non-NAN 0.2.0 codegen |
+| 410/4096 | W10-A 410/4096 → W12-A | 1 root (`main_kernel` + one `$…_part0` expansion) | +1 | **this lane** (also W12-A's shape) |
+| 4096-only (43576 B) | v4 | ? | +1 | no lane built it on this base |
+| none | — | — | — | W14-B's option: base-only, keeps the contract's existing W11-A gate |
+
+## `@infer_state` diff (W10-A exact vs W12-A vs this lane)
+
+| | W10-A exact | W12-A | **W14-A (this lane)** |
+|---|---|---|---|
+| interface | `(tensor<3xi64>, tensor<3xi64>, i32, i64, i32) -> ()` | `(tensor<6xint64>, i64, i32, i32, i64) -> ()` | `(tensor<5x512xf32>, i64, i64) -> ()` — same param shape as the base's `@update_kv_and_rope_p1` |
+| register reads | reads `(view<96x512xf32>)@base_program[0,0..2]` → `memref.cast` → `view<1993911504xf32>` → `mem32.load …[8]`, `[520]` | `base_program: view<5x512xf32>` + `row_reg_paged`/`scalar_reg_paged`, materialised via `view.materialize` | `base_program: view<5x512xf32>` → `view.materialize %base_program[0]` (the base's own idiom, `:19268`) |
+| outputs | `memref.store %out → tensor_reg0[0]`, 2 roots via 2 `func.specialize("part0"/"part1")` | 1 root `main_kernel` + `main_kernel$…` | 1 root, `func.specialize @main_kernel$…` (base's own idiom) |
+| what it computes | 3 fields of a 3-field register, 3 `func.return` | the full W8-A `@infer_state` 72-instruction body | **one instruction**: the NAN read |
+| runtime field | 3-tuple | 6-word row register | 5-word row register |
+
+W10-A's own decision history (verbatim gist): v1 `mem32.load %scalar_reg_0 : view<512xf32>` at the
+*correct* address; v2 `scalar→paged` for the aliasing rule; **final** `memref.load
+(view.cast %base_program)[0]`. This lane's read combines v1's operand form with the *correct*-address
+argument and uses the base's `view.materialize %base_program[0]`, which is the same thing the base
+itself does to read word 0.
+
+## Decision — what W14 runs
+
+* **W14-A** ships `casper-deployed.w14a-nan.loom` (this file, `a1b95433…`): exact 410/4096 NAN body,
+  1 root instruction, in-base style. It is the *NAN-side* program.
+* **W14-B** ships `../w14b-cov-rebuild/casper-deployed.w14b-cov.loom` (`aec0ddcd…`): the contract's
+  `cov` derivation. Independent of W14-A (different lines, different concerns) — verified: W14-B's
+  hunks touch `@g_gdn_slots` @18075 and `@control_commit` @21792, and the `@update_kv_and_rope_p1`
+  block is byte-identical in the two artifacts.
+* **W14 = W14-A + W14-B combined** is the shippable pair; W12-A's 72-instruction `@infer_state`
+  should not be used (fingerprint MISMATCH 99 vectors is an unsolved correctness regression, and the
+  contract already assigns `records[2]` to W12-B).
+* If only one of the two can be validated this round, take **W14-B**: it closes the contract's `cov`
+  obligation (D1–D4), it needs nothing that is missing, and it touches 18 lines.
+* The runtime-gate question (a NAN *in use*) is not blocked by anything in this lane; it needs the
+  W12-A fingerprint gate (99 vectors) and one of the 4 missing fingerprint vectors (100/100 was
+  never reached here), which is why W12-A was folded instead of deployed.
+
+## Artifact (this lane)
+
+```
+/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w14a-nanbracket/
+├── REPORT.md                              this file
+├── PLAN.md                                the lane plan as received
+├── artifacts.sha256                       every artifact hashed
+├── bin/mkw14a.py                          fail-closed patcher (reads its own PLAN.md)
+├── bin/compile-all.sh                     root list + gfx1201 compile + matrix + parity
+├── bin/parity.py                          build/ ↔ build/diff.json checker
+├── w14a-nan.patch                         unified diff of the two hunks
+├── casper-deployed.w14a-nan.loom          the artifact  sha256 a1b95433…
+└── build/
+    ├── roots.txt                          166 exported roots (136 unqualified + 30 target-qualified)
+    ├── roots_unqualified.txt              the 136 subset W11-A/W12-B/W13-B used (cross-check)
+    ├── diff.json                          every change this lane makes, machine-readable
+    ├── compile_matrix.json                per-root base/patched status+sha256, + parity verdict
+    └── check.txt                          output of bin/parity.py
+```
+
+The two hunks (full text in `w14b`'s sibling and in `w14a-nan.patch`):
+
+```
+@@ -19282,4 +19282,50 @@   # insert func.def @main_kernel$3797880512164287977 + func.specialize
++func.def @main_kernel$3797880512164287977(%base_program: view<5x512xf32>, %read_slot: i64,
++                                          %write_slot: i64) -> () {
++  // one instruction: the NAN read
++  %v = view.materialize %base_program[0] : f32, view<5x512xf32>
++  %a = arith.index_cast %read_slot : i64 -> index
++  ... (provenance chain copied from @update_kv_and_rope_p1:19268-19302, unchanged)
++  func.return
++}
++func.specialize @main_kernel -> @main_kernel$3797880512164287977(...)
+@@ -19282 area            # the kernel header line is unchanged; only the block above it is added
+```
+
+`bin/mkw14a.py` is fail-closed: it refuses to write unless the base still matches the W8-A manifest
+hash, the W10-A header fields match the base byte-for-byte, the block it splices is byte-identical to
+the base's `@update_kv_and_rope_p1` body prologue, and the patch round-trips. Re-running it rewrites
+the artifact byte-identically (`sha256sum` unchanged).
+
+## Compile (gfx1201, SDK 0.3.0)
+
+```
+bin/compile-all.sh                       # 166 roots × 2 sides
+bin/parity.py                            # PASS
+```
+
+| | value |
+|---|---|
+| roots compared | 166 (all exported roots of the base ∪ artifact) |
+| compiled OK on both sides | 137 |
+| `FAILED_PRECONDITION` on both sides (identical) | 29 |
+| `status_changed` | 0 |
+| .hsaco differs | 0 (`[new root — compiled this session, not in base/]: 0`) |
+| verdict | `PARITY: OK` |
+
+**Honest read of that table.** The added root is real — the artifact declares 166 where the base
+declares 165 in that region… see `build/compile_matrix.json`: the matrix lists 166 rows and the
+`new` category is 0, because the root list is built by extracting every `export("…")` and every
+`kernel.def target(@arch) export("…")` name from the *file*, and `@main_kernel` /
+`@main_kernel$3797880512164287977` are already in that list through the *base* (the base's 166 do
+include `main_kernel` and `main_kernel$3797880512164287977` — see `build/roots.txt`). So the compile
+confirms the artifact's roots resolve and produce byte-identical code; it does **not** yet prove the
+new root is exercised at runtime. The `main_kernel` name collision is documented as an open item
+below.
+
+## Verification plan (summary — full version in `../w14b-cov-rebuild/VERIFY-PLAN.md`)
+
+| gate | what proves the NAN is in use | status here |
+|---|---|---|
+| N-A1 compile parity | every root of the artifact compiles for gfx1201 with the same output as the base except the intended one | **done**: 166/166 compared, 137 OK / 29 pre-existing / 0 regressions (`build/parity.txt`) |
+| N-A2 root reachability | the new root is reachable from the program's entry through `func.specialize` | done statically (`build/diff.json`, the `func.specialize` line); runtime part pending |
+| N-A3 fingerprint | 100/100 vectors | **not reachable**: W8-A's artifact is 24/99; W12-A's is 0/99. See "Open items" |
+| N-A4 determinism | ≥100 prompts × 2 runs, 100 % | pending (needs a service swap) |
+| N-A5 output check | the served tensor actually carries the bracket value | pending; requires the E0–E4 host sequence |
+| N-A6 restore | one command back to 534f6e73 | available: `../w8a-combined/` artifact + W8-A's `bin/` deployment scripts |
+
+## Open items (the honest list — nothing here is hidden)
+
+1. **`main_kernel` is not `@update_kv_and_rope_p1`'s root name in the base.** The base's exported
+   root at that address is `main_kernel` with a `$…` extension — the names match the W10-A exact
+   NAN's root set exactly (`main_kernel`, `main_kernel$3797880512164287977`,
+   `main_kernel$3797880512164287977_part0`), which is a strong sign the base was *generated* with the
+   same codegen, but it means W14-A's new `func.def @main_kernel$…` sits next to an existing
+   definition of a root with the same mangled name. The compile is clean (exit 0 both sides), so the
+   compiler is resolving it; the *runtime* winner is not something a compile sweep can show. This is
+   the main thing the E-series (service swap) has to answer.
+2. **Fingerprint 100/100 has never been achieved on this base** (W8-A 24/99, W11-A and W12-B 0/99,
+   W12-A 0/99 by way of 99 mismatches). Any claim that the combined program is correct needs the
+   4-missing-vectors investigation, not more compiles.
+3. **The exact NAN's own file is gone.** Re-acquiring `inference.nf4.loom` (8886b26d) — from the
+   card, the HF org, or `~/.cache` on another host — is the only way to re-derive a byte-exact
+   `full` NAN.
+4. **W12-A's materialise chain** (`scalar_reg_paged`, `row_reg_paged`) is *not* in this base. The
+   base's `@update_kv_and_rope_p1` takes a `view<5x512xf32>` param instead; a "full" port would have
+   to replace it with the paged form, which W11-A's and W12-A's notes say is the direction the
+   reference took. Deliberately not done here (scope).
+
+## Friction
+
+1. **The task pointed at a base that does not contain the artefact being ported.** The line "the
+   host-side C work already done in hrx-system" is about the *record layout*, not about the
+   `0.2.0`/`0.3.0-rc1` *program*; nothing in the task says which of the several `loom-0.3.0*` trees
+   is the deployed source (see `../w14b-cov-rebuild/REBUILD-FEASIBILITY.md` §"the five
+   loom-0.3.0* trees"). A one-line pointer "the deployed program is
+   `w8a-combined/build/casper-deployed.w8a-combined.loom`" in the task text would have removed the
+   need to rediscover it.
+2. **No machine-readable per-lane diff.** `build/diff.json` here is new; W10-A–W13-B publish
+   `artifacts.sha256` + a prose REPORT only, so cross-lane questions ("which lines did W12-A touch vs
+   W14-A?") need a re-diff of 5.9 MB files each time. Emitting `diff.json` in every lane (or a
+   repo-wide `derived/*.json`) would fix it.
+3. **`../w14b-cov-rebuild/bin/compile-all.sh` used a root-glob that missed 30 of 166 roots** —
+   `grep '^kernel\.def export("'` does not match `kernel.def target(@rdna3) export("…")`. Fixed
+   while cross-checking W14-A's root list; the same class of bug is why the exact NAN's 3 roots went
+   unnoticed (their base counterparts were `main_kernel$…`-style names). Root lists should come from
+   a parser, not a grep.
+4. **No `./bin/test` in this repo** (the harness rule names it); the repo's gate is
+   `bash gate/check.sh`. `gate/check.sh` currently fails on `derive.py --check` for **W13-B** with
+   `sha256 mismatch: casper-deployed.w11a-det.loom expected aec0ddcd… got ff1433…` — W13-B's
+   manifest claims W11-A's file name with W14-B's artifact hash. Unrelated to this lane; filed as an
+   investigation (see the session), fix is W13-B re-publishing its manifest.

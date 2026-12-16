@@ -1,0 +1,30 @@
+--- control.c	2025-12-08 00:00:00.000000000 -0500
++++ control.c	2026-12-16 00:00:00.000000000 -0500
+@@ -65,7 +65,7 @@
+           ? iree_hal_buffer_byte_length(state->draft.next_results)
+           : 0,
+       (uint64_t)span_capacity * TEXT_PROGRESS_FIELD_COUNT * sizeof(int32_t),
+-      4ull * state->row_count * sizeof(int64_t),
++      5ull * state->row_count * sizeof(int64_t),
+       has_epochs ? state->storage.bytes[LOOM_SERVE_TEXT_STORAGE_TARGET_ORIGINS]
+                        .data_length
+                  : 0,
+--- model.c	2025-12-08 00:00:00.000000000 -0500
++++ model.c	2026-12-16 00:00:00.000000000 -0500
+@@ -1146,11 +1146,15 @@
+             : iree_hal_buffer_byte_offset(
+                   model->state.recurrent.buffers[row->recurrent.anchor]);
+     uint8_t* record =
+-        model->control.host.bytes[TEXT_HOST_STATE_BINDINGS].data + count++ * 32;
++        model->control.host.bytes[TEXT_HOST_STATE_BINDINGS].data + count++ * 40;
+     iree_unaligned_store_le_u64(record, i);
+     iree_unaligned_store_le_u64(record + 8, read_origin);
+     iree_unaligned_store_le_u64(record + 16, origin);
+     iree_unaligned_store_le_u64(record + 24, row->position);
++    // W14-B: the contract's coverage field. `source_position` is the source-owned
++    // logical position at the consumed frontier (state.h:72-73) — exactly the prefix
++    // length [0, start) that `read_origin` (record + 8) is valid for.
++    iree_unaligned_store_le_u64(record + 32, row->source_position);
+   }
+   iree_vm_variant_t arguments[] = {
+       iree_vm_buffer_variant_from_ptr_borrowed(
