@@ -55,6 +55,16 @@ determinism: two captures sha256-identical 167124a8...bc93aa
 negative control (capture_id 0): 800256 B, all 200064 f32 = 0.0  -> capture gating proven
 ```
 
+**Corrected 2026-12-16 (W16-D) — the pad sentinel.** The pasted line above (and the fp8 line below
+it) records the padding columns 200058..200063 as `-inf x6`. The bytes the service actually returns
+in those columns are `0x80644000` x6 — an f32 denormal, not `-inf` (`0xff800000`). Measured on both
+hosts at every depth: `../w15a-gates-window/records/kl-probe-fixed.log:1`
+(`PROBE OK: 1 row(s), 800256 B each, pad 0x80644000 x6, body NaN 0, inf 0, finite 200058/200058`),
+`../w15a-gates-window/REPORT.md:50,99,113`, and `inkling/bin/kl-arm.py:376-381` ("padding columns
+200058..200063 hold uninitialised (denormal) values, not -inf"). The paste is kept verbatim as
+recorded; this note supersedes the `-inf` wording wherever this lane's prose is quoted, and a gate
+must match `0x80644000`, not `-inf` (filed as lean-kernel `docs/50` row 160).
+
 **fp8 tree (refuted, device):** same prompt/deck/GGUF → row `c533946f...dfdfd`, body 200058/200058
 NaN, pad -inf; capture_id 30 (%xn hidden state) 2304/2304 NaN → NaN is upstream of the head. The
 f16 A/B isolates the W2-D fp8 e4m3 KV port (reader never executed on device per w4c-porta-l1 REPORT)
