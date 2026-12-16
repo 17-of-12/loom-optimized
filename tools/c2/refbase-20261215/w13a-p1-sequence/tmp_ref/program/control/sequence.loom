@@ -1,0 +1,174 @@
+// W13-A Port A: sequence service control program (KL capture lane).
+//
+// The sequence ABI (kind "sequence", loom-serve 0.3.0) reuses this package's
+// text roles: eight v1 roles forward onto them unchanged, with arities copied
+// from THIS package (text_publish_epoch_v1 is 13 parameters here, not the
+// gem's 14). Three roles are sequence-only:
+//
+//   @sequence_request_options_v1   derives the 24-byte sampling record for one
+//     request. A sequence body carries no sampling fields, so the record is
+//     the defaults with the request nonce as the seed (byte 16) — the same
+//     seed contract @text_request_options_v1 keeps for the chat service.
+//   @sequence_prepare_request_v1   validates raw token IDs against the model
+//     vocabulary (head weights pad to 200064; the padding is not a valid ID)
+//     and returns the derived options (required by the sequence service ABI).
+//   @sequence_capture_epoch_v1     names the captured logits row of every
+//     span in the residual region. capture.loom stores the live rows
+//     token-major (target_rows[token, to]; width @inkling.capture_width 200064
+//     -> 800256 bytes per row). The row that predicts a span's next token is
+//     the span's LAST token, at packet-cursor + length - 1 — the same running
+//     token cursor @encode_plan carries across the plan's spans
+//     (lib/vendor/epoch.loom:85-190). One (span, offset, length) i64 triple
+//     per span, the shape the sequence capture channel validates and streams
+//     back as base64.
+
+func.decl import("input") @require(%condition: i32, %diagnostic: buffer)
+
+// ---- eight forwards onto this package's text roles -------------------------
+
+func.decl @text_prepare_v1(%prefill: i64, %context: i64, %pool: i64, %rows: i64, %pins: i64, %draft_depth: i32, %shapes: buffer, %shape_count: i64, %weights: buffer, %options: buffer) -> (i64, i32, buffer, buffer, buffer, buffer, buffer, buffer, buffer)
+
+func.def public @sequence_prepare_v1(%prefill: i64, %context: i64, %pool: i64, %rows: i64, %pins: i64, %draft_depth: i32, %shapes: buffer, %shape_count: i64, %weights: buffer, %options: buffer) -> (i64, i32, buffer, buffer, buffer, buffer, buffer, buffer, buffer) {
+  %effective, %shared, %state, %terminal, %allocations, %views, %origins, %draft, %geometry = func.call @text_prepare_v1(%prefill, %context, %pool, %rows, %pins, %draft_depth, %shapes, %shape_count, %weights, %options) : (i64, i64, i64, i64, i64, i32, buffer, i64, buffer, buffer) -> (i64, i32, buffer, buffer, buffer, buffer, buffer, buffer, buffer)
+  func.return %effective, %shared, %state, %terminal, %allocations, %views, %origins, %draft, %geometry : i64, i32, buffer, buffer, buffer, buffer, buffer, buffer, buffer
+}
+
+func.decl @text_resize_state_v1(%state: buffer, %rows: i64) -> (buffer, buffer, buffer, buffer, buffer, buffer)
+
+func.def public @sequence_resize_state_v1(%state: buffer, %rows: i64) -> (buffer, buffer, buffer, buffer, buffer, buffer) {
+  %control, %allocations, %views, %origins, %draft, %geometry = func.call @text_resize_state_v1(%state, %rows) : (buffer, i64) -> (buffer, buffer, buffer, buffer, buffer, buffer)
+  func.return %control, %allocations, %views, %origins, %draft, %geometry : buffer, buffer, buffer, buffer, buffer, buffer
+}
+
+func.decl @text_epoch_v1(%control_state: buffer, %shape: i32, %proposes: i32, %verifies: i32, %span_count: i32, %output_count: i32, %epoch_count: i32, %continuation_shape: i32, %continuation_proposes: i32, %first_media_count: i32, %next_media_count: i32, %residual: hal.buffer, %metadata: hal.buffer, %origins: hal.buffer, %state: hal.buffer, %tokens: hal.buffer, %outputs: hal.buffer, %carry: hal.buffer, %committed: hal.buffer, %results: hal.buffer, %draft_cache: hal.buffer, %draft_origins: hal.buffer, %next_results: hal.buffer) -> (i64)
+
+func.def public @sequence_epoch_v1(%control_state: buffer, %shape: i32, %proposes: i32, %verifies: i32, %span_count: i32, %output_count: i32, %epoch_count: i32, %continuation_shape: i32, %continuation_proposes: i32, %first_media_count: i32, %next_media_count: i32, %residual: hal.buffer, %metadata: hal.buffer, %origins: hal.buffer, %state: hal.buffer, %tokens: hal.buffer, %outputs: hal.buffer, %carry: hal.buffer, %committed: hal.buffer, %results: hal.buffer, %draft_cache: hal.buffer, %draft_origins: hal.buffer, %next_results: hal.buffer) -> (i64) {
+  %result_0 = func.call @text_epoch_v1(%control_state, %shape, %proposes, %verifies, %span_count, %output_count, %epoch_count, %continuation_shape, %continuation_proposes, %first_media_count, %next_media_count, %residual, %metadata, %origins, %state, %tokens, %outputs, %carry, %committed, %results, %draft_cache, %draft_origins, %next_results) : (buffer, i32, i32, i32, i32, i32, i32, i32, i32, i32, i32, hal.buffer, hal.buffer, hal.buffer, hal.buffer, hal.buffer, hal.buffer, hal.buffer, hal.buffer, hal.buffer, hal.buffer, hal.buffer, hal.buffer) -> (i64)
+  func.return %result_0 : i64
+}
+
+func.decl @text_encode_epoch_v1(%control_state: buffer, %plan: buffer, %inputs: buffer, %media_plan: buffer, %first_count: i32, %next_count: i32, %input_count: i32, %first_media_count: i32, %next_media_count: i32, %first_packet_capacity: i32, %next_packet_capacity: i32, %eos: i32, %metadata: buffer, %tokens: buffer) -> (i32, buffer, i64, i64)
+
+func.def public @sequence_encode_epoch_v1(%control_state: buffer, %plan: buffer, %inputs: buffer, %media_plan: buffer, %first_count: i32, %next_count: i32, %input_count: i32, %first_media_count: i32, %next_media_count: i32, %first_packet_capacity: i32, %next_packet_capacity: i32, %eos: i32, %metadata: buffer, %tokens: buffer) -> (i32, buffer, i64, i64) {
+  %count, %transfers, %transfer_begin, %transfer_length = func.call @text_encode_epoch_v1(%control_state, %plan, %inputs, %media_plan, %first_count, %next_count, %input_count, %first_media_count, %next_media_count, %first_packet_capacity, %next_packet_capacity, %eos, %metadata, %tokens) : (buffer, buffer, buffer, buffer, i32, i32, i32, i32, i32, i32, i32, i32, buffer, buffer) -> (i32, buffer, i64, i64)
+  func.return %count, %transfers, %transfer_begin, %transfer_length : i32, buffer, i64, i64
+}
+
+// THIS package's publication role has 13 parameters (continuation_flags in
+// place of the gem's next_speculative + proposal_counts pair).
+func.decl @text_publish_epoch_v1(%control_state: buffer, %plan: buffer, %media_plan: buffer, %count: i32, %first_media_count: i32, %next_media_count: i32, %verified: i32, %continues: i32, %continuation_flags: buffer, %ordinary: buffer, %first_results: buffer, %next_results: buffer, %progress: buffer)
+
+func.def public @sequence_publish_epoch_v1(%control_state: buffer, %plan: buffer, %media_plan: buffer, %count: i32, %first_media_count: i32, %next_media_count: i32, %verified: i32, %continues: i32, %continuation_flags: buffer, %ordinary: buffer, %first_results: buffer, %next_results: buffer, %progress: buffer) {
+  func.call @text_publish_epoch_v1(%control_state, %plan, %media_plan, %count, %first_media_count, %next_media_count, %verified, %continues, %continuation_flags, %ordinary, %first_results, %next_results, %progress) : (buffer, buffer, buffer, i32, i32, i32, i32, i32, buffer, buffer, buffer, buffer, buffer)
+  func.return
+}
+
+func.decl @text_encode_state_v1(%bindings: buffer, %count: i32, %origins: buffer)
+
+func.def public @sequence_encode_state_v1(%bindings: buffer, %count: i32, %origins: buffer) {
+  func.call @text_encode_state_v1(%bindings, %count, %origins) : (buffer, i32, buffer)
+  func.return
+}
+
+// The row table starts at byte 40 of the control state, 24-byte records
+// (text_bind_request_v1); the record my request_options below derives.
+func.decl @text_bind_request_v1(%state: buffer, %row: i32, %options: buffer)
+
+func.def public @sequence_bind_request_v1(%state: buffer, %row: i32, %options: buffer) {
+  func.call @text_bind_request_v1(%state, %row, %options) : (buffer, i32, buffer)
+  func.return
+}
+
+func.decl @text_request_defaults_v1(%options: buffer) -> (buffer)
+
+func.def public @sequence_request_defaults_v1(%options: buffer) -> (buffer) {
+  %result_0 = func.call @text_request_defaults_v1(%options) : (buffer) -> (buffer)
+  func.return %result_0 : buffer
+}
+
+// ---- sequence-only roles ---------------------------------------------------
+
+func.def public @sequence_request_options_v1(%defaults: buffer, %request: buffer, %nonce: i64) -> (buffer) {
+  %origin = index.constant 0 : offset
+  %bytes = index.constant 24 : offset
+  %seed_origin = index.constant 16 : offset
+  %record = buffer.alloca<private> align(8) %bytes : buffer
+  buffer.copy %defaults[%origin], %record[%origin], %bytes
+  %seed = buffer.view %record[%seed_origin] : buffer -> view<1xi64>
+  view.store %nonce, %seed[0] : i64, view<1xi64>
+  func.return %record : buffer
+}
+
+// Sequence append: validate the raw token IDs against the model vocabulary,
+// then derive the request options (required by the sequence service ABI).
+func.def public @sequence_prepare_request_v1(%defaults: buffer, %request: buffer, %nonce: i64, %tokens: buffer) -> (buffer) {
+  %origin = index.constant 0 : offset
+  %length = buffer.length %tokens
+  %size = index.cast %length : offset to index
+  %stride = index.constant 4 : index
+  %count = index.div %size, %stride : index
+  %values = buffer.view %tokens[%origin] : buffer -> view<[%count]xi32>
+  %begin = index.constant 0 : index
+  %step = index.constant 1 : index
+  %vocabulary = scalar.constant 200058 : i32
+  %failure = scalar.constant 0 : i32
+  scf.for %i = [%begin to %count step %step] {
+    %token = view.load %values[%i] : view<[%count]xi32> -> i32
+    %invalid = scalar.cmpi uge, %token, %vocabulary : i32
+    scf.if %invalid {
+      %error = buffer.constant utf8("sequence token ID is outside the vocabulary") : buffer
+      func.call @require(%failure, %error) : (i32, buffer)
+    }
+  }
+  %options = func.call @sequence_request_options_v1(%defaults, %request, %nonce) : (buffer, buffer, i64) -> (buffer)
+  func.return %options : buffer
+}
+
+// One (span, offset, length) i64 triple per span. The plan carries one
+// 9xi32 record per span (field 0 = length; @encode_plan, epoch.loom:85-190);
+// the token cursor starts at 0 and accumulates span lengths. capture.loom
+// wrote the live logits rows token-major into the residual (slot 0, sized
+// packet_capacity x capture_width x 4); the row predicting a span's next
+// token is its last token's row. 800256 = 200064 f32 = capture_width x 4 at
+// inkling.capture_width 200064 (the sequence variant's config).
+func.def public @sequence_capture_epoch_v1(%state: buffer, %shape: i32, %count: i32, %plan: buffer) -> (buffer) {
+  %origin = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  // The triple store stays in the 32-bit private-offset domain (a real span
+  // count is bounded by the packet capacity, a few thousand -> tens of KB):
+  // count <= 178956970 keeps every i*24+24 below 2^32.
+  %bounded = scalar.assume %count [range(%count, 1, 178956970)] : i32
+  %spans = index.cast %bounded : i32 to index
+  %count64 = scalar.extui %bounded : i32 to i64
+  %plan_bytes = buffer.length %plan
+  %plan_length = index.cast %plan_bytes : offset to index
+  %plan_stride = index.constant 36 : index
+  %plan_capacity = index.div %plan_length, %plan_stride : index
+  %requests = buffer.view %plan[%origin] : buffer -> view<[%plan_capacity]x9xi32>
+  %row_bytes = scalar.constant 800256 : i64
+  %triple_bytes = scalar.constant 24 : i64
+  %bytes64 = scalar.muli %count64, %triple_bytes : i64
+  // The triple store stays in the 32-bit private-offset domain; a real span
+  // count is bounded by the packet capacity (<= a few thousand -> tens of KB).
+  %bounded_bytes = scalar.assume %bytes64 [range(%bytes64, 24, 4294967280)] : i64
+  %length = index.cast %bounded_bytes : i64 to offset
+  %storage = buffer.alloca<private> align(8) %length : buffer
+  %records = buffer.view %storage[%origin] : buffer -> view<[%spans]x3xi64>
+  %zero32 = scalar.constant 0 : i32
+  %one32 = scalar.constant 1 : i32
+  %final_cursor = scf.for %i = [%c0 to %spans step %c1](%cursor = %zero32 : i32) -> (i32) {
+    %record = index.assume %i [ge(%i, %c0), lt(%i, %plan_capacity)] : index
+    %length_i = view.load %requests[%record, 0] : view<[%plan_capacity]x9xi32> -> i32
+    %beyond = scalar.addi %cursor, %length_i : i32
+    %last = scalar.subi %beyond, %one32 : i32
+    %last64 = scalar.extui %last : i32 to i64
+    %row_at = scalar.muli %last64, %row_bytes : i64
+    %span64 = index.cast %i : index to i64
+    view.store %span64, %records[%i, 0] : i64, view<[%spans]x3xi64>
+    view.store %row_at, %records[%i, 1] : i64, view<[%spans]x3xi64>
+    view.store %row_bytes, %records[%i, 2] : i64, view<[%spans]x3xi64>
+    scf.yield %beyond : i32
+  }
+  func.return %storage : buffer
+}

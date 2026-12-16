@@ -1,0 +1,76 @@
+{
+ "record": "w13a-m0-link-compile",
+ "lane": "W13-A (implement-qwen4) Port A P1",
+ "date": "2026-12-16",
+ "host": "venus",
+ "tree": "tools/c2/refbase-20261215/w13a-p1-sequence/tmp_ref (copy of w2d-porta-impl/tmp_ref + program/control/sequence.loom + model.json edits)",
+ "toolchain": "/home/austinsr/loom-0.3.0/.venv/bin/loom-link + loom-compile (hrx_loom 0.3.0)",
+ "authored": {
+  "program/control/sequence.loom": {
+   "sha256": "f3bbd3ab979e0570523f42bdcbe4f4ebcb46fd0da9a527a1f49f4f0106e15d27",
+   "note": "final sha after two compile iterations (PARSE/009 scf.for result assignment; AMDGPU/034 range tightening)",
+   "lines": 176,
+   "func_decls": 9,
+   "public_sequence_roles": 11,
+   "forwards": [
+    "sequence_prepare_v1->text_prepare_v1",
+    "sequence_resize_state_v1->text_resize_state_v1",
+    "sequence_epoch_v1->text_epoch_v1",
+    "sequence_encode_epoch_v1->text_encode_epoch_v1",
+    "sequence_publish_epoch_v1->text_publish_epoch_v1 (13 params, THIS package's arity, not the gem's 14)",
+    "sequence_encode_state_v1->text_encode_state_v1",
+    "sequence_bind_request_v1->text_bind_request_v1",
+    "sequence_request_defaults_v1->text_request_defaults_v1"
+   ],
+   "authored_roles": [
+    "sequence_request_options_v1 (24-byte record, defaults + nonce seed at byte 16)",
+    "sequence_prepare_request_v1 (vocab < 200058 validation + options)",
+    "sequence_capture_epoch_v1 (token-major: one (span, (cursor_i+length_i-1)*800256, 800256) i64 triple per span; cursor per encode_plan epoch.loom:85-190)"
+   ]
+  },
+  "model.json": {
+   "sha256": "1b2207d3ce1b78d4c851ccfcf930b4c79f7d1d5955cc307759b8107615e1ecf4",
+   "edits": [
+    "programs.source.inputs += program/control/sequence.loom",
+    "services.sequence {kind:sequence, version:1}",
+    "variants.ud-q4-k-xl.services.sequence {programs:[source], config:{inkling.dense_type:0, inkling.capture_id:31, inkling.capture_width:200064}, parameters: copy of chat}",
+    "presets.sequence {service:sequence, variant:ud-q4-k-xl, programs:source, execution:{rows:1, context_capacity:196608, prefill_capacity:1024}}"
+   ]
+  }
+ },
+ "gate_W12D": {
+  "command": "loom-link <70 files in model.json order> --root=@sequence_prepare_v1 --root=@sequence_capture_epoch_v1 --mode=link --to=bc --output=build/sequence-gate.loombc",
+  "rc": 0,
+  "artifact": "build/sequence-gate.loombc",
+  "artifact_sha256": "ab83674b6992b6743ec2fc59ea5237543aa2ed359a2fb17e0b49f44e62fcc2bd",
+  "readback": "strings lists sequence_prepare_v1 + sequence_capture_epoch_v1; relink --root=@sequence_capture_epoch_v1 --to=text materializes func.def public retain @sequence_capture_epoch_v1"
+ },
+ "gate_all_11_roots": {
+  "command": "loom-link <70 files> --root=@sequence_{prepare,resize_state,epoch,encode_epoch,publish_epoch,encode_state,bind_request,request_defaults,request_options,prepare_request,capture_epoch}_v1 --mode=link --to=bc --output=build/sequence-all-roots.loombc",
+  "rc": 0,
+  "readback": "all 11 sequence_*_v1 symbols present in the artifact"
+ },
+ "compile_attempts": [
+  {
+   "target": "amdgpu:gfx1201 hsaco, full graph (both W12-D roots)",
+   "rc": 1,
+   "class": "LOWERING/044 inline-callables cannot inline func.call to @members/@require/@config_i64/@source/@source_scope: callee_missing_body - the prepare closure imports host functions (import(\"prepare\"/\"json\"/\"input\")); the same class applies to every published text role of this package and to the gem package, both of which were SERVED by loom-serve 0.3.0 without ever being compiled offline (q1-build census covers kernel roots only; W2-D REPORT finding: 'the package has no compilable single unit')"
+  },
+  {
+   "target": "amdgpu:gfx1201 hsaco, capture_epoch root only, before range fix",
+   "rc": 1,
+   "class": "AMDGPU/034 private-store dynamic offset range [0, 51539607504] not proven in the 32-bit domain (inherited the gem's 103079215056 assume)"
+  },
+  {
+   "target": "amdgpu:gfx1201 hsaco, capture_epoch root only, after range fix (count<=178956970, bytes<=4294967280)",
+   "rc": 1,
+   "class": "AMDGPU/025+010+012: the control export is not a device HAL kernel (direct buffer args cannot lower to the amdgpu kernel ABI) - host control roles are not device exports; loom-serve materializes them at registration (the gem package with identical imports registered and served)"
+  },
+  {
+   "target": "vm/x86 host targets",
+   "rc": 1,
+   "class": "profile selector names not discoverable offline (unknown VM target profile 'reference'/'default'/'generic'/'vm'/'host'; x86 'x86_64'/'generic' unknown); not pursued further - the bc link gate is the W12-D M0 gate and the registration compile on casper is the real test"
+  }
+ ],
+ "verdict": "M0 link gate rc=0 (proved_symbolic at link level: both W12-D roots and all 11 sequence roles materialize). Offline device compilation of the control roles is structurally unavailable (host imports / not device exports); the registration compile on casper :8405 is the next gate."
+}

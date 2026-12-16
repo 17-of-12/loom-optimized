@@ -1,0 +1,97 @@
+{
+ "record": "w13a-m1-sequence-window",
+ "lane": "W13-A (implement-qwen4) Port A P1",
+ "date": "2026-12-16",
+ "host": "casper (192.168.4.15), GPU 1, gfx12 R9700 GPU-df296ae94fa9916a",
+ "binary": "/opt/loom/venv03/bin/loom-serve (hrx_loom 0.3.0, commit e2c41a72 per lane facts)",
+ "device": "amdgpu://GPU-df296ae94fa9916a --pool_backing=elastic --memory_bytes=32256mib --listen=127.0.0.1:8405",
+
+ "packages": {
+  "pkg": {
+   "path": "/home/austinsr/wt/w13a-sequence/pkg",
+   "tree": "modular (W2-D fp8-KV port) + program/control/sequence.loom",
+   "sequence_loom_sha256": "f3bbd3ab979e0570523f42bdcbe4f4ebcb46fd0da9a527a1f49f4f0106e15d27",
+   "model_json_sha256": "1832d2e3e7b0b3bb8bb5e74ae081b2c4822e667bf9d1939833c598951e8f6c55",
+   "capture_id": 31,
+   "result": "registered READY; forward produced all-NaN logits (see w13a-fp8-kv-device-refuted.json)"
+  },
+  "pkg-f16": {
+   "path": "/home/austinsr/wt/w13a-sequence/pkg-f16",
+   "tree": "pristine reference tree (tmp/ref-r9700, f16-KV) + the same sequence.loom (sha f3bbd3ab...) + same model.json edits",
+   "purpose": "A/B to localize the fp8 tree's NaN; also the tree on which the M1 battery ran",
+   "result": "registered READY; capture battery below all passed"
+  },
+  "pkg-neg-f16": {
+   "path": "/home/austinsr/wt/w13a-sequence/pkg-neg-f16",
+   "tree": "pkg-f16 with inkling.capture_id 0 (negative control)",
+   "result": "row returned all-zero: capture gating proven"
+  }
+ },
+
+ "gguf_pairing": {
+  "finding": "the production package GGUF is NOT the checkpoint the modular tree was qualified against",
+  "production_gguf": {
+   "path": "/opt/loom/Inkling-2-Mini-fp8kv/parameter/Inkling-2-Mini-UD-Q4_K_XL.gguf",
+   "sha256": "e62d463c135ffe283df8d94b279a96ca145ac128b52ce854478613045bf4de15",
+   "bytes": 17629759456,
+   "note": "loop controller keys named loop_msg_query/... ; no loop_attn_down/... keys"
+  },
+  "tree_checkpoint": {
+   "source": "tmp/ref-r9700/REPORT.md line 8",
+   "repo": "unsloth/Inkling-2-Mini-GGUF",
+   "revision": "ea0c79b2ecd73669e774c8519b79bfabfddbc027",
+   "file": "Mainline_Support/Inkling-2-Mini-UD-Q4_K_XL.gguf_file",
+   "sha256": "e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3",
+   "bytes": 17629760736
+  },
+  "resolution": "downloaded the pinned revision to casper; sha256 matched exactly on read-back (e6427665...); hardlinked into pkg/parameter and pkg-f16/parameter as Inkling-2-Mini-UD-Q4_K_XL.gguf",
+  "consequence": "the modular tree binds ONLY the Mainline GGUF; production chat (monolithic tree) and the modular tree cannot share a checkpoint. Any chat-vs-capture argmax assertion across them would compare different weights."
+ },
+
+ "m1_battery_f16_tree": {
+  "prompt": "raw token_ids [200000, 200004, 35240, 150720] (' Say ok' family), position 0, deck options {} draft_depth 0",
+  "sse_shape": "3 events: [position,session] / [encoding,next_position,position,session,token_ids] / [position,session]; every event carries the full row; total 800256 bytes = 4 x 200064 f32, asserted",
+  "argmax_4tok": {"id": 873, "decode": "ok", "logit": 22.150014877319336, "margin": 0.0071392059326171875, "note": "semantically correct continuation after 'Say ok'; small margin = near-tie with token 150720 ('ok' variant)"},
+  "determinism": {"two_captures_sha256": "167124a8b6adbfb47ae7b2d887315e455374c42972ef39fe8ef2c6ce39bc93aa", "identical": true},
+  "row_sha256": {
+   "row-f16-4tok.bin": "167124a8b6adbfb47ae7b2d887315e455374c42972ef39fe8ef2c6ce39bc93aa",
+   "row-f16-97tok.bin": "80c33024a77f4b20243815e19155ff1ac193e407017294abfe024d18f961c467"
+  },
+  "prompt_97tok": {"ids": 97, "nan": 0, "argmax": 1377, "decode": "\\u00a0", "margin": 0.5959644317626953, "note": "pipeline sound at larger live counts; not a correctness check"},
+  "negative_control": {"capture_id": 0, "bytes": 800256, "content": "all 200064 f32 = 0.0, nan 0, inf 0", "meaning": "with the capture kernel not launched the row is a zeroed buffer; the 4tok logits row therefore genuinely came from the capture path"},
+  "pad_columns": "x[200058:200064] = [-inf x6] on every capture (head_norm pad), proving the captured row is the post-head logits row"
+ },
+
+ "fp8_tree_result": {
+  "claim": "refuted (device)",
+  "evidence": "same prompt, same deck, fp8-KV tree: row4.bin sha c533946f4e2d721cb7b0d026e54baa73a9ed2b5b5b544baba178cb8dde63bdfd; body 200058/200058 NaN; pad -inf; capture_id 30 (%xn hidden state, post-mix): 2304/2304 NaN",
+  "attribution": "A/B against the pristine f16 tree with the identical sequence.loom and model.json: f16 tree produces 0-NaN semantically-correct rows, fp8 tree produces NaN. The fp8 e4m3 KV port (W2-D; reader never executed on device per w4c-porta-l1 REPORT) is the cause.",
+  "record": "w13a-fp8-kv-device-refuted.json"
+ },
+
+ "chat_service_binding": {
+  "claim": "unsupported on this binary (serve-runtime version drift, not a tree defect)",
+  "evidence": "chat deck (draft_depth 0, options {}) on BOTH pkg (fp8) and pkg-f16: registration failed code 5 'export text_epoch_v1 not found'; identical to production tree's chat? NO - production chat (monolithic tree) serves fine on the same binary",
+  "offline_check": "loom-link with the full 21-role text root set against the same file list: rc=0, every text_* role materialized (w13a-m0-link.json); text_epoch_v1 signature identical to production's (23 params, same types)",
+  "tried_and_dead": ["kind 'text' vs 'chat' (both fail)", "llm.card/llm.logits config flags added (fail)", "sequence service removed from model.json entirely (fail)", "directory-mode --model (fail)"],
+  "interpretation": "the reference tree's chat service was measured on DevLab with an unrecorded 0.3.0 commit; casper's 0.3.0@e2c41a72 does not accept the modular tree's chat export surface. Not fixable from model.json."
+ },
+
+ "argmax_vs_chat_assertion": {
+  "as_specified": "blocked by two independent facts: (1) the modular tree's chat service cannot register on this binary (above); (2) production chat serves a different checkpoint (e62d463c) than the tree (e6427665), so a cross-service argmax comparison would compare different weights",
+  "strongest_available": "within-tree: f16 tree capture argmax for 'Say ok' = 873 'ok' (semantically correct); production chat on the same content agrees the model intends 'ok' (reasoning 'The user asks to \"Say...\"' at max_tokens 8). Claim vocabulary: tested within-tree; unsupported cross-tree.",
+  "not_attempted": "chat-vs-capture argmax on identical weights (no path exists on this binary)"
+ },
+
+ "restore": {
+  "my_processes": "killed by PID from work/my.pid each time; final ps shows no loom-serve on 8405",
+  "production": "systemctl start loom-serve-gfx12; active; registration ready on 127.0.0.1:8402",
+  "pins_after_restore": {
+   "/opt/loom/Inkling-2-Mini-fp8kv/program/llm.loom": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb OK",
+   "/opt/loom/Inkling-2-Mini-fp8kv/model.json": "00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607 OK"
+  },
+  "real_completion": {"model": "inkling-4x192k-agent", "max_tokens": 8, "temperature": 0, "finish": "length", "completion_tokens": 8, "cached_tokens": 0, "reasoning_head": "The user asks to \"Say"}
+ },
+
+ "registration_detail_f16": {"commands": 66, "kernels": 476, "reused_kernels": 1352, "entries": 1828, "preparation_duration_ns": 2745973342, "note": "from the cap30 restart of pkg; pkg-f16 registered READY with no errors in /v1/status"}
+}

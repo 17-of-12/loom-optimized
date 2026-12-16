@@ -1,0 +1,38 @@
+{
+ "record": "w13a-fp8-kv-device-refuted",
+ "lane": "W13-A (implement-qwen4) Port A P1",
+ "date": "2026-12-16",
+ "host": "casper (192.168.4.15), GPU 1",
+ "claim": "The Port A modular tree's fp8 e4m3 KV port (W2-D) produces NaN forward output on device for the sequence capture path.",
+ "claim_vocabulary": "refuted (device, gfx12 R9700, loom-serve 0.3.0@e2c41a72)",
+ "scope": "prefill of 4 raw tokens, position 0, single row; NOT a full decode trace; NOT tested on the chat path (chat service cannot register on this binary - see w13a-m1-window.json)",
+
+ "arms": {
+  "A_fp8": {
+   "package": "/home/austinsr/wt/w13a-sequence/pkg",
+   "tree": "W2-D modular tree (35 patched hunks over the reference; kv_token_bytes 16384, page_bytes 131072, e4m3 K/V)",
+   "sequence_loom_sha256": "f3bbd3ab979e0570523f42bdcbe4f4ebcb46fd0da9a527a1f49f4f0106e15d27",
+   "model_json_sha256": "1832d2e3e7b0b3bb8bb5e74ae081b2c4822e667bf9d1939833c598951e8f6c55",
+   "gguf": "e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3 (Mainline, pinned revision)",
+   "result": "logits row 200058/200058 body NaN; pad -inf; row sha256 c533946f4e2d721cb7b0d026e54baa73a9ed2b5b5b544baba178cb8dde63bdfd"
+  },
+  "B_f16": {
+   "package": "/home/austinsr/wt/w13a-sequence/pkg-f16",
+   "tree": "pristine reference tree (tmp/ref-r9700; byte-identical program/ confirmed by diff -rq rc=0) + the SAME sequence.loom + the SAME model.json edits",
+   "gguf": "e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3 (same file, hardlink)",
+   "result": "0 NaN; argmax 873 'ok' margin 0.00714; row sha256 167124a8b6adbfb47ae7b2d887315e455374c42972ef39fe8ef2c6ce39bc93aa; determinism byte-exact across two captures"
+  }
+ },
+
+ "localization": {
+  "capture_id_30_run": "hidden state %xn (post-mix_states, pre-head): 2304/2304 NaN on arm A; the head (norm+gemm) faithfully propagates NaN, so the head is exonerated",
+  "capture_id_0_control": "all-zero row (200064 f32 zeros) on the f16 tree: the capture mechanism itself is proven; arm A's NaN rows are captured logits, not buffer garbage",
+  "pad_evidence": "-inf pad columns on both arms' rows prove the captured row is the post-head logits row on both trees"
+ },
+
+ "attribution_note": "the only difference between arms A and B is the fp8-KV patch set (6 files: hooks_attn, hooks_dense, attn kernels, offsets/geometry) plus nothing else - same sequence.loom, same model.json, same GGUF file, same deck, same binary, same device, same session of the evening. W4-C verified the fp8 writer byte-exact on the L1 emulator and its REPORT states the reader spec was 'written, not executed'; this is the first device execution of the reader path, and it fails. The exact failing kernel (reader decode vs page geometry vs offset) is not isolated here - that needs the w4c/w6c L1/L2 lanes.",
+
+ "what_would_refute_the_refutation": "an arm A run producing finite logits with the identical package/deck/GGUF; or a w4c/w6c device run of the same fp8 path producing finite attention output. Neither exists as of this record.",
+
+ "impact": "the Port A fp8-KV tree cannot serve the M1 sequence window on casper until the reader/geometry defect is fixed. The M1 capture pipeline itself is proven end-to-end on the f16 tree (see w13a-m1-window.json)."
+}
