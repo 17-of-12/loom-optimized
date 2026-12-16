@@ -117,3 +117,52 @@ Missing tooling: none (W14-A's analyze_row.py column map made the cap-99 bracket
 5. W14-A's pkg was already byte-identical to the fixed tree (72/72) — future windows can stage from
    it directly, but the identity only proved out via a transferred manifest; a shared pin file would
    make that a one-command check.
+
+---
+
+## Correction, 2026-12-17 (added by W19-B; the text above is unchanged)
+
+W17-D re-derived this report's headline table from the raw row dumps and found that **the two
+headline figures do not belong to the same row, and the max-KL row's bytes were not retained**.
+Nothing above is edited; this block states what the committed record actually supports.
+
+From `tools/c2/refbase-20261215/w17d-fp8-kv-quality/REPORT.md` §2, check C1 (`:70-74`), which
+recomputed every field on the 44 rows that are on disk (A 1, B 6, BTOK 8, CCHUNK 4, CTOK 19, D 6) and
+agrees with `records/w16a-analysis.json` on **all 44 pairs, 0 field-level mismatches**:
+
+> The CTOK column exposes a documentation defect (see Pre-existing findings): W16-A keeps 19 of the
+> 256 CTOK rows on disk. The max-\|Δlogit\| row (pos 209) **is** on disk; the max-KL row (pos 16,
+> KL 0.217996, top-1 agrees, f16 margin 1.7035 → fp8 margin 1.1962, max \|Δlogit\| 4.977) **is not**,
+> so the headline 0.2180 exists only in the json.
+
+(pipes escaped as in the source; the blockquote is otherwise verbatim. Re-verified 2026-12-17:
+`rows-fp8/` holds 44 files, 19 of them CTOK.)
+
+and the same check's recomputed CTOK row of the table (`:67`): `19 of 256` rows on disk,
+`11 / 11` flips, **`0.051319 / 0.217996`** max KL (recomputed / published), `8.3494 / 8.3494`
+max |Δlogit|.
+
+From the same report's check C5 (`:110-117`), on the row that *is* on disk:
+
+> … the record's own worst case is instructive — at **CTOK pos 209** the 8.349 logit shift sits on
+> token 93306, whose probability is **2.8e-13** under f16 (4.8e-17 under fp8), while the top-1 token
+> carries p = 0.9936 and its own margin 7.0438; that row's KL is only **0.003159** (recomputed,
+> matches the json to 3e-16). Flips: 11 of 44 rows; exactly 1 unflipped row had a shift on the f16
+> top-1 token larger than its own margin.
+
+What this changes and what it does not:
+
+- **Unchanged:** the 11 top-1 flips are recomputed 11/11, the anchor is bit-identical, determinism
+  holds, and the CTOK@10 defect-evidence classification (f16 margin 0.7603, fp8 margin 0.0804) stands.
+  Rule 5's escalation to the L2 content lane stands on those, not on the KL figure.
+- **Changed:** the verdict table's `max KL` and `max |Δlogit|` columns must be read as **two different
+  rows**. The largest KL available on disk is 0.051319 (pos 209 is not the max-KL row); 0.217996 is a
+  json-only value whose row bytes were not kept. The largest |Δlogit| on disk (8.3494, pos 209) sits
+  on a token with p_f16 = 2.8e-13, i.e. a tail token, and that row's KL is 0.003159.
+- **Why |Δlogit| is a poor headline at all** (C5): over the 39 rows with KL > 0,
+  `√(2·KL)/sd(Δlogit)` runs 0.057…1.231 (median 0.496), because the unweighted vocabulary variance is
+  dominated by tail tokens. A row quoting this table should quote KL (or both, with their positions),
+  never |Δlogit| alone.
+
+The dedupe-relevant filing is `lean-kernel:docs/50-OPEN-ITEMS.md` rows 220-221 (row 221 is this
+provenance defect). W17-D's own finding 1 (`REPORT.md:229-232`) is the source text.
