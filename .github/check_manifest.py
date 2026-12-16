@@ -10,8 +10,31 @@ described 1040 of 1042 files and CI was happy.
 This asserts the property that was missing: every tracked file, except the manifest
 itself and generated caches, appears exactly once.
 """
+import re
 import subprocess
 import sys
+
+# sha256sum (coreutils) prefixes a line with a backslash and escapes the name when
+# a character in it needs quoting; the escape set has varied between builds (this
+# host's 9.1 escapes backslash and newline but writes " raw), so the checker
+# accepts both the raw and the backslash-prefixed form and normalizes to the raw
+# name. Without that, the 1328 w14b-cov-rebuild quoted-name files split the sets
+# (red gate 2026-12-16) and a manifest regenerated on a build that does escape
+# would split them again.
+_ESCAPED_CHAR = re.compile(r"\\(.)")
+_ESCAPE_MAP = {'"': '"', "\\": "\\", "n": "\n"}
+
+
+def _name_from_line(line, lineno):
+    escaped = line.startswith("\\")
+    body = line[1:] if escaped else line
+    if (len(body) < 66 or body[64] != " " or body[65] not in " *"
+            or re.fullmatch(r"[0-9a-f]{64}", body[:64]) is None):
+        raise ValueError(f"SHA256SUMS line {lineno} is not '<sha256> <mode> <name>': {line[:72]!r}")
+    name = body[66:]
+    if escaped:
+        name = _ESCAPED_CHAR.sub(lambda m: _ESCAPE_MAP.get(m.group(1), "\\" + m.group(1)), name)
+    return name[2:] if name.startswith("./") else name
 
 
 def tracked():
@@ -27,12 +50,20 @@ def tracked():
     (tools/make-manifest.sh) applies the same rule, so coverage and
     verification cannot disagree about the set. Added 2026-12-09 after the
     first publish of 328 commits went red on exactly these 17 entries.
+
+    The listing is NUL-separated (-z): line-based `git ls-files` C-style-quotes
+    a path containing a double quote (whole path wrapped in quotes, inner quotes
+    backslashed), which never matches the raw name the manifest carries for the
+    1328 w14b-cov-rebuild quoted-name files, so those files read as both missing
+    and extra on every run (red gate since the w14b files landed, 2026-12-15).
     """
-    out = subprocess.run(["git", "ls-files", "-s"], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(["git", "ls-files", "-s", "-z"], capture_output=True, text=True, check=True).stdout
     skip = ("SHA256SUMS",)
     files = []
-    for line in out.splitlines():
-        meta, _, path = line.partition("\t")
+    for entry in out.split("\0"):
+        if not entry:
+            continue
+        meta, _, path = entry.partition("\t")
         if meta.split(" ", 1)[0] == "120000":      # symlink
             continue
         if path in skip or "__pycache__/" in path or path.startswith(".pytest_cache/"):
@@ -44,12 +75,11 @@ def tracked():
 def listed():
     names = []
     with open("SHA256SUMS", encoding="utf-8") as fh:
-        for line in fh:
+        for lineno, line in enumerate(fh, 1):
             line = line.rstrip("\n")
             if not line.strip():
                 continue
-            _, _, path = line.partition("  ")
-            names.append(path[2:] if path.startswith("./") else path)
+            names.append(_name_from_line(line, lineno))
     return names
 
 

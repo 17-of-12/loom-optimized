@@ -33,13 +33,27 @@ echo "make-manifest: $n entries, all tracked"
 # untracked at the time of the run are invisible to it. Generating before `git add`
 # therefore produces a manifest that verifies but does not cover the tree - coverage
 # is the property that matters, so it is asserted rather than assumed.
-tracked=$(git ls-files -s | awk '$1 != "120000" { sub(/^[^\t]*\t/, ""); print }' \
-  | grep -v -e '^SHA256SUMS$' -e '__pycache__/' -e '^\.pytest_cache/' | LC_ALL=C sort)
-listed=$(awk '{ $1=""; sub(/^ +/, ""); print }' SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort)
+# Both sides of the comm must be RAW names. The tracked side reads the index through
+# the same NUL stage as the generation above: line-based `git ls-files` C-style-quotes
+# a path containing a double quote (whole path wrapped, inner quotes backslashed), so
+# it never matched the manifest entries for the 1328 w14b-cov-rebuild quoted-name
+# files and this branch reported them NOT COVERING on every run (red gate since the
+# w14b files landed, 2026-12-15). The listed side unescapes coreutils backslash-
+# prefixed lines (leading \\ plus \\" and \\\\) in case a coreutils build escapes a
+# name this one does not; a name containing a newline cannot be compared line-based
+# at all and would surface as a mismatch, not a silent pass.
+tracked=$(git ls-files -s -z \
+  | sed -z '/^120000 /d; s/^[^\t]*\t//' \
+  | grep -zv -e '^SHA256SUMS$' -e '__pycache__/' -e '^\.pytest_cache/' \
+  | tr '\0' '\n' | LC_ALL=C sort)
+listed=$(sed -e 's/^\\//' -e 's/\\"/"/g' -e 's/\\\\/\\/g' SHA256SUMS \
+  | awk '{ $1=""; sub(/^ +/, ""); print }' | sed 's|^\./||' | LC_ALL=C sort)
 missing=$(LC_ALL=C comm -23 <(printf '%s\n' "$tracked") <(printf '%s\n' "$listed"))
 if [ -n "$missing" ]; then
-  echo "make-manifest: NOT COVERING $(echo "$missing" | wc -l) tracked file(s) - stage them first:" >&2
-  echo "$missing" | head -10 >&2
+  echo "make-manifest: NOT COVERING $(printf '%s\n' "$missing" | wc -l) tracked file(s) - stage them first:" >&2
+  # sed, not head: head closes the pipe after 10 lines, echo/printf then dies with
+  # SIGPIPE, and under set -euo pipefail the script exited 141 instead of 3 (2026-12-16).
+  printf '%s\n' "$missing" | sed -n '1,10p' >&2
   exit 3
 fi
 if sha256sum -c --quiet SHA256SUMS 2>/dev/null; then
