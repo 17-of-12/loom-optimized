@@ -1,0 +1,78 @@
+{
+ "record": "w14a-nanbracket",
+ "lane": "W14-A (implement-qwen4) — locate the first NaN in the fp8-KV reference tree on device",
+ "date": "2026-12-16",
+ "host": "casper (192.168.4.15), GPU 1, gfx12 R9700 GPU-df296ae94fa9916a",
+ "binary": "/opt/loom/venv03/bin/loom-serve (hrx_loom 0.3.0)",
+ "device": "amdgpu://GPU-df296ae94fa9916a --pool_backing=elastic --memory_bytes=32256mib --listen=127.0.0.1:8405",
+ "prior": "W13-A (records/w13a-m1-window.json, w13a-fp8-kv-device-refuted.json): fp8-KV tree (Port A / W2-D) returns 200058/200058 NaN logits, capture_id 30 hidden state 2304/2304 NaN; f16 tree clean. This lane brackets and root-causes the NaN.",
+
+ "package": {
+  "path": "/home/austinsr/wt/w14a-nan/pkg (casper)",
+  "base": "hardlink copy of W13-A pkg (W2-D fp8-KV modular tree + sequence.loom); model.json sha256 1832d2e3e7b0b3bb8bb5e74ae081b2c4822e667bf9d1939833c598951e8f6c55 == W13-A pkg model.json",
+  "w13a_pkg_untouched": "verified post-run: /home/austinsr/wt/w13a-sequence/pkg/program/dispatch/hooks_mix.loom sha256 cee64e4a90a930b0e80ffd8d586689ea9e19ac930c38faca97471c7e2291583a == pristine tmp_ref tree; sed -i broke the hardlink so W13-A files were never modified",
+  "deck": {"name": "inkling-sequence-w14a", "kind": "sequence", "rows": 1, "context_capacity": 196608, "prefill_capacity": 1024, "prompt": "raw token_ids [200000, 200004, 35240, 150720], position 0 (same as W13-A battery)"}
+ },
+
+ "service_trap_capture_width": {
+  "finding": "inkling.capture_width values other than 200064 silently produce an all-zero row (no error, registration READY)",
+  "evidence": "capture_id 99 + capture_width 33432 (the true id-99 tensor-row width) returned 800256 B of zeros across three service restarts; capture_id 99 + capture_width 200064 fired and returned real tensor data (row sha bc172a13...). The sequence readback is fixed at 200064 f32; any other width reads the wrong stride and yields zeros.",
+  "claim": "tested"
+ },
+
+ "attempt1_bracket": {
+  "config": "inkling.capture_id 99 (all visit tensors), capture_width 200064, capture_visit absent (default 0)",
+  "row_sha256": "bc172a13047cc35b73fa77c41651ea2e2f86463ca4c3a1f02f8d06cbf83b7c99 (row99-w200064.bin, local copy)",
+  "tensor_map_visit0": {
+   "x_post_mix_attn_id10": "2304/2304 NaN — DEBUG ARTIFACT, not compute path: hook_mix_attn is a no-op at layer 0 (scf.if %is0 {} else {...} in hooks_mix.loom), nothing writes x before capture 10; norm_in reads cur, attn_tile reads x only after attn_prep overwrites it with v_act (id24 finite)",
+   "xn_norm_in": "finite (-5.001..15.1)",
+   "q_k_v_r_gate_small_proj": "finite",
+   "q_prep_k_act_v_act_r_prep": "finite",
+   "ab_post_attn": "finite (-0.8697..1.408)",
+   "ob_oproj": "finite",
+   "cur_post_attn_id27": "finite (-2.692..4.091)",
+   "xn_norm_ffn_router_y": "finite",
+   "cur_post_ffn_id20": "2304/2304 NaN <== FIRST COMPUTE-PATH NaN"
+  },
+  "interpretation": "NaN enters the residual stream at post_ffn of visit 0. hook_post_ffn launches @inkling_conv_res (site 4352, ffn_post_conv) with visit_bytes = visit*79872 + 167772160.",
+  "claim": "tested"
+ },
+
+ "root_cause": {
+  "statement": "The W2-D fp8-KV port changed the per-visit conv-state origin from 167772160 (f16 ring_bytes) to 83886080 (fp8 ring_bytes) in config.loom (conv_origin, ring_bytes) and hooks_attn.loom (two sites), but missed the five reader-side constants that compute the same conv address: hooks_mix.loom:67 (hook_mix_attn -> mix_states commit), :132 (hook_post_attn -> conv_res site 2048), :150 (hook_mix_ffn -> mix_states commit site 2048), :189 (hook_post_ffn -> conv_res site 4352 + conv_commit layer 23), hooks_experts.loom:100 (hook_experts -> conv_res_combine site 4352).",
+  "mechanism": "conv_res computes state_base = span_read_slot + visit*79872 + 167772160 where span_read_slot = row recurrent base. In the fp8 arena the conv region lives at recurrent_base + 83886080 + visit*79872; the stale readers land 83886080 B (exactly one fp8 ring_bytes) past the true conv region — outside the recurrent region (87719936 B) and, for rows=1, outside the arena — reading foreign memory as f32 conv history. The attention writer (attn_post commit_channel, patched) writes at the correct 83886080 offset; the readers read the wrong one.",
+  "first_failing_kernel": "@inkling_conv_res launched from @inkling_hook_post_ffn (hooks_mix.loom), site 4352, visit 0 — corrupts cur (residual stream) at the first post_ffn, which propagates to every downstream visit, the head (capture_id 30 NaN) and the logits (capture_id 31 NaN).",
+  "weights_ruled_out": "the port touches no weight binding (weights.loom/prepare.loom untouched); both trees bind GGUF e6427665... with identical keys; W13-A pkg + my deck reproduced their NaN row byte-identically (c533946f...) and my pkg with their exact model.json reproduced again — weight loading is identical across trees.",
+  "claim": "tested (fix verified on device, below)"
+ },
+
+ "attempt2_fix_confirmation": {
+  "patch": "5 lines: index.constant 167772160 -> index.constant 83886080 in hooks_mix.loom (4 sites) and hooks_experts.loom (1 site). Full diff: patched/conv-offset-fix.diff. Patched file shas: hooks_mix.loom 517106bb6596ec434f0d30fec2ee3bd9509eaeaa0354fd78338eb5f53e92571f, hooks_experts.loom f401b0b22d6a08a77b58d22e9f323ef9f979c8ee7acd4910ee69e9e2a8ae6d53",
+  "visit0_capture_after_patch": {
+   "row_sha256": "8d8b727e0239de3553bc343f6865dffa6771d84aa75c96a53c721c60ffb06a9e (row99-fixed.bin)",
+   "delta_vs_pre_patch": "word-level diff: ONLY cur_post_ffn changed (2304/2304 NaN -> 2304/2304 finite, range -7.165..12.09); all other 18 visit-0 tensors bit-identical; tail identical. x (id10) still NaN in both = the documented debug artifact."
+  },
+  "logits_after_patch": {
+   "config": "capture_id 31, capture_width 200064 (model.json byte-identical to W13-A pkg)",
+   "row_sha256": "167124a8b6adbfb47ae7b2d887315e455374c42972ef39fe8ef2c6ce39bc93aa (row31-fixed.bin)",
+   "equals_f16_reference": "sha256 identical to W13-A row-f16-4tok.bin (167124a8... per w13a-m1-window.json row_sha256)",
+   "content": "NaN 0/200058; argmax id 873 ('ok'); logit 22.150014877319336; margin 0.0071392059326171875; pad x[200058:200064] = -inf x6 — all exactly the W13-A f16 battery values",
+   "determinism": "two consecutive captures identical (row31-fixed.bin == row31-fixed-retry.bin, sha 167124a8...)",
+   "note": "bit-identical to f16 is expected here: at position 0 every attention key comes from activations, the fp8 cache is written but never read, so the fp8 reader path is NOT exercised by this prompt.",
+   "claim": "tested"
+  }
+ },
+
+ "production_restore": {
+  "unit": "loom-serve-gfx12 (:8402)",
+  "pins_after_restore": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb /opt/loom/Inkling-2-Mini-fp8kv/program/llm.loom; 00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607 model.json — match prod-pre.sha",
+  "real_completion": "POST /v1/chat/completions model inkling-4x192k-agent 'Say ok' max_tokens 2048 reasoning low -> finish stop, content 'ok', completion_tokens 43",
+  "my_instance": "killed; no stray loom-serve on :8405"
+ },
+
+ "remaining_unproven": [
+  "fp8 KV reader path on device (attn_tile reading the e4m3 cache at decode, pos >= 4): still not exercised — needs a decode/multi-step run; W2-D notes already recorded 'reader never executed on device'",
+  "longer prompts / more live tokens on the patched tree (W13-A row-f16-97tok.bin sha 80c33024... exists as reference if a 97-token comparison is wanted)",
+  "the 5 patched constants remain hardcoded (register names still say %i167772160); the upstream fix should derive them from config @inkling.conv_origin instead of a literal, and L0 should add an arena-layout cross-check across hooks_mix/hooks_experts/hooks_attn (W2-D L0 A4 covered only the 6 patched files' KV constants)"
+ ]
+}
