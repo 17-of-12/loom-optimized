@@ -1,0 +1,418 @@
+{
+ "record": "w15c-l0-check",
+ "lane": "W15-C (implement-qwen4) Port A",
+ "date": "2026-12-16",
+ "host": "venus",
+ "script": {
+  "path": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w15c-porta-fixed/l0_arena_constants.py",
+  "sha256": "4b556c3d4c3ccc1d9e1d53abe4b3bd00fa9a4a6a8afad1bcd48ff692deac2d6b"
+ },
+ "tree_pins_record": "records/w15c-tree-pins.json",
+ "claim": "tested (static, venus, hrx_loom 0.3.0 tree files only)",
+ "runs": {
+  "unpatched_fp8_negative_control": {
+   "tree": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w15c-porta-fixed/unpatched_tree",
+   "rc": 1,
+   "result": {
+    "tree": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w15c-porta-fixed/unpatched_tree",
+    "rules": {
+     "C_identities": {
+      "checks": [
+       [
+        "conv_bytes == visits*conv_visit_bytes",
+        "3833856 == 48*79872",
+        true
+       ],
+       [
+        "slot_bytes == ring_bytes+conv_bytes",
+        "87719936 == 83886080+3833856",
+        true
+       ],
+       [
+        "conv_origin == ring_bytes (conv region starts at ring_bytes)",
+        "83886080 == 83886080",
+        true
+       ]
+      ],
+      "pass": true
+     },
+     "G_geometry_pin": {
+      "pass": true,
+      "mismatch": {}
+     },
+     "K_consistency": {
+      "pass": false
+     },
+     "L_legacy": {
+      "pass": false
+     },
+     "V_coverage": {
+      "pass": false
+     }
+    },
+    "files": {
+     "program/dispatch/hooks_attn.loom": {
+      "counts_ge_threshold": {
+       "2048": 2,
+       "2097152": 2,
+       "79872": 2,
+       "83886080": 2,
+       "13056": 1
+      },
+      "errors": [],
+      "notes": []
+     },
+     "program/dispatch/hooks_mix.loom": {
+      "counts_ge_threshold": {
+       "79872": 4,
+       "167772160": 4,
+       "2304": 6,
+       "4352": 2,
+       "2048": 2,
+       "36864": 2,
+       "4608": 2,
+       "256": 2
+      },
+      "errors": [
+       "K: program/dispatch/hooks_mix.loom: literal 83886080 occurs 0x, table expects 4x (= @inkling.conv_origin (f16 was 167772160) -- W14-A fix sites 67,132,150,189)",
+       "V: program/dispatch/hooks_mix.loom: unclassified arena/layout literal 167772160 (4x) >= 256 -- fail closed, add a justified table entry",
+       "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+       "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+       "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+       "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant"
+      ],
+      "notes": []
+     },
+     "program/dispatch/hooks_experts.loom": {
+      "counts_ge_threshold": {
+       "264": 1,
+       "2304": 2,
+       "9216": 1,
+       "4352": 1,
+       "79872": 1,
+       "167772160": 1
+      },
+      "errors": [
+       "K: program/dispatch/hooks_experts.loom: literal 83886080 occurs 0x, table expects 1x (= @inkling.conv_origin (f16 was 167772160) -- W14-A fix site 100)",
+       "V: program/dispatch/hooks_experts.loom: unclassified arena/layout literal 167772160 (1x) >= 256 -- fail closed, add a justified table entry",
+       "L: program/dispatch/hooks_experts.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant"
+      ],
+      "notes": []
+     },
+     "program/storage.loom": {
+      "counts_ge_threshold": {
+       "16384": 1,
+       "131072": 1,
+       "2048": 2,
+       "256": 2,
+       "87719936": 1,
+       "264": 1
+      },
+      "errors": [],
+      "notes": [
+       "K: storage.loom: planes 8 == @inkling.kv_heads OK"
+      ]
+     }
+    },
+    "verdict": "FAIL",
+    "errors": [
+     "K: program/dispatch/hooks_mix.loom: literal 83886080 occurs 0x, table expects 4x (= @inkling.conv_origin (f16 was 167772160) -- W14-A fix sites 67,132,150,189)",
+     "V: program/dispatch/hooks_mix.loom: unclassified arena/layout literal 167772160 (4x) >= 256 -- fail closed, add a justified table entry",
+     "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+     "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+     "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+     "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+     "K: program/dispatch/hooks_experts.loom: literal 83886080 occurs 0x, table expects 1x (= @inkling.conv_origin (f16 was 167772160) -- W14-A fix site 100)",
+     "V: program/dispatch/hooks_experts.loom: unclassified arena/layout literal 167772160 (1x) >= 256 -- fail closed, add a justified table entry",
+     "L: program/dispatch/hooks_experts.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant"
+    ]
+   }
+  },
+  "fixed_positive_control": {
+   "tree": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w15c-porta-fixed/tree",
+   "rc": 0,
+   "result": {
+    "tree": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w15c-porta-fixed/tree",
+    "rules": {
+     "C_identities": {
+      "checks": [
+       [
+        "conv_bytes == visits*conv_visit_bytes",
+        "3833856 == 48*79872",
+        true
+       ],
+       [
+        "slot_bytes == ring_bytes+conv_bytes",
+        "87719936 == 83886080+3833856",
+        true
+       ],
+       [
+        "conv_origin == ring_bytes (conv region starts at ring_bytes)",
+        "83886080 == 83886080",
+        true
+       ]
+      ],
+      "pass": true
+     },
+     "G_geometry_pin": {
+      "pass": true,
+      "mismatch": {}
+     },
+     "K_consistency": {
+      "pass": true
+     },
+     "L_legacy": {
+      "pass": true
+     },
+     "V_coverage": {
+      "pass": true
+     }
+    },
+    "files": {
+     "program/dispatch/hooks_attn.loom": {
+      "counts_ge_threshold": {
+       "2048": 2,
+       "2097152": 2,
+       "79872": 2,
+       "83886080": 2,
+       "13056": 1
+      },
+      "errors": [],
+      "notes": []
+     },
+     "program/dispatch/hooks_mix.loom": {
+      "counts_ge_threshold": {
+       "79872": 4,
+       "83886080": 4,
+       "2304": 6,
+       "4352": 2,
+       "2048": 2,
+       "36864": 2,
+       "4608": 2,
+       "256": 2
+      },
+      "errors": [],
+      "notes": []
+     },
+     "program/dispatch/hooks_experts.loom": {
+      "counts_ge_threshold": {
+       "264": 1,
+       "2304": 2,
+       "9216": 1,
+       "4352": 1,
+       "79872": 1,
+       "83886080": 1
+      },
+      "errors": [],
+      "notes": []
+     },
+     "program/storage.loom": {
+      "counts_ge_threshold": {
+       "16384": 1,
+       "131072": 1,
+       "2048": 2,
+       "256": 2,
+       "87719936": 1,
+       "264": 1
+      },
+      "errors": [],
+      "notes": [
+       "K: storage.loom: planes 8 == @inkling.kv_heads OK"
+      ]
+     }
+    },
+    "verdict": "PASS",
+    "errors": []
+   }
+  },
+  "f16_pristine_wrong_tree_control": {
+   "tree": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref_ref",
+   "rc": 1,
+   "result": {
+    "tree": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref_ref",
+    "rules": {
+     "C_identities": {
+      "checks": [
+       [
+        "conv_bytes == visits*conv_visit_bytes",
+        "3833856 == 48*79872",
+        true
+       ],
+       [
+        "slot_bytes == ring_bytes+conv_bytes",
+        "171606016 == 167772160+3833856",
+        true
+       ],
+       [
+        "conv_origin == ring_bytes (conv region starts at ring_bytes)",
+        "167772160 == 167772160",
+        true
+       ]
+      ],
+      "pass": true
+     },
+     "G_geometry_pin": {
+      "pass": false,
+      "mismatch": {
+       "kv_token_bytes": [
+        4096,
+        2048
+       ],
+       "conv_origin": [
+        167772160,
+        83886080
+       ],
+       "ring_bytes": [
+        167772160,
+        83886080
+       ],
+       "slot_bytes": [
+        171606016,
+        87719936
+       ]
+      }
+     },
+     "K_consistency": {
+      "pass": false
+     },
+     "L_legacy": {
+      "pass": false
+     },
+     "V_coverage": {
+      "pass": false
+     }
+    },
+    "files": {
+     "program/dispatch/hooks_attn.loom": {
+      "counts_ge_threshold": {
+       "4096": 2,
+       "4194304": 2,
+       "79872": 2,
+       "167772160": 2,
+       "13056": 1
+      },
+      "errors": [
+       "K: program/dispatch/hooks_attn.loom: literal 2048 occurs 0x, table expects 2x (kv global plane stride = @inkling.kv_token_bytes (f16 was 4096))",
+       "K: program/dispatch/hooks_attn.loom: literal 2097152 occurs 0x, table expects 2x (local-ring stride = @inkling.window * @inkling.kv_token_bytes (f16 was 4194304))",
+       "K: program/dispatch/hooks_attn.loom: literal 83886080 occurs 0x, table expects 2x (= @inkling.conv_origin (f16 was 167772160))",
+       "V: program/dispatch/hooks_attn.loom: unclassified arena/layout literal 4096 (2x) >= 256 -- fail closed, add a justified table entry",
+       "V: program/dispatch/hooks_attn.loom: unclassified arena/layout literal 4194304 (2x) >= 256 -- fail closed, add a justified table entry",
+       "V: program/dispatch/hooks_attn.loom: unclassified arena/layout literal 167772160 (2x) >= 256 -- fail closed, add a justified table entry",
+       "L: program/dispatch/hooks_attn.loom: f16-geometry literal 4194304 present (f16 local-ring stride (4096*1024)) -- stale fp8-port constant",
+       "L: program/dispatch/hooks_attn.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+       "L: program/dispatch/hooks_attn.loom: f16-geometry literal 4194304 present (f16 local-ring stride (4096*1024)) -- stale fp8-port constant",
+       "L: program/dispatch/hooks_attn.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant"
+      ],
+      "notes": []
+     },
+     "program/dispatch/hooks_mix.loom": {
+      "counts_ge_threshold": {
+       "79872": 4,
+       "167772160": 4,
+       "2304": 6,
+       "4352": 2,
+       "2048": 2,
+       "36864": 2,
+       "4608": 2,
+       "256": 2
+      },
+      "errors": [
+       "K: program/dispatch/hooks_mix.loom: literal 83886080 occurs 0x, table expects 4x (= @inkling.conv_origin (f16 was 167772160) -- W14-A fix sites 67,132,150,189)",
+       "V: program/dispatch/hooks_mix.loom: unclassified arena/layout literal 167772160 (4x) >= 256 -- fail closed, add a justified table entry",
+       "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+       "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+       "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+       "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant"
+      ],
+      "notes": []
+     },
+     "program/dispatch/hooks_experts.loom": {
+      "counts_ge_threshold": {
+       "264": 1,
+       "2304": 2,
+       "9216": 1,
+       "4352": 1,
+       "79872": 1,
+       "167772160": 1
+      },
+      "errors": [
+       "K: program/dispatch/hooks_experts.loom: literal 83886080 occurs 0x, table expects 1x (= @inkling.conv_origin (f16 was 167772160) -- W14-A fix site 100)",
+       "V: program/dispatch/hooks_experts.loom: unclassified arena/layout literal 167772160 (1x) >= 256 -- fail closed, add a justified table entry",
+       "L: program/dispatch/hooks_experts.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant"
+      ],
+      "notes": []
+     },
+     "program/storage.loom": {
+      "counts_ge_threshold": {
+       "32768": 1,
+       "262144": 1,
+       "4096": 1,
+       "256": 2,
+       "171606016": 1,
+       "2048": 1,
+       "264": 1
+      },
+      "errors": [
+       "K: program/storage.loom: literal 2048 occurs 1x, table expects 2x (= @inkling.kv_token_bytes (plane_token_bytes, token_bytes; f16 was 4096))",
+       "K: program/storage.loom: literal 16384 occurs 0x, table expects 1x (pool token stride = planes * plane_token_bytes, planes == @inkling.kv_heads (f16 was 32768))",
+       "K: program/storage.loom: literal 131072 occurs 0x, table expects 1x (= @inkling.page_tokens * @inkling.kv_token_bytes (f16 was 262144))",
+       "K: program/storage.loom: literal 87719936 occurs 0x, table expects 1x (= @inkling.slot_bytes (recurrent region per row; f16 was 171606016))",
+       "V: program/storage.loom: unclassified arena/layout literal 4096 (1x) >= 256 -- fail closed, add a justified table entry",
+       "V: program/storage.loom: unclassified arena/layout literal 32768 (1x) >= 256 -- fail closed, add a justified table entry",
+       "V: program/storage.loom: unclassified arena/layout literal 262144 (1x) >= 256 -- fail closed, add a justified table entry",
+       "V: program/storage.loom: unclassified arena/layout literal 171606016 (1x) >= 256 -- fail closed, add a justified table entry",
+       "K: program/storage.loom: literal 2048 != config-derived 4096",
+       "L: program/storage.loom: f16-geometry literal 32768 present (f16 pool token stride (4096*8)) -- stale fp8-port constant",
+       "L: program/storage.loom: f16-geometry literal 262144 present (f16 page_bytes (4096*64)) -- stale fp8-port constant",
+       "L: program/storage.loom: f16-geometry literal 171606016 present (f16 slot_bytes) -- stale fp8-port constant"
+      ],
+      "notes": [
+       "K: storage.loom: planes 8 == @inkling.kv_heads OK"
+      ]
+     }
+    },
+    "verdict": "FAIL",
+    "errors": [
+     "G: tree does not carry the fp8 arena geometry of record: kv_token_bytes=4096 (want 2048), conv_origin=167772160 (want 83886080), ring_bytes=167772160 (want 83886080), slot_bytes=171606016 (want 87719936)",
+     "K: program/dispatch/hooks_attn.loom: literal 2048 occurs 0x, table expects 2x (kv global plane stride = @inkling.kv_token_bytes (f16 was 4096))",
+     "K: program/dispatch/hooks_attn.loom: literal 2097152 occurs 0x, table expects 2x (local-ring stride = @inkling.window * @inkling.kv_token_bytes (f16 was 4194304))",
+     "K: program/dispatch/hooks_attn.loom: literal 83886080 occurs 0x, table expects 2x (= @inkling.conv_origin (f16 was 167772160))",
+     "V: program/dispatch/hooks_attn.loom: unclassified arena/layout literal 4096 (2x) >= 256 -- fail closed, add a justified table entry",
+     "V: program/dispatch/hooks_attn.loom: unclassified arena/layout literal 4194304 (2x) >= 256 -- fail closed, add a justified table entry",
+     "V: program/dispatch/hooks_attn.loom: unclassified arena/layout literal 167772160 (2x) >= 256 -- fail closed, add a justified table entry",
+     "L: program/dispatch/hooks_attn.loom: f16-geometry literal 4194304 present (f16 local-ring stride (4096*1024)) -- stale fp8-port constant",
+     "L: program/dispatch/hooks_attn.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+     "L: program/dispatch/hooks_attn.loom: f16-geometry literal 4194304 present (f16 local-ring stride (4096*1024)) -- stale fp8-port constant",
+     "L: program/dispatch/hooks_attn.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+     "K: program/dispatch/hooks_mix.loom: literal 83886080 occurs 0x, table expects 4x (= @inkling.conv_origin (f16 was 167772160) -- W14-A fix sites 67,132,150,189)",
+     "V: program/dispatch/hooks_mix.loom: unclassified arena/layout literal 167772160 (4x) >= 256 -- fail closed, add a justified table entry",
+     "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+     "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+     "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+     "L: program/dispatch/hooks_mix.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+     "K: program/dispatch/hooks_experts.loom: literal 83886080 occurs 0x, table expects 1x (= @inkling.conv_origin (f16 was 167772160) -- W14-A fix site 100)",
+     "V: program/dispatch/hooks_experts.loom: unclassified arena/layout literal 167772160 (1x) >= 256 -- fail closed, add a justified table entry",
+     "L: program/dispatch/hooks_experts.loom: f16-geometry literal 167772160 present (f16 ring_bytes / conv_origin) -- stale fp8-port constant",
+     "K: program/storage.loom: literal 2048 occurs 1x, table expects 2x (= @inkling.kv_token_bytes (plane_token_bytes, token_bytes; f16 was 4096))",
+     "K: program/storage.loom: literal 16384 occurs 0x, table expects 1x (pool token stride = planes * plane_token_bytes, planes == @inkling.kv_heads (f16 was 32768))",
+     "K: program/storage.loom: literal 131072 occurs 0x, table expects 1x (= @inkling.page_tokens * @inkling.kv_token_bytes (f16 was 262144))",
+     "K: program/storage.loom: literal 87719936 occurs 0x, table expects 1x (= @inkling.slot_bytes (recurrent region per row; f16 was 171606016))",
+     "V: program/storage.loom: unclassified arena/layout literal 4096 (1x) >= 256 -- fail closed, add a justified table entry",
+     "V: program/storage.loom: unclassified arena/layout literal 32768 (1x) >= 256 -- fail closed, add a justified table entry",
+     "V: program/storage.loom: unclassified arena/layout literal 262144 (1x) >= 256 -- fail closed, add a justified table entry",
+     "V: program/storage.loom: unclassified arena/layout literal 171606016 (1x) >= 256 -- fail closed, add a justified table entry",
+     "K: program/storage.loom: literal 2048 != config-derived 4096",
+     "L: program/storage.loom: f16-geometry literal 32768 present (f16 pool token stride (4096*8)) -- stale fp8-port constant",
+     "L: program/storage.loom: f16-geometry literal 262144 present (f16 page_bytes (4096*64)) -- stale fp8-port constant",
+     "L: program/storage.loom: f16-geometry literal 171606016 present (f16 slot_bytes) -- stale fp8-port constant"
+    ]
+   }
+  }
+ },
+ "verdict_summary": {
+  "unpatched_fp8": "FAIL",
+  "fixed": "PASS",
+  "f16_pristine": "FAIL"
+ },
+ "interpretation": "The gate fails on the unpatched fp8 tree at exactly the 5 W14-A sites (K count, V coverage, L legacy rules; 9 errors) and passes on the fixed tree (0 errors). The f16 pristine tree also fails (G geometry pin + 31 more): internally-consistent f16 is not this campaign's tree. Scope: static literal audit of config.loom/hooks_attn/hooks_mix/hooks_experts/storage; it does not prove runtime address behaviour (that is the decode window, PLAN.md)."
+}

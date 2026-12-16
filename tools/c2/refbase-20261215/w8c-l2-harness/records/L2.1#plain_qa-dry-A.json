@@ -1,0 +1,177 @@
+{
+ "cell": "L2.1#plain_qa",
+ "depths": [
+  102
+ ],
+ "regime": "< one epoch \u2192 byte-equality stands",
+ "instrument_text": "token/KL capture and byte compare; C1 required",
+ "instruments": [
+  "kl",
+  "byte"
+ ],
+ "registered_reps": {
+  "A": 3,
+  "B": 3
+ },
+ "registered_cost_min": 10,
+ "note": "",
+ "observed_results": 0,
+ "verdict": "IMPOSSIBLE",
+ "reasons": [
+  {
+   "rule": "IMPOSSIBLE_MISSING_INSTRUMENT",
+   "detail": "no logprob route for package porta_fp8_impl: same as porta_f16_ref9700; the r9700 layout is not patchable by inkling:bin/kl-patch-seq.py and the only sequence binaries on record are aarch64-x86_64"
+  },
+  {
+   "rule": "C1_UNAVAILABLE",
+   "detail": "byte compare registered, NOT_RUN"
+  },
+  {
+   "rule": "C3_MISSING",
+   "detail": "C3 is registered for this cell but none of its observations carry a text_sha8 to fingerprint: the check ran into nothing"
+  }
+ ],
+ "cost": {
+  "per_replicate_seconds": 9.4,
+  "total_seconds": 28.2,
+  "total_minutes": 0.47,
+  "groups_run": 1,
+  "total_seconds_all_groups": 28.2,
+  "total_minutes_all_groups": 0.47,
+  "registered_cost_min": 10,
+  "registered_cost_text": "~10 card-min (arm pair at 184k)",
+  "detail": [
+   {
+    "depth": 102,
+    "tier": "fp8kv",
+    "max_new_tokens": 64,
+    "seconds": 9.4,
+    "basis": "unmeasured at 102 tokens \u2014 clamped to the measured fp8kv 16K/64-token baseline (9.4 s), which is an upper bound, not a measurement",
+    "source": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/results/tier1.json",
+    "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"
+   }
+  ],
+  "note": "the draft budgets ~10 card-min per arm pair at 184k; the measured model says otherwise for the deep cells, and both numbers are printed. Since W9-C the per-group total is multiplied by the groups the cell runs (amendment \u00a77 R4), which the draft's column never covered"
+ },
+ "manifest": {
+  "manifest": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref/files.txt",
+  "manifest_sha256": "f92c60570db5b3cdc7d355d20f8dde0fbfe9c4df780bc4cb275f9d13b675a6ea",
+  "verified_via": "pinned sha in PACKAGES"
+ },
+ "prompt_set": {
+  "cell": "L2.1#plain_qa",
+  "status": "READY",
+  "files": [],
+  "prompt_set_sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3",
+  "n_texts": 0,
+  "source": "tools/c2/kl-capture-corpus/kl-entropy.txt",
+  "registered_via": "L2-PREREG-AMENDMENT-canary.md \u00a74",
+  "corpus_tokens": 184000
+ },
+ "c1": {
+  "cell": "L2.1#plain_qa",
+  "depths": [
+   102
+  ],
+  "rule": "C1 requires the registered replicate count; a control measured with a different count is UNINTERPRETABLE (draft \u00a75, D-A's failure mode)",
+  "arms": {
+   "A": {
+    "registered_reps": 3,
+    "observed": 0,
+    "verdict": null,
+    "reason": "NOT_RUN"
+   },
+   "B": {
+    "registered_reps": 3,
+    "observed": 0,
+    "verdict": null,
+    "reason": "NOT_RUN"
+   }
+  },
+  "c1": null,
+  "verdict": null,
+  "boolean": {
+   "rule": "C1 requires the registered replicate count; a control measured with a different count is UNINTERPRETABLE (draft \u00a75, D-A's failure mode)",
+   "c1": null,
+   "verdict": null
+  },
+  "distribution_rule": "A2/W10-B R6 (amendment section 2, from W9-B A2): C1 is a recorded A-vs-A distribution per depth - kl_full mean/p50/p99/max, top-1 agreement and the row-level sd - and KL(A,B) is reported as a distance from it in sigma. The pre-A2 boolean (PASS iff every replicate of one arm produced the same output) is kept unchanged as the derived field `boolean`; a depth with no measured floor says PENDING_MEASUREMENT instead of borrowing another depth's number (the M1 stale-hash failure mode: an unverifiable value presented as a working fact).",
+  "floor": {
+   "status": "pending_measurement",
+   "depths": "102",
+   "floor_source": "none on this program generation \u2014 draft \u00a78 item 2: \"No A-vs-A noise floor has been recorded for the KL instrument on *this* program generation\"; the 0.0 on record is the chat package's (23 \u00a7\"What is missing\")",
+   "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md",
+   "rule": "record the boolean and PENDING_MEASUREMENT; the sigma distance is null until a paired capture exists \u2014 an unmeasured floor is never treated as 0.0"
+  }
+ },
+ "c3": {
+  "role": "parallel",
+  "depths": "102",
+  "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md",
+  "registered_rule": "every arm's generations are fingerprinted and the fingerprint is part of the cell record next to the KL and C1 (a PASS with no C3 is a C3_MISSING cell, not a pass)",
+  "rule": "A5/R8 \u2014 the cell's own generations are fingerprinted (`c3_fingerprint`) and the fingerprint is part of the cell record beside the KL and C1; a cell with nothing to fingerprint reports C3_MISSING, which ranks at UNINTERPRETABLE because a registered check that did not run is never booked as a pass (draft \u00a75 rule 3).",
+  "fingerprint": {
+   "reference_shapes": {
+    "sess0": {
+     "distinct": 4,
+     "n_texts": 21
+    },
+    "sess1": {
+     "distinct": 3,
+     "n_texts": 21
+    },
+    "sess2": {
+     "distinct": 3,
+     "n_texts": 21
+    },
+    "sess3": {
+     "distinct": 4,
+     "n_texts": 21
+    }
+   },
+   "reference_total_distinct": 14,
+   "reference_total_texts": 84,
+   "observed": {},
+   "observed_distinct": 0,
+   "observed_sessions": 0
+  },
+  "status": "C3_MISSING",
+  "detail": "C3 is registered for this cell but none of its observations carry a text_sha8 to fingerprint: the check ran into nothing"
+ },
+ "exactness": {
+  "package": "porta_fp8_impl",
+  "registered": {
+   "gate": "E1",
+   "package": "porta_fp8_impl",
+   "depth": 102,
+   "comparison": "arm A (the fp8 KV candidate): capture-patched tmp_ref logits vs unpatched tmp_ref logits, same prompt set",
+   "bar": "byte equality: rel_l2(patched, unpatched) == 0.0, max_abs_delta_logit == 0.0, identical rows/vocab, top-1 agreement 100 %",
+   "status": "unrun",
+   "source": "w9b A6 + draft \u00a74 (both arms must carry an identical capture patch, \"or the comparison measures the patch\")"
+  },
+  "verified_via": "unmeasured",
+  "status": "UNRUN",
+  "admitted": null,
+  "provisional": true
+ },
+ "band": {
+  "value": 0.00304,
+  "source": "23 \u00a7Correction 2026-12-10 (C2), via the draft \u00a75 and A2\u2013A6 \u00a73",
+  "applies_within_epochs_of": 512,
+  "applicable": true,
+  "note": "the 0.00304 scale was measured at the 512-token epoch on the 184k corpus; \u00a77 forbids applying it outside \u00b11 epoch"
+ },
+ "measured_verdict": "IMPOSSIBLE",
+ "group": "plain_qa",
+ "parent_cell": "L2.1",
+ "registered_status": "run",
+ "executed_prompt_set": {
+  "status": "READY",
+  "prompt_set_sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3",
+  "n_texts": 0
+ },
+ "regression": {
+  "status": "NO_PRIOR",
+  "detail": "first result for this cell \u2014 nothing to compare; the prior set stays unbuilt"
+ }
+}

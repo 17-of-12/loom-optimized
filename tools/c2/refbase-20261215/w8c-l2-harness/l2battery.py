@@ -5929,15 +5929,31 @@ def selftest() -> int:
         ck("--group plain_qa scores that group alone and names it",
            sub["cell"] == "L2.1#plain_qa" and sub["group"] == "plain_qa"
            and sub["verdict"] == "PASS", json.dumps(sub)[:150])
-        blocked = score_cell(next(c for c in tab["cells"] if c["id"] == "L2.2"), [], {},
+        blocked = score_cell(next(c for c in tab["cells"] if c["id"] == "L2.4"), [], {},
                              "d_a_reference", None,
-                             {"cell": "L2.2", "registered_packages": "porta_f16_ref9700", "status": "READY", "files": [],
+                             {"cell": "L2.4", "registered_packages": "porta_f16_ref9700", "status": "READY", "files": [],
                               "prompt_set_sha256": "0" * 64, "n_texts": 1},
                              group="tool_call")
         ck("a group with no corpus at that depth is NOT_MEASURABLE, never a silent pass",
            blocked["verdict"] == "NOT_MEASURABLE"
            and blocked["reasons"][0]["rule"] == "GROUP_CORPUS_BLOCKED",
            json.dumps(blocked)[:170])
+        # The cell this check used to point at was L2.2, whose tool_call group was unanswerable at
+        # every one of its depths. W15-B registered the 8,574-token tool_call stratum, which fills
+        # L2.2's four depths and L2.3's, so L2.2 now has a corpus and the invariant above is
+        # demonstrated on L2.4 (15,990 — the nearest depth the stratum does not reach, so A-2
+        # stays open). Both halves are asserted: the unanswerable cell is blocked, and the cell the
+        # stratum fills is judged on its empty observation set instead of being called blocked.
+        filled = score_cell(next(c for c in tab["cells"] if c["id"] == "L2.2"), [], {},
+                            "d_a_reference", None,
+                            {"cell": "L2.2", "registered_packages": "porta_f16_ref9700",
+                             "status": "READY", "files": [],
+                             "prompt_set_sha256": "0" * 64, "n_texts": 1},
+                            group="tool_call")
+        ck("a cell the registered tool_call corpus does fill is judged, not corpus-blocked",
+           filled["verdict"] == "UNINTERPRETABLE"
+           and "GROUP_CORPUS_BLOCKED" not in [r["rule"] for r in filled["reasons"]],
+           json.dumps(filled)[:170])
         # regression check: the stored result is compared before being overwritten (task j)
         prev = {"cell": "L2.2", "registered_packages": "porta_f16_ref9700", "depths": [4090], "verdict": "PASS", "c1": 0.0,
                 "generated_at": 1}
@@ -6208,12 +6224,17 @@ def selftest() -> int:
     with tempfile.TemporaryDirectory() as td:
         pdir, regp = os.path.join(td, "prompts"), os.path.join(td, "registry.json")
         gen = generate_prompt_files(d1_cell, pdir, None, True, regp)
+        # The expected shape is read off the registration, not remembered: L2.2 registers four
+        # depths × two groups, plus one cell-aggregate target per depth that no registration can
+        # answer. Before W15-B only plain_qa's four depths were writable (4 written / 8 skipped);
+        # with the ≥4,090 tool_call stratum registered, tool_call's four depths are writable too,
+        # so 8 files are written and the 4 aggregate targets are the only skips.
         ck("D3 the registered prompt files L2.2 never had are generated and hashed",
-           len(gen["written"]) == 4 and len(gen["existing"]) == 0
-           and len(load_prompt_registry(regp)["files"]) == 4,
+           len(gen["written"]) == 8 and len(gen["existing"]) == 0
+           and len(load_prompt_registry(regp)["files"]) == 8,
            json.dumps({k: len(gen[k]) for k in ("written", "existing", "skipped")}))
         ck("D3 every unanswerable depth/group is skipped with a named reason, not silently",
-           len(gen["skipped"]) == 8
+           len(gen["skipped"]) == 4
            and all(isinstance(s.get("reason"), str) and s.get("reason")
                    for s in gen["skipped"]),
            json.dumps(gen["skipped"][0])[:170])
@@ -6233,8 +6254,8 @@ def selftest() -> int:
                       .get("token_count_basis"))[:170])
         dup = generate_prompt_files(d1_cell, pdir, None, True, regp)
         ck("D3 generating again reuses the files instead of rewriting them",
-           len(dup["written"]) == 0 and len(dup["existing"]) == 4
-           and len(load_prompt_registry(regp)["files"]) == 4,
+           len(dup["written"]) == 0 and len(dup["existing"]) == 8
+           and len(load_prompt_registry(regp)["files"]) == 8,
            json.dumps({k: len(dup[k]) for k in ("written", "existing", "skipped")}))
         empty_run = run_cell(d1_cell, "A", {"url": "http://127.0.0.1:9"}, "porta_f16_ref9700",
                              os.path.join(td, "nowhere"), 8, None, {"ref": None, "cand": None},

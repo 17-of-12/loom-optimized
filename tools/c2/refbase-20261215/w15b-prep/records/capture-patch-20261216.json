@@ -1,0 +1,70 @@
+{
+  "record": "w15b-capture-patch",
+  "date": "2026-12-16",
+  "host": "legion (NFS tree) — compile/emulator work only, no card window, no service touched",
+  "claim_class": "compiled (gfx1201 root compiles + byte-exact parity) + tested (emulator, gfx1201_r9700 preset, 7/7 byte-exact) + static (trap-52 check); NOT deployed, NOT run on the card",
+  "scope": "g_ink_origins_tap and the four-file origins-tap package derived from the deployed program 534f6e73; the receipt content it produces (R1 zero-fill, R2 host-written words, R3 fork ordering) as observed from the device",
+  "inputs": {
+    "program_pin": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb (tools/c2/refbase-20261215/w8a-combined/build/casper-deployed.w8a-combined.loom)",
+    "storage_pin": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f (w10a-deploy/evidence/preflight-inputs/storage.loom, the trap-42 deployed pin)",
+    "prepare_pin": "3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54 (tools/c2/apu-profile-20261202/pkg/prepare.loom)",
+    "control_pin": "ebe653e0ea884177987fd98058b2b06d8adfd22580d4d88effd8f0091b01a633 (w10a-deploy/evidence/preflight-inputs/control.loom)",
+    "patcher": "bin/patch_origins_tap.py sha256 27fdc7f180b532ecf32a3f9b434f310b78a1489723fc5c3959847e628bc9d5da (fail-closed: every base is sha256-checked before anything is written; --check re-renders and refuses on drift)",
+    "compiler": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile, target amdgpu:gfx1201, format amdgpu-hsaco (bin/compile_all.sh sha256 ea1b49a0c530739ac271d0bcd4663ac4bf32e951b6037b17465e6e8de0da9478)",
+    "emulator": "/home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/run_bridge.sh, QUAL=/home/austinsr/rocjitsu-venus (bin/run_emu.sh sha256 51dfa765648544bb4b1d7749942e9a00321ed07b3504d3637e1df4963f4585cd)"
+  },
+  "outputs": {
+    "work/llm.origins-tap.loom": "529a9fb580c9d86d9e48f8f3c5236e71fd53e024b88e88d8f0069a6006431b01 (84779 lines)",
+    "work/storage.origins-tap.loom": "13aa06568ec7f056ac92fcd823b3d87188d2fc64ff971c702794ea3c450a2e4a (227 lines)",
+    "work/prepare.origins-tap.loom": "e4d7e9b58238931efb03769493e42ae281706dda9e749b382d2d5773ccbfa5c6 (323 lines)",
+    "work/control.origins-tap.loom": "f54a14dfb022b7bbc9136f734ef0651215e9db79c775a607d1cb941dc3f0a3fb (4430 lines)",
+    "work/pins.json": "base pins + output hashes, rewritten by the patcher on every run"
+  },
+  "compile": {
+    "harness": "bin/compile_all.sh (all five roots, one invocation, logs under build/)",
+    "results": [
+      {"root": "g_ink_origins_tap (new kernel, from the patched file)", "exit": 0, "hsaco": "15e00e02734fa1105a3dc961e45dd534e57034b608437cf3e8d6114a234ab4e9", "bytes": 9184},
+      {"root": "g_ink_copy_buf from the pinned base", "exit": 0, "hsaco": "9a3b0542ee23bb10f2698b40fdfd184a2d24b3507a809320600351bfb4b4a90b", "bytes": 9176},
+      {"root": "g_ink_copy_buf from the patched file", "exit": 0, "hsaco": "9a3b0542ee23bb10f2698b40fdfd184a2d24b3507a809320600351bfb4b4a90b", "bytes": 9176, "verdict": "byte-identical to the base compile"},
+      {"root": "g_ink_moe_topk from the pinned base", "exit": 0, "hsaco": "e3f91e2d1a481c94edc50af9443a149f688c41fd8b488152fcf1e06f836ee2b3", "bytes": 9176},
+      {"root": "g_ink_moe_topk from the patched file", "exit": 0, "hsaco": "e3f91e2d1a481c94edc50af9443a149f688c41fd8b488152fcf1e06f836ee2b3", "bytes": 9176, "verdict": "byte-identical to the base compile"},
+      {"root": "unrooted (whole patched file)", "exit": 1, "error": "error [COMPILE/REQUEST]: unrooted module has mixed default entry categories; select roots explicitly", "structure_errors": 0, "verdict": "the documented W8-A/W11-B expected rejection for any multi-entry file; zero STRUCTURE errors is the whole-file signal"}
+    ],
+    "parity_note": "g_ink_copy_buf is the kernel the tap kernel definition was inserted above, and g_ink_moe_topk is the kernel whose command body grew; both compile byte-identically from base and from the patched file, which is the W11-B proof that the patch adds no code inside existing kernels."
+  },
+  "emulator": {
+    "generator": "bin/gen_fixtures.py sha256 e0db0bfeb3c7df502c80d79d485b47b4a1a14bb1a35384206f20774e73a6c1c1",
+    "verifier": "bin/verify_fixtures.py sha256 dd6a09ca987b79134d28c411669dc586ecd81b79db46193f1a61e0010cc6b508",
+    "runs": "7/7 rc=0 (work/emulator/*/emulator-out/run.log), all outputs compared byte-for-byte against work/expected/*.dump.raw",
+    "results": [
+      {"case": "o-1span", "config": "spans=1, header count=1, packet(length=1,start=5,row=7), origins 8 rows, tail=0", "claim": "one dump row == magic|span|row|start|records[0..3]; every other byte still 0xAB", "result": "PASS"},
+      {"case": "o-3spans", "config": "spans=3, rows 7/3/9, starts 5/5/17, lengths 1/4096/1", "claim": "three rows at tail+0, +64, +128, no cross-talk", "result": "PASS"},
+      {"case": "o-gate-count", "config": "spans=2 but header count=1", "claim": "work-item 1 is past the count: its row stays at the init pattern (fail-closed gate)", "result": "PASS"},
+      {"case": "o-gate-empty", "config": "header counts 2 spans; span 0 length 0, span 1 live", "claim": "a counted-but-empty span writes nothing (the H-A / zero-fill case), the live one does", "result": "PASS"},
+      {"case": "o-tail-128", "config": "tail=128 instead of 0", "claim": "the written byte range is exactly tail+span*64 — the range @capture_epoch publishes from the same recipe", "result": "PASS"},
+      {"case": "o-row0-fresh", "config": "row 0, start 0, origins row 0 all zeros (fresh session)", "claim": "the row is written with zeros (receipt R1), not skipped — no half-written row", "result": "PASS"},
+      {"case": "o-full-128", "config": "spans=128, 128 packets, origins 128 rows, dump exactly 128x64 B", "claim": "every work-item writes its own row; the widest registered deck case (48 spans) is a subset", "result": "PASS"}
+    ],
+    "first_attempt_failure": "o-3spans failed the first run: the fixture builder sized origins.raw as max(min_rows, max(row)) instead of max(min_rows, max(row)+1), so the row-9 record sat past the end of the buffer and the emulator zero-read it (the kernel header was right, records read 0,0,0,0). Fixed in the generator; the builder now refuses any live packet naming a row its rows map does not define, which is the class of bug that hid it. Compiled kernel unchanged (same hsaco)."
+  },
+  "static": {
+    "checker": "bin/trap52_check.py sha256 28576e91c8fc5cf19e620d8bb8efee3fa683a5d8f1b467b924cb81b01c8c2830",
+    "output": [
+      "OK   llm: buffer.alloca<global> count unchanged (193)",
+      "OK   storage: @allocation count unchanged (13)",
+      "OK   storage: slot 0 = feedback_bytes + 65536 (no new allocation id)",
+      "OK   geometry: tail=7247757312 spans_max=48 max_byte=7247760384 <= declared=7247822848 (margin 62464 B)",
+      "OK   llm: 1 tap launch (%ot_c1) dumps to %features (slot 0)",
+      "OK   llm: tap launch is inside @llm_advance, @llm_verify untouched (deck = draft0)",
+      "OK   tail recipe identical in prepare.loom and control.loom (hidden_row=36864, span word=4)"
+    ],
+    "deck_constants_cross_check": "spans_max=48 and hidden_row=36864 come from the same recipe the patcher hard-codes, and 48 matches ceil(context_capacity 196608 / prefill_capacity 4096) in the registered production deck w10a-deploy/evidence/preflight-inputs/prod-deck.json (its own draft_depth is 2; the W15-B window deck is draft0)."
+  },
+  "what_this_does_not_prove": [
+    "that the service starts with this package: nothing was deployed, no materialize/pool check was run against the real memory budget (the slot-0 growth is 64 KiB vs W11-B's 1 MiB, so the risk class is smaller but not zero);",
+    "that @llm_advance's launch order matches a real decode step — the emulator runs the kernel standalone; in-command dispatch order is a compiler/runtime property (same caveat W11-B recorded);",
+    "the host half of the receipts: the dumped records are the device-visible copy, and the W11-A contract's host-side capture path (model.c:1148-1153) is not exercised here;",
+    "service.loom / model.json: this patcher patches the four program files only. The deployed set also has service.loom + model.json, whose kl-patch-seq anchors are not verifiable from this tree (w10a-deploy/evidence/preflight-inputs has no service.loom), so the driver must let inkling/bin/kl-patch-seq.py validate its own service/model hunks on the host — the same gap W11-B recorded;",
+    "the 534f6e73 program's own correctness, and whether the origins rows a real run produces match W14-B A1's field values (this package reads the rows, it does not re-derive them)."
+  ]
+}

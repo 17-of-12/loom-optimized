@@ -86,6 +86,7 @@ depth it claims to fill.
 | plain_qa | `tools/c2/refbase-20261215/w9c-canary-l2/corpora/plain_qa.json` | `63dec7381cd646da7f55dd00c80e527efa08305e9cbde2f87329692bb1cdfc0e` | 2576 | 836 | constructed (W9-C): 4 question/answer prompts, literal text, no RNG |
 | plain_qa | `tools/c2/kl-capture-corpus/kl-entropy.txt` | `030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3` | 567210 | 184000 | pinned as `PINNED["corpus.kl-entropy.txt"]` (draft §3 corpus; 23 §Correction 2026-12-10) — the long-context stratum of the same group |
 | tool_call | `tools/c2/refbase-20261215/w9c-canary-l2/corpora/tool_call.json` | `bccfa574e67219b49bb65ca37df2d099a85f9b220069d3248e69e4aaf6a93d0c` | 3387 | 1099 | constructed (W9-C): 4 single-turn function-calling traces (spec → request → assistant tool-call JSON → tool response → answer), literal text, no RNG |
+| tool_call | `tools/c2/refbase-20261215/w15b-prep/corpora/tool_call_long.json` | `88328cc07091f4cf9fcc9f912a7d6f592c676aa422ca82090016530c3e8c512e` | 26430 | 8574 | constructed (W15-B): `corpora/build_tool_call_corpus.py`, 32 single-turn function-calling traces (two per function over a 16-function vocabulary), literal text, no RNG — the ≥4,090-token stratum §8 A-2 opens, and the shallow row above stays registered as the sub-1K stratum of the same group |
 
 Construction rules and why these two groups:
 
@@ -94,7 +95,11 @@ Construction rules and why these two groups:
   the Llamas". A KV-format change applied to 48 visits must be reported on that class, and the
   candidate in this lane will be deployed on agent traffic. The corpus is in the shape the paper's
   corpus has (glaive-function-calling-v2, "synthetic, largely single-turn function-calling data")
-  and the same caveat is inherited here (§8 A-2).
+  and the same caveat is inherited here (§8 A-2). W9-C registered only the sub-1K stratum, so every
+  cell above 1,099 tokens was `CORPUS_BLOCKED` for this group; W15-B adds the 8,574-token stratum
+  (`w15b-prep/corpora/tool_call_long.json`, builder committed next to it), which unblocks L2.2
+  (4,090/4,096/4,097/4,100) and L2.3 (8,183) and leaves L2.4 (15,990), L2.5 (31,996) and L2.6
+  (179,996) blocked — A-2 stays open until a corpus reaches 179,996.
 * **`plain_qa`** is the non-agentic contrast class, and at depth it *is* the pinned 184,000-token
   corpus the draft already names (§3 of the draft); the constructed QA set covers the short depths
   where the pinned prose is not the registered set. `kl-entropy.txt` is prose, not QA — stated

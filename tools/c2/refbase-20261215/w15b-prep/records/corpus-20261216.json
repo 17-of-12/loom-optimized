@@ -1,0 +1,48 @@
+{
+  "record": "w15b-tool-call-corpus",
+  "date": "2026-12-16",
+  "host": "legion (NFS tree)",
+  "claim_class": "measured (builder re-run reproduces the file; harness re-hash matches the registration; --check-cells and --selftest re-run green)",
+  "scope": "the tool_call corpus registration for the W8-C L2 cells (A-2 open item) — corpus content, registration, and the prompt files it now makes generatable",
+  "builder": {
+    "path": "tools/c2/refbase-20261215/w15b-prep/corpora/build_tool_call_corpus.py",
+    "sha256": "b76fdb6c3c8035db93b1b9493ad373a5321ccd318211eb464d377b83325c9d51",
+    "determinism": "literal text, no RNG, no external fetch: a 16-function tool vocabulary, two traces per function (32 single-turn function-calling traces: definitions + calls + results), byte-stable re-run",
+    "rerun": "python3 corpora/build_tool_call_corpus.py re-emits corpora/tool_call_long.json byte-identically (the harness re-hash below is the re-run artifact)"
+  },
+  "corpus": {
+    "path": "tools/c2/refbase-20261215/w15b-prep/corpora/tool_call_long.json",
+    "sha256": "88328cc07091f4cf9fcc9f912a7d6f592c676aa422ca82090016530c3e8c512e",
+    "bytes": 33339,
+    "chars": 26430,
+    "est_tokens": 8574,
+    "est_basis": "concatenated texts of a json corpus (the harness estimator, not a tokenizer)"
+  },
+  "registration": {
+    "file": "tools/c2/refbase-20261215/w8c-l2-harness/cells.json",
+    "path_written_via": "the harness's own registration path (l2battery.py --write-cells), not hand-edited",
+    "group": "tool_call",
+    "entries_after": [
+      {"corpus": "tools/c2/refbase-20261215/w15b-prep/corpora/tool_call_long.json", "sha256": "88328cc07091f4cf9fcc9f912a7d6f592c676aa422ca82090016530c3e8c512e", "est_tokens": 8574, "verify": "verified"},
+      {"corpus": "tools/c2/refbase-20261215/w9c-canary-l2/corpora/tool_call.json", "sha256": "bccfa574e67219b49bb65ca37df2d099a85f9b220069d3248e69e4aaf6a93d0c", "est_tokens": 1099, "verify": "verified"}
+    ],
+    "note": "the registry supports multiple corpora per group, so the 1,099-token canary corpus stays registered as the sub-1K stratum instead of being replaced (W10-B A-2 asked for the extension, not the substitution)"
+  },
+  "checks": [
+    {"check": "python3 l2battery.py --selftest", "result": "SELFTEST: PASS, rc=0, 149 OK lines counted (the task text quotes the harness as a 148-check selftest; the extended version prints 149)"},
+    {"check": "python3 l2battery.py --check-cells", "result": "rc=0 — \"cells.json matches tools/c2/refbase-20261215/w7c-porta-l12b/L2-PREREG-DRAFT.md (sha c680a5e09c5e…)\""},
+    {"check": "l2battery._pick_corpus(tool_call, 4090)", "result": "→ w15b-prep/corpora/tool_call_long.json (8574 est tokens) — L2.2 (4090/4096/4097/4100) un-blocked"},
+    {"check": "l2battery._pick_corpus(tool_call, 8183)", "result": "→ w15b-prep/corpora/tool_call_long.json (8574) — L2.3 un-blocked (was blocked at every depth >= 4,090)"},
+    {"check": "l2battery._pick_corpus(tool_call, 8575)", "result": "→ None (correct: one token past the corpus the group is blocked again)"},
+    {"check": "prompt files generated and on disk", "result": "w8c-l2-harness/prompts/ depth-4090/4096/4097/4100 × {plain_qa, tool_call} + depth-8183 × {plain_qa, tool_call}; depth-4096-tool_call.txt sha256 ad3811b5bc4ceb86eee932a826126b905b9eec8ff2944699076b4f3373f74c5c"}
+  ],
+  "derived_documents": [
+    "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md (A-2 closed text, regenerated from the registrations)",
+    "tools/c2/refbase-20261215/w9c-canary-l2/L2-PREREG-AMENDMENT-canary.md (the canary-side mirror of the same registration)"
+  ],
+  "what_this_does_not_prove": [
+    "token truth: est_tokens is the harness's chars/4-style estimator over concatenated texts, not the Inkling tokenizer count; a tokenizer-exact corpus would need the model tokenizer (the W10-B caveat, carried forward);",
+    "that the tool_call group can fill L2.4 (15990), L2.5 (31996) or L2.6 (179996) — at 8,574 estimated tokens it unblocks L2.2 and L2.3 only;",
+    "content realism beyond structure: the traces are synthetic-but-realistic function-call transcripts composed in the builder, not logged sessions from a live agent."
+  ]
+}

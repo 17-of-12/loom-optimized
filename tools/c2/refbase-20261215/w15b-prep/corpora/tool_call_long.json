@@ -1,0 +1,168 @@
+{
+ "group": "tool_call",
+ "kind": "agent_tool_call_trace",
+ "generator": "build_tool_call_corpus.py v1 (lane W15-B, 2026-12-16); shape inherited from w9c-canary-l2/corpora/tool_call.json (l2battery.py:constructed_prompt_groups v1)",
+ "construction": "deterministic literal text, no RNG; two traces per listed function, each rendering one single-turn function-calling exchange (tool specs, user request, assistant tool call as one JSON object, tool response, final answer that restates values only the response carries). The assistant turn is a parseable JSON object, so the parse rule l2battery.tool_call_functional() applies unchanged.",
+ "provenance": "constructed by W15-B as the >=4,090-token stratum of the tool_call group registered in w9c-canary-l2/L2-PREREG-AMENDMENT-canary.md §4, which §8 A-2 opens as 'a tool-call corpus at 4,090 tokens and above'. Same corpus class as the registered 1,099-token stratum and the same caveat the canary inherits from arXiv:2612.19731 (glaive-function-calling-v2 is 'synthetic, largely single-turn function-calling data'): this file is synthetic by construction rather than sampled from glaive, because the lane forbids external fetches. It fills every registered depth up to 8,183 (L2.2's four depths and L2.3); L2.4 (15,990), L2.5 (31,996) and L2.6 (179,996) stay CORPUS_BLOCKED, and the 1,099-token stratum stays registered as the shallow one.",
+ "functions": [
+  {
+   "name": "get_weather",
+   "arguments": {
+    "city": "string",
+    "date": "string"
+   }
+  },
+  {
+   "name": "search_flights",
+   "arguments": {
+    "origin": "string",
+    "destination": "string",
+    "depart_date": "string",
+    "max_price_usd": "number"
+   }
+  },
+  {
+   "name": "calendar_create",
+   "arguments": {
+    "summary": "string",
+    "start": "string",
+    "duration_minutes": "integer"
+   }
+  },
+  {
+   "name": "file_read",
+   "arguments": {
+    "path": "string",
+    "max_bytes": "integer"
+   }
+  },
+  {
+   "name": "file_write",
+   "arguments": {
+    "path": "string",
+    "content": "string",
+    "mode": "string"
+   }
+  },
+  {
+   "name": "git_log",
+   "arguments": {
+    "repo": "string",
+    "author": "string",
+    "limit": "integer"
+   }
+  },
+  {
+   "name": "http_fetch",
+   "arguments": {
+    "url": "string",
+    "method": "string",
+    "timeout_s": "integer"
+   }
+  },
+  {
+   "name": "db_query",
+   "arguments": {
+    "database": "string",
+    "sql": "string",
+    "row_limit": "integer"
+   }
+  },
+  {
+   "name": "dns_lookup",
+   "arguments": {
+    "domain": "string",
+    "record": "string"
+   }
+  },
+  {
+   "name": "container_ps",
+   "arguments": {
+    "host": "string",
+    "all": "boolean"
+   }
+  },
+  {
+   "name": "package_install",
+   "arguments": {
+    "name": "string",
+    "version": "string",
+    "quiet": "boolean"
+   }
+  },
+  {
+   "name": "search_web",
+   "arguments": {
+    "query": "string",
+    "num_results": "integer"
+   }
+  },
+  {
+   "name": "translate_text",
+   "arguments": {
+    "text": "string",
+    "source": "string",
+    "target": "string"
+   }
+  },
+  {
+   "name": "currency_convert",
+   "arguments": {
+    "amount": "number",
+    "from": "string",
+    "to": "string"
+   }
+  },
+  {
+   "name": "ssh_exec",
+   "arguments": {
+    "host": "string",
+    "command": "string",
+    "user": "string"
+   }
+  },
+  {
+   "name": "metrics_range",
+   "arguments": {
+    "metric": "string",
+    "window": "string",
+    "step_s": "integer"
+   }
+  }
+ ],
+ "expect_json": true,
+ "texts": {
+  "trace-0": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"get_weather\", \"arguments\": {\"city\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}}}, {\"name\": \"search_flights\", \"arguments\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}, \"depart_date\": {\"type\": \"string\"}, \"max_price_usd\": {\"type\": \"number\"}}}]\n<|im_end|>\n<|im_start|>user\nDo I need a coat in Gdansk on 23 December?\n<|im_end|>\nassistant.tool_call\n{\"city\": \"Gdansk\", \"date\": \"2026-12-23\"}\n<|im_end|>\ntool\n{\"ok\": true, \"temp_c\": -2.0, \"condition\": \"light snow\", \"wind_kph\": 21, \"precip_mm\": 0.8}\n<|im_end|>\nassistant\nYes. Gdansk on 23 December: -2.0 C with light snow, wind 21 km/h and 0.8 mm of precipitation forecast, so a coat and gloves both apply.\n<|im_end|>",
+  "trace-1": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"get_weather\", \"arguments\": {\"city\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}}}, {\"name\": \"search_flights\", \"arguments\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}, \"depart_date\": {\"type\": \"string\"}, \"max_price_usd\": {\"type\": \"number\"}}}]\n<|im_end|>\n<|im_start|>user\nWeather in Trondheim for the day after tomorrow, please.\n<|im_end|>\nassistant.tool_call\n{\"city\": \"Trondheim\", \"date\": \"2026-12-18\"}\n<|im_end|>\ntool\n{\"ok\": true, \"temp_c\": 4.5, \"condition\": \"rain\", \"wind_kph\": 34, \"precip_mm\": 6.2}\n<|im_end|>\nassistant\nTrondheim on 18 December is 4.5 C with rain, 6.2 mm forecast and wind at 34 km/h — worse than a coat alone: take the shell.\n<|im_end|>",
+  "trace-2": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"search_flights\", \"arguments\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}, \"depart_date\": {\"type\": \"string\"}, \"max_price_usd\": {\"type\": \"number\"}}}, {\"name\": \"calendar_create\", \"arguments\": {\"summary\": {\"type\": \"string\"}, \"start\": {\"type\": \"string\"}, \"duration_minutes\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nOne-way from Berlin to Lisbon on 9 January, nothing above 240 EUR.\n<|im_end|>\nassistant.tool_call\n{\"origin\": \"BER\", \"destination\": \"LIS\", \"depart_date\": \"2027-01-09\", \"max_price_usd\": 240}\n<|im_end|>\ntool\n{\"ok\": true, \"results\": [{\"flight\": \"UX1124\", \"depart\": \"07:15\", \"arrive\": \"10:05\", \"price_eur\": 198}, {\"flight\": \"FR6218\", \"depart\": \"19:40\", \"arrive\": \"22:25\", \"price_eur\": 226}], \"currency\": \"EUR\"}\n<|im_end|>\nassistant\nTwo options under the cap on 9 January: UX1124 departing BER 07:15 and arriving LIS 10:05 for 198 EUR, and FR6218 departing 19:40, arriving 22:25 for 226 EUR.\n<|im_end|>",
+  "trace-3": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"search_flights\", \"arguments\": {\"origin\": {\"type\": \"string\"}, \"destination\": {\"type\": \"string\"}, \"depart_date\": {\"type\": \"string\"}, \"max_price_usd\": {\"type\": \"number\"}}}, {\"name\": \"calendar_create\", \"arguments\": {\"summary\": {\"type\": \"string\"}, \"start\": {\"type\": \"string\"}, \"duration_minutes\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nAny Wizz flight from Katowice to Dublin under 90 EUR next week?\n<|im_end|>\nassistant.tool_call\n{\"origin\": \"KTW\", \"destination\": \"DUB\", \"depart_date\": \"2026-12-22\", \"max_price_usd\": 90}\n<|im_end|>\ntool\n{\"ok\": true, \"results\": [{\"flight\": \"W61433\", \"depart\": \"05:55\", \"arrive\": \"08:20\", \"price_eur\": 82}], \"currency\": \"EUR\"}\n<|im_end|>\nassistant\nOne hit: W61433 on 22 December, KT 05:55 to DUB 08:20, 82 EUR — inside the 90 cap. Nothing else in that window is cheaper.\n<|im_end|>",
+  "trace-4": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"calendar_create\", \"arguments\": {\"summary\": {\"type\": \"string\"}, \"start\": {\"type\": \"string\"}, \"duration_minutes\": {\"type\": \"integer\"}}}, {\"name\": \"file_read\", \"arguments\": {\"path\": {\"type\": \"string\"}, \"max_bytes\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nHold an hour on 2 January at 14:00 for the inference review.\n<|im_end|>\nassistant.tool_call\n{\"summary\": \"Inference review\", \"start\": \"2027-01-02T14:00:00+01:00\", \"duration_minutes\": 60}\n<|im_end|>\ntool\n{\"ok\": true, \"event_id\": \"evt_2b41e8\", \"attendees\": [\"austinsr\", \"k.mazur\"], \"reminder_min\": 15, \"conference_url\": \"https://meet.example/2b41e8\"}\n<|im_end|>\nassistant\nCreated: Inference review on 2 January 14:00 CET for 60 minutes with k.mazur, a 15 minute reminder and the link https://meet.example/2b41e8.\n<|im_end|>",
+  "trace-5": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"calendar_create\", \"arguments\": {\"summary\": {\"type\": \"string\"}, \"start\": {\"type\": \"string\"}, \"duration_minutes\": {\"type\": \"integer\"}}}, {\"name\": \"file_read\", \"arguments\": {\"path\": {\"type\": \"string\"}, \"max_bytes\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nBook 30 minutes tomorrow at 08:30 for the dispatch standup.\n<|im_end|>\nassistant.tool_call\n{\"summary\": \"Dispatch standup\", \"start\": \"2026-12-17T08:30:00+01:00\", \"duration_minutes\": 30}\n<|im_end|>\ntool\n{\"ok\": true, \"event_id\": \"evt_9d33a1\", \"attendees\": [\"austinsr\"], \"reminder_min\": 5, \"conference_url\": \"https://meet.example/9d33a1\"}\n<|im_end|>\nassistant\nBooked: Dispatch standup tomorrow 08:30 CET, 30 minutes, 5 minute reminder, evt_9d33a1, link https://meet.example/9d33a1.\n<|im_end|>",
+  "trace-6": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"file_read\", \"arguments\": {\"path\": {\"type\": \"string\"}, \"max_bytes\": {\"type\": \"integer\"}}}, {\"name\": \"file_write\", \"arguments\": {\"path\": {\"type\": \"string\"}, \"content\": {\"type\": \"string\"}, \"mode\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nShow me the head of the serve unit before I restart it.\n<|im_end|>\nassistant.tool_call\n{\"path\": \"deploy/loom-serve.service\", \"max_bytes\": 2048}\n<|im_end|>\ntool\n{\"ok\": true, \"bytes\": 1104, \"sha256\": \"4f27c0d19a5e6b38c7d15f0a9e2b6483d1c07f3915ab2e6c4d80f1b3a92e5760\", \"truncated\": false, \"first_line\": \"[Unit]\"}\n<|im_end|>\nassistant\nThe unit starts with [Unit] and is 1104 bytes with sha256 4f27c0d19a5e6b38c7d15f0a9e2b6483d1c07f3915ab2e6c4d80f1b3a92e5760, truncated=false, so the whole file came back.\n<|im_end|>",
+  "trace-7": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"file_read\", \"arguments\": {\"path\": {\"type\": \"string\"}, \"max_bytes\": {\"type\": \"integer\"}}}, {\"name\": \"file_write\", \"arguments\": {\"path\": {\"type\": \"string\"}, \"content\": {\"type\": \"string\"}, \"mode\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nRead the pins file for the combined build, 512 bytes is enough.\n<|im_end|>\nassistant.tool_call\n{\"path\": \"tools/c2/refbase-20261215/w8a-combined/evidence/pins.json\", \"max_bytes\": 512}\n<|im_end|>\ntool\n{\"ok\": true, \"bytes\": 567, \"sha256\": \"1c7e540b9a8d36f205b47e91c3d8a26f0e15b947c2a6d83f5b0e97a4c1d28360\", \"truncated\": true, \"returned_bytes\": 512}\n<|im_end|>\nassistant\nThe file is 567 bytes but only 512 were returned, so it is truncated; its sha256 is 1c7e540b9a8d36f205b47e91c3d8a26f0e15b947c2a6d83f5b0e97a4c1d28360. Ask for a larger max_bytes if you need the tail.\n<|im_end|>",
+  "trace-8": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"file_write\", \"arguments\": {\"path\": {\"type\": \"string\"}, \"content\": {\"type\": \"string\"}, \"mode\": {\"type\": \"string\"}}}, {\"name\": \"git_log\", \"arguments\": {\"repo\": {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}, \"limit\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nAppend the serving note to notes/window.md without dropping the existing text.\n<|im_end|>\nassistant.tool_call\n{\"path\": \"notes/window.md\", \"content\": \"\\n- W15-B prep: card window booked.\\n\", \"mode\": \"append\"}\n<|im_end|>\ntool\n{\"ok\": true, \"bytes_written\": 33, \"total_bytes\": 4812, \"sha256\": \"e0b19c74a3f268510d7c44b6e9182f305ac6d84172b95e0c3f168a7d94b25c10\"}\n<|im_end|>\nassistant\nAppended 33 bytes; notes/window.md is now 4812 bytes with sha256 e0b19c74a3f268510d7c44b6e9182f305ac6d84172b95e0c3f168a7d94b25c10.\n<|im_end|>",
+  "trace-9": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"file_write\", \"arguments\": {\"path\": {\"type\": \"string\"}, \"content\": {\"type\": \"string\"}, \"mode\": {\"type\": \"string\"}}}, {\"name\": \"git_log\", \"arguments\": {\"repo\": {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}, \"limit\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nCreate the empty evidence directory note as notes/evidence.md.\n<|im_end|>\nassistant.tool_call\n{\"path\": \"notes/evidence.md\", \"content\": \"# evidence index\\n\", \"mode\": \"create\"}\n<|im_end|>\ntool\n{\"ok\": true, \"bytes_written\": 17, \"total_bytes\": 17, \"sha256\": \"9a3f0e77c2a5d84b61ef302c9ab7d5e0f83461b2c7e540b9a8d36f205b47e91c\"}\n<|im_end|>\nassistant\nCreated notes/evidence.md with 17 bytes (sha256 9a3f0e77c2a5d84b61ef302c9ab7d5e0f83461b2c7e540b9a8d36f205b47e91c); the mode was create and no existing file was replaced.\n<|im_end|>",
+  "trace-10": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"git_log\", \"arguments\": {\"repo\": {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}, \"limit\": {\"type\": \"integer\"}}}, {\"name\": \"http_fetch\", \"arguments\": {\"url\": {\"type\": \"string\"}, \"method\": {\"type\": \"string\"}, \"timeout_s\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nWhat did austinsr land in loom-optimized in the last week?\n<|im_end|>\nassistant.tool_call\n{\"repo\": \"loom-optimized\", \"author\": \"austinsr\", \"limit\": 3}\n<|im_end|>\ntool\n{\"ok\": true, \"commits\": [{\"sha\": \"559702e\", \"subject\": \"refbase wave 14: fp8-KV NaN root-caused\", \"date\": \"2026-12-16\"}, {\"sha\": \"f8a82e1\", \"subject\": \"w14a-nanbracket: mark the W14-B stray file\", \"date\": \"2026-12-16\"}, {\"sha\": \"babc0c2\", \"subject\": \"W14-B: correct inherited cross-lane hash claims\", \"date\": \"2026-12-16\"}], \"total\": 3}\n<|im_end|>\nassistant\nThree commits by austinsr in the last week: 559702e (refbase wave 14, fp8-KV NaN root-caused), f8a82e1 (w14a-nanbracket stray file marked) and babc0c2 (W14-B cross-lane hash claims corrected).\n<|im_end|>",
+  "trace-11": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"git_log\", \"arguments\": {\"repo\": {\"type\": \"string\"}, \"author\": {\"type\": \"string\"}, \"limit\": {\"type\": \"integer\"}}}, {\"name\": \"http_fetch\", \"arguments\": {\"url\": {\"type\": \"string\"}, \"method\": {\"type\": \"string\"}, \"timeout_s\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nPull the last two commits on the inkling repo, any author.\n<|im_end|>\nassistant.tool_call\n{\"repo\": \"inkling\", \"author\": \"*\", \"limit\": 2}\n<|im_end|>\ntool\n{\"ok\": true, \"commits\": [{\"sha\": \"e1c47b8\", \"subject\": \"kl-patch-seq: h5 arming for capture channels\", \"date\": \"2026-12-15\"}, {\"sha\": \"27a9f04\", \"subject\": \"docs: capture notes for the sequenced patcher\", \"date\": \"2026-12-14\"}], \"total\": 2}\n<|im_end|>\nassistant\nThe two newest commits on inkling are e1c47b8 (kl-patch-seq: h5 arming for capture channels, 2026-12-15) and 27a9f04 (docs: capture notes for the sequenced patcher, 2026-12-14).\n<|im_end|>",
+  "trace-12": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"http_fetch\", \"arguments\": {\"url\": {\"type\": \"string\"}, \"method\": {\"type\": \"string\"}, \"timeout_s\": {\"type\": \"integer\"}}}, {\"name\": \"db_query\", \"arguments\": {\"database\": {\"type\": \"string\"}, \"sql\": {\"type\": \"string\"}, \"row_limit\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nIs the model card endpoint answering, and what does it return?\n<|im_end|>\nassistant.tool_call\n{\"url\": \"https://api.example/v1/models\", \"method\": \"GET\", \"timeout_s\": 10}\n<|im_end|>\ntool\n{\"ok\": true, \"status\": 200, \"content_type\": \"application/json\", \"bytes\": 214, \"elapsed_ms\": 137, \"body_preview\": \"{\\\"object\\\":\\\"list\\\",\\\"data\\\":[{\\\"id\\\":\\\"inkling-2-mini\\\"}]}\"}\n<|im_end|>\nassistant\nThe endpoint answers with HTTP 200 in 137 ms, application/json, 214 bytes; the body preview is {\"object\":\"list\",\"data\":[{\"id\":\"inkling-2-mini\"}]}.\n<|im_end|>",
+  "trace-13": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"http_fetch\", \"arguments\": {\"url\": {\"type\": \"string\"}, \"method\": {\"type\": \"string\"}, \"timeout_s\": {\"type\": \"integer\"}}}, {\"name\": \"db_query\", \"arguments\": {\"database\": {\"type\": \"string\"}, \"sql\": {\"type\": \"string\"}, \"row_limit\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nSend the empty POST the harness uses for a dry request and report the token count.\n<|im_end|>\nassistant.tool_call\n{\"url\": \"https://api.example/v1/completions\", \"method\": \"POST\", \"timeout_s\": 30}\n<|im_end|>\ntool\n{\"ok\": true, \"status\": 400, \"content_type\": \"application/json\", \"bytes\": 96, \"elapsed_ms\": 58, \"body_preview\": \"{\\\"error\\\":\\\"prompt is required\\\"}\"}\n<|im_end|>\nassistant\nThe POST returned 400 in 58 ms with {\"error\":\"prompt is required\"} — the endpoint is alive and rejecting the empty body, not down.\n<|im_end|>",
+  "trace-14": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"db_query\", \"arguments\": {\"database\": {\"type\": \"string\"}, \"sql\": {\"type\": \"string\"}, \"row_limit\": {\"type\": \"integer\"}}}, {\"name\": \"dns_lookup\", \"arguments\": {\"domain\": {\"type\": \"string\"}, \"record\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nHow many runs are still open in the dispatch database?\n<|im_end|>\nassistant.tool_call\n{\"database\": \"dispatch\", \"sql\": \"SELECT state, count(*) FROM runs GROUP BY state\", \"row_limit\": 8}\n<|im_end|>\ntool\n{\"ok\": true, \"rows\": [{\"state\": \"queued\", \"count\": 4}, {\"state\": \"running\", \"count\": 2}, {\"state\": \"done\", \"count\": 118}], \"elapsed_ms\": 24}\n<|im_end|>\nassistant\nFour runs are queued, two are running and 118 are done, from a grouped count that took 24 ms.\n<|im_end|>",
+  "trace-15": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"db_query\", \"arguments\": {\"database\": {\"type\": \"string\"}, \"sql\": {\"type\": \"string\"}, \"row_limit\": {\"type\": \"integer\"}}}, {\"name\": \"dns_lookup\", \"arguments\": {\"domain\": {\"type\": \"string\"}, \"record\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nWhich lanes have investigations open, ordered by age?\n<|im_end|>\nassistant.tool_call\n{\"database\": \"investigations\", \"sql\": \"SELECT lane, title FROM open_investigations ORDER BY opened_at DESC LIMIT 3\", \"row_limit\": 3}\n<|im_end|>\ntool\n{\"ok\": true, \"rows\": [{\"lane\": \"W14-B\", \"title\": \"cov has no host word\"}, {\"lane\": \"W12-A\", \"title\": \"fp8-KV NaN on the first swap-in\"}, {\"lane\": \"W9-A\", \"title\": \"rd channel owner was missing from the header\"}], \"elapsed_ms\": 31}\n<|im_end|>\nassistant\nThree open investigations, newest first: W14-B (cov has no host word), W12-A (fp8-KV NaN on the first swap-in) and W9-A (rd channel owner missing from the header); the query took 31 ms.\n<|im_end|>",
+  "trace-16": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"dns_lookup\", \"arguments\": {\"domain\": {\"type\": \"string\"}, \"record\": {\"type\": \"string\"}}}, {\"name\": \"container_ps\", \"arguments\": {\"host\": {\"type\": \"string\"}, \"all\": {\"type\": \"boolean\"}}}]\n<|im_end|>\n<|im_start|>user\nWhat does open-terminal resolve to right now?\n<|im_end|>\nassistant.tool_call\n{\"domain\": \"open-terminal.lan\", \"record\": \"A\"}\n<|im_end|>\ntool\n{\"ok\": true, \"answers\": [{\"name\": \"open-terminal.lan\", \"type\": \"A\", \"ttl\": 300, \"ip\": \"192.168.6.115\"}], \"resolver\": \"1.1.1.1\"}\n<|im_end|>\nassistant\nopen-terminal.lan resolves to 192.168.6.115 (A record, TTL 300) via resolver 1.1.1.1.\n<|im_end|>",
+  "trace-17": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"dns_lookup\", \"arguments\": {\"domain\": {\"type\": \"string\"}, \"record\": {\"type\": \"string\"}}}, {\"name\": \"container_ps\", \"arguments\": {\"host\": {\"type\": \"string\"}, \"all\": {\"type\": \"boolean\"}}}]\n<|im_end|>\n<|im_start|>user\nCheck the AAAA for casper and the TTL on it.\n<|im_end|>\nassistant.tool_call\n{\"domain\": \"casper.lan\", \"record\": \"AAAA\"}\n<|im_end|>\ntool\n{\"ok\": true, \"answers\": [{\"name\": \"casper.lan\", \"type\": \"AAAA\", \"ttl\": 600, \"address\": \"fe80::192:168:4:15\"}], \"resolver\": \"1.1.1.1\"}\n<|im_end|>\nassistant\ncasper.lan has one AAAA record, fe80::192:168:4:15, TTL 600.\n<|im_end|>",
+  "trace-18": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"container_ps\", \"arguments\": {\"host\": {\"type\": \"string\"}, \"all\": {\"type\": \"boolean\"}}}, {\"name\": \"package_install\", \"arguments\": {\"name\": {\"type\": \"string\"}, \"version\": {\"type\": \"string\"}, \"quiet\": {\"type\": \"boolean\"}}}]\n<|im_end|>\n<|im_start|>user\nList every container on the build host, including the stopped ones.\n<|im_end|>\nassistant.tool_call\n{\"host\": \"build-01\", \"all\": true}\n<|im_end|>\ntool\n{\"ok\": true, \"containers\": [{\"id\": \"a91f0c\", \"name\": \"loom-serve\", \"status\": \"running\", \"image\": \"hrx:0.3.0\"}, {\"id\": \"77be12\", \"name\": \"vllm-legacy\", \"status\": \"exited (0)\", \"image\": \"vllm:0.6\"}, {\"id\": \"c30d55\", \"name\": \"gate-tmp\", \"status\": \"created\", \"image\": \"alpine:3.20\"}], \"total\": 3}\n<|im_end|>\nassistant\nThree containers exist on build-01: a91f0c loom-serve (running, hrx:0.3.0), 77be12 vllm-legacy (exited 0, vllm:0.6) and c30d55 gate-tmp (created, alpine:3.20).\n<|im_end|>",
+  "trace-19": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"container_ps\", \"arguments\": {\"host\": {\"type\": \"string\"}, \"all\": {\"type\": \"boolean\"}}}, {\"name\": \"package_install\", \"arguments\": {\"name\": {\"type\": \"string\"}, \"version\": {\"type\": \"string\"}, \"quiet\": {\"type\": \"boolean\"}}}]\n<|im_end|>\n<|im_start|>user\nAnything running on the inference host besides the serving container?\n<|im_end|>\nassistant.tool_call\n{\"host\": \"inference-02\", \"all\": false}\n<|im_end|>\ntool\n{\"ok\": true, \"containers\": [{\"id\": \"5e22b7\", \"name\": \"radiance-qwen4\", \"status\": \"running\", \"image\": \"radiance:0.9\"}, {\"id\": \"10ff84\", \"name\": \"metrics-scraper\", \"status\": \"running\", \"image\": \"prometheus-node-exporter:1.8\"}], \"total\": 2}\n<|im_end|>\nassistant\nTwo running containers on inference-02: 5e22b7 radiance-qwen4 (radiance:0.9) and 10ff84 metrics-scraper (prometheus-node-exporter:1.8). Nothing else is up.\n<|im_end|>",
+  "trace-20": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"package_install\", \"arguments\": {\"name\": {\"type\": \"string\"}, \"version\": {\"type\": \"string\"}, \"quiet\": {\"type\": \"boolean\"}}}, {\"name\": \"search_web\", \"arguments\": {\"query\": {\"type\": \"string\"}, \"num_results\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nInstall the pygments package at 2.19.1 without chatter.\n<|im_end|>\nassistant.tool_call\n{\"name\": \"pygments\", \"version\": \"2.19.1\", \"quiet\": true}\n<|im_end|>\ntool\n{\"ok\": true, \"installed\": \"pygments-2.19.1\", \"location\": \".venv/lib/python3.14/site-packages\", \"size_kb\": 4918, \"warnings\": 0}\n<|im_end|>\nassistant\nInstalled pygments-2.19.1 into .venv/lib/python3.14/site-packages, 4918 KB, no warnings.\n<|im_end|>",
+  "trace-21": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"package_install\", \"arguments\": {\"name\": {\"type\": \"string\"}, \"version\": {\"type\": \"string\"}, \"quiet\": {\"type\": \"boolean\"}}}, {\"name\": \"search_web\", \"arguments\": {\"query\": {\"type\": \"string\"}, \"num_results\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nPin tokenizers to 0.20.3 in the harness venv.\n<|im_end|>\nassistant.tool_call\n{\"name\": \"tokenizers\", \"version\": \"0.20.3\", \"quiet\": true}\n<|im_end|>\ntool\n{\"ok\": true, \"installed\": \"tokenizers-0.20.3\", \"location\": \".venv/lib/python3.14/site-packages\", \"size_kb\": 3274, \"warnings\": 1}\n<|im_end|>\nassistant\ntokenizers-0.20.3 is installed in the harness venv, 3274 KB, with one warning: the previous pin 0.19.1 was replaced, so re-run any vocab capture that used it.\n<|im_end|>",
+  "trace-22": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"search_web\", \"arguments\": {\"query\": {\"type\": \"string\"}, \"num_results\": {\"type\": \"integer\"}}}, {\"name\": \"translate_text\", \"arguments\": {\"text\": {\"type\": \"string\"}, \"source\": {\"type\": \"string\"}, \"target\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nFind the paper that introduced KV-cache quantisation for the mini models.\n<|im_end|>\nassistant.tool_call\n{\"query\": \"KV cache quantisation inkling mini\", \"num_results\": 3}\n<|im_end|>\ntool\n{\"ok\": true, \"results\": [{\"title\": \"Cache It Outside the Box\", \"url\": \"https://example/a\"}, {\"title\": \"fp8 KV on small MoE\", \"url\": \"https://example/b\"}, {\"title\": \"Note on KV precision drift\", \"url\": \"https://example/c\"}], \"total\": 3}\n<|im_end|>\nassistant\nThree results: Cache It Outside the Box (https://example/a), fp8 KV on small MoE (https://example/b) and Note on KV precision drift (https://example/c).\n<|im_end|>",
+  "trace-23": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"search_web\", \"arguments\": {\"query\": {\"type\": \"string\"}, \"num_results\": {\"type\": \"integer\"}}}, {\"name\": \"translate_text\", \"arguments\": {\"text\": {\"type\": \"string\"}, \"source\": {\"type\": \"string\"}, \"target\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nAny recent writeup on speculative decoding with a builtin drafter?\n<|im_end|>\nassistant.tool_call\n{\"query\": \"speculative decoding builtin drafter 2026\", \"num_results\": 2}\n<|im_end|>\ntool\n{\"ok\": true, \"results\": [{\"title\": \"Drafting inside the model\", \"url\": \"https://example/d\"}, {\"title\": \"Pool retention and acceptance length\", \"url\": \"https://example/e\"}], \"total\": 2}\n<|im_end|>\nassistant\nTwo hits: Drafting inside the model (https://example/d) and Pool retention and acceptance length (https://example/e).\n<|im_end|>",
+  "trace-24": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"translate_text\", \"arguments\": {\"text\": {\"type\": \"string\"}, \"source\": {\"type\": \"string\"}, \"target\": {\"type\": \"string\"}}}, {\"name\": \"currency_convert\", \"arguments\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\"}, \"to\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nPut \"the window opens at 09:00\" into Polish.\n<|im_end|>\nassistant.tool_call\n{\"text\": \"the window opens at 09:00\", \"source\": \"en\", \"target\": \"pl\"}\n<|im_end|>\ntool\n{\"ok\": true, \"translation\": \"okno otwiera się o 09:00\", \"detected_source\": \"en\", \"engine\": \"mt-v3\"}\n<|im_end|>\nassistant\nPolish: \"okno otwiera się o 09:00\" (source detected as en by mt-v3).\n<|im_end|>",
+  "trace-25": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"translate_text\", \"arguments\": {\"text\": {\"type\": \"string\"}, \"source\": {\"type\": \"string\"}, \"target\": {\"type\": \"string\"}}}, {\"name\": \"currency_convert\", \"arguments\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\"}, \"to\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nTranslate \"evidence attached\" into German for the card footer.\n<|im_end|>\nassistant.tool_call\n{\"text\": \"evidence attached\", \"source\": \"en\", \"target\": \"de\"}\n<|im_end|>\ntool\n{\"ok\": true, \"translation\": \"Nachweis beigefügt\", \"detected_source\": \"en\", \"engine\": \"mt-v3\"}\n<|im_end|>\nassistant\nGerman: \"Nachweis beigefügt\" — that is what the card footer should carry.\n<|im_end|>",
+  "trace-26": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"currency_convert\", \"arguments\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\"}, \"to\": {\"type\": \"string\"}}}, {\"name\": \"ssh_exec\", \"arguments\": {\"host\": {\"type\": \"string\"}, \"command\": {\"type\": \"string\"}, \"user\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nWhat is 149 USD in PLN at the latest rate?\n<|im_end|>\nassistant.tool_call\n{\"amount\": 149, \"from\": \"USD\", \"to\": \"PLN\"}\n<|im_end|>\ntool\n{\"ok\": true, \"converted\": 596.0, \"rate\": 4.0, \"as_of\": \"2026-12-16T06:00:00Z\"}\n<|im_end|>\nassistant\n149 USD is 596.0 PLN at the rate of 4.0 published 2026-12-16T06:00:00Z.\n<|im_end|>",
+  "trace-27": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"currency_convert\", \"arguments\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\"}, \"to\": {\"type\": \"string\"}}}, {\"name\": \"ssh_exec\", \"arguments\": {\"host\": {\"type\": \"string\"}, \"command\": {\"type\": \"string\"}, \"user\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nConvert 198 EUR to USD for the expense note.\n<|im_end|>\nassistant.tool_call\n{\"amount\": 198, \"from\": \"EUR\", \"to\": \"USD\"}\n<|im_end|>\ntool\n{\"ok\": true, \"converted\": 205.9, \"rate\": 1.04, \"as_of\": \"2026-12-16T06:00:00Z\"}\n<|im_end|>\nassistant\n198 EUR is 205.9 USD at 1.04, the rate published 2026-12-16T06:00:00Z.\n<|im_end|>",
+  "trace-28": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"ssh_exec\", \"arguments\": {\"host\": {\"type\": \"string\"}, \"command\": {\"type\": \"string\"}, \"user\": {\"type\": \"string\"}}}, {\"name\": \"metrics_range\", \"arguments\": {\"metric\": {\"type\": \"string\"}, \"window\": {\"type\": \"string\"}, \"step_s\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nCheck the GPU bus id on casper over ssh.\n<|im_end|>\nassistant.tool_call\n{\"host\": \"192.168.4.15\", \"command\": \"rocminfo | grep -m1 Bus_Id\", \"user\": \"austinsr\"}\n<|im_end|>\ntool\n{\"ok\": true, \"exit_code\": 0, \"stdout\": \"  Bus Info: 0x5A\\n\", \"stderr\": \"\", \"duration_ms\": 402}\n<|im_end|>\nassistant\nThe command exited 0 in 402 ms and printed Bus Info: 0x5A with no stderr, so GPU 1 is the card we expected.\n<|im_end|>",
+  "trace-29": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"ssh_exec\", \"arguments\": {\"host\": {\"type\": \"string\"}, \"command\": {\"type\": \"string\"}, \"user\": {\"type\": \"string\"}}}, {\"name\": \"metrics_range\", \"arguments\": {\"metric\": {\"type\": \"string\"}, \"window\": {\"type\": \"string\"}, \"step_s\": {\"type\": \"integer\"}}}]\n<|im_end|>\n<|im_start|>user\nAsk open-terminal whether the service is active.\n<|im_end|>\nassistant.tool_call\n{\"host\": \"192.168.6.115\", \"command\": \"systemctl is-active pi-dispatch\", \"user\": \"austinsr\"}\n<|im_end|>\ntool\n{\"ok\": true, \"exit_code\": 0, \"stdout\": \"active\\n\", \"stderr\": \"\", \"duration_ms\": 188}\n<|im_end|>\nassistant\nsystemctl reports pi-dispatch as active (exit 0, 188 ms), so the service is up on open-terminal.\n<|im_end|>",
+  "trace-30": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"metrics_range\", \"arguments\": {\"metric\": {\"type\": \"string\"}, \"window\": {\"type\": \"string\"}, \"step_s\": {\"type\": \"integer\"}}}, {\"name\": \"get_weather\", \"arguments\": {\"city\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nGive me decode throughput for the last six hours at one minute steps.\n<|im_end|>\nassistant.tool_call\n{\"metric\": \"decode_tokens_per_s\", \"window\": \"6h\", \"step_s\": 60}\n<|im_end|>\ntool\n{\"ok\": true, \"points\": 360, \"min\": 17.4, \"mean\": 19.8, \"max\": 22.1, \"last_ts\": \"2026-12-16T08:40:00Z\"}\n<|im_end|>\nassistant\n360 points over six hours: min 17.4, mean 19.8, max 22.1 tok/s, last sample 2026-12-16T08:40:00Z.\n<|im_end|>",
+  "trace-31": "<|im_start|>system\nYou are an assistant with tool access. Tools: [{\"name\": \"metrics_range\", \"arguments\": {\"metric\": {\"type\": \"string\"}, \"window\": {\"type\": \"string\"}, \"step_s\": {\"type\": \"integer\"}}}, {\"name\": \"get_weather\", \"arguments\": {\"city\": {\"type\": \"string\"}, \"date\": {\"type\": \"string\"}}}]\n<|im_end|>\n<|im_start|>user\nPrefill throughput over the last day at ten minute steps.\n<|im_end|>\nassistant.tool_call\n{\"metric\": \"prefill_tokens_per_s\", \"window\": \"24h\", \"step_s\": 600}\n<|im_end|>\ntool\n{\"ok\": true, \"points\": 144, \"min\": 402.0, \"mean\": 486.7, \"max\": 611.3, \"last_ts\": \"2026-12-16T08:30:00Z\"}\n<|im_end|>\nassistant\n144 points over 24 hours: min 402.0, mean 486.7, max 611.3 prefill tok/s, last sample 2026-12-16T08:30:00Z.\n<|im_end|>"
+ }
+}

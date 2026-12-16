@@ -1,0 +1,149 @@
+  OK   §6 plus the A2–A7 amendment reproduce every registered depth — {"L2.1": [102], "L2.2": [4090, 4096, 4097, 4100], "L2.3": [8183], "L2.4": [15990], "L2.5": [31996], "L2.6": [179996], "L2.7": [102]}
+  OK   every registered cell parsed
+  OK   L2.1 instruments are KL + byte (normalised form) — ["kl", "byte"]
+  OK   the draft's own instrument wording is preserved verbatim in the cell — "token/KL capture and byte compare; C1 required"
+  OK   L2.2 is byte-only — ["byte"]
+  OK   L2.2 replicate count parsed — {"A": 3}
+  OK   L2.5 carries 5 replicates (W6-B's steady state) — {"A": 5, "B": 5}
+  OK   L2.6 is not a gate
+  OK   L2.1/L2.3 cost columns parsed — {"L2.1": 10, "L2.3": 10}
+  OK   the A2–A7 amendment is registered and its header hashes were checked — {"source": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md", "sha256": "cbe5f842c850e12e7380441de9cf65046a62d864d7961ba168d4c8e340f4bb2f", 
+  OK   the amendment registers exactly the rules the code implements — ["R10", "R6", "R7", "R8", "R9"]
+  OK   every rule the amendment names has a function that exists
+  OK   L2.7 registers the three structurally different corpora — ["code", "prose", "tool_call"]
+  OK   every corpus of every registered group verifies against the file on disk — {"code": ["verified"], "plain_qa": ["verified", "verified"], "prose": ["verified"], "tool_call": ["verified"]}
+  OK   A3/R11: every cell has a scoring state, and the >512-token cells are never silently scoreable — {"L2.1": ["scorable", null], "L2.2": ["scorable_c1_only", null], "L2.3": ["scorable_observation_only", "blocked_no_budget"], "L2.4": ["scorable_observation_only", "blocked_no_budget"], "L2.5": ["scorable_observation_only", "blocked_no_budget"], "L2.6": ["diagnostic_only", null], "L2.7": ["scorable", null]}
+  OK   A3/R11: every scoring state maps to a verdict the code can emit — {"L2.1": "scorable", "L2.2": "scorable_c1_only", "L2.3": "scorable_observation_only", "L2.4": "scorable_observation_only", "L2.5": "scorable_observation_only", "L2.6": "diagnostic_only", "L2.7": "scorable"}
+  OK   A5: every cell has a C3 role registered, and the ≥ 8192 cells require it as a prerequisite — {"L2.1": "parallel", "L2.2": "parallel", "L2.3": "prerequisite", "L2.4": "prerequisite", "L2.5": "prerequisite", "L2.6": "prerequisite", "L2.7": "parallel"}
+  OK   A6: a gate is registered for the packages every cell scores — {"L2.1": ["E2", "E1"], "L2.2": ["E1"], "L2.3": ["E2", "E1"], "L2.4": ["E2", "E1"], "L2.5": ["E2", "E1"], "L2.6": ["E2", "E1"], "L2.7": ["E2", "E1"]}
+  OK   A7: the L1 summary is regenerated from the record it names, not retyped — {"basis": "exact equality between the fp8 and f16 arms (L1.1)", "pairs": 6, "pairs_byte_identical": 6, "all_pairs_identical": true, "mutation_controls": 3}
+  OK   A7: no figure in the amendment's corrected statement is absent from the record — ["1.061550e-08", "6.101212e-08"]
+  OK   A7: the correction names both operands instead of "rel_l2" alone — {"measured_quantity": "rel_l2(model, emulator) per graded slot \u2014 13 tile rows (rel_l2_acc) and 2 merge rows (rel_l2_out)", "registered_quantity": "rel L2(out_fp8, out_f16) \u2014 mean \u2264 0.04
+  OK   A2: an unmeasured floor is reported as pending, never as 0.0 — {"status": "pending_measurement", "depths": "102", "floor_source": "none on this program generation \u2014 draft \u00a78 item 2: \"No A-vs-A noise floor has been recorded for the KL instrument on *thi
+  OK   A2: a supplied floor is labelled supplied, never silently trusted — {"depths": "102", "kl_full_mean": 0.0, "kl_full_p50": 0.0, "kl_full_p99": 0.0, "kl_full_max": 0.0, "top1_agree_pct": 100.0, "kl_full_sd": 0.0, "status": "MEASURED", "verified_via": "supplied"}
+  OK   A2: a floor registered for another depth is refused, not used — {"status": "DEPTH_MISMATCH", "registered_for": "8183", "cell_depths": [102], "detail": "the supplied floor is registered for depths 8183, this cell registers 102 - A2 forbids quoting a floor across de
+  OK   A2: a zero-spread floor gives no sigma (an undefined z is not reported as 0)
+  OK   A2: the pre-A2 boolean still exists as a derived field
+  OK   pin corpus.kl-entropy.txt — verified: re-hash matches the pin
+  OK   pin tools.kl-stats.py — verified: re-hash matches the pin
+  OK   pin tools.kl-depth2.py — verified: re-hash matches the pin
+  OK   pin bin.kl-patch-seq.py — verified: re-hash matches the pin
+  OK   pin docs.KL-CAPTURE-NOTES.md — verified: re-hash matches the pin
+  OK   pin scripts.deploy.sh — quoted: not in local checkout; sha quoted from draft §3 (spawn/launch)
+  OK   pin scripts.orchestrator.sh — quoted: not in local checkout; sha quoted from draft §3
+  OK   pin refwin.driver.sh — verified: re-hash matches the pin
+  OK   pin refwin REPORT.md — verified: re-hash matches the pin
+  OK   pin refwin PLAN.md — verified: re-hash matches the pin
+  OK   pin refwin driver-mainline.log — verified: re-hash matches the pin
+  OK   pin w6b-determinism REPORT.md — verified: re-hash matches the pin
+  OK   pin w6b-determinism evidence/variant-matrix.txt — verified: re-hash matches the pin
+  OK   pin w7c-porta-l12b REPORT.md — verified: re-hash matches the pin
+  OK   pin w7c-porta-l12b records/oracle-results-all-arms.json — verified: re-hash matches the pin
+  OK   pin promptset.a0c2d09a — quoted: not on this host; sha quoted from w6b-determinism/REPORT.md §Verdict for our gates; the file itsel
+  OK   pin promptset.854354a3 — quoted: not on this host; sha quoted from w6b-determinism/REPORT.md (arm A at 32k: three hashes over 63 ru
+  OK   pin promptset.mainline-4x33k — verified: re-hash matches the pin
+  OK   pin promptset.f3d1eb22 — quoted: not on this host; sha quoted from the spec's L1.6 sample set (4 entries, 0-3), per the draft §6 ce
+  OK   pin klarm.score-A1vsF16 — verified: re-hash matches the pin
+  OK   pin klarm.score-A1vsA2 — verified: re-hash matches the pin
+  OK   pin klarm.score-A1vsB — verified: re-hash matches the pin
+  OK   pin klarm.score-A2vsB — verified: re-hash matches the pin
+  OK   pin ablation.kl-arm-2026-11-26.README — verified: re-hash matches the pin
+  OK   pin ablation.bundle-manifest — verified: re-hash matches the pin
+  OK   KL(uniform2 || [.75,.25]) == 0.5·ln(4/3)
+  OK   log_softmax matches the reference formula
+  OK   identity pair → every KL 0, top-1 100 %, top-5 overlap 1, Δp 0
+  OK   lsm() agrees with inkling:tools/kl-stats.py — def lsm(x):
+  OK   cost(16384, 64, f16) == the measured 5.2 s
+  OK   cost(16384, 64, fp8kv) == the measured 9.4 s
+  OK   cost(131072, 64) == the measured 106 s
+  OK   cost(262144, 64) == the measured 289 s
+  OK   cost beyond 261K says it is extrapolated
+  OK   cost(102, 64) has no measurement and says unmeasured — {"depth": 102, "tier": "f16", "max_new_tokens": 64, "seconds": 5.2, "basis": "unmeasured at 102 tokens \u2014 clamped to the measured f16 16K/64-token baseline (5.2 s), which is an upper bound, not a measurement", "source": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/results/tier1.json", "docs": "/home/user/projects/loom-optimized/tools/c2/apu-test-tiers-20261206/NOTES.md"}
+  OK   fp8kv cost rises above f16 (the recorded inversion)
+  OK   ingested the refwin summary — all four rows have empty `text`
+  OK   C1 over the 4 mainline generations == 1.0 (4 distinct contents, not 1) — {"registered_reps": 4, "observed": 4, "n_generations": 4, "distinct": 4, "c1": 1.0, "reference_content_hashes": {"text": {"n_obs": 4, "n_distinct": 1, "all_empt
+  OK   the text/reason split is reported (F3: 1 empty text, 4 distinct reasons) — {"text": {"n_obs": 4, "n_distinct": 1, "all_empty": true}, "reason": {"n_obs": 4, "n_distinct": 4, "all_empty": false}}
+  OK   registered reference sets are named for the package (mainline + f3d1eb22) — ["promptset.854354a3", "promptset.a0c2d09a", "promptset.f3d1eb22", "promptset.mainline-4x33k"]
+  OK   set_fields gives both the a0c2d09a and the 854354a3 set
+  OK   a cell with no registered replicate count still reports a repertoire — {"cell": "L2.1", "depths": [102], "rule": "C1 requires the registered replicate count; a control measured with a differe
+  OK   1 generation scored where 1 is registered → ratio None (not a false PASS) — {"registered_reps": 1, "observed": 1, "n_generations": 1, "distinct": 1, "c1": null, "reference_content_hashes": {"text": {"n_obs": 1, "n_di
+  OK   C3 fingerprint of the four mainline rows (4 sessions, 4 distinct) — {"reference_shapes": {"sess0": {"distinct": 4, "n_texts": 21}, "sess1": {"distinct": 3, "n_texts": 21}, "sess2": {"distinct": 3, "n_texts": 21}, "sess3": {"distinct": 4, "n_texts": 21}}, "reference_to
+  OK   C3 reference shapes recorded for both registered sets — {"sess0": {"distinct": 4, "n_texts": 21}, "sess1": {"distinct": 3, "n_texts": 21}, "sess2": {"distinct": 3, "n_texts": 21}, "sess3": {"distinct": 4, "n_texts": 21}}
+  OK   a cell measured on an unregistered set → BLOCKED
+  OK   a registered set with 1 gen vs 3 registered → UNINTERPRETABLE — [{"rule": "C1_UNAVAILABLE", "detail": "byte compare registered, REPLICATE_COUNT: 3 registered per depth (12 for the cell), 1 observed \u2014 short at 4090:1, 40
+  OK   the ungated far cell reports DIAGNOSTIC_ONLY
+  OK   L2.3 on the r9700 package → IMPOSSIBLE (no logprob route) — [{"rule": "BLOCKED_NO_PROMPT_SET", "detail": "PROMPT_SET_MISSING"}, {"rule": "IMPOSSIBLE_MISSING_INSTRUMENT", "detail": "no logprob route for package porta_fp8_
+  OK   A6: a failing gate blocks the cell and names the gate it failed — {"package": "porta_fp8_impl", "registered": {"gate": "E1", "package": "porta_fp8_impl", "depth": 102, "comparison": "arm A (the fp8 KV candidate): capture-patched tmp_ref logits vs unpatched tmp_ref l
+  OK   A6: a passing gate adds no reason — the answer comes from the instrument and A3 — [{"rule": "BLOCKED_NO_PROMPT_SET", "detail": "PROMPT_SET_MISSING"}, {"rule": "IMPOSSIBLE_MISSING_INSTRUMENT", "detail": "no logprob route for package porta_fp8_impl: same as porta_f16_ref9700; the r97
+  OK   A3: the measurement survives as measured_verdict beside the registered verdict — [{"rule": "BLOCKED_NO_PROMPT_SET", "detail": "PROMPT_SET_MISSING"}, {"rule": "IMPOSSIBLE_MISSING_INSTRUMENT", "detail": "no logprob route for package porta_fp8_impl: same as porta_f16_ref9700; the r97
+  OK   A5: a prerequisite cell with no proof says so instead of buying the window
+  OK   A5: with the fingerprint supplied it reports its own C3 state instead — {"role": "prerequisite", "depths": "8183", "registered_by": "tools/c2/refbase-20261215/w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md", "registered_rule": "the cell may not be bought until a C3 fingerprint
+  OK   a grouped cell resolves a prompt set per group (R1) — {"plain_qa": {"cell": "L2.1#plain_qa", "status": "READY", "files": [], "prompt_set_sha256": "030644e77e5e5a2d1358c72e05f019897b2ee0dc3856f565e4df174081cbc4c3", "n_texts":
+  OK   the aggregate passes but tool_call fails its budget, so the cell FAILs (R3b) — {"verdict": "FAIL", "groups": {"plain_qa": "PASS", "tool_call": "FAIL"}, "blocking": ["tool_call"]}
+  OK   both group KLs are reported, not only the aggregate (R2) — {"plain_qa": 4.458954469014724e-09, "tool_call": 0.116285428677898}
+  OK   C1 is composed per group instead of from the pooled list (R4) — {"per_group": {"plain_qa": {"cell": "L2.1#plain_qa", "depths": [102], "rule": "C1 requires the registered replicate count; a control measured with a different count is UN
+  OK   an unparseable reference arm makes the check vacuous, not passing (R5) — {"metric": "tool_call_json_validity", "rule": "the tool-call group is scored on whether its generations still contain a complete parseable tool call, not only on KL (amen
+  OK   a parseable arm reports its parse rate instead
+  OK   --group plain_qa scores that group alone and names it — {"cell": "L2.1#plain_qa", "depths": [102], "regime": "< one epoch \u2192 byte-equality stands", "instrument_text": "token/KL capture and byte compare;
+  OK   a group with no corpus at that depth is NOT_MEASURABLE, never a silent pass — {"cell": "L2.2#tool_call", "group": "tool_call", "parent_cell": "L2.2", "registered_status": "blocked", "verdict": "NOT_MEASURABLE", "observed_results": 0, "reasons": [{"
+  OK   regression check catches a PASS → UNINTERPRETABLE rewrite — {"status": "CHANGED", "fields_changed": ["verdict", "c1"], "prior": {"verdict": "PASS", "c1": 0.0, "generated_at": 1}, "rule": "a cell's result is compared with the stored one before the store is over
+  OK   regression check reports NO_PRIOR for a first result
+  OK   regression check reports UNCHANGED for an identical result
+  OK   W11C1 parse(render(code)) == code, for every table the amendment registers — {"header": 13, "derivation_records": 7, "routes": 3, "cells": 7, "verdicts": 7, "bands": 6, "rules": 1, "commands": 10}
+  OK   W11C2 every band is derived from a pinned record whose arms are the cell's pair — {"L2.1": "score-A1vsF16", "L2.2": "score-A1vsF16", "L2.3": "score-A1vsF16", "L2.4": "score-A1vsF16", "L2.5": "score-A1vsF16", "L2.6": "score-A1vsF16"}
+  OK   W11C3 the registered pair, scored: L2.1 → PASS with the metrics named — {"available": true, "rows": 1, "kl_full_mean": 3.886766495630846e-06, "kl_full_p99": 3.886766495630846e-06, "kl_full_max": 3.886766495630846e-06}
+  OK   W11C3b the same cell with the retracted 0.0489 measurement → FAIL (not a silent pass) — [{"field": "kl_full_mean", "measured": 0.0489, "registered": "3.886766495630846e-06"}]
+  OK   W11C3c a metric the band does not register makes it PARTIAL, never a clean PASS
+  OK   W11C3d with no candidate there is no pair to judge: the cell reports MEASURED_OBSERVE
+  OK   W11C4 a supplied band without provenance is refused, not guessed — a band must name its source (the D-A8 class)
+  OK   W11C4b a {cell: band} map is narrowed to the cell being scored, and a wrong cell is refused
+  OK   W11C5 the in-band cells keep A2–A6's answer and gain the R11 band beside it — {"comparison": "fp8-KV(3037bff8) vs f16-KV", "record": "score-A1vsF16", "record_sha256": "11c2924463800fba98d762d19b8c7e23740a9746d0e16d32fc66799df861c16b", "ve
+  OK   W11C6 the header chain code → A2–A6 → W11-C hashes verify (M4/M5's fix, checked) — 82cac5ff9f7b
+  OK   gzip archive round-trip
+  OK   plain file also loads
+  OK   archive age is measurable and ~0 s — 0.0
+  OK   archive age of a missing file is None
+  OK   --prune dry run lists the 30-day-old file without deleting it
+  OK   --prune actually removes it — removed
+  OK   manifest for the arm-B tree: 69 listed files, 69 present, 69 hashed here — {"n_files": 69, "files_present": 69, "files_hashed_here": 69}
+  OK   manifest names the layout (modular-r9700 here) — modular-r9700
+  OK   manifest sha is the pinned one (no hardcoded program hash) — f92c60570db5b3cd
+  OK   serve command comes from the layout, not from a fallback string — ["loom-serve --dir /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/tmp_ref_ref --port 8402"]
+  OK   the patched tree's manifest (records/hunks.json) is readable too — {"manifest": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w2d-porta-impl/records/hunks.json", "n_files": 6, "layout": "modular-r9700", "files_present": 6}
+  OK   a logged KL set is compared with the measured one (two hashes, equal) — {"measured_sha256": "481316b1abe6fff549db1a3959dad66885200811b74185e0d7a61920db1f2b34", "logged_sha256": "481316b1abe6fff549db1a3959dad66885200811b74185e0d7a61920db1f2b34", "identical": true}
+  OK   a differing logged set lists the fields, and does not merge the two hashes
+  OK   no logged set → no comparison (not a fabricated one)
+  OK   an E-value parses from the CLI with its numerator/denominator — {"e_value": 2.0, "observed": "0.6667", "sample": "3/4", "schema": "cli-options.md", "sha256": "2b63f2d406a1f03ddc0d449f9eb34a4599ac9fb794543109a559117beb1a2afe", "source": "3 of 4 (refwin mainline set, 4 generations)"}
+  OK   the E-value hash is the hash of the {e_value,observed} object, not of the score
+  OK   an unparsable E-value is refused, not silently dropped
+  OK   D1 L2.2 still registers 3, expressed as 3 per depth × the 4 depths it registers — {"per_unit": 3, "required": 12, "unit": "depth", "units": [4090, 4096, 4097, 4100]}
+  OK   D1 the run W11-D could not score (4 depths × 3 reps = 12 observations) scores now — {"observed": 12, "observed_per_unit": {"4090": 3, "4096": 3, "4097": 3, "4100": 3}, "registered_reps": 3, "registered_required": 12, "verdict": "FAIL"}
+  OK   D1 a cell that registers the sum (12) is still read as 12, not compared against 3 — {"registered_reps": 12, "observed": 12, "n_generations": 12, "distinct": 12, "c1": 1.0, "reference_content_hashes": {"text": {"n_obs": 12, "n_distinct": 12, "all_empty": false}}, "content_rule": "sha 
+  OK   D1 a partial cell still fails closed and names the depths that are short — "REPLICATE_COUNT: 3 registered per depth (12 for the cell), 3 observed \u2014 short at 4096:0, 4097:0, 4100:0 \u2014 the C1/D-A rule (a control on the wrong replicate count is not evidence)"
+  OK   D1 L2.7#code (one corpus of the registered three) is judged against 2 per arm, not 6 — {"A": {"registered_reps": 2, "observed": 2, "verdict": "FAIL"}, "B": {"registered_reps": 2, "observed": 2, "verdict": "FAIL"}}
+  OK   D1 the same rows on the unscoped cell name the corpora that are missing (R4's axis) — "REPLICATE_COUNT: 2 registered per corpus (6 for the cell), 2 observed \u2014 short at prose:0, tool_call:0 \u2014 the C1/D-A rule (a control on the wrong replicate count is not evidence)"
+  OK   D1 a cell that registers one number per arm (L2.1: 3) is judged exactly as before — {"A": {"registered_reps": 3, "observed": 3, "verdict": "FAIL"}, "B": {"registered_reps": 3, "observed": 3, "verdict": "FAIL"}}
+  OK   D1 3 registered / 2 observed on one arm is still UNINTERPRETABLE for that arm — "REPLICATE_COUNT: 3 registered, 2 observed \u2014 the C1/D-A rule (a control on the wrong replicate count is not evidence)"
+  OK   D2 every route any package resolves is one of the two registered paths (no space, no parenthetical) — {}
+  OK   D2 both Port A packages (and the reference package) resolve the endpoint they register — {"A": "/v1/chat/completions", "B": "/v1/chat/completions", "refwin": "/v1/chat/completions"}
+  OK   D2 the layout comes from the package's `layout` field, not from the shape prose — {"porta_fp8_impl": "modular-r9700", "porta_f16_ref9700": "modular-r9700"}
+  OK   D2 the gem route "/v1/chat/completions (gem)" became an endpoint, not a doc string — {"inkling_f16_gem": "/v1/chat/completions", "inkling_f16_seq": "/v1/chat/completions (gem)", "inkling_fp8kv": "/v1/chat/completions", "inkling_fp8kv_seq": "/v1/chat/completions (gem)", "inkling_gem12"
+  OK   D2 a route that is not a path is refused (None), never sent as a URL
+  OK   D2 a package that registers no sequence route gets None instead of an invented one — {"porta_f16_ref9700": null, "porta_fp8_impl": null}
+  OK   D3 the registered prompt files L2.2 never had are generated and hashed — {"written": 4, "existing": 0, "skipped": 8}
+  OK   D3 every unanswerable depth/group is skipped with a named reason, not silently — {"group": null, "depth": 4090, "reason": "NO_REGISTERED_CORPUS: the registration names no readable corpus for this depth (a header-only entry has a sha and no text)"}
+  OK   D3 a generated set resolves, and every sent file's sha is the one the registry holds — {"bytes": 12609, "depth": 4090, "file": "/tmp/tmp1atp35oh/prompts/depth-4090-plain_qa.txt", "n_texts": 1, "sha256": "3edcc4cc56a7d5d8647524aeb7db4c6413dceba2a9ca8034e21e9aded0ac4212"}
+  OK   D3 the depth a record claims is a measured number with a named basis, not a filename — "estimate; the registered corpus holds 183510 tokens at this depth, cut to 4090"
+  OK   D3 generating again reuses the files instead of rewriting them — {"written": 0, "existing": 4, "skipped": 8}
+  OK   D3 --execute with nothing to send refuses (EXECUTE_NO_PROMPT_FILES) instead of re-reporting stored observations — "rule": "EXECUTE_NO_PROMPT_FILES", "detail": "--execute on L2.2 arm A had no prompt file to send (set status blocked); the harness refuses to report stored observations as an execution (W11-D D3)"}
+  OK   D3 the refusal quotes the set status it came from, so it is not a bare word — "rule": "EXECUTE_NO_PROMPT_FILES", "detail": "--execute on L2.2 arm A had no prompt file to send (set status UNREGISTERED_PROMPT_SET); the harness refuses to report stored observations as an executio
+  OK   D4 --seed 7,11 on a 3-replicate cell sends 7, 11, 7 (not 7, 7, 7) at 0.7 °C — {"seeds": [7, 11, 7], "n": 2, "distinct_requests": 2}
+  OK   D4 and every request went to the route the package registers (D2), one per replicate — ["/v1/chat/completions"]
+  OK   D4 the payload names its sampling on both routes (the fields chat_response hardcoded) — {"max_tokens": 64, "messages": [{"content": "hi", "role": "user"}], "model": "m", "n": 1, "prompt": "hi", "seed": 4101, "stream": false, "temperature": 0.7}
+  OK   D4 --seed parses one seed, a comma list and a space list, and refuses junk — [[7, 11], [7], [3, 4, 5]]
+  OK   D5 the kl-depth2 npz is stacked over every position, ordered by the position — [[45.0, 45.0, 45.0], [46.0, 46.0, 46.0], [47.0, 47.0, 47.0], [48.0, 48.0, 48.0]]
+  OK   D5 the dict shape bridges too (stack_position_logits, keys in any order)
+  OK   D5 rows of different widths are not one matrix: the capture yields nothing
+  OK   D5 a `logits` array or a single-array capture still load as they always did — a multi-key npz whose keys are not positions is refused, not guessed
+  OK   D5 a json capture loads through the same reader (no format-specific special case)
+SELFTEST: PASS
