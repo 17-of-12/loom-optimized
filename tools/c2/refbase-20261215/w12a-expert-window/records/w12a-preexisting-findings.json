@@ -1,0 +1,31 @@
+{
+ "record": "w12a-preexisting-findings",
+ "finding_1": {
+  "id": "W11-B patcher produced an unparseable control.loom",
+  "status": "refuted (the W11-B pin 9537d2c5f8c340d8b46e534f468c26f591020aba0f428f0cf0d64ab0af082eaf for control.expert-tap.loom cannot be served by the casper binary)",
+  "evidence": "casper dry-run 2026-12-16: control.loom:406:1: PARSE/025: unexpected character; line 406 of the pin contains a literal '\\g<lead>' where the captured lead comment belongs",
+  "root_cause": "patch_expert_tap.py line 524 (W11-B tree): CTL_PREP_REQ_RE.sub(lambda mm: CTL_PREP_REQ_NEW, text, count=1) — a callable re.sub replacement does NOT expand backreference templates, so the template's '\\g<lead>' group reference stayed literal in the output",
+  "blast_radius": "the W11-B pins for llm (af673610), storage (c7ec05a3) and prepare (eb8f65bc) are unaffected (patched via apply(), plain text.replace) and are PROVEN parseable: run 4 compiled and served all five tap-package files with errors=0 (commands=92 kernels=1591)",
+  "verification_gap": "W11-B REPORT.md's build verification covered the tap kernel (llm.loom: compile logs, disassembly) but never compiled/linked the patched control.loom — consistent with the lane report's own note that 'assembling the casper tap deck and the capture were never run on casper'",
+  "disposition": "fixed in the W12-A lane copy only (sha 01c666ed...); the W11-B tree and its pins were NOT modified. Any future lane that serves the W11-B control pin will hit the same PARSE/025; the corrected pin is 13cd243577478470fc9ab300ec51ddc6c540c8c3b80e74997ad192bab2d600d9",
+  "recommendation": "the controller should re-pin w11b-expert-tap/records to the corrected control sha, or re-run the W11-B patcher fix in that tree"
+ },
+ "finding_2": {
+  "id": "casper loom-serve 'ready' event means socket-bind, not model-registration",
+  "status": "tested",
+  "evidence": "runs 1-3: the unit emitted {\"event\":\"ready\",\"models\":1} within 40ms of exec while the model registration subsequently failed (draft_depth / file-not-found errors surfaced only via /v1/status); the registration_poll.py L4 contract (fail fast on registration failed/refused) is what caught this — a driver that waited for the ready event or for :8402 to answer would have measured a dead arm",
+  "recommendation": "keep registration_poll.py as the only readiness gate; never treat the serve 'ready' log event or an open port as registration"
+ },
+ "finding_3": {
+  "id": "the sequence-kind deck/model.json field validation is undocumented in-repo",
+  "status": "unsupported (no in-repo document states which model.json/deck fields kind 'sequence' accepts)",
+  "evidence": "configuration.c:570 rejects max_tokens and draft_depth for kind 'sequence' — in the deck definition AND in the selected preset's execution block; rows/context_capacity/prefill_capacity/max_sessions are accepted; the kl-c1 decks (2026-12-11) carry max_tokens+draft_depth on kind sequence but were validated against strix-play's loom03 binary, not casper's Nov-21 build",
+  "recommendation": "docs/KL-CAPTURE-NOTES.md should gain the accepted-field list per kind, or the W12-A records/w12a-parser-fixes.json should be cited from it"
+ },
+ "finding_4": {
+  "id": "analyze_e.py pooled section had a scope mismatch (caught pre-publication)",
+  "status": "tested",
+  "evidence": "the 'pooled' E_v pools across ALL rows (8128 draws/visit — workload footprint) and compared it to the per-step t=4 issued volume, yielding cache_served_fraction = -2.25 (meaningless). Superseded by analyze_e2.py (per-step-index t=4 approximation: +0.4084 nvfp4). Both reports are committed; the corrected one is authoritative.",
+  "disposition": "no wrong number was published (caught during the same lane, before REPORT.md); records/w12a-e-numbers.json flags it in section A"
+ }
+}

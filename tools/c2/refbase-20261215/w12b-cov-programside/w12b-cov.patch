@@ -1,0 +1,17 @@
+--- casper-deployed.w11a-det.loom
++++ casper-deployed.w12b-cov.loom
+@@ -21799,6 +21799,14 @@
+     %a0 = scalar.andi %nz_start, %cw11a_fork_or_cov : i1
+     %a1 = scalar.andi %a0, %diff_slot : i1
+     %need = scalar.andi %a1, %short_span : i1
++    // W12-B: program-side cov maintenance. CONTRACT-RECORDS2.md assigns `records[2] := S`
++    // to the host; this is the same write performed by the program, gated on the legacy fork
++    // triple (not on the widened %need) so that at most one span per row per epoch writes it.
++    %w12b_a0 = scalar.andi %nz_start, %at_fork : i1
++    %w12b_mark = scalar.andi %w12b_a0, %diff_slot : i1
++    scf.if %w12b_mark {
++      view.store %start64, %recs[2] : i64, view<5xi64>
++    }
+     scf.if %need {
+       %rb = scalar.assume %read64 [range(%read64, 0, 9223372036854775807)] : i64
+       %wb = scalar.assume %write64 [range(%write64, 0, 9223372036854775807)] : i64

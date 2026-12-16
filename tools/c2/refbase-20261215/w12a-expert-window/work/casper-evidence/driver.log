@@ -1,0 +1,86 @@
+=== 2026-12-16T03:04:19Z === W12-A driver start: 2026-12-16T03:04:19Z (pid 2538692), backup dir /home/austinsr/deploy/pre-w12a.20261216T030419Z ===
+=== 2026-12-16T03:04:19Z P0 PREFLIGHT
+=== 2026-12-16T03:04:20Z P0 OK: all pins match; model inkling-4x192k-agent; gpu=[Used Memory (B): 20761284608|87|2536649]; dropin dir [10-variant.conf 20-stop-timeout.conf ]
+=== 2026-12-16T03:04:20Z P1 PRE-GENERATION: 4 sessions x 33k prompt, 256 tokens, T=0, seed 7, cached=0
+=== 2026-12-16T03:04:57Z P1 OK: pre-generation done
+== pregen  (4 concurrent, inkling-4x192k-agent, temperature 0.000, seed 7) ==
+  sess  prompt_tok  cached  ttft_s  decode_s   tok/s  text_sha256[:12]
+     0       33390       0  30.848     6.274  40.6435  861089a4cfa9
+     1       33390       0  30.847     6.274  40.6419  76a0c9ff2b80
+     2       33390       0  30.845     6.274  40.6422  8dadd754d8a5
+     3       33390       0  30.844     6.274  40.6449  9a180dc16711
+  aggregate decode: 162.57 tok/s across 4 streams (prompt tokens 133560, decode_s sum 25.10s, wall 37.1s)
+  written: /home/austinsr/wt/w12a-expert-window/work/pregen/summary.json
+=== 2026-12-16T03:04:57Z P1B RETOKENIZE (package tokenizer, sha pinned)
+sess0: prompt 33375 tok, completion 254 tok (content 0 B, reason 1087 B), max_id 197017
+sess1: prompt 33375 tok, completion 254 tok (content 0 B, reason 1143 B), max_id 197017
+sess2: prompt 33375 tok, completion 254 tok (content 0 B, reason 1097 B), max_id 197017
+sess3: prompt 33375 tok, completion 254 tok (content 0 B, reason 1050 B), max_id 197017
+teacher file: /home/austinsr/wt/w12a-expert-window/work/teacher.json
+teacher sha256: a11ce8ca076bdfdeb5cc2f5a4e6ba6c2126793b97cc739c77e3f2f0117d03f6d
+=== 2026-12-16T03:04:57Z P2 BACKUP (plan Step 2: five program files + model.json)
+=== 2026-12-16T03:04:57Z P2 backup OK: /home/austinsr/deploy/pre-w12a.20261216T030419Z
+=== 2026-12-16T03:04:57Z P2 BUILD tap package (scratch; live package untouched)
+llm: af67361072fcbc008492b88133846b8195b3b60cbc274c72b4d005768d571739  85059 lines  -> /home/austinsr/wt/w12a-expert-window/work/pkg-src/llm.expert-tap.loom
+storage: c7ec05a30086f8303a7c7add4a6b9d24f20dfe069a9e1d5e5c433f1f252f9612  226 lines  -> /home/austinsr/wt/w12a-expert-window/work/pkg-src/storage.expert-tap.loom
+prepare: eb8f65bc272d6a304a92ce2eb8303606826e5956df0bb5ffff29107bc329d52f  323 lines  -> /home/austinsr/wt/w12a-expert-window/work/pkg-src/prepare.expert-tap.loom
+control: 13cd243577478470fc9ab300ec51ddc6c540c8c3b80e74997ad192bab2d600d9  4430 lines  -> /home/austinsr/wt/w12a-expert-window/work/pkg-src/control.expert-tap.loom
+service.loom: patched (1 hunk, anchor count 1)
+model.json: sequence service + variant (llm.expert_tap) + preset added
+service.loom: b1c75c8e73e247da31266c75129bcfdb54f79f34e1766527727fd501185815f7
+model.json: 9aaead0335a6fecbd07dd6d9f6738881e8aa274ad5b01f3d0c7960a24bc7d7f9
+=== 2026-12-16T03:04:58Z P2 OK: tap package + deck + drop-in assembled (deck sha 1041df4d65042991042b0b8c9725d4e93a6e78f35726098a317a35f4cd766166)
+=== 2026-12-16T03:04:58Z P3 STOP production
+=== 2026-12-16T03:04:58Z P3 OK: unit down; gpu=[Used Memory (B): 60243968|87|2536649] (was [Used Memory (B): 20761284608|87|2536649])
+=== 2026-12-16T03:04:58Z P4 START tap arm
+=== 2026-12-16T03:05:03Z P4 OK: tap arm ready, model inkling-tap-w12a
+=== 2026-12-16T03:05:03Z P5 PROBE
+=== 2026-12-16T03:05:03Z P5 attempt 1
+=== 2026-12-16T03:05:09Z P5 attempt 1 OK
+=== 2026-12-16T03:05:09Z P6 CAPTURE: 4 sessions (33k prompt in 4096-chunks + completion tokens one at a time)
+[capture] sess1 decode step 96/254: pos=33472 valid=True (20s)
+[capture] sess1 decode step 128/254: pos=33504 valid=True (21s)
+[capture] sess1 decode step 160/254: pos=33536 valid=True (21s)
+[capture] sess1 decode step 192/254: pos=33568 valid=True (22s)
+[capture] sess1 decode step 224/254: pos=33600 valid=True (22s)
+[capture] sess2 prompt chunk 0: pos=4096 rows=1 (23s)
+[capture] sess2 prompt chunk 1: pos=8192 rows=1 (24s)
+[capture] sess2 prompt chunk 2: pos=12288 rows=1 (25s)
+[capture] sess2 prompt chunk 3: pos=16384 rows=1 (26s)
+[capture] sess2 prompt chunk 4: pos=20480 rows=1 (27s)
+[capture] sess2 prompt chunk 5: pos=24576 rows=1 (28s)
+[capture] sess2 prompt chunk 6: pos=28672 rows=1 (29s)
+[capture] sess2 prompt chunk 7: pos=32768 rows=1 (30s)
+[capture] sess2 prompt chunk 8: pos=33375 rows=1 (30s)
+[capture] sess2 decode step 0/254: pos=33376 valid=True (30s)
+[capture] sess2 decode step 32/254: pos=33408 valid=True (31s)
+[capture] sess2 decode step 64/254: pos=33440 valid=True (31s)
+[capture] sess2 decode step 96/254: pos=33472 valid=True (31s)
+[capture] sess2 decode step 128/254: pos=33504 valid=True (32s)
+[capture] sess2 decode step 160/254: pos=33536 valid=True (32s)
+[capture] sess2 decode step 192/254: pos=33568 valid=True (33s)
+[capture] sess2 decode step 224/254: pos=33600 valid=True (33s)
+[capture] sess3 prompt chunk 0: pos=4096 rows=1 (34s)
+[capture] sess3 prompt chunk 1: pos=8192 rows=1 (35s)
+[capture] sess3 prompt chunk 2: pos=12288 rows=1 (36s)
+[capture] sess3 prompt chunk 3: pos=16384 rows=1 (37s)
+[capture] sess3 prompt chunk 4: pos=20480 rows=1 (38s)
+[capture] sess3 prompt chunk 5: pos=24576 rows=1 (39s)
+[capture] sess3 prompt chunk 6: pos=28672 rows=1 (40s)
+[capture] sess3 prompt chunk 7: pos=32768 rows=1 (41s)
+[capture] sess3 prompt chunk 8: pos=33375 rows=1 (41s)
+[capture] sess3 decode step 0/254: pos=33376 valid=True (41s)
+[capture] sess3 decode step 32/254: pos=33408 valid=True (42s)
+[capture] sess3 decode step 64/254: pos=33440 valid=True (42s)
+[capture] sess3 decode step 96/254: pos=33472 valid=True (43s)
+[capture] sess3 decode step 128/254: pos=33504 valid=True (43s)
+[capture] sess3 decode step 160/254: pos=33536 valid=True (44s)
+[capture] sess3 decode step 192/254: pos=33568 valid=True (44s)
+[capture] sess3 decode step 224/254: pos=33600 valid=True (44s)
+[capture] done: 1016 decode rows, 45s -> /home/austinsr/wt/w12a-expert-window/work/capture
+=== 2026-12-16T03:05:54Z P6 capture done; determinism replay of session 0
+=== 2026-12-16T03:06:06Z P6 done (replay_ok=1)
+=== 2026-12-16T03:06:06Z === capture complete; restoring production via trap ===
+=== 2026-12-16T03:06:06Z RESTORE: removing tap drop-in, verifying live package untouched, restarting production
+=== 2026-12-16T03:06:06Z RESTORE: drop-in dir now: [10-variant.conf 20-stop-timeout.conf ]
+=== 2026-12-16T03:06:23Z RESTORE VERIFIED: production active, program 534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb, model inkling-4x192k-agent

@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "model": {
+    "id": "Inkling-2-Mini",
+    "name": "Inkling-2-Mini (Loom port, GGUF)"
+  },
+  "origins": {
+    "checkpoint": {
+      "kind": "hf",
+      "repository": "unsloth/Inkling-2-Mini-GGUF",
+      "revision": "ea0c79b2ecd73669e774c8519b79bfabfddbc027"
+    },
+    "document": {
+      "kind": "url",
+      "url": "https://huggingface.co/loom-fun/unsloth-Inkling-2-Mini-loom/resolve/277f099b5003b725e099d48caa1a2c0db1f9b650/"
+    }
+  },
+  "programs": {
+    "source": {
+      "inputs": [
+        {
+          "path": "program/prepare.loom",
+          "data": [
+            {
+              "path": "weights.loom",
+              "origin": "@document/weights.loom"
+            },
+            {
+              "path": "head_weights.loom",
+              "origin": "@document/head_weights.loom"
+            },
+            {
+              "path": "llm_config.json",
+              "origin": "@document/llm_config.json"
+            }
+          ],
+          "origin": "@document/program/prepare.loom"
+        },
+        {
+          "path": "program/control.loom",
+          "origin": "@document/program/control.loom"
+        },
+        {
+          "path": "program/storage.loom",
+          "origin": "@document/program/storage.loom"
+        },
+        {
+          "path": "program/service.loom",
+          "origin": "@document/program/service.loom"
+        }
+      ],
+      "libraries": [
+        {
+          "path": "program/llm.loom",
+          "origin": "@document/program/llm.loom"
+        }
+      ]
+    }
+  },
+  "services": {
+    "chat": {
+      "kind": "text",
+      "version": 1
+    }
+  },
+  "variants": {
+    "gguf": {
+      "services": {
+        "chat": {
+          "programs": [
+            "source"
+          ],
+          "config": {
+            "llm.card": true,
+            "llm.logits": false
+          },
+          "parameters": {
+            "model": {
+              "files": [
+                {
+                  "path": "parameter/Inkling-2-Mini-UD-Q4_K_XL.gguf",
+                  "format": "gguf",
+                  "origin": "@checkpoint/Inkling-2-Mini-UD-Q4_K_XL.gguf"
+                }
+              ]
+            },
+            "draft": {
+              "files": [
+                {
+                  "path": "parameter/dspark-Inkling-2-Mini-Q8_0.gguf",
+                  "format": "gguf",
+                  "origin": "@checkpoint/dspark-Inkling-2-Mini-Q8_0.gguf"
+                }
+              ]
+            }
+          },
+          "tokenizers": {
+            "text": {
+              "path": "tokenizer.json",
+              "origin": "@document/tokenizer.json"
+            }
+          }
+        }
+      }
+    }
+  },
+  "presets": {
+    "chat": {
+      "service": "chat",
+      "variant": "gguf",
+      "programs": "source",
+      "execution": {
+        "rows": 4,
+        "context_capacity": 1048576,
+        "prefill_capacity": 2048,
+        "max_tokens": 4096,
+        "draft_depth": 1
+      }
+    }
+  }
+}

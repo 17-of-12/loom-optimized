@@ -1,0 +1,39 @@
+{
+ "record": "w12a-parser-fixes",
+ "summary": "five fail-closed parser/layout corrections between the W11-B plan and a serving tap package on the casper binary (loom-serve build of Nov 21, /opt/loom/venv03). Every rejection is quoted verbatim from casper; every fix is pinned by sha in records/w12a-window-run.json.",
+ "FIX-1": {
+  "where": "deck definition",
+  "error_verbatim": "loom/src/loom/serve/server/configuration.c:570: INVALID_ARGUMENT; model field 'max_tokens' does not apply to kind 'sequence'",
+  "caught_by": "journalctl during run-1 crash loop; poller error block",
+  "fix": "max_tokens removed from the tap deck"
+ },
+ "FIX-2": {
+  "where": "deck definition",
+  "error_verbatim": "loom/src/loom/serve/server/configuration.c:570: INVALID_ARGUMENT; model field 'draft_depth' does not apply to kind 'sequence'",
+  "fix": "draft_depth/continuation_epochs/prefix_cache_capacity/admission_overtakes removed; deck reduced to the proven e1dot4 sequence shape (kind/max_sessions/rows/context_capacity/prefill_capacity + options). draft0 semantics are intrinsic to kind 'sequence' (no drafting; @llm_verify never runs), so the PLAN's draft_depth-0 requirement is satisfied by the kind itself.",
+  "deck_sha_after": "1041df4d65042991042b0b8c9725d4e93a6e78f35726098a317a35f4cd766166"
+ },
+ "FIX-3": {
+  "where": "model.json presets.sequence.execution",
+  "error_verbatim": "registration error block code 3: \"model field 'draft_depth' does not apply to kind 'sequence'\" (run 2, on a deck that contained no draft_depth)",
+  "reading": "the parser validates the SELECTED preset's execution fields in model.json against the kind; rows/context_capacity/prefill_capacity passed the same parser in run 2",
+  "fix": "execution.draft_depth removed from presets.sequence in assemble_tap_service_model.py",
+  "model_json_sha_after": "9aaead0335a6fecbd07dd6d9f6738881e8aa274ad5b01f3d0c7960a24bc7d7f9"
+ },
+ "FIX-4": {
+  "where": "package layout",
+  "error_verbatim": "registration error block code 5: \"unable to open file `/home/austinsr/wt/w12a-expert-window/work/pkg-tap/program/service.loom` with mode `rb` (2: No such file or directory)\"",
+  "fix": "service.loom moved into program/ (production layout: all five .loom files under program/)"
+ },
+ "FIX-5": {
+  "where": "patched control.loom (pre-existing W11-B defect — see w12a-preexisting-findings.json)",
+  "error_verbatim": "/home/austinsr/wt/w12a-expert-window/work/pkg-dryrun/program/control.loom:406:1: PARSE/025: unexpected character",
+  "fix": "lane copy of patch_expert_tap.py: CTL_PREP_REQ_RE.sub(lambda mm: CTL_PREP_REQ_NEW, ...) -> lambda mm: mm.expand(CTL_PREP_REQ_NEW)",
+  "patcher_sha_after": "01c666ed03e994b3a1c88675507f33cac1a6904ea0004e7e392fe538e111b65c",
+  "control_sha_after": "13cd243577478470fc9ab300ec51ddc6c540c8c3b80e74997ad192bab2d600d9"
+ },
+ "verification": {
+  "dry_run": "fixed package registered ready on casper 127.0.0.1:8405 with production still holding GPU 1: registration ready, compilation commands=92 kernels=1591 errors=0, within 45s; production untouched (faults 87 before/after)",
+  "window": "run 4 registered the same package on the real unit in 5s (compile cache) and served 1016 capture rows + determinism replay"
+ }
+}

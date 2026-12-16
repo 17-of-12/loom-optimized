@@ -1,0 +1,61 @@
+{
+ "record": "w12a-e-numbers",
+ "question": "E = distinct experts per MoE visit; how much of the t=4 expert-weight issue volume (4.2 GB gu) could a step cache serve",
+ "claim_status": "tested",
+ "scope": {
+  "arm": "tap arm inkling-tap-w12a on casper GPU 1 (program af673610, control 13cd2435, service b1c75c8e, storage c7ec05a3, prepare eb8f65bc, model.json 9aaead03; deck 1041df4d)",
+  "workload": "4 sessions x 33375-token prompts (w9a prompts.json sha 9beebe04) + 254 teacher-forced completion tokens each, t=1 single-token appends, positions 33376..33629",
+  "rows": "1016 decode rows (4 x 254), each 8192 B, magic 0x54505845, t=1, 48 visits x 8 ids; raw sha256 02064579aff9f86334a4784bc769e2aed43c30ac3f4515e72ce4bf9e4261bd83; integrity ok (raw_bytes == manifest rows x 8192)",
+  "not_measured": "a real concurrent t=4 step (the tap arm served max_sessions 1, t=1 appends); the t=4 figure below is the PLAN caveat-(a) approximation"
+ },
+ "determinism": {
+  "status": "tested",
+  "result": "session 0 re-driven in a fresh session: 254/254 steps byte-identical expert ids (0 diff steps); replay.jsonl sha 2621b645b153ce570026690537d0971fccb042315b542485da1c6a703c340fa1"
+ },
+ "A_workload_footprint_per_visit": {
+  "nvfp4_gu_mean_over_44": 104.07,
+  "q8_fused_mean_over_4": 111.5,
+  "denominator": 128,
+  "scope": "distinct experts per visit over all 1016 rows (8128 draws/visit) — the whole-workload footprint, NOT a per-step quantity",
+  "note": "this is analyze_e.py's 'pooled' section renamed; its cache_served_fraction against the per-step 4.2 GB issued volume is a scope mismatch (negative, -2.25) and must NOT be published"
+ },
+ "B_t4_approximation_per_step_index": {
+  "status": "tested (approximation)",
+  "method": "for each of the 254 step indices, union the 4 sessions' 8 draws per visit = 32 draws (PLAN caveat a: 4 different prompts at the same step index approximate a t=4 batch step)",
+  "E_v_mean_per_visit_range": [11.835, 21.831],
+  "nvfp4_gu_mean": 18.93,
+  "q8_fused_mean": 19.56,
+  "distinct_bytes_per_step_nvfp4_gu": 2487171846,
+  "distinct_bytes_per_step_q8_fused": 441311716,
+  "issued_t4_nvfp4_gu": 4204265472,
+  "issued_t4_q8_fused": 721944576,
+  "cache_served_fraction_nvfp4_gu": 0.4084,
+  "cache_served_fraction_total": 0.4055,
+  "reading": "a hypothetical concurrent t=4 step touches ~19 of 32 expert slots per visit as distinct weights; ~40.6% of the t=4 issue volume is intra-step duplicates that a step-level cache could serve — IF the gemm access pattern lets duplicates hit (unmeasured here)"
+ },
+ "C_cross_step_reuse_t1": {
+  "status": "tested",
+  "nvfp4_gu_reuse_fraction": 0.4388,
+  "q8_fused_reuse_fraction": 0.3987,
+  "per_session_nvfp4": [0.4458, 0.4378, 0.4423, 0.4293],
+  "scope": "fraction of a step's 8 draws per visit already present in the SAME visit's previous step distinct set (single-stream decode, t=1); within-visit ties are 0 (D), so this is the only reuse structure at t=1"
+ },
+ "D_within_visit_ties_t1": {
+  "rows_with_any_tie": 0,
+  "visit_slots_with_ties": 0,
+  "n_visit_slots": 48768,
+  "reading": "top-8 of 128 never ties at t=1 on this workload; E_v saturated at 8 per visit per step"
+ },
+ "artifacts": {
+  "E-report-corrected.json": "a4e9c42360a14deb3c7e982ebd1f94d4ee0429282f115df668f27333ca2b59b4 (authoritative; bin/analyze_e2.py)",
+  "E-report.json": "6ab34f56265e26854298ca598ef8b4f10c09abf930ec584e4f81a7ab8fe28479 (bin/analyze_e.py; pooled/cache_served sections superseded — scope mismatch flagged in A)",
+  "rows.jsonl": "b492e92cc14638d806d27bdaafb414dcf43889e87c4d060ff4c344d7214b762f",
+  "rows.raw.gz": "c35f7d102e9a2477e2616bcb5ad0a45a89c018090bd2e7f2bb74af7f48e18dda",
+  "teacher.json": "a11ce8ca076bdfdeb5cc2f5a4e6ba6c2126793b97cc739c77e3f2f0117d03f6d"
+ },
+ "constants": {
+  "nvfp4_gu_B_per_expert": 2985984,
+  "q8_fused_B_per_expert": 5640192,
+  "visits": "0..43 nvfp4 gu, 44..47 q8 fused (W11-B PLAN / model card)"
+ }
+}

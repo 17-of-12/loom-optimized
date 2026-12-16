@@ -1,0 +1,79 @@
+{
+ "record": "w12a-window-run",
+ "lane": "W12-A (implement-qwen4) — expert-id tap card window on casper, measure E",
+ "date": "2026-12-16",
+ "host": "casper (192.168.4.15), GPU 1, unit loom-serve-gfx12, port 8402",
+ "claim_status": "tested",
+ "run": {
+  "attempt": 4,
+  "aborted_attempts": {
+   "run1": "deck rejected: max_tokens then draft_depth not applicable to kind 'sequence' (FIX-1/FIX-2); poller fail-fast at 175s; production restored; artifacts work/run1-aborted/ on casper",
+   "run2": "deck clean, but model.json presets.sequence.execution.draft_depth rejected (FIX-3); artifacts run2-aborted.*",
+   "run3": "parse clean, registration failed code 5: program/service.loom not found (FIX-4) + control.loom PARSE/025 literal \\g<lead> (FIX-5, pre-existing W11-B defect); artifacts run3-aborted.*"
+  },
+  "start_utc": "2026-12-16T03:04:19Z",
+  "restore_verified_utc": "2026-12-16T03:06:23Z",
+  "window_wall": "2m04s (P0 -> restore verified); budget ~25 min",
+  "driver": "run_w12a.sh sha 066e34c79b916f80ee4e3aabf49df1a58bb18dbbce50e48c4faec6389d85f1b0 (staged at /home/austinsr/wt/w12a-expert-window/run_w12a.sh on casper)",
+  "phases": {
+   "P0_preflight": "all 14 pins matched (see pins block); gpu vram 20761284608 B, faults 87",
+   "P1_pregeneration": "4 concurrent sessions, 33390 prompt tok each, cached=0, 256 decode tok, T=0 seed 7; wall 37.1s; aggregate 162.60 tok/s",
+   "P1b_retokenize": "package tokenizer (sha a45fdc4e); teacher sha a11ce8ca076bdfdeb5cc2f5a4e6ba6c2126793b97cc739c77e3f2f0117d03f6d; prompt 33375 tok + 254 completion tok per session, max_id 197017 < 200058",
+   "P2_package": "scratch package (live package NEVER modified); patched programs sha-verified against venus pins; deck sha 1041df4d65042991042b0b8c9725d4e93a6e78f35726098a317a35f4cd766166; backup /home/austinsr/deploy/pre-w12a.20261216T030419Z (MANIFEST.sha256 verified)",
+   "P3_stop": "unit down; vram 20761284608 -> 60243968 B; faults 87 unchanged",
+   "P4_tap_ready": "registration ready after 5s (compile cache from dry-run); model inkling-tap-w12a",
+   "P5_probe": "attempt 1 OK (6s): 512-tok prefill row magic 4 (tap silent on prefill, as designed: t>=64 gemm branch) + single-token decode row magic 0x54505845 'EXPT' t=1 visits=48 valid",
+   "P6_capture": "4 sessions x (9 prompt chunks of <=4096 + 254 single-token decode appends); 1016 decode rows; 45s",
+   "P6_replay": "session 0 re-driven fresh; 254/254 steps byte-identical ids; replay_ok=1; 12s",
+   "P7_restore": "tap drop-in removed; live package sha-verified untouched; production restarted; RESTORE VERIFIED 03:06:23Z"
+  }
+ },
+ "pins_production": {
+  "llm.loom": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb",
+  "storage.loom": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+  "prepare.loom": "3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54",
+  "control.loom": "ebe653e0ea884177987fd98058b2b06d8adfd22580d4d88effd8f0091b01a633",
+  "service.loom": "a390abcfc00a5cd0a2969751194f79bf064f8174d1ed045e985006a2cfd8832b",
+  "model.json": "00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607",
+  "dropin_10-variant.conf": "7c5804bf71b47ffae61ea261207eb6ea41af7a128eaf6a99b898ee4077e0f302",
+  "deck_ab5de9d3": "ab5de9d35b12f06e55db515117e9be94a0a3677991d9d9b9ec20caef4efcdbed",
+  "tokenizer.json": "a45fdc4e7e66a035de236d2694742fed5645327051caace5f8312013a879f9b1",
+  "prompts.json": "9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c"
+ },
+ "pins_tap_package_served": {
+  "llm.loom": "af67361072fcbc008492b88133846b8195b3b60cbc274c72b4d005768d571739",
+  "storage.loom": "c7ec05a30086f8303a7c7add4a6b9d24f20dfe069a9e1d5e5c433f1f252f9612",
+  "prepare.loom": "eb8f65bc272d6a304a92ce2eb8303606826e5956df0bb5ffff29107bc329d52f",
+  "control.loom": "13cd243577478470fc9ab300ec51ddc6c540c8c3b80e74997ad192bab2d600d9 (FIX-5; W11-B pin 9537d2c5... was unparseable)",
+  "service.loom": "b1c75c8e73e247da31266c75129bcfdb54f79f34e1766527727fd501185815f7",
+  "model.json": "9aaead0335a6fecbd07dd6d9f6738881e8aa274ad5b01f3d0c7960a24bc7d7f9 (FIX-3)",
+  "patcher": "01c666ed03e994b3a1c88675507f33cac1a6904ea0004e7e392fe538e111b65c (lane copy, FIX-5; W11-B original d3f7ff54... untouched)"
+ },
+ "restore_verification_independent": {
+  "at": "2026-12-16T~03:20Z (post-window, from venus)",
+  "llm_sha": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb",
+  "dropin_dir": "[10-variant.conf 20-stop-timeout.conf]",
+  "unit_active": true,
+  "model_id": "inkling-4x192k-agent",
+  "completion": "'The user asks for exactly one word: ready. Need comply. Final' (real completion, reasoning channel)",
+  "gpu_page_faults_cum": 87,
+  "fault_note": "87 before the window and 87 after — zero tap-induced page faults on the production GPU",
+  "receipt": "work/restore_receipt.json sha e9cc286ae221926fbacdd5ff7ca66af30e849e3eccf514012bfccdb35873475e"
+ },
+ "evidence_dir": "tools/c2/refbase-20261215/w12a-expert-window/work/casper-evidence/ (pulled from casper /home/austinsr/wt/w12a-expert-window/work/)",
+ "evidence_shas": {
+  "capture/rows.jsonl": "b492e92cc14638d806d27bdaafb414dcf43889e87c4d060ff4c344d7214b762f",
+  "capture/rows.raw.gz": "c35f7d102e9a2477e2616bcb5ad0a45a89c018090bd2e7f2bb74af7f48e18dda",
+  "capture/replay.jsonl": "2621b645b153ce570026690537d0971fccb042315b542485da1c6a703c340fa1",
+  "capture/replay.raw.gz": "7ce0c01af54545f94553c9068580cdf75e5f4ccc9a71409f55f5519835f5f457",
+  "capture/manifest.json": "678b2f1615bba7b7a3445aee8d05d0136c81de9a3b11b4bc1046503f3317d1a3",
+  "capture/E-report.json": "6ab34f56265e26854298ca598ef8b4f10c09abf930ec584e4f81a7ab8fe28479",
+  "capture/E-report-corrected.json": "a4e9c42360a14deb3c7e982ebd1f94d4ee0429282f115df668f27333ca2b59b4",
+  "teacher.json": "a11ce8ca076bdfdeb5cc2f5a4e6ba6c2126793b97cc739c77e3f2f0117d03f6d",
+  "probe-attempt1.json": "ad19499763da8af22282a28a89a888db165803f773bad7464ddcc909369a2c52",
+  "driver.log": "fd8276eda6a335b718d893444cbc8571a34377e0959dc0b9436b8ca6cc6035ed",
+  "restore_receipt.json": "e9cc286ae221926fbacdd5ff7ca66af30e849e3eccf514012bfccdb35873475e"
+ },
+ "deviation_from_plan": "tap package assembled as a SCRATCH package + second drop-in instead of patching the live package in place (authorized by the dispatch); live package never modified; plan Step-2 backup still taken and verified",
+ "probe_correction": "plan Step-6 probe (512-tok append -> magic row) cannot pass by design (tap silent on prefill, t>=64 gemm branch); executed as the plan intends: bounded, probe-corrected (prefill channel proof + single-token decode row carrying EXPT), passed attempt 1"
+}

@@ -1,0 +1,65 @@
+=== 2026-12-16T02:56:35Z === W12-A driver start: 2026-12-16T02:56:35Z (pid 2536068), backup dir /home/austinsr/deploy/pre-w12a.20261216T025635Z ===
+=== 2026-12-16T02:56:35Z P0 PREFLIGHT
+registration=ready after 0.0s (model inkling-4x192k-agent; compilation: commands=290 kernels=2505 errors=0)
+=== 2026-12-16T02:56:36Z P0 OK: all pins match; model inkling-4x192k-agent; gpu=[Used Memory (B): 20761272320|87|2534191]; dropin dir [10-variant.conf 20-stop-timeout.conf ]
+=== 2026-12-16T02:56:36Z P1 PRE-GENERATION: 4 sessions x 33k prompt, 256 tokens, T=0, seed 7, cached=0
+=== 2026-12-16T02:57:13Z P1 OK: pre-generation done
+== pregen  (4 concurrent, inkling-4x192k-agent, temperature 0.000, seed 7) ==
+  sess  prompt_tok  cached  ttft_s  decode_s   tok/s  text_sha256[:12]
+     0       33390       0  30.854     6.273  40.6498  97381798abdd
+     1       33390       0  30.852     6.273  40.6503  06c740c323ea
+     2       33390       0  30.851     6.273  40.6512  7a68923ba195
+     3       33390       0   30.85     6.273  40.6497  ea9c74fa277c
+  aggregate decode: 162.60 tok/s across 4 streams (prompt tokens 133560, decode_s sum 25.09s, wall 37.1s)
+  written: /home/austinsr/wt/w12a-expert-window/work/pregen/summary.json
+=== 2026-12-16T02:57:13Z P1B RETOKENIZE (package tokenizer, sha pinned)
+sess0: prompt 33375 tok, completion 254 tok (content 0 B, reason 1109 B), max_id 197017
+sess1: prompt 33375 tok, completion 254 tok (content 0 B, reason 1140 B), max_id 196980
+sess2: prompt 33375 tok, completion 254 tok (content 0 B, reason 1103 B), max_id 197017
+sess3: prompt 33375 tok, completion 254 tok (content 0 B, reason 1072 B), max_id 197017
+teacher file: /home/austinsr/wt/w12a-expert-window/work/teacher.json
+teacher sha256: 1c790a4b48973011e44086f303299ad8f5173ed738e7667d7ee5664d6dee75be
+=== 2026-12-16T02:57:13Z P2 BACKUP (plan Step 2: five program files + model.json)
+llm.loom: OK
+storage.loom: OK
+prepare.loom: OK
+control.loom: OK
+service.loom: OK
+model.json: OK
+=== 2026-12-16T02:57:14Z P2 backup OK: /home/austinsr/deploy/pre-w12a.20261216T025635Z
+=== 2026-12-16T02:57:14Z P2 BUILD tap package (scratch; live package untouched)
+llm: af67361072fcbc008492b88133846b8195b3b60cbc274c72b4d005768d571739  85059 lines  -> /home/austinsr/wt/w12a-expert-window/work/pkg-src/llm.expert-tap.loom
+storage: c7ec05a30086f8303a7c7add4a6b9d24f20dfe069a9e1d5e5c433f1f252f9612  226 lines  -> /home/austinsr/wt/w12a-expert-window/work/pkg-src/storage.expert-tap.loom
+prepare: eb8f65bc272d6a304a92ce2eb8303606826e5956df0bb5ffff29107bc329d52f  323 lines  -> /home/austinsr/wt/w12a-expert-window/work/pkg-src/prepare.expert-tap.loom
+control: 9537d2c5f8c340d8b46e534f468c26f591020aba0f428f0cf0d64ab0af082eaf  4429 lines  -> /home/austinsr/wt/w12a-expert-window/work/pkg-src/control.expert-tap.loom
+service.loom: patched (1 hunk, anchor count 1)
+model.json: sequence service + variant (llm.expert_tap) + preset added
+service.loom: b1c75c8e73e247da31266c75129bcfdb54f79f34e1766527727fd501185815f7
+model.json: 9aaead0335a6fecbd07dd6d9f6738881e8aa274ad5b01f3d0c7960a24bc7d7f9
+=== 2026-12-16T02:57:14Z P2 OK: tap package + deck + drop-in assembled (deck sha 1041df4d65042991042b0b8c9725d4e93a6e78f35726098a317a35f4cd766166)
+=== 2026-12-16T02:57:14Z P3 STOP production
+=== 2026-12-16T02:57:14Z P3 OK: unit down; gpu=[Used Memory (B): 60243968|87|2534191] (was [Used Memory (B): 20761272320|87|2534191])
+=== 2026-12-16T02:57:14Z P4 START tap arm
+registration=failed after 5.0s (model inkling-tap-w12a) — TERMINAL rejection; not waiting out the timeout
+--- registration error block (verbatim from /v1/status) ---
+{
+ "registration": "failed",
+ "error": {
+  "code": 5,
+  "message": "unable to open file `/home/austinsr/wt/w12a-expert-window/work/pkg-tap/program/service.loom` with mode `rb` (2: No such file or directory)"
+ },
+ "parameters": {
+  "primary": {
+   "phase": "failed",
+   "pinned": false
+  }
+ },
+ "preparation_duration_ns": 2215382
+}
+--- end error block ---
+=== 2026-12-16T02:57:19Z RESTORE: removing tap drop-in, verifying live package untouched, restarting production
+=== 2026-12-16T02:57:19Z RESTORE: drop-in dir now: [10-variant.conf 20-stop-timeout.conf ]
+registration=ready after 10.0s (model inkling-4x192k-agent; compilation: commands=290 kernels=2505 errors=0)
+completion ok (inkling-4x192k-agent): 'The user asks: "Reply with the single word'
+restore receipt written: /home/austinsr/wt/w12a-expert-window/work/restore_receipt.json
+=== 2026-12-16T02:57:36Z RESTORE VERIFIED: production active, program 534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb, model inkling-4x192k-agent
