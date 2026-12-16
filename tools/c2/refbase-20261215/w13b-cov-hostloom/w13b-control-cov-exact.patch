@@ -1,0 +1,28 @@
+--- control.loom (deployed, ebe653e0...)
++++ casper-deployed.w13b-control-cov-exact.loom
+@@ -2468,18 +2468,20 @@
+   %capacity64 = scalar.divui %origin_length64, %stride : i64
+   %bounded_capacity = scalar.assume %capacity64 [range(%capacity64, 1, 2147483647)] : i64
+   %capacity = index.cast %bounded_capacity : i64 to index
+-  %records = buffer.view %bindings[%origin] : buffer -> view<[%length]x4xi64>
++  %records = buffer.view %bindings[%origin] : buffer -> view<[%length]x5xi64>
+   %rows = buffer.view %origins[%origin] : buffer -> view<[%capacity]x5xi64>
+   scf.for %i = [%c0 to %length step %c1] {
+-    %row64 = view.load %records[%i, 0] : view<[%length]x4xi64> -> i64
++    %row64 = view.load %records[%i, 0] : view<[%length]x5xi64> -> i64
+     %row_bound = scalar.assume %row64 [range(%row64, 0, 2147483646)] : i64
+     %row_value = index.cast %row_bound : i64 to index
+     %row = index.assume %row_value [lt(%row_value, %capacity)] : index
+-    %read = view.load %records[%i, 1] : view<[%length]x4xi64> -> i64
+-    %write = view.load %records[%i, 2] : view<[%length]x4xi64> -> i64
+-    %position = view.load %records[%i, 3] : view<[%length]x4xi64> -> i64
++    %read = view.load %records[%i, 1] : view<[%length]x5xi64> -> i64
++    %write = view.load %records[%i, 2] : view<[%length]x5xi64> -> i64
++    %position = view.load %records[%i, 3] : view<[%length]x5xi64> -> i64
++    %cov = view.load %records[%i, 4] : view<[%length]x5xi64> -> i64
+     view.store %read, %rows[%row, 0] : i64, view<[%capacity]x5xi64>
+     view.store %write, %rows[%row, 1] : i64, view<[%capacity]x5xi64>
++    view.store %cov, %rows[%row, 2] : i64, view<[%capacity]x5xi64>
+     view.store %position, %rows[%row, 3] : i64, view<[%capacity]x5xi64>
+   }
+   func.return

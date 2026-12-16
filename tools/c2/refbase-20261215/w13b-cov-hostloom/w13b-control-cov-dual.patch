@@ -1,0 +1,70 @@
+--- control.loom (deployed, ebe653e0...)
++++ casper-deployed.w13b-control-cov-dual.loom
+@@ -2468,19 +2468,54 @@
+   %capacity64 = scalar.divui %origin_length64, %stride : i64
+   %bounded_capacity = scalar.assume %capacity64 [range(%capacity64, 1, 2147483647)] : i64
+   %capacity = index.cast %bounded_capacity : i64 to index
+-  %records = buffer.view %bindings[%origin] : buffer -> view<[%length]x4xi64>
+-  %rows = buffer.view %origins[%origin] : buffer -> view<[%capacity]x5xi64>
+-  scf.for %i = [%c0 to %length step %c1] {
+-    %row64 = view.load %records[%i, 0] : view<[%length]x4xi64> -> i64
+-    %row_bound = scalar.assume %row64 [range(%row64, 0, 2147483646)] : i64
+-    %row_value = index.cast %row_bound : i64 to index
+-    %row = index.assume %row_value [lt(%row_value, %capacity)] : index
+-    %read = view.load %records[%i, 1] : view<[%length]x4xi64> -> i64
+-    %write = view.load %records[%i, 2] : view<[%length]x4xi64> -> i64
+-    %position = view.load %records[%i, 3] : view<[%length]x4xi64> -> i64
+-    view.store %read, %rows[%row, 0] : i64, view<[%capacity]x5xi64>
+-    view.store %write, %rows[%row, 1] : i64, view<[%capacity]x5xi64>
+-    view.store %position, %rows[%row, 3] : i64, view<[%capacity]x5xi64>
++  // W13-B: records[2] (`cov`, CONTRACT-RECORDS2.md §2) is a host-side value; the
++  // host publishes it in the bindings record at byte 32 once that record is 40 bytes
++  // wide (model.c:1149 `count++ * 32` -> `count++ * 40` plus the `record + 32`
++  // store; control.c:68 `4ull * state->row_count * sizeof(int64_t)` -> `5ull * ...`).
++  // Recover the record width instead of assuming it:
++  //   row_count == buffer.length(%origins) / 40   (the two lines above)
++  //   bytes_per_row == buffer.length(%bindings) / row_count  -> 32 or 40
++  // 40 -> publish cov; anything else -> publish exactly what is published today.
++  %w13b_bytes = buffer.length %bindings
++  %w13b_bytes64 = index.cast %w13b_bytes : offset to i64
++  %w13b_row_bytes = scalar.divui %w13b_bytes64, %capacity64 : i64
++  %w13b_cov_bytes = scalar.constant 40 : i64
++  // scalar.cmpi's type annotation is the operand type; the result is i1.
++  %w13b_has_cov = scalar.cmpi eq, %w13b_row_bytes, %w13b_cov_bytes : i64
++  scf.if %w13b_has_cov {
++    %w13b_records = buffer.view %bindings[%origin] : buffer -> view<[%length]x5xi64>
++    %w13b_rows = buffer.view %origins[%origin] : buffer -> view<[%capacity]x5xi64>
++    scf.for %w13b_i = [%c0 to %length step %c1] {
++      %w13b_row64 = view.load %w13b_records[%w13b_i, 0] : view<[%length]x5xi64> -> i64
++      %w13b_rowb = scalar.assume %w13b_row64 [range(%w13b_row64, 0, 2147483646)] : i64
++      %w13b_rowv = index.cast %w13b_rowb : i64 to index
++      %w13b_row = index.assume %w13b_rowv [lt(%w13b_rowv, %capacity)] : index
++      %w13b_read = view.load %w13b_records[%w13b_i, 1] : view<[%length]x5xi64> -> i64
++      %w13b_write = view.load %w13b_records[%w13b_i, 2] : view<[%length]x5xi64> -> i64
++      %w13b_pos = view.load %w13b_records[%w13b_i, 3] : view<[%length]x5xi64> -> i64
++      // records[2] := the fifth field of the bindings record, i.e. exactly the value
++      // the host published for this row (CONTRACT-RECORDS2.md §2, `cov := S`).
++      %w13b_cov = view.load %w13b_records[%w13b_i, 4] : view<[%length]x5xi64> -> i64
++      view.store %w13b_read, %w13b_rows[%w13b_row, 0] : i64, view<[%capacity]x5xi64>
++      view.store %w13b_write, %w13b_rows[%w13b_row, 1] : i64, view<[%capacity]x5xi64>
++      view.store %w13b_cov, %w13b_rows[%w13b_row, 2] : i64, view<[%capacity]x5xi64>
++      view.store %w13b_pos, %w13b_rows[%w13b_row, 3] : i64, view<[%capacity]x5xi64>
++    }
++  } else {
++    %records = buffer.view %bindings[%origin] : buffer -> view<[%length]x4xi64>
++    %rows = buffer.view %origins[%origin] : buffer -> view<[%capacity]x5xi64>
++    scf.for %i = [%c0 to %length step %c1] {
++      %row64 = view.load %records[%i, 0] : view<[%length]x4xi64> -> i64
++      %row_bound = scalar.assume %row64 [range(%row64, 0, 2147483646)] : i64
++      %row_value = index.cast %row_bound : i64 to index
++      %row = index.assume %row_value [lt(%row_value, %capacity)] : index
++      %read = view.load %records[%i, 1] : view<[%length]x4xi64> -> i64
++      %write = view.load %records[%i, 2] : view<[%length]x4xi64> -> i64
++      %position = view.load %records[%i, 3] : view<[%length]x4xi64> -> i64
++      view.store %read, %rows[%row, 0] : i64, view<[%capacity]x5xi64>
++      view.store %write, %rows[%row, 1] : i64, view<[%capacity]x5xi64>
++      view.store %position, %rows[%row, 3] : i64, view<[%capacity]x5xi64>
++    }
+   }
+   func.return
+ }
