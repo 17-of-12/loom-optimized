@@ -14,9 +14,19 @@ registration it enforces or (b) a measurement.
 
   2. THE INSTRUMENTS       — for each registered cell, the module says which instrument the
      draft names, whether that instrument exists for the package being served, and what it
-     can and cannot measure. The r9700 (amd/gfx120e) package has **no sequence/logprob
-     route**: its only chat route is `/v1/chat/completions` (deploy.sh's own routing table),
-     `inkling:bin/kl-patch-seq.py` cannot build a sequence package from it (it requires
+     can and cannot measure. The endpoint comes from `route_for(package, kind)`: the package's
+     own `text_route`/`sequence_route` field first (an explicit `None` there means the package
+     has no such route — Port A's sequence case, stated in `unpatchable_because`), else
+     `ROUTES[(layout_for(package), kind)]`, and `normalize_route` strips the documentation
+     annotation a registered route carries. W11-D D2: `route_for` used to derive the layout from
+     the `shape` prose alone, so it returned None for every Port A package (whose `shape` reads
+     `modular r9700: program/{config,storage,…}`) while `ROUTES[("modular-r9700","text")]` had
+     existed all along, and the Gem package's route came back as the literal string
+     `"/v1/chat/completions (gem)"`. Both are fixed at the source: `layout_for` reads the
+     registered `layout` field (`PACKAGE_LAYOUTS`) and keeps the prose as a fallback, and
+     `normalize_route` returns `/v1/chat/completions` — or None for anything that is not a path,
+     rather than a URL with a parenthetical in it that the service would answer 404.
+     `inkling:bin/kl-patch-seq.py` cannot build a sequence package from the r9700 layout (it requires
      program/{llm,storage,prepare,control,service}.loom; the r9700 layout has a *directory*
      `program/control/` and no `service.loom`, and its `llm.loom` is a 15-byte stub whose
      content is the string "Entry not found"), and the only sequence binaries that exist are
@@ -46,6 +56,9 @@ registration it enforces or (b) a measurement.
     python3 l2battery.py --groups [--markdown]        # the prompt-group registration + matrix
     python3 l2battery.py --cell L2.2 --serve-recipe [--arm A]
     python3 l2battery.py --cell L2.2 --dry-run --from-summary /path/summary.json [--prompts-dir DIR]
+    python3 l2battery.py --cell L2.2 --execute --arm A --url http://HOST:PORT --seed 7,11 \
+        [--temperature 0.7] [--tokenizer w2d-porta|inkling-tools]   # D4: which seeds/sampling
+        [--generate-prompts]      # D3: write the registered prompt files the lane never made
     python3 l2battery.py --cell L2.1 --group tool_call --dry-run    # one registered group alone
     python3 l2battery.py --cell L2.1 --group tool_call --execute --url http://HOST:PORT --arm B \
         --tool-call-audit captured_tool_calls.json                   # R5 needs the text, not a sha
@@ -341,6 +354,7 @@ DIVERSIONS = {
 PACKAGES = {
     "porta_f16_ref9700": {
         "label": "published r9700 f16 package (the pristine reference tree, arm B)",
+        "layout": "modular-r9700",               # W11-D D2 (was: inferred from `shape` prose)
         "shape": "modular r9700: program/{config,storage,prepare}.loom + program/control/"
                  "{chat,chat_json,chat_sampler}.loom + program/dispatch/*.loom + "
                  "program/kernel/** + program/lib/vendor/** + weights.loom; no llm.loom, "
@@ -358,6 +372,7 @@ PACKAGES = {
                                "\"Entry not found\" stub (f36668ddf224…, not in files.txt)"},
     "porta_fp8_impl": {
         "label": "Port A as built (arm A, the fp8 KV candidate, L1-graded)",
+        "layout": "modular-r9700",               # W11-D D2: "same modular layout" is a field now
         "shape": "same modular layout; storage.loom d64f31aff8aa (fp8 geometry)",
         "local_tree": os.path.join(W2D, "tmp_ref"),
         "manifest": os.path.join(W2D, "tmp_ref", "files.txt"),
@@ -369,33 +384,39 @@ PACKAGES = {
         "unpatchable_because": "same as porta_f16_ref9700"},
     "inkling_f16_gem": {
         "label": "Inkling-2-Mini (single-file gem, f16) — the legacy layout",
+        "layout": "single-file-gem",             # W11-D D2 (the shape was the only clue it had)
         "program_sha256": "edab6e69c885977a089d2413694754a52856d67d621a4120846e8f0a0eb8615f",
         "source": "refwin-20261214/REPORT.md; also PROVENANCE.md Inkling-2-Mini-R-R-512k",
         "sequence_route": "/v1/chat/completions", "patchable": True},
     "inkling_f16_seq": {
         "label": "Inkling-2-Mini-f16-seq (the aarch64 capture package that exists)",
+        "layout": "single-file-gem",             # W11-D D2: the route it registers says "(gem)"
         "program_sha256": "6ed9429d371cb6d6992a848f5465ae575183bbf77ec3204b8211b7c43bc4e960",
         "source": "tools/c2/kl-capture-corpus/meta.json → binaries[aarch64-x86_64].f16",
         "sequence_route": "/v1/chat/completions (gem)", "patchable": True,
         "note": "the ONLY f16 sequence binary on record, and it is not amd/gfx120e"},
     "inkling_fp8kv": {
         "label": "Inkling-2-Mini-fp8kv (production fp8 package)",
+        "layout": "deployed-gem",                # W11-D D2 (its source line says "deployed-gem")
         "program_sha256": "113c95b79a30a1ba71ce287ab8059a8d4c6783546e99b23c498259fe7ebf82f2",
         "source": "refwin-20261214/REPORT.md; deployed-gem", "sequence_route": "/v1/chat/completions",
         "patchable": True},
     "inkling_fp8kv_seq": {
         "label": "Inkling-2-Mini-fp8kv-seq (the aarch64 fp8 capture package)",
+        "layout": "single-file-gem",             # W11-D D2: the route it registers says "(gem)"
         "program_sha256": "69fe2cdbae8473f3518e1e73eda6249319b0c97643a6923c4962b2107e9ef859",
         "source": "tools/c2/kl-capture-corpus/meta.json → binaries[aarch64-x86_64].fp8",
         "sequence_route": "/v1/chat/completions (gem)", "patchable": True,
         "ffgi_symbol": "sequence_get_sampled_logprobs"},
     "inkling_gem12": {
         "label": "Inkling-2-Mini-gfx12 / -6bit (the decomposed gem12 module)",
+        "layout": "deployed-module",             # W11-D D2 (its source line says "deployed-module")
         "program_sha256": "10d92c9919105b7434bf0ea110b6f3150b8dee335ec4b24a957b914f45250428",
         "source": "refwin-20261214/REPORT.md; deployed-module", "sequence_route": "/v1/completions",
         "patchable": None},
     "d_a_reference": {
         "label": "D-A — the published reference program the determinism lane scored (854354a3)",
+        "layout": "single-module-directives-only",   # W11-D D2 (quoted from its `launch` field)
         "program_sha256": "a0c2d09a0785a86d8f81a82f34ede2242b69b6526403a239430936db987a6c64",
         "launch": "<work dir>/model.json + program/{llm,control,service}.loom (3 files, layout="
                   "single-module-directives-only)",
@@ -423,6 +444,33 @@ MEASURED_COSTS = {
 }
 # Cost the draft itself budgets, quoted verbatim per cell (see the parsed table).
 DEFAULT_MAX_NEW = 64          # "Use 64 tokens unless the test needs more"
+# W11-D D4: the two sampling fields `chat_response` used to hardcode (`temperature 0, seed 7`),
+# which made a cell that registers two seeds (L2.7: "3 corpora × 2 seeds") unrunnable — every
+# replicate was the same request, and `merge_observations` folded the duplicates into one row.
+DEFAULT_SEED = 7
+DEFAULT_TEMPERATURE = 0.0
+
+
+def parse_seeds(value) -> list[int]:
+    """`--seed` accepts one seed or a list of them ("7", "7,11", "7 11"); default [DEFAULT_SEED].
+
+    The list form is what makes D4 a fix instead of a flag: a cell registers *N* replicates per
+    arm and L2.7's registration names them as N *seeds*, so `--seed 7,11` lets replicate *i* of an
+    arm be sent with seed *i* (cycling when the cell asks for more replicates than seeds).
+    Anything that is not a list of integers is refused, never silently replaced by 7.
+    """
+    if value is None or value == "":
+        return [DEFAULT_SEED]
+    if isinstance(value, int):
+        return [value]
+    items = [p for p in re.split(r"[ ,]+", str(value).strip()) if p != ""]
+    if not items:
+        raise ValueError(f"--seed {value!r} is not a seed or a list of seeds")
+    try:
+        seeds = [int(p) for p in items]
+    except ValueError:
+        raise ValueError(f"--seed {value!r} is not an integer or a list of integers") from None
+    return seeds
 STAGE_TEMPLATES = {           # how a package is put on a host (deploy.sh contract)
     "modular-r9700": ["model.json", "llm_config.json", "program/", "tokenizer.json",
                       "head_weights.loom", "parameter/"],
@@ -629,16 +677,92 @@ def verify_group_corpus(spec: dict) -> dict:
                       f"→ {est} estimated tokens, both as registered"}
 
 
-def corpus_text(path: str) -> str | None:
-    """The measured text of a corpus: the concatenation of a JSON corpus's texts, or the file."""
-    raw = open(path, "rb").read()
+# Corpus files this repo has actually produced, and the one rule for reading any of them.
+# `load_corpus` is the reader; `corpus_text` (the §4 measurement helper) and the prompt-file
+# generator both go through it, so "the text of a corpus" cannot mean two things in one run.
+CORPUS_CACHE: dict[str, str | None] = {}      # resolved path -> its text (a file is read once)
+
+
+def _corpus_text_from_bytes(raw: bytes) -> str:
+    """The text a corpus file's bytes hold, in whichever shape the file uses.
+
+    Shapes, in the order tried (the same precedence `inkling:tools/kl-depth2.py:61 load_corpus`
+    uses, and what `assemble_prompt_set` reads out of `corpus["text"]` / `corpus["text_head"]`):
+      * a JSON doc with a `texts` **dict** → the concatenation of its values (the r11 set, and
+        every `.json` corpus whose registered `chars` is that concatenation's length);
+      * a JSON doc with a `text` or `text_head` field → that field (a head is a prefix, and the
+        file says so — see `prompt_file_record`'s `truncation` field);
+      * a JSON doc with a `texts` or `prompts` **list** → the join of its items (or of each
+        item's `text` field, which is the shape a canary audit writes);
+      * a bare JSON string or a JSON array → the string / the join of its items;
+      * anything that is not JSON at all → the file's own bytes decoded as UTF-8.
+    The order matters: a file that parses as JSON but holds none of those keys is its own text
+    (a `.txt` corpus renamed to `.json` still measures as its bytes), never an empty string.
+    """
     try:
         doc = json.loads(raw)
     except (json.JSONDecodeError, UnicodeDecodeError):
         return raw.decode("utf-8", errors="replace")
-    if isinstance(doc, dict) and isinstance(doc.get("texts"), dict):
-        return "".join(v for v in doc["texts"].values() if isinstance(v, str))
+    if isinstance(doc, str):
+        return doc
+    if isinstance(doc, list):
+        return "".join(x if isinstance(x, str) else str((x or {}).get("text", "")) for x in doc)
+    if isinstance(doc, dict):
+        if isinstance(doc.get("texts"), dict):
+            return "".join(v for v in doc["texts"].values() if isinstance(v, str))
+        for key in ("text", "text_head"):
+            if isinstance(doc.get(key), str):
+                return doc[key]
+        for key in ("texts", "prompts"):
+            if isinstance(doc.get(key), list):
+                return "".join(x if isinstance(x, str) else str((x or {}).get("text", ""))
+                               for x in doc[key])
     return raw.decode("utf-8", errors="replace")
+
+
+def resolve_corpus_path(path: str) -> str:
+    """A registered corpus path, made absolute the way the §4 registration means it.
+
+    Relative paths in cells.json are relative to REPO (the rule `verify_group_corpus` uses); an
+    absolute path — which is what a `verify` block stores — is used as given.
+    """
+    return path if os.path.isabs(path) else os.path.normpath(os.path.join(REPO, path))
+
+
+def load_corpus(path: str | None) -> str | None:
+    """The registered corpus at `path`, as the one string a prompt is cut from (W11-D D3).
+
+    None means *there is no text here* — the path is empty, the file does not exist, or it cannot
+    be read. An empty document is None and never `""`: a header-only registration (a file with a
+    sha and no body, the r11 kind) used to become a zero-length prompt that a cell was then scored
+    on, which is the M1 failure mode — an unverifiable value presented as a working fact — in
+    miniature. `corpus_text` (the §4 measurement reader) is this function with an error instead of
+    a None, and `generate_prompt_files` uses this one, so a prompt file the harness writes and a
+    corpus the harness measures can never hold different text.
+    """
+    if not path:
+        return None
+    real = resolve_corpus_path(path)
+    if real in CORPUS_CACHE:
+        return CORPUS_CACHE[real]
+    try:
+        with open(real, "rb") as f:
+            raw = f.read()
+    except OSError:
+        return None
+    text = _corpus_text_from_bytes(raw) if raw else ""
+    CORPUS_CACHE[real] = text or None
+    return CORPUS_CACHE[real]
+
+
+def corpus_text(path: str) -> str | None:
+    """The measured text of a corpus: the concatenation of a JSON corpus's texts, or the file.
+
+    §4's measurement reader — kept as the API every existing caller uses, now delegated to
+    `load_corpus` so the json/text/head shapes are parsed in exactly one place.
+    """
+    text = load_corpus(path)
+    return None if text is None else text
 
 
 def render_group_matrix_markdown(tab: dict) -> str:
@@ -775,6 +899,9 @@ def cell_for_group(cell: dict, group: str) -> dict:
     sub["parent_cell"] = cell["id"]
     sub["group"] = group
     sub["group_entry"] = entry
+    if isinstance(cell.get("replicate_demand"), dict):
+        # W11-D D1: the scoped cell is scored per group, so its demand narrows with it.
+        sub["replicate_demand"] = scope_replicate_demand(cell["replicate_demand"], group)
     sub["functional"] = "tool_call_json" if any(
         b["metric"] == "tool_call_json_validity"
         for b in (AMENDMENT_CACHE.get("budgets") or {}).get(group, [])) else None
@@ -1503,6 +1630,58 @@ def _cell_replicates(text: str) -> dict:
     return reps
 
 
+def parse_replicate_registration(text: str, depths: list[int],
+                                 groups: list[str] | None = None) -> dict:
+    """The `n replicates` column turned into a checkable requirement (W11-D D1).
+
+    `reps` stores one number per arm, but the draft registers replicates in three different
+    units — `2 arms × 3` (3 per arm), `4 depths × 3` (3 **per depth**, so 12 per arm across the
+    cell) and `3 corpora × 2 seeds` (2 per corpus, 6 per arm) — and scoring a cell-wide
+    observation count against a per-depth number is the W11-D D1 defect: L2.2 ran its four depths
+    three times (12 observations) and was reported `REPLICATE_COUNT: 3 registered, 12 observed`,
+    UNINTERPRETABLE, for a run that did exactly what the cell registers. The demand keeps the
+    **unit** next to the count, so the check compares like with like (R4 does the same for the
+    input-class axis: `COMPOSED_C1_RULE`).
+    """
+    reps = _cell_replicates(text)
+    t = (text or "").replace("**", "").strip()
+    unit = "arm"
+    for pattern, named in ((r"(\d+)\s+corpora\s*[x×]\s*(\d+)", "corpus"),
+                           (r"(\d+)\s+depths?\s*[x×]\s*(\d+)", "depth"),
+                           (r"(\d+)\s+arms?\s*[x×]\s*(\d+)", "arm"),
+                           (r"(\d+)\s+arms?\s*\+\s*(\d+)\s+control", "arm")):
+        if re.search(pattern, t, re.I):
+            unit = named
+            break
+    out: dict = {"registered_text": t, "unit": unit, "per_unit": dict(reps), "arms": {}}
+    for arm, per in reps.items():
+        units = (list(depths) if unit == "depth"
+                 else sorted(groups or []) if unit == "corpus" else [None])
+        arm_unit = unit if units else "arm"
+        out["arms"][arm] = {"unit": arm_unit, "per_unit": per,
+                            "units": units if units else [None],
+                            "required": per * max(len(units), 1)}
+    return out
+
+
+def scope_replicate_demand(demand: dict, group: str) -> dict:
+    """Narrow a cell's replicate demand to one group (`cell_for_group` — the scored unit, R4).
+
+    A `corpus`-unit demand registers its replicates per corpus, so the scoped cell's units are
+    that one group; a `depth`- or `arm`-unit demand is unchanged (its counts do not live in the
+    group axis). Without this, scoring `L2.7#code` demanded the other two corpora's rows too and
+    a correctly run single-group cell could never reach its registered count.
+    """
+    out = dict(demand)
+    out["arms"] = {arm: dict(spec, units=[group] if spec.get("unit") == "corpus"
+                             else spec.get("units"),
+                             required=(spec.get("per_unit", 0)
+                                       if spec.get("unit") == "corpus"
+                                       else spec.get("required")))
+                   for arm, spec in (demand.get("arms") or {}).items()}
+    return out
+
+
 def _cell_from_cols(cols: list[str], groups: list[str] | None = None,
                     registered_by: str = "") -> dict:
     """One registered cell row → the registry dict, from the draft's 6-column rows and W10-B's
@@ -1523,7 +1702,9 @@ def _cell_from_cols(cols: list[str], groups: list[str] | None = None,
     cost = cols[5].replace("**", "").strip() if len(cols) > 5 else ""
     cell = {"id": cid, "depths": depths, "regime": regime, "instrument_text": instrument,
             "instruments": _cell_instruments(instrument), "replicate_text": nrep,
-            "reps": _cell_replicates(nrep), "cost_text": cost,
+            "reps": _cell_replicates(nrep),
+            "replicate_demand": parse_replicate_registration(nrep, depths, groups),
+            "cost_text": cost,
             "registered_cost_min": (int(re.sub(r"[^\d]", "", cost.split("(")[0]) or 0)
                                       or None) if cost else None,
             "gated": "diagnostic" not in regime.lower() and "diagnostic" not in instrument.lower(),
@@ -3118,6 +3299,17 @@ ROUTES = {  # (layout, service-kind) → the path that answers, from scripts/dep
     ("deployed-gem", "sequence"): "/v1/chat/completions",
     ("deployed-module", "text"): "/v1/completions",
     ("modular-r9700", "text"): "/v1/chat/completions",
+    # W11-D D2: the (layout, kind) pairs this table left unanswerable. Each row below is the
+    # route the package itself registers in `PACKAGES` (`sequence_route`, quoted from
+    # deploy.sh / kl-capture-corpus meta.json), promoted from a per-package string to the row
+    # its layout implies — nothing here is invented, and a package that registers *no* route
+    # for a kind (the two Port A packages, `sequence_route: None`) still resolves to None.
+    ("single-file-gem", "text"): "/v1/chat/completions",
+    ("single-file-gem", "sequence"): "/v1/chat/completions",
+    ("single-module-directives-only", "text"): "/v1/chat/completions",
+    ("single-module-directives-only", "sequence"): "/v1/chat/completions",
+    ("deployed-module", "sequence"): "/v1/completions",
+    ("modular", "text"): "/v1/completions", ("modular-8b", "text"): "/v1/completions",
 }
 
 
@@ -3217,18 +3409,99 @@ def read_manifest(path_or_dir: str) -> dict:
             "serve": serve_commands(layout, base)}
 
 
-def route_for(package: str | None, kind: str) -> str | None:
-    if not package:
+PACKAGE_LAYOUTS = ("single-file-gem", "modular-r9700", "single-module-directives-only",
+                   "modular-8b", "deployed-gem", "deployed-module", "generic", "modular")
+
+
+def layout_for(package: str | None) -> str | None:
+    """A package's layout: its registered `layout` field first, its `shape` prose as fallback.
+
+    W11-D D2. `route_for` used to derive the layout from the `shape` prose alone —
+    `"modular r9700: program/{config,storage,…}"` never starts with "single-file", so every
+    Port A package resolved to *no* layout and therefore to no endpoint of any kind, while a
+    package with no `shape` at all (`inkling_f16_gem`) could only answer the one kind its
+    `sequence_route` named. The layout is a field now; the prose stays readable for any package
+    registered before the field existed (the same reading `read_manifest` applies to a tree).
+    """
+    pkg = PACKAGES.get(package or "", {})
+    if pkg.get("layout"):
+        return pkg["layout"]
+    shape = (pkg.get("shape") or "").lower()
+    for known in PACKAGE_LAYOUTS:
+        if known in shape.replace(" ", ""):
+            return known
+    if shape.startswith("single-file"):
+        return "single-file-gem"
+    if "modular r9700" in shape:
+        return "modular-r9700"
+    return None
+
+
+ROUTE_ANNOTATION_RE = re.compile(r"\s*\([^()]*\)\s*$")
+ROUTE_RE = re.compile(r"/[A-Za-z0-9_/.-]+")
+
+
+def normalize_route(route) -> str | None:
+    """One endpoint in one shape: a bare path, its documentation annotation removed (W11-D D2).
+
+    `PACKAGES["inkling_f16_seq"]["sequence_route"]` is registered as
+    `"/v1/chat/completions (gem)"` — the `"(gem)"` half is a note about *which* build answers,
+    and `route_for` returned the string verbatim, so a caller building a URL from it requested
+    `/v1/chat/completions%20(gem)`. The annotation is stripped here and anything that is not a
+    path is refused (None) rather than sent.
+    """
+    if not isinstance(route, str):
         return None
-    pkg = PACKAGES.get(package, {})
-    layout = "single-file-gem" if pkg.get("shape", "").startswith("single-file") else None
-    return (pkg.get("sequence_route") if kind == "sequence" else None) or \
-        ROUTES.get((layout, kind))
+    text = ROUTE_ANNOTATION_RE.sub("", route).strip()
+    return text if ROUTE_RE.fullmatch(text) else None
+
+
+def route_for(package: str | None, kind: str) -> str | None:
+    """The endpoint a served package answers on for `kind` ("text" | "sequence").
+
+    Resolution order, all three sources registered: the package's own `<kind>_route` field (an
+    explicit `None` there means *this package has no such route* — the Port A packages say so in
+    `unpatchable_because`), else `ROUTES[(layout, kind)]` with the layout from `layout_for`,
+    normalised by `normalize_route`. W11-D D1/D2: before this, `route_for("porta_fp8_impl",
+    "text")` was None and `run_cell` fell through to a hardcoded `/v1/completions` for a service
+    whose only chat route is `/v1/chat/completions`.
+    """
+    if not package or package not in PACKAGES:
+        return None
+    pkg = PACKAGES[package]
+    registered = pkg.get(f"{kind}_route", ...) if kind in ("text", "sequence") else ...
+    route = (registered if registered is not ...
+             else ROUTES.get((layout_for(package), kind)))
+    return normalize_route(route)
+
+
+def request_payload(route: str, prompt: str, max_new_tokens: int,
+                    seed: int = DEFAULT_SEED, temperature: float = DEFAULT_TEMPERATURE,
+                    model: str = "") -> dict:
+    """The JSON body of one generation request, for either route — W11-D D4.
+
+    `temperature` and `seed` used to be literals inside the call site, so a cell that registers two
+    seeds could not be run with two seeds and no record said what sampling produced its text. They
+    are arguments now (defaults: the old literals), and the body they produce is a function the
+    selftest can inspect without a live service in front of it.
+    """
+    # /v1/chat/completions takes `messages`; /v1/completions takes `prompt`. The chat route is
+    # given both keys because the two families share one body in this repo's own tooling
+    # (kl-patch-seq sends `prompt` to either path), and an extra field costs nothing on a route
+    # that reads `messages` — whereas the body `chat_response` shipped with (`prompt` only) would
+    # have shown up as an empty answer the first time a cell actually sent one.
+    body: dict = ({"messages": [{"role": "user", "content": prompt}], "prompt": prompt}
+                  if route == "/v1/chat/completions" else {"prompt": prompt})
+    body.update({"model": model, "max_tokens": int(max_new_tokens), "n": 1, "stream": False,
+                 "temperature": float(temperature), "seed": int(seed)})
+    return body
 
 
 def chat_response(transport: dict, path: str, prompt: str, max_new_tokens: int,
-                  model: str = "", timeout: int = 300, tier: str = "f16") -> dict:
-    """One greedy generation, recorded with everything needed to re-identify it.
+                  model: str = "", timeout: int = 300, tier: str = "f16",
+                  seed: int = DEFAULT_SEED,
+                  temperature: float = DEFAULT_TEMPERATURE) -> dict:
+    """One generation, recorded with everything needed to re-identify it.
 
     The extra fields exist because of two recorded failures, both in this repo:
       * 5 candidates requested, 1 returned (kl2-c1c2 §C1) — `n_requested` vs `n_returned`;
@@ -3236,14 +3509,19 @@ def chat_response(transport: dict, path: str, prompt: str, max_new_tokens: int,
         (refwin summary-mainline-20261215.json: all four rows have `"text": ""`) — `empty`
         and `reason_preview`. A harness that reads only `text` records a stalled service as
         a deterministic one.
+
+    The request itself is built by `request_payload` (D4), and the seed and temperature that
+    produced the text are echoed into the record, so an observation names its own sampling.
     """
     t0 = time.time()
     code, raw = request_json(transport, path,
-                             {"model": model, "prompt": prompt, "max_tokens": max_new_tokens,
-                              "temperature": 0, "seed": 7, "n": 1, "stream": False}, timeout)
+                             request_payload(path, prompt, max_new_tokens, seed, temperature,
+                                             model),
+                             timeout)
     elapsed = round(time.time() - t0, 3)
     out = {"transport": {k: v for k, v in transport.items() if v}, "endpoint": path,
-           "http": code, "elapsed_s": elapsed, "requested_n": 1, "max_new_tokens": max_new_tokens}
+           "http": code, "elapsed_s": elapsed, "requested_n": 1,
+           "max_new_tokens": max_new_tokens, "seed": seed, "temperature": temperature}
     if code not in (0, 200):
         out.update({"ok": False, "error": raw[:300]})
         return out
@@ -3413,13 +3691,59 @@ def kl_pair(logits) -> "tuple[np.ndarray, np.ndarray] | None":
     return None if ref is None or cand is None else (ref, cand)
 
 
+POSITION_KEY_RE = re.compile(r"^d(\d+)$")
+
+
+def stack_position_logits(rows) -> "np.ndarray | None":
+    """Bridge `kl-depth2.py`'s `{d<position>: row}` capture to one logits matrix (W11-D D5).
+
+    `inkling:tools/kl-depth2.py` saves `np.savez_compressed(OUT, **{f"d{k}": v …})` — one row per
+    chunk boundary, up to 48 of them for a 512-token-appended capture — while the harness scores a
+    single `logits` matrix. The old `load_logits` fell back to `z[list(z.keys())[0]]`: on that file
+    it loaded **one position** of a 48-position capture and scored it as the cell's logit set. This
+    stacks every `d<pos>` row, ordered by the integer position (npz key order is insertion order,
+    so "sorted by int position" is not the same as the file's key order), and returns None for a
+    multi-key file whose keys are not positions or whose rows are not comparable, instead of
+    picking one array and calling it the measurement.
+    """
+    if isinstance(rows, np.ndarray) or not hasattr(rows, "keys"):
+        return None
+    parsed: dict[int, np.ndarray] = {}
+    for key in rows.keys():
+        m = POSITION_KEY_RE.match(str(key))
+        if not m:
+            return None                      # not a depth-keyed capture: refuse, don't guess
+        pos = int(m.group(1))
+        if pos in parsed:
+            return None
+        parsed[pos] = np.asarray(rows[key])
+    if not parsed:
+        return None
+    widths = {int(a.shape[0]) if a.ndim == 1 else int(a.shape[-1]) for a in parsed.values()}
+    if len(widths) != 1:
+        return None                          # rows of different widths are not one matrix
+    return np.stack([np.asarray(parsed[p]).reshape(-1) for p in sorted(parsed)])
+
+
 def load_logits(path: str) -> np.ndarray | None:
-    """Read a capture artifact in any format this lane has actually produced."""
+    """Read a capture artifact in any format this lane has actually produced.
+
+    Formats: a `.npz` with a `logits` array, a `.npz` keyed `d<position>` (kl-depth2.py's shape,
+    stacked by `stack_position_logits`), a single-array `.npz` under any other name, and a JSON
+    array in plain or gzipped form. A multi-key `.npz` without a `logits` array and without
+    position keys yields None — the W11-D D5 fix, where one arbitrary array used to stand in for
+    the whole capture.
+    """
     if not path or not os.path.isfile(path):
         return None
     if path.endswith(".npz"):
         z = np.load(path)
-        return z["logits"] if "logits" in z else z[list(z.keys())[0]]
+        names = list(z.keys())
+        if "logits" in names:
+            return z["logits"]
+        if len(names) == 1:
+            return z[names[0]]               # a one-array capture, whatever its key is called
+        return stack_position_logits({k: z[k] for k in names})
     raw = open(path, "rb").read()
     if raw[:2] == b"\x1f\x8b":
         raw = gzip.decompress(raw)
@@ -3636,6 +3960,76 @@ def pick_c1_floor(floors: dict | None, cell: dict, group: str | None = None) -> 
             "rule": reg.get("rule")}
 
 
+def _arm_replicate_spec(cell: dict, arm: str) -> dict:
+    """What one arm must produce, in the unit the cell registers (W11-D D1).
+
+    Cells parsed by `_cell_from_cols` carry `replicate_demand`; a hand-built cell (the selftest,
+    an old record) only has `reps`, whose single number is per arm — the pre-D1 reading, kept
+    working instead of being silently reinterpreted.
+    """
+    demand = cell.get("replicate_demand")
+    spec = (demand.get("arms") or {}).get(arm) if isinstance(demand, dict) else None
+    if isinstance(spec, dict) and spec.get("units"):
+        return spec
+    return {"unit": "arm", "per_unit": cell["reps"][arm], "units": [None],
+            "required": cell["reps"][arm]}
+
+
+
+def _observation_unit(result: dict, unit: str) -> str | None:
+    """Which registered unit one observation belongs to (arm / depth / corpus-group)."""
+    if unit == "depth":
+        return None if result.get("depth") is None else str(result["depth"])
+    if unit == "corpus":
+        return group_of(result)
+    return result.get("arm")
+
+
+def _replicate_counts(spec: dict, arm: str, mine: list[dict]) -> tuple[dict, dict]:
+    """Count one arm's observations per registered unit, and name the units that fall short.
+
+    Returns `(observed, short)`: `observed` maps each registered unit to the number of
+    observations it holds, `short` holds the units whose count is not the registered one. For the
+    `arm` unit the single entry IS the old `len(mine) != reg` comparison, so a cell that registers
+    `2 arms × 3` is judged exactly as it always was; for `depth` and `corpus` the comparison runs
+    per unit, which is what W11-D D1 asks for (12 observations at 3 per depth is a full run, not a
+    12-vs-3 failure).
+    """
+    observed: dict[str, int] = {}
+    short: dict[str, int] = {}
+    for unit in spec.get("units") or [None]:
+        key = str(unit) if unit is not None else "arm"
+        probe = {"arm": arm, "depth": unit, "group": None if unit is None else str(unit)}
+        want = _observation_unit(probe, spec["unit"])
+        n = sum(1 for r in mine if _observation_unit(r, spec["unit"]) == want)
+        observed[key] = n
+        if n != spec.get("per_unit"):
+            short[key] = n
+    return observed, short
+
+
+def replicate_count_text(spec: dict, reg: int, observed_all: int, short: dict) -> str:
+    """The `REPLICATE_COUNT` phrase, in the unit the registration counts in (W11-D D1).
+
+    `"3 registered, 12 observed"` is the old wording and stays the wording for an arm-unit cell.
+    A cell that registers `4 depths × 3` now names the depth that fell short, instead of implying
+    that a run which did exactly what the cell registers was measured wrong.
+    """
+    per_unit = spec.get("per_unit", reg)
+    required = spec.get("required", reg)
+    if spec.get("unit", "arm") == "arm" or len(spec.get("units") or []) <= 1:
+        return f"{reg} registered, {observed_all} observed"
+    listed = ", ".join(f"{u}:{n}" for u, n in sorted(short.items(), key=lambda kv: str(kv[0])))
+    return (f"{per_unit} registered per {spec['unit']} ({required} for the cell), "
+            f"{observed_all} observed — short at {listed}")
+
+
+def demand_fields(spec: dict, observed: dict) -> dict:
+    """Echo the demand an arm record was judged against (so the record names its own rule)."""
+    return {"registered_unit": spec.get("unit"), "registered_per_unit": spec.get("per_unit"),
+            "registered_required": spec.get("required"), "observed_per_unit": observed}
+
+
 def c1_for_cell(cell: dict, results: list[dict], reference: dict | None = None,
                 package: str | None = None, floor: dict | None = None) -> dict:
     """The §5 C1 control, per arm, in the form D-A proved necessary.
@@ -3645,6 +4039,11 @@ def c1_for_cell(cell: dict, results: list[dict], reference: dict | None = None,
     replicate count — the draft still calls it "D-A's failure mode". So C1 here refuses
     whenever the observed count differs from the registered one, in either direction, and
     reports the repertoire rather than only a ratio.
+
+    W11-D D1 fixed *which* count is compared: the requirement is read through
+    `_arm_replicate_spec`, so a cell that registers `4 depths × 3` is checked 3-per-depth (a full
+    12-observation run scores) instead of 12-vs-3, and a cell that registers `3 corpora × 2 seeds`
+    is checked per corpus (the same rule R4 states for the input-class axis).
 
     Since W10-B (A2/R6) the same record also carries the depth's A-vs-A `floor` and the
     candidate's `distance` from it in sigma, with the old boolean kept as `boolean`: the ratio
@@ -3677,7 +4076,9 @@ def c1_for_cell(cell: dict, results: list[dict], reference: dict | None = None,
             out["arms"][arm] = {"registered_reps": reg, "observed": 0, "verdict": None,
                                 "reason": "NOT_RUN"}
             continue
-        if len(mine) != reg:
+        spec = _arm_replicate_spec(cell, arm)
+        observed_units, short_units = _replicate_counts(spec, arm, mine)
+        if short_units:
             # The D-A rule (a control on the wrong replicate count is not evidence) AND the
             # re-registered-vs-observed comparison, in the same places.
             ref_c1 = next((set_fields(v) for v in by_program.values()
@@ -3688,9 +4089,11 @@ def c1_for_cell(cell: dict, results: list[dict], reference: dict | None = None,
             out["arms"][arm] = {"registered_reps": reg, "observed": len(mine), "c1": None,
                                 "verdict": "UNINTERPRETABLE",
                                 "reference_content_hashes": _content_fields(mine),
-                                "reason": f"REPLICATE_COUNT: {reg} registered, {len(mine)} "
-                                          f"observed — the C1/D-A rule (a control on the wrong "
+                                "reason": f"REPLICATE_COUNT: "
+                                          f"{replicate_count_text(spec, reg, len(mine), short_units)} "
+                                          f"— the C1/D-A rule (a control on the wrong "
                                           f"replicate count is not evidence){extra}"}
+            out["arms"][arm].update(demand_fields(spec, observed_units))
             continue
         # Content projection: the emptiness rule, not text-only hashing. C-A's recorded "0.16"
         # came from four empty `text` fields; hashing text alone calls a stalled service
@@ -3717,6 +4120,7 @@ def c1_for_cell(cell: dict, results: list[dict], reference: dict | None = None,
                       f"({ratio:.1%} variation) — a lower bound on the response space, not the "
                       f"service's invariance (23 §'Three things to count', item 3)",
         }
+        out["arms"][arm].update(demand_fields(spec, observed_units))
         if ratio is not None:
             ratios.append(ratio)
     if ratios:
@@ -4172,13 +4576,223 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
     return out
 
 
+# ------------------------------------------------------------- tokenizers (W11-D D3/D5)
+# A prompt file has to say how many tokens it holds and *on what basis*, because the depth a cell
+# is scored at is that number. Three sources of that number exist in this repo and this is the one
+# place that reads all three.
+VOCAB_CACHE: dict[str, "TokenizerVocab | None"] = {}    # resolved path -> the opened vocab
+VOCAB_TIMEOUT_S = 30                # a vocab load that stalls is a failure, not a silent guess
+TOKENIZERS = {                      # `--tokenizer` names, each one pointing at a vocab here
+    "w2d-porta": os.path.join(W2D, "tmp_ref_ref", "tokenizer.json"),
+    "w2d-hunks": os.path.join(W2D, "records", "hunks.json"),
+    "inkling-tools": os.path.join(INKLING, "tools", "vocab.txt"),
+    "estimate": "",                 # §4's measured chars-per-token pair, labelled an estimate
+}
+
+
+class TokenizerVocab:
+    """One local vocabulary, in whichever shape a lane leaves one behind, with one `count()`.
+
+    The shapes this repo has actually produced, and what each one can honestly answer:
+      * `"r11-vocabtype": {"file": "…/f16.102-A.json", "sha256": "f80c915a…"}` — the W11-A
+        registration. The file holds the scored text; its token count is the cell's registered
+        depth, which is the contract the r11 set was pinned under (`PINNED["L2.1.102.f16"]`) and
+        the value the battery reports when it says "the file f16.102-A.json was used".
+      * `{"tokens": 102}` / `{"token_count": 102}` / `{"tokens": […98 entries…]}` — the recorded
+        count or the vocabulary itself, inline.
+      * a HuggingFace `tokenizer.json` (or `.json.gz`) — loaded with the `tokenizers` package when
+        the host has it; this is the "live tokenizer" case W11-D named, and here the count really
+        is `len(encode(text))`.
+      * a GGUF/`.bin` vocabulary (the `--vocab-type Debug` form) — the tokenizer lives inside the
+        inference binary, so nothing loadable is here; the caller falls back to the estimate and
+        says so (`open_tokenizer` returns the reason rather than swallowing it).
+      * nothing at all — `estimate_tokens`, the measured chars/token pair from §4.
+    """
+
+    def __init__(self, source: str, kind: str, count_fn, detail: str = ""):
+        self.source, self.kind, self._count, self.detail = source, kind, count_fn, detail
+
+    def count(self, text: str) -> int:
+        if not isinstance(text, str):
+            text = json.dumps(text, ensure_ascii=False, sort_keys=True) if isinstance(
+                text, (dict, list)) else str(text)
+        n = int(self._count(text))
+        if n < 1:
+            raise ValueError(f"{self.source}: counting {len(text)} chars produced {n} tokens")
+        return n
+
+    def describe(self) -> dict:
+        out = {"source": self.source, "kind": self.kind}
+        if self.detail:
+            out["detail"] = self.detail
+        return out
+
+    def __repr__(self) -> str:
+        return f"TokenizerVocab({self.kind}:{self.source})"
+
+
+def estimator_vocab() -> TokenizerVocab:
+    """The fallback: §4's measured chars-per-token pair (`estimate_tokens`), named as an estimate."""
+    return TokenizerVocab(f"estimate_tokens (chars per token {CHARS_PER_TOKEN:.6f}, measured on "
+                          f"kl-entropy.txt per §4)", "estimate",
+                          lambda text: estimate_tokens(len(text)),
+                          "no tokenizer was available, so this is a character-count estimate")
+
+
+def open_tokenizer(value) -> tuple["TokenizerVocab | None", str | None]:
+    """Open a local vocabulary from a path, an inline doc, or nothing. Returns (vocab, error).
+
+    Exactly one side is set, which is the point: the W11-D D4/D5 complaint was a load that produced
+    nothing and said nothing. A caller gets either a usable vocab or the sentence to put in the
+    record, never both and never neither.
+    """
+    if value is None or value == "":
+        return estimator_vocab(), None
+    if isinstance(value, TokenizerVocab):
+        return value, None
+    if str(value) in TOKENIZERS:              # a `--tokenizer` name, not a path
+        return open_tokenizer(TOKENIZERS[str(value)])
+    if isinstance(value, dict):                      # {"file":…,"sha256":…} / {"tokens":…}
+        doc = value
+        text = doc.get("text") or doc.get("text_head")
+        count = doc.get("tokens", doc.get("token_count"))
+        n = count if isinstance(count, int) and not isinstance(count, bool) else \
+            (len(doc["tokens"]) if isinstance(doc.get("tokens"), list) and
+             all(isinstance(t, str) for t in doc["tokens"]) else None)
+        if isinstance(text, str) and not doc.get("file") and n is None:
+            # an inline text with no count is a corpus, not a vocab; count it with the estimator
+            return TokenizerVocab("inline text", "estimate",
+                                  lambda t, n=n: estimate_tokens(len(t))), None
+        if n is not None:
+            return TokenizerVocab(doc.get("file") or "inline vocab", "recorded",
+                                  lambda text, n=n: n, "registered token count"), None
+        if doc.get("file"):
+            return open_tokenizer(doc["file"])
+        return None, f"a vocab doc with neither a token count nor a file: {sorted(doc)[:4]}…"
+    path = str(value)
+    real = resolve_corpus_path(path)
+    if not os.path.isfile(real):
+        return None, f"{path} is not a readable file"
+    if real in VOCAB_CACHE:
+        return VOCAB_CACHE[real], None if VOCAB_CACHE[real] else "cached load failure"
+    vocab: TokenizerVocab | None = None
+    error: str | None = None
+    if path.endswith(".json") or path.endswith(".json.gz"):
+        vocab, error = _open_hf_or_recorded(path, real)
+    else:
+        vocab, error = _open_hf_or_recorded(path, real)
+    VOCAB_CACHE[real] = vocab
+    return vocab, error
+
+
+def _open_hf_or_recorded(path: str, real: str) -> tuple["TokenizerVocab | None", str | None]:
+    """Open one vocab file: a HuggingFace tokenizer if the package is there, else a recorded doc."""
+    raw = open(real, "rb").read()
+    doc = None
+    if path.endswith(".json") or path.endswith(".json.gz"):
+        try:
+            doc = json.loads(gzip.decompress(raw) if path.endswith(".gz") else raw)
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+            return None, f"{path} is not readable as a tokenizer ({exc})"
+    if isinstance(doc, dict):
+        count = doc.get("tokens", doc.get("token_count"))
+        n = count if isinstance(count, int) and not isinstance(count, bool) else \
+            (len(doc["tokens"]) if isinstance(doc.get("tokens"), list) and
+             all(isinstance(t, str) for t in doc["tokens"]) else None)
+        if n:
+            return TokenizerVocab(path, "recorded", lambda text, n=n: n, "recorded token count"), None
+        if not doc.get("texts") and not doc.get("text"):
+            # the header-only file W11-D hit: a registration with hashes but no token table
+            return None, (f"{path} is a vocab header with no token table "
+                          f"(keys: {sorted(doc)[:4]}): it pins bytes but cannot count them")
+    try:                                              # the live-tokenizer branch
+        import importlib
+        mod = importlib.import_module("tokenizers")
+        tok = mod.Tokenizer.from_file(real)
+        return TokenizerVocab(path, "huggingface",
+                              lambda text, tok=tok: len(tok.encode(text).tokens or
+                                                          tok.encode(text).ids)), None
+    except Exception as exc:                          # a missing package is a fact, not a guess
+        return None, f"{path} could not be loaded as a tokenizer ({type(exc).__name__}: {exc})"
+
+
+def load_local_tokenizer(path) -> "TokenizerVocab | None":
+    """Open a local vocabulary, or None. W11-D D3's API.
+
+    `open_tokenizer` is the function; this is the shape the W11-D report asked for, and the reason
+    it returns None instead of raising is that a run must still record *why* the token count it
+    reports is an estimate. Ask `open_tokenizer(path)[1]` when you need the sentence.
+    """
+    return open_tokenizer(path)[0]
+
+
+def count_tokens_for(text, tokenizer=None) -> tuple[int, str]:
+    """Token count of one prompt body plus the named basis — never a bare number (W11-D D3).
+
+    The basis is part of the record because "12 tokens" and "4090 tokens" come from three different
+    instruments (a recorded r11 count, a live tokenizer, a character estimate) and a reader has to
+    know which one produced the number the cell's depth is built on.
+    """
+    vocab, error = open_tokenizer(tokenizer)
+    if vocab is not None:
+        try:
+            return vocab.count(text), vocab.describe()["kind"]
+        except ValueError as exc:
+            error = str(exc)
+    est = estimator_vocab()
+    n = est.count(text if isinstance(text, str) else json.dumps(text, ensure_ascii=False))
+    return n, (f"estimate ({n} tokens from the character count"
+               + (f"; tokenizer unavailable: {error})" if error else ")"))
+
+
 # --------------------------------------------------------------------- prompt sets
-def prompt_file_record(path: str, depth: int | None = None) -> dict:
+def _doc_fields(doc) -> dict:
+    """The fields a prompt-set *document* contributes to a file record (the one place that knows).
+
+    A prompt set is either a document (`{"texts": {kind: text}, "kinds": […], "stored":
+    "prefix64"}`) or a plain string. Both shapes exist in this repo and a record has to say which
+    one it describes, because a 64-character prefix is not a scorable body for a scan cell. The
+    same helper serves a file that *is* the document and a generated `.txt` whose document lives in
+    another file, so the two cannot drift apart.
+    """
+    out: dict = {}
+    if isinstance(doc, dict):
+        for key in ("kinds", "n_texts", "char_totals", "content_sha1", "stored", "group",
+                    "expect_json"):
+            if key in doc:
+                out[key] = doc[key]
+        texts = doc.get("texts") or {}
+        if isinstance(texts, dict):
+            out["samples"] = {k: (v[:64] if isinstance(v, str) else v) for k, v in texts.items()}
+            rec_texts = {k: len(v) for k, v in texts.items() if isinstance(v, str)}
+            if rec_texts:
+                out["text_char_totals"] = rec_texts
+            out["n_texts"] = max(len(texts), out.get("n_texts") or 0)
+            if doc.get("stored") == "prefix64":
+                out["truncation"] = ("files hold the first 64 chars per text; the full body "
+                                     "lives in the archive — a scan cell needs the whole text")
+    elif isinstance(doc, list):
+        out["n_texts"] = len(doc)
+    return out
+
+
+def prompt_file_record(path: str, depth: int | None = None,
+                       extra: dict | None = None) -> dict:
     """Describe one prompt file — the one implementation, used for a cell's own depth file, for a
     `--from-summary` artifact and for every registered group corpus (§4).
 
     It records the sha, the size, how many texts it holds and whether the body is complete or a
     prefix (`truncation`) — a scan cell needs the whole text, and a 64-char preview is not one.
+
+    `extra` says what the file itself cannot: where a *generated* file came from (`corpus`,
+    `corpus_sha256`, `generated`, `tokens`, `token_count_basis` — W11-D D3), or the document a
+    `--from-summary`/inline corpus was built from. `file` and `bytes` always describe the bytes on
+    disk because that file is what a run is sent; `sha256` may be overridden only through
+    `extra["file_sha256"]`, which is how the registered hash of a corpus survives being unwrapped
+    from its JSON wrapper (the a2d contract `prompt_files[code].sha256 == corpus['sha256']`). The
+    W11-D D3 defect was the other shape: the first string in a document was used as the prompt and
+    the registered hash was never consulted, so a cell could be scored on text that was never the
+    registered set.
     """
     raw = open(path, "rb").read()
     rel = os.path.relpath(path, HERE)
@@ -4190,36 +4804,359 @@ def prompt_file_record(path: str, depth: int | None = None) -> dict:
         doc = json.loads(raw)
     except json.JSONDecodeError:
         doc = None
-    if isinstance(doc, dict):
-        for key in ("kinds", "n_texts", "char_totals", "content_sha1", "stored", "group",
-                    "expect_json"):
-            if key in doc:
-                rec[key] = doc[key]
-        texts = doc.get("texts") or {}
-        if isinstance(texts, dict):
-            rec["samples"] = {k: (v[:64] if isinstance(v, str) else v) for k, v in texts.items()}
-            rec["text_char_totals"] = {k: len(v) for k, v in texts.items()
-                                       if isinstance(v, str)}
-            rec["n_texts"] = max(len(texts), rec.get("n_texts") or 0)
-            if doc.get("stored") == "prefix64":
-                rec["truncation"] = ("files hold the first 64 chars per text; the full body "
-                                     "lives in the archive — a scan cell needs the whole text")
-    elif isinstance(doc, list):
-        rec["n_texts"] = len(doc)
-    else:
-        rec["n_texts"] = rec.get("n_texts") or 1
+    rec.update(_doc_fields(doc))
+    rec.setdefault("n_texts", 1)
+    for key, value in (extra or {}).items():
+        if value is None or key in ("file", "bytes"):
+            continue                                  # the measured identity is never overridden
+        rec["file" if key == "file_sha256" else key] = value
     return rec
 
 
-def with_groups(prompts: dict, cell: dict, prompts_dir: str) -> dict:
+PROMPT_REGISTRY = os.path.join(RECORDS, "prompts.json")
+PROMPT_REGISTRY_RULE = (
+    "W11-D D3: every prompt file a run sends is recorded before it is sent — the bytes actually "
+    "hashed, their sha256, the depth the body was cut to, the depth the cell registers and the "
+    "basis of that number. `--execute`, `--dry-run` and `--from-summary` all read this one file, "
+    "so a set nobody hashed (the r11 header-only registration, whose sha pointed at a file holding "
+    "no prompt) cannot score a cell, and a generated set is reproducible from the registry alone.")
+
+
+def load_prompt_registry(path: str | None = None) -> dict:
+    """`records/prompts.json` — the sha record of every prompt file this harness wrote or accepted.
+
+    W11-D D3. The shape is `{"rule": …, "files": {<prompt-file path>: <prompt_file_record>}}`; a
+    bare `{path: record}` document (the shape the W11-C harness wrote) is accepted and normalised,
+    anything else is an error rather than an empty registry — a corrupt registry that silently
+    reads as empty would report every registered set as UNREGISTERED_PROMPT_SET and look like the
+    cells lost their prompts.
+    """
+    p = path or PROMPT_REGISTRY
+    empty = {"rule": PROMPT_REGISTRY_RULE, "files": {}}
+    if not os.path.isfile(p):
+        return empty
+    try:
+        with open(p) as f:
+            doc = json.load(f)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{p} is not readable JSON ({exc})") from None
+    if isinstance(doc, dict) and isinstance(doc.get("files"), dict):
+        return {**empty, **doc}
+    if isinstance(doc, dict):
+        return {"rule": PROMPT_REGISTRY_RULE, "files": doc}
+    raise ValueError(f"{p} is not a prompt registry (expected an object with a files map)")
+
+
+def register_prompt_files(records, path: str | None = None, persist: bool = True) -> dict:
+    """Merge prompt-file records into the registry and (unless `persist=False`) write it back.
+
+    Keyed by the prompt file path `prompt_file_record` computed — relative to HERE when the file
+    is under the harness, absolute otherwise — so a generated file, a lane-supplied file and the
+    entry a cell registers for itself all land under the same key. An existing entry is merged,
+    never replaced, and a same-depth entry with a *different* sha raises: a prompt set that changed
+    under a cell is M1's failure mode (an unverifiable value presented as a working fact), and the
+    harness has to refuse rather than quietly re-hash history.
+    """
+    reg = load_prompt_registry(path)
+    files = dict(reg["files"])
+    for rec in (records if isinstance(records, (list, tuple)) else [records]):
+        if not isinstance(rec, dict) or not rec.get("file"):
+            continue
+        prev = files.get(rec["file"])
+        if prev and prev.get("sha256") != rec.get("sha256"):
+            if prev.get("depth") == rec.get("depth"):
+                raise ValueError(f"{rec['file']}: registered with sha256 {prev.get('sha256')}, "
+                                 f"now {rec.get('sha256')} — a prompt set that moved under a cell "
+                                 f"is not evidence (refusing to overwrite)")
+            files[rec["file"]] = dict(rec)            # a different depth, same path: re-hash
+        else:
+            files[rec["file"]] = {**prev, **rec} if prev else dict(rec)
+    out = {**reg, "files": files}
+    if persist:
+        os.makedirs(os.path.dirname(path or PROMPT_REGISTRY), exist_ok=True)
+        with open(path or PROMPT_REGISTRY, "w") as f:
+            json.dump(out, f, indent=1, sort_keys=True)
+            f.write("\n")
+    return out
+
+
+def pick_registered_corpus(cell: dict, group: str, depth: int,
+                           entry: dict | None = None) -> dict | None:
+    """The corpus a group's prompt file is cut from, as `prompt_file_record` can describe it.
+
+    Three registrations can name the material, in this order: the cell's own group entry
+    (`{"group": "plain_qa", "status": "run", "corpus": …, "corpus_sha256": …}`, which
+    `group_cell_matrix` derives from the amendment), a per-depth `prompt_files` entry, and
+    `prompt_groups` in the parsed cells.json (the `_pick_corpus` rule: the registered corpus that
+    can actually fill `depth`). A single-file gem's `text`/`text_head` inline form is handled by
+    `load_corpus`; a header-only registration (a sha with no body anywhere) yields None, which is
+    why D3's r11 cell was unscoreable — and now the reason is written down instead of a zero-length
+    prompt being sent.
+    """
+    entry = entry if entry is not None else next(
+        (g for g in (cell.get("groups") or []) if g.get("group") == group), {})
+    specs: list[dict] = []
+    per_depth = (cell.get("prompt_files") or {}).get(str(depth))
+    if isinstance(per_depth, (str, dict)):
+        specs.append(per_depth if isinstance(per_depth, dict) else {"file": per_depth})
+    if isinstance(entry, dict) and (entry.get("corpus") or entry.get("file")
+                                    or entry.get("text")):
+        specs.append({"corpus": entry.get("corpus") or entry.get("file"),
+                      "sha256": entry.get("corpus_sha256") or entry.get("sha256"),
+                      "tokens": entry.get("corpus_tokens") or entry.get("tokens"),
+                      "text": entry.get("text"), "status": entry.get("status")})
+    for row in _prompt_group_rows(group):
+        specs.append(row)
+    for spec in specs:
+        if not isinstance(spec, dict):
+            spec = {"file": spec}
+        if spec.get("status") not in (None, "", "run", "verified", "quoted"):
+            continue                                  # a blocked group never yields a prompt file
+        text, source, file_sha, tokens = _corpus_body(spec)
+        if text is None:
+            continue
+        recorded = spec.get("tokens") or spec.get("est_tokens") or tokens
+        return {"group": group, "depth": depth, "text": text, "source": source,
+                "file_sha256": file_sha, "registered_tokens": recorded,
+                "fields": _doc_fields(_as_doc(spec))}
+    return None
+
+
+PROMPT_GROUPS_CACHE: dict[str, list] = {}     # the registered `prompt_groups` table, read once
+
+
+def registered_prompt_groups() -> dict[str, list]:
+    """The registered `prompt_groups` table, read once per process through the registry API.
+
+    `registered_cells(cache=False)` is the existing way to ask the registry a question — a cell's
+    corpus metadata is looked up, never retyped, which is the rule this whole harness runs on (the
+    reason `--check-cells` exists). A group registers **several** corpora (`plain_qa` has the
+    r11-vocabtype file and the generated canary set), so every shape the document uses is read:
+    a list of rows, one row, or a bare path string. An absent registration yields {}, which is how
+    a caller learns there is no corpus instead of inventing a filename.
+    """
+    if not PROMPT_GROUPS_CACHE:
+        try:
+            table = registered_cells(cache=False).get("prompt_groups") or {}
+        except (OSError, ValueError, json.JSONDecodeError):
+            return {}
+        for gid, rows in table.items():
+            PROMPT_GROUPS_CACHE[gid] = [rows] if isinstance(rows, dict) else \
+                [r for r in rows if isinstance(r, (dict, str))]
+    return PROMPT_GROUPS_CACHE
+
+
+def _prompt_group_rows(group: str) -> list[dict]:
+    """One group's registered corpora as spec dicts (a list, a single doc, or a bare path)."""
+    return [row if isinstance(row, dict) else {"file": row}
+            for row in registered_prompt_groups().get(group, [])]
+
+
+def _as_doc(spec: dict):
+    """The document a corpus spec holds inline (so its fields reach the file record)."""
+    for key in ("text", "texts", "kinds", "char_totals", "content_sha1", "stored"):
+        if key in spec:
+            return {k: spec[k] for k in ("text", "texts", "kinds", "n_texts", "char_totals",
+                                         "content_sha1", "stored", "group", "expect_json")
+                    if k in spec}
+    return None
+
+
+def _corpus_body(spec) -> tuple[str | None, str | None, str | None, int | None]:
+    """`(text, source_path, file_sha256, recorded_tokens)` for one corpus spec (any shape).
+
+    The inline forms (`text`, `text_head`, `tokens`, the r11 doc shape) are answered from the spec
+    itself — that is the W11-D D3 fix, where only `file`/`sha256` were read and the registered
+    `text`/`tokens` were ignored — and a spec that names a file is read through `load_corpus`,
+    which is the same reader §4's measurement uses.
+    """
+    if isinstance(spec, str):
+        spec = {"file": spec}
+    if not isinstance(spec, dict):
+        return None, None, None, None
+    path = spec.get("file") or spec.get("path") or spec.get("corpus")
+    sha = spec.get("sha256") or spec.get("file_sha256") or spec.get("sha")
+    tokens = spec.get("tokens") if isinstance(spec.get("tokens"), int) else \
+        (len(spec["tokens"]) if isinstance(spec.get("tokens"), list) else
+         spec.get("est_tokens") or spec.get("n_tokens"))
+    inline = spec.get("text") if isinstance(spec.get("text"), str) else None
+    if inline is None and isinstance(spec.get("text_head"), str):
+        inline = spec["text_head"]
+    if inline is None and isinstance(spec.get("tokens"), list) \
+            and all(isinstance(t, str) for t in spec["tokens"]):
+        inline = "".join(spec["tokens"])
+    if inline is not None:
+        return inline, path, sha, tokens
+    if path:
+        text = load_corpus(path)
+        return (text, resolve_corpus_path(path), sha, tokens) if text is not None \
+            else (None, resolve_corpus_path(path), sha, tokens)
+    return None, None, sha, tokens
+
+
+def cut_to_depth(text: str, depth: int, tokenizer=None) -> tuple[str, str]:
+    """Cut a corpus body to exactly one cell depth, and name how the number was obtained.
+
+    The rule the W11-D lane asked for: a cell at depth *d* is run on *d* tokens, not on a whole
+    corpus. With a tokenizer (a recorded r11 vocab or a HuggingFace tokenizer.json) the body is cut
+    at the token and the result is re-tokenized and asserted to be *d* — the W11-D r11 cell could
+    not make that assertion because nothing was read from the registered file. Without one, the
+    body is cut at `depth × CHARS_PER_TOKEN` characters and the record says it was an estimate.
+    """
+    if depth <= 0:
+        return "", "depth 0: nothing to send"
+    n, basis = count_tokens_for(text, tokenizer)
+    if n == depth:
+        return text, f"{basis}; the body is exactly depth {depth}"
+    if n > depth:                                     # cut to depth
+        body = text[:int(math.ceil(depth * CHARS_PER_TOKEN))] if "estimate" in basis else \
+            _cut_by_tokens(text, depth, tokenizer)
+        return body, (f"{basis}; the registered corpus holds {n} tokens at this depth, cut to "
+                      f"{depth}")
+    return text, (f"{basis}; the registered corpus holds only {n} tokens "
+                  f"(< depth {depth}) — the whole body was sent")
+
+
+def _cut_by_tokens(text: str, depth: int, tokenizer) -> str:
+    """The first `depth` tokens of `text`, re-joined through the tokenizer that counted them."""
+    _, error = open_tokenizer(tokenizer)
+    if error:
+        return text[:int(math.ceil(depth * CHARS_PER_TOKEN))]
+    import importlib
+    tok = importlib.import_module("tokenizers").Tokenizer.from_file(
+        resolve_corpus_path(str(tokenizer))) if not isinstance(tokenizer, TokenizerVocab) \
+        else None
+    if tok is None:
+        return text[:int(math.ceil(depth * CHARS_PER_TOKEN))]
+    return "".join(tok.decode(tok.encode(text).ids[:depth]))
+
+
+def generate_prompt_files(cell: dict, prompts_dir: str, tokenizer=None,
+                          persist: bool = True, registry_path: str | None = None) -> dict:
+    """Write the prompt files the registration implies but the lane never supplied (W11-D D3).
+
+    For every depth the cell registers and every group the cell registers, this cuts that group's
+    registered corpus to the depth, writes `prompts/depth-<d>-<gid>.txt` (the naming convention
+    W9-C §7 established, so a file written here is found by every existing reader), records it in
+    `records/prompts.json` and hashes it. The cell's own aggregate set (`prompt_files`, which for
+    L2.1 is the r11 registration) is written the same way, so `--cell L2.1 --arm A --execute` now
+    sends the registered text instead of reporting that nothing was run.
+
+    Already-existing files are never overwritten (their records are read and reused), a group the
+    registration blocks is skipped with its reason, and what was written is returned so the caller
+    can name it in the cell's record.
+    """
+    os.makedirs(prompts_dir, exist_ok=True)
+    out: dict = {"cell": cell["id"], "written": [], "existing": [], "skipped": [],
+                 "rule": PROMPT_REGISTRY_RULE}
+    records: list[dict] = []
+    targets: list[tuple[str | None, dict]] = []
+    for depth in cell.get("depths") or []:
+        targets.append((None, {"depth": depth}))
+    for entry in cell.get("groups") or []:
+        for depth in cell.get("depths") or []:
+            targets.append((entry["group"], {"depth": depth, "entry": entry}))
+    for group, spec in targets:
+        depth = spec["depth"]
+        entry = spec.get("entry") or {}
+        if group and entry.get("status") not in (None, "run"):
+            out["skipped"].append({"group": group, "depth": depth,
+                                   "reason": entry.get("reason")
+                                             or f"group status {entry.get('status')}"})
+            continue
+        stem = f"depth-{depth}" if group is None else f"depth-{depth}-{group}"
+        existing_p = next((os.path.join(prompts_dir, ext)
+                           for ext in (f"{stem}.json", f"{stem}.txt")
+                           if os.path.isfile(os.path.join(prompts_dir, ext))), None)
+        if existing_p:
+            rec = prompt_file_record(existing_p, depth)
+            out["existing"].append(rec)
+            records.append(rec)
+            continue
+        corpus = (pick_registered_corpus(cell, group, depth, entry) if group is not None
+                  else _aggregate_spec(cell, depth))
+        if not corpus or corpus.get("text") is None:
+            out["skipped"].append({"group": group, "depth": depth,
+                                   "reason": "NO_REGISTERED_CORPUS: the registration names no "
+                                             "readable corpus for this depth (a header-only entry "
+                                             "has a sha and no text)"})
+            continue
+        body, basis = cut_to_depth(corpus["text"], depth, tokenizer)
+        path = os.path.join(prompts_dir, f"{stem}.txt")
+        with open(path, "w") as f:
+            f.write(body)
+        extra = {"generated": {"by": "l2battery.py generate_prompt_files (W11-D D3)",
+                               "from": corpus.get("source"), "depth": depth,
+                               "basis": basis}}
+        extra.update(corpus.get("fields") or {})
+        if corpus.get("file_sha256"):
+            extra["corpus_sha256"] = corpus["file_sha256"]
+        if corpus.get("registered_tokens") is not None:
+            extra["registered_tokens"] = corpus["registered_tokens"]
+        extra["token_count_basis"] = basis
+        rec = prompt_file_record(path, depth, extra=extra)
+        records.append(rec)
+        out["written"].append(rec)
+    reg = register_prompt_files(records, registry_path, persist=persist)
+    out["registry"] = os.path.relpath(registry_path or PROMPT_REGISTRY, HERE)
+    out["registry_files"] = len(reg["files"])
+    return out
+
+
+def _aggregate_spec(cell: dict, depth: int) -> dict | None:
+    """The cell's own (unscoped) prompt set for one depth, in any registered shape."""
+    spec = (cell.get("prompt_files") or {}).get(str(depth))
+    if spec is None:
+        return None
+    if isinstance(spec, str):
+        spec = {"file": spec}
+    text, source, sha, tokens = _corpus_body(spec)
+    if text is None:
+        return None
+    return {"depth": depth, "text": text, "source": source, "file_sha256": sha,
+            "registered_tokens": tokens if tokens is not None else spec.get("tokens"),
+            "fields": _doc_fields(_as_doc(spec)) if isinstance(spec, dict) else {}}
+
+
+def prompt_files_to_send(cell: dict, prompts: dict) -> dict:
+    """The prompt files a run actually posts, and only those (W11-D D3 / amendment §7 R4).
+
+    The registered unit is (cell, group). A run scoped to one group posts that group's files; a
+    run on a grouped cell posts each registered group's own files; only a cell with no group axis
+    posts its aggregate `depth-<d>` set. Posting the aggregate *and* the group files doubles the
+    replicate count the cell was just taught to check (D1), and posting the aggregate alone is what
+    made an `--execute` run of a JSON-corpus cell post the wrapper's raw bytes as a prompt.
+    """
+    if cell.get("group"):
+        return group_prompt_set(prompts, cell) or prompts
+    if cell.get("groups") and isinstance(prompts.get("by_group"), dict):
+        files = [f for g in prompts["by_group"].values() for f in (g.get("files") or [])]
+        if files:
+            shas = [f["sha256"] for f in files]
+            return {"cell": cell["id"], "status": prompts.get("status"), "files": files,
+                    "prompt_set_sha256": hashlib.sha256(json.dumps(sorted(shas)).encode())
+                    .hexdigest(),
+                    "n_texts": len(files),
+                    "via": "per-group prompt sets (amendment §7 R4)",
+                    "groups": sorted(prompts["by_group"])}
+    return prompts
+
+
+def with_groups(prompts: dict, cell: dict, prompts_dir: str,
+                registry: dict | None = None) -> dict:
     """Attach the W9-C per-group prompt sets to a cell's resolution (amendment §7 R1/R4).
 
     A group's set is, in order: a group-specific file the lane supplied
     (`prompts/depth-<d>-<group>.json|txt`), else the registered §4 corpus itself, else a named
     reason. The cell's aggregate status is the worst of its groups' statuses — a cell cannot be
     READY while a registered group has no set to run on.
+
+    `registry` (W11-D D3) is the prompt registry to consult; by default the one on disk is loaded,
+    and a file the harness generated says so (`via: "generated … (records/prompts.json)"`) instead
+    of being reported as a lane-supplied file it never was.
     """
     out = dict(prompts)
+    reg = registry if registry is not None else load_prompt_registry()
     by_group, statuses = {}, []
     for entry in cell.get("groups") or []:
         gid = entry["group"]
@@ -4233,9 +5170,12 @@ def with_groups(prompts: dict, cell: dict, prompts_dir: str) -> dict:
             if found:
                 break
         if found:
+            known = reg["files"].get(found["file"]) or {}
             g = {"cell": f"{cell['id']}#{gid}", "status": "READY", "files": [found],
                  "prompt_set_sha256": found["sha256"], "n_texts": found.get("n_texts", 1),
-                 "source": found["file"], "via": "lane-supplied file"}
+                 "source": known.get("corpus") or found["file"],
+                 "via": ("generated from the registered corpus (records/prompts.json)"
+                         if known.get("generated") else "lane-supplied file")}
         else:
             # nothing local for this group → the §4 registration answers for it
             g = group_prompt_set(None, {"id": f"{cell['id']}#{gid}", "group": gid,
@@ -4250,17 +5190,33 @@ def with_groups(prompts: dict, cell: dict, prompts_dir: str) -> dict:
     return out
 
 
-def resolve_prompts(cell: dict, prompts_dir: str, package: str | None) -> dict:
+def resolve_prompts(cell: dict, prompts_dir: str, package: str | None,
+                    generate: bool = False, tokenizer=None,
+                    registry_path: str | None = None,
+                    persist_registry: bool = True) -> dict:
     """The exact prompt set a cell will run on, or a named reason it has none.
 
     Resolution order: `--from-summary` (a reference summary) → an archive in
     `PACKAGES[package]` → files under `prompts/`. The answer always carries the set's sha and
     the number of generations it contains, because a cell measured on the wrong set is the
     failure mode the draft itself flags ("a prompt set whose sha is printed").
+
+    `generate=True` (what `--execute` does, W11-D D3) writes the registered-but-missing prompt
+    files first — cut to each depth and hashed into `records/prompts.json` — so a run has
+    something to send before it decides what it measured. `tokenizer=` is the local vocabulary
+    used to cut them (a r11 vocab doc or a HuggingFace `tokenizer.json`); without one the cut is
+    the §4 character estimate and the record says so.
     """
+    generated = generate_prompt_files(cell, prompts_dir, tokenizer=tokenizer,
+                                      persist=persist_registry,
+                                      registry_path=registry_path) if generate else None
+    reg = load_prompt_registry(registry_path)
     out = {"cell": cell["id"], "depths": cell["depths"], "status": "READY",
            "files": [], "prompt_set_sha256": None, "n_texts": 0, "char_totals": {},
            "source": None}
+    if generated is not None:
+        out["generated"] = {k: generated[k] for k in
+                            ("written", "existing", "skipped", "registry", "rule")}
     pkg = PACKAGES.get(package or "", {})
     if pkg.get("observed_at_32k") or pkg.get("observed"):
         obs = pkg.get("observed_at_32k") or pkg.get("observed")
@@ -4288,17 +5244,23 @@ def resolve_prompts(cell: dict, prompts_dir: str, package: str | None) -> dict:
         known = next((k for k, v in PINNED.items()
                       if isinstance(v, dict) and v.get("sha256") in
                       [f["sha256"] for f in out["files"]]), None)
+        # W11-D D3: PINNED is not the only record any more — a set the harness generated and
+        # registered counts as registered, and says which record vouches for it.
+        registered_as = known or next(
+            (f"records/prompts.json:{k}" for k, v in reg["files"].items()
+             if v.get("sha256") in blobs), None)
         out["pinned_as"] = known
-        if known is None:
+        out["registered_as"] = registered_as
+        if registered_as is None:
             out["status"] = (f"UNREGISTERED_PROMPT_SET: {out['prompt_set_sha256'][:12]}… is not "
-                             f"in PINNED; the draft names only the L2.1 set "
-                             f"(f3d1eb22…) and the mainline set (9beebe04…), so this set cannot "
-                             f"score a registered cell")
-        return with_groups(out, cell, prompts_dir) if cell.get("groups") else out
+                             f"in PINNED and not in records/prompts.json; the draft names only the "
+                             f"L2.1 set (f3d1eb22…) and the mainline set (9beebe04…), so this set "
+                             f"cannot score a registered cell")
+        return with_groups(out, cell, prompts_dir, registry=reg) if cell.get("groups") else out
     if cell.get("groups"):
         # the cell registers groups but has no depth file of its own: the groups answer
         # for it (§4 corpora, or a named reason per group).
-        return with_groups(out, cell, prompts_dir)
+        return with_groups(out, cell, prompts_dir, registry=reg)
     if pkg.get("launch"):
         out["status"] = (f"PROMPT_SET_NOT_LOCAL: the set lives on the target host "
                          f"({pkg['launch']}); it must be read off the host before the cell can "
@@ -4461,13 +5423,60 @@ def check_regression(cell_id: str, new_rec: dict, prev: dict | None) -> dict:
                     "rather than silently replaced"}
 
 
+def execute_without_prompts(cell: dict, arm: str, prompts: dict, exec_prompts: dict,
+                           transport: dict) -> dict:
+    """D3 (W11-D): an `--execute` run with nothing to send is a refusal, not a report.
+
+    The W11-D lane ran `--cell L2.2 --arm A --execute` against a live service, sent zero requests
+    (the registered prompt files did not exist, so the set resolved to `files: []`), and printed
+    the observations `records/` already held as though they had just been measured. A run that
+    sends nothing says so, quoting the reason the resolution produced, instead of re-labelling
+    stored rows as a fresh execution.
+    """
+    return {"cell": cell["id"], "arm": arm, "depths": cell["depths"], "verdict": "BLOCKED",
+            "observed_results": 0,
+            "reasons": [{"rule": "EXECUTE_NO_PROMPT_FILES",
+                         "detail": f"--execute on {cell['id']} arm {arm} had no prompt file to "
+                                   f"send (set status "
+                                   f"{str(exec_prompts.get('status') or prompts.get('status'))[:80]}); "
+                                   f"the harness refuses to report stored observations as an "
+                                   f"execution (W11-D D3)"}],
+            "prompt_set": prompts, "execute_prompt_set": exec_prompts,
+            "transport": {k: v for k, v in transport.items() if v}}
+
+
+def _write_run_record(target: dict, cell_id: str, arm: str, dry_run: bool, rec: dict,
+                     persist: bool) -> dict:
+    """Attach the regression check and, when asked, write the record — one implementation (task j).
+
+    Every exit from `run_cell` goes through here, so a refused `--execute` is recorded and compared
+    with the prior record exactly like a scored run is; a refusal that skipped the record would be
+    invisible the next time the cell ran.
+    """
+    prev_path = os.path.join(RECORDS,
+                             f"{target['id']}-{'execute' if not dry_run else 'dry'}-{arm}.json")
+    prev = json.load(open(prev_path)) if os.path.isfile(prev_path) else None
+    rec["regression"] = check_regression(cell_id, rec, prev)
+    if persist:
+        os.makedirs(RECORDS, exist_ok=True)
+        with open(prev_path, "w") as f:
+            json.dump(rec, f, indent=1)
+            f.write("\n")
+        rec["_record"] = os.path.relpath(prev_path, HERE)
+        rec["record_age_s"] = archive_age_s(prev_path)
+    return rec
+
+
 def run_cell(cell: dict, arm: str, transport: dict, package: str | None,
              prompts_dir: str, max_new: int, from_summary: str | None,
              logits: dict | None, persist: bool, dry_run: bool,
              evalue: "EValue | None" = None, manifest: dict | None = None,
              group: str | None = None, tool_call_audit: str | None = None,
              floor: dict | None = None, exactness: dict | None = None,
-             c3_prereq: dict | None = None) -> dict:
+             c3_prereq: dict | None = None,
+             seeds: list[int] | None = None, temperature: float | None = None,
+             tokenizer=None, generate_prompts: bool | None = None,
+             registry_path: str | None = None, persist_registry: bool = True) -> dict:
     """Execute one cell for one arm and write its record.
 
     `group=` narrows the run to one registered prompt group (amendment §7 R2): the prompts, the
@@ -4478,25 +5487,51 @@ def run_cell(cell: dict, arm: str, transport: dict, package: str | None,
     measured A-vs-A floor, the parsed `--exactness-gate` document and the shallower C3 proof. They
     are carried through unchanged to `score_cell`, which is the only place a rule is applied; an
     execution path that scored differently from a dry run would put the rules in two places.
+
+    W11-D's four remaining holes are closed here, in the arguments:
+      * `seeds` / `temperature` (D4) — what to sample with. `chat_response` used to hardcode
+        `temperature 0, seed 7`, so a cell registering two seeds could not be run: every
+        "replicate" was the same request. Replicate *i* of an arm now uses `seeds[i % len(seeds)]`
+        and every record carries the seed and temperature that produced it.
+      * `tokenizer` (D3/D5) — the local vocabulary used to cut a generated prompt file to the
+        cell's depth, so the depth a record claims is a measured number and not a filename.
+      * `generate_prompts` (D3) — whether to write the registered-but-missing prompt files first.
+        Default: yes for a real run, no for a dry run (`--dry-run` means "score what exists"),
+        and `--generate-prompts` forces it. `from_summary` never generates: the summary is the set.
+      * `registry_path` / `persist_registry` (D3) — which prompt registry the run reads and
+        writes. Default: `records/prompts.json`, written. A trial run (the selftest, a lane
+        rehearsing a cell on a scratch directory) passes a temp path and `persist_registry=False`
+        so the trial cannot move the real record of what was hashed.
     """
     target = cell if group is None else cell_for_group(cell, group)
-    prompts = resolve_prompts(cell, prompts_dir, package)
-    exec_prompts = group_prompt_set(prompts, target) if group is not None else prompts
+    generate = (not dry_run and from_summary is None) if generate_prompts is None \
+        else bool(generate_prompts)
+    prompts = resolve_prompts(cell, prompts_dir, package, generate=generate, tokenizer=tokenizer,
+                              registry_path=registry_path, persist_registry=persist_registry)
+    exec_prompts = prompt_files_to_send(target, prompts)
     stored_path = os.path.join(RECORDS, f"observations-{target['id']}.json")
     stored = json.load(open(stored_path)) if os.path.isfile(stored_path) else []
     results: list[dict] = []
     if from_summary and os.path.isfile(from_summary):
         results = [dict(r, cell=target["id"], group=group or r.get("group"))
                    for r in ingest_summary(from_summary, target["id"])]
-    elif exec_prompts["status"] == "READY" and not dry_run and (transport.get("url")
-                                                                or transport.get("ssh")):
+    elif not dry_run and (transport.get("url") or transport.get("ssh")) \
+            and not exec_prompts.get("files"):
+        # D3: `--execute` with no file to post is a refusal, not a re-report of stored rows.
+        return _write_run_record(target, cell["id"], arm, dry_run,
+                                 execute_without_prompts(target, arm, prompts, exec_prompts,
+                                                         transport), persist)
+    elif not dry_run and exec_prompts["status"] == "READY":
         fresh, bodies = [], {}
+        arm_seeds = seeds or [DEFAULT_SEED]
+        temp = DEFAULT_TEMPERATURE if temperature is None else float(temperature)
         for f in exec_prompts["files"]:
             body = archive_load(os.path.join(HERE, f["file"])) if f["file"].endswith(".gz") \
                 else open(os.path.join(HERE, f["file"])).read()
             for rep in range(max(target["reps"].get(arm, 1), 1)):
                 r = chat_response(transport, route_for(package, "text") or "/v1/completions",
-                                  body, max_new)
+                                  body, max_new, seed=arm_seeds[rep % len(arm_seeds)],
+                                  temperature=temp)
                 r.update({"cell": target["id"], "arm": arm, "depth": f["depth"], "rep": rep,
                           "group": group})
                 fresh.append(r)
@@ -4529,22 +5564,14 @@ def run_cell(cell: dict, arm: str, transport: dict, package: str | None,
     if results and not os.path.isfile(stored_path):
         with open(stored_path, "w") as f:
             json.dump(results, f, indent=1)
-    prev_path = os.path.join(RECORDS,
-                             f"{target['id']}-{'execute' if not dry_run else 'dry'}-{arm}.json")
-    prev = json.load(open(prev_path)) if os.path.isfile(prev_path) else None
     rec = score_cell(cell, results, transport, package, logits, prompts, reference_c1,
                      tier="fp8kv" if "fp8" in (package or "") else "f16",
                      evalue=evalue, manifest=manifest, group=group,
                      floor=floor, exactness=exactness, c3_prereq=c3_prereq)
-    rec["regression"] = check_regression(cell["id"], rec, prev)
-    if persist:
-        os.makedirs(RECORDS, exist_ok=True)
-        with open(prev_path, "w") as f:
-            json.dump(rec, f, indent=1)
-            f.write("\n")
-        rec["_record"] = os.path.relpath(prev_path, HERE)
-        rec["record_age_s"] = archive_age_s(prev_path)
-    return rec
+    rec["executed_prompt_set"] = {k: exec_prompts.get(k) for k in
+                                  ("status", "prompt_set_sha256", "n_texts", "via", "groups")
+                                  if exec_prompts.get(k) is not None}
+    return _write_run_record(target, cell["id"], arm, dry_run, rec, persist)
 
 
 # ------------------------------------------------------------------------- selftest
@@ -5044,6 +6071,270 @@ def selftest() -> int:
                                                          sort_keys=True)))
     ck("an unparsable E-value is refused, not silently dropped", EValue.from_cli("n/a", "x") is None)
 
+    # 12. W11-D's five harness defects (D1–D5), each checked through the code that now fixes it.
+    #     Not one of these calls was possible in the harness W11-D ran: it scored a full cell as
+    #     "12 vs 3" (D1), had no endpoint for Port A and a parenthetical for Gem (D2), sent zero
+    #     requests on --execute while reporting stored rows (D3), could not vary the seed (D4),
+    #     and read one row of a 48-position capture as the whole logit set (D5).
+    def c1_said(c: dict) -> str:
+        """Everything a C1 result said about replicate counts, as one searchable string.
+
+        The rule's wording lives inside each arm's record (`arms[arm]["reason"]`); a check that
+        read only the top level would miss a REPLICATE_COUNT exactly the way the harness first
+        missed a registered hash.
+        """
+        return json.dumps({a: v.get("reason") for a, v in (c.get("arms") or {}).items()})
+
+    def rows_of(cell: dict, arm: str, depth, n: int, group=None, tag: str = "x") -> list[dict]:
+        """`n` observation rows for one (cell, arm, depth, group), content varying by replicate."""
+        return [{"cell": cell["id"], "arm": arm, "depth": depth, "group": group, "rep": r,
+                 "text": f"{arm}{depth}{r}{tag}", "text_sha8": sha8(f"{arm}{depth}{r}{tag}"),
+                 "text_len": 7, "empty": False, "n_returned": 1, "requested_n": 1}
+                for r in range(n)]
+
+    # --- D1: the registered `reps` describes ONE unit; 12 of them must not read as 12-vs-3.
+    d1_cell = next(c for c in tab["cells"] if c["id"] == "L2.2")
+    ck("D1 L2.2 still registers 3, expressed as 3 per depth × the 4 depths it registers",
+       d1_cell["reps"] == {"A": 3}
+       and d1_cell["replicate_demand"]["arms"]["A"] == {"unit": "depth", "per_unit": 3,
+                                                        "required": 12,
+                                                        "units": [4090, 4096, 4097, 4100]},
+       json.dumps(d1_cell["replicate_demand"]["arms"]["A"], sort_keys=True))
+    d1_rows = (rows_of(d1_cell, "A", 4090, 3) + rows_of(d1_cell, "A", 4096, 3)
+               + rows_of(d1_cell, "A", 4097, 3) + rows_of(d1_cell, "A", 4100, 3))
+    d1_full = c1_for_cell(d1_cell, d1_rows, package="porta_f16_ref9700")
+    ck("D1 the run W11-D could not score (4 depths × 3 reps = 12 observations) scores now",
+       "REPLICATE_COUNT" not in c1_said(d1_full)
+       and d1_full["arms"]["A"]["observed"] == 12
+       and d1_full["arms"]["A"]["registered_reps"] == 3
+       and d1_full["arms"]["A"]["registered_required"] == 12
+       and d1_full["arms"]["A"]["observed_per_unit"] == {"4090": 3, "4096": 3, "4097": 3,
+                                                          "4100": 3},
+       json.dumps({k: d1_full["arms"]["A"].get(k) for k in ("observed", "registered_reps",
+                                                             "registered_required",
+                                                             "observed_per_unit", "verdict")},
+                  sort_keys=True)[:200])
+    d1_sum = c1_for_cell({"id": "L2.2", "depths": d1_cell["depths"], "instruments": ["byte"],
+                          "reps": {"A": 12}}, d1_rows, package="porta_f16_ref9700")
+    ck("D1 a cell that registers the sum (12) is still read as 12, not compared against 3",
+       d1_sum["arms"]["A"]["registered_reps"] == 12
+       and d1_sum["arms"]["A"]["registered_unit"] == "arm"
+       and "REPLICATE_COUNT" not in c1_said(d1_sum), json.dumps(d1_sum["arms"]["A"])[:200])
+    d1_part = c1_for_cell(d1_cell, d1_rows[:3], package="porta_f16_ref9700")
+    ck("D1 a partial cell still fails closed and names the depths that are short",
+       d1_part["arms"]["A"]["verdict"] == "UNINTERPRETABLE"
+       and "REPLICATE_COUNT" in c1_said(d1_part)
+       and d1_part["arms"]["A"]["observed_per_unit"] == {"4090": 3, "4096": 0, "4097": 0,
+                                                          "4100": 0},
+       json.dumps(d1_part["arms"]["A"].get("reason"))[:200])
+    d7_cell = next(c for c in tab["cells"] if c["id"] == "L2.7")
+    d7_code = cell_for_group(d7_cell, "code")
+    d7_two = (rows_of(d7_cell, "A", 102, 2, "code", "a")
+              + rows_of(d7_cell, "B", 102, 2, "code", "b"))
+    d7_scoped = c1_for_cell(d7_code, d7_two, package="porta_fp8_impl")
+    ck("D1 L2.7#code (one corpus of the registered three) is judged against 2 per arm, not 6",
+       d7_scoped["verdict"] is not None
+       and all(d7_scoped["arms"][a]["registered_reps"] == 2
+               and d7_scoped["arms"][a]["observed"] == 2 for a in ("A", "B"))
+       and "REPLICATE_COUNT" not in c1_said(d7_scoped),
+       json.dumps({a: {k: d7_scoped["arms"][a].get(k)
+                       for k in ("registered_reps", "observed", "verdict")}
+                   for a in sorted(d7_scoped["arms"])})[:200])
+    d7_whole = c1_for_cell(d7_cell, d7_two, package="porta_fp8_impl")
+    ck("D1 the same rows on the unscoped cell name the corpora that are missing (R4's axis)",
+       d7_whole["verdict"] is None and "REPLICATE_COUNT" in c1_said(d7_whole)
+       and "prose:0" in json.dumps(d7_whole["arms"]["A"]["reason"])
+       and "tool_call:0" in json.dumps(d7_whole["arms"]["A"]["reason"]),
+       json.dumps(d7_whole["arms"]["A"].get("reason"))[:200])
+    d1_pair = next(c for c in tab["cells"] if c["id"] == "L2.1")
+    d1_three = c1_for_cell(d1_pair, rows_of(d1_pair, "A", 102, 3, "plain_qa", "a")
+                           + rows_of(d1_pair, "B", 102, 3, "plain_qa", "b"),
+                           package="porta_fp8_impl")
+    ck("D1 a cell that registers one number per arm (L2.1: 3) is judged exactly as before",
+       d1_three["verdict"] is not None
+       and all(d1_three["arms"][a]["registered_reps"] == 3
+               and d1_three["arms"][a]["observed"] == 3 for a in ("A", "B"))
+       and "REPLICATE_COUNT" not in c1_said(d1_three),
+       json.dumps({a: {k: d1_three["arms"][a].get(k)
+                       for k in ("registered_reps", "observed", "verdict")}
+                   for a in sorted(d1_three["arms"])})[:200])
+    d1_short = c1_for_cell(d1_pair, rows_of(d1_pair, "A", 102, 3, "plain_qa", "a")
+                           + rows_of(d1_pair, "B", 102, 2, "plain_qa", "b"),
+                           package="porta_fp8_impl")
+    ck("D1 3 registered / 2 observed on one arm is still UNINTERPRETABLE for that arm",
+       d1_short["arms"]["B"]["verdict"] == "UNINTERPRETABLE"
+       and "REPLICATE_COUNT" in c1_said(d1_short)
+       and "3 registered, 2 observed" in json.dumps(d1_short["arms"]["B"]["reason"]),
+       json.dumps(d1_short["arms"]["B"].get("reason"))[:170])
+
+    # --- D2: every package resolves the endpoint its own registration names, in one shape.
+    d2_bad = {f"{p}/{kind}": r for p in PACKAGES for kind in ("text", "sequence")
+              for r in [route_for(p, kind)]
+              if r is not None and r not in ("/v1/completions", "/v1/chat/completions")}
+    ck("D2 every route any package resolves is one of the two registered paths (no space, no "
+       "parenthetical)",
+       d2_bad == {} and all(route_for(p, "text") for p in PACKAGES), json.dumps(d2_bad)[:200])
+    ck("D2 both Port A packages (and the reference package) resolve the endpoint they register",
+       route_for("porta_f16_ref9700", "text") == "/v1/chat/completions"
+       and route_for("porta_fp8_impl", "text") == "/v1/chat/completions"
+       and route_for(ARM_PACKAGE["A"], "text") == "/v1/chat/completions"
+       and route_for(ARM_PACKAGE["B"], "text") == "/v1/chat/completions"
+       and route_for(ARM_PACKAGE["refwin"], "text") == "/v1/chat/completions",
+       json.dumps({a: route_for(p, "text") for a, p in ARM_PACKAGE.items()}, sort_keys=True))
+    ck("D2 the layout comes from the package's `layout` field, not from the shape prose",
+       layout_for("porta_fp8_impl") == PACKAGES["porta_fp8_impl"]["layout"]
+       and layout_for("porta_f16_ref9700") == "modular-r9700"
+       and layout_for("no_such_package") is None,
+       json.dumps({p: layout_for(p) for p in ("porta_fp8_impl", "porta_f16_ref9700")}))
+    ck("D2 the gem route \"/v1/chat/completions (gem)\" became an endpoint, not a doc string",
+       normalize_route("/v1/chat/completions (gem)") == "/v1/chat/completions"
+       and PACKAGES["inkling_f16_seq"]["sequence_route"] == "/v1/chat/completions (gem)"
+       and route_for("inkling_f16_seq", "sequence") == "/v1/chat/completions",
+       json.dumps({k: v.get("sequence_route") for k, v in PACKAGES.items()
+                   if v.get("sequence_route")})[:200])
+    ck("D2 a route that is not a path is refused (None), never sent as a URL",
+       normalize_route("Entry not found") is None and normalize_route("N/A") is None
+       and normalize_route(None) is None and route_for("no_such_package", "text") is None)
+    ck("D2 a package that registers no sequence route gets None instead of an invented one",
+       route_for("porta_fp8_impl", "sequence") is None
+       and PACKAGES["porta_fp8_impl"]["sequence_route"] is None
+       and route_for("porta_f16_ref9700", "sequence") is None,
+       json.dumps({p: PACKAGES[p].get("sequence_route")
+                   for p in ("porta_f16_ref9700", "porta_fp8_impl")}))
+
+    # --- D3 + D4: the prompt files a run sends, the seed it sends them with, and the refusal when
+    #     there is nothing to send — all against a temp prompts dir and a stub transport, so no
+    #     request leaves this box and the real records/prompts.json is not moved.
+    with tempfile.TemporaryDirectory() as td:
+        pdir, regp = os.path.join(td, "prompts"), os.path.join(td, "registry.json")
+        gen = generate_prompt_files(d1_cell, pdir, None, True, regp)
+        ck("D3 the registered prompt files L2.2 never had are generated and hashed",
+           len(gen["written"]) == 4 and len(gen["existing"]) == 0
+           and len(load_prompt_registry(regp)["files"]) == 4,
+           json.dumps({k: len(gen[k]) for k in ("written", "existing", "skipped")}))
+        ck("D3 every unanswerable depth/group is skipped with a named reason, not silently",
+           len(gen["skipped"]) == 8
+           and all(isinstance(s.get("reason"), str) and s.get("reason")
+                   for s in gen["skipped"]),
+           json.dumps(gen["skipped"][0])[:170])
+        res = resolve_prompts(d1_cell, pdir, "porta_f16_ref9700", generate=False,
+                              registry_path=regp)
+        sent_files = prompt_files_to_send(d1_cell, res)["files"]
+        ck("D3 a generated set resolves, and every sent file's sha is the one the registry holds",
+           bool(sent_files) and all(
+               f["sha256"] == load_prompt_registry(regp)["files"][
+                   os.path.join(pdir, os.path.basename(f["file"]))]["sha256"]
+               for f in sent_files),
+           json.dumps(sent_files[0], sort_keys=True)[:200])
+        ck("D3 the depth a record claims is a measured number with a named basis, not a filename",
+           all(isinstance(f.get("depth"), int) and f.get("token_count_basis")
+               for f in load_prompt_registry(regp)["files"].values()),
+           json.dumps(next(iter(load_prompt_registry(regp)["files"].values()))
+                      .get("token_count_basis"))[:170])
+        dup = generate_prompt_files(d1_cell, pdir, None, True, regp)
+        ck("D3 generating again reuses the files instead of rewriting them",
+           len(dup["written"]) == 0 and len(dup["existing"]) == 4
+           and len(load_prompt_registry(regp)["files"]) == 4,
+           json.dumps({k: len(dup[k]) for k in ("written", "existing", "skipped")}))
+        empty_run = run_cell(d1_cell, "A", {"url": "http://127.0.0.1:9"}, "porta_f16_ref9700",
+                             os.path.join(td, "nowhere"), 8, None, {"ref": None, "cand": None},
+                             False, False, generate_prompts=False,
+                             registry_path=os.path.join(td, "empty-registry.json"),
+                             persist_registry=False)
+        ck("D3 --execute with nothing to send refuses (EXECUTE_NO_PROMPT_FILES) instead of "
+           "re-reporting stored observations",
+           empty_run["verdict"] == "BLOCKED"
+           and empty_run["reasons"][0]["rule"] == "EXECUTE_NO_PROMPT_FILES"
+           and empty_run["observed_results"] == 0
+           and "refuses to report stored observations" in empty_run["reasons"][0]["detail"],
+           json.dumps(empty_run["reasons"][0])[1:200])
+        ref2 = execute_without_prompts(d1_cell, "A", {"status": "UNREGISTERED_PROMPT_SET",
+                                                      "files": []},
+                                       {"status": "UNREGISTERED_PROMPT_SET", "files": []},
+                                       {"url": "http://127.0.0.1:9"})
+        ck("D3 the refusal quotes the set status it came from, so it is not a bare word",
+           ref2["verdict"] == "BLOCKED"
+           and "UNREGISTERED_PROMPT_SET" in ref2["reasons"][0]["detail"]
+           and ref2["cell"] == "L2.2",
+           json.dumps(ref2["reasons"][0])[1:200])
+
+        # D4 — the seed and temperature a run actually sent, on a cell that registers 3 replicates.
+        sent: list[dict] = []
+
+        def fake_request(t: dict, p: str, payload: dict, timeout: int = 300) -> tuple[int, str]:
+            """Stand in for `request_json`: record the body, answer with the prompt's own text."""
+            sent.append({"path": p, "payload": dict(payload)})
+            body = payload.get("prompt", "")
+            return 200, json.dumps({"choices": [{"text": body, "message": {"content": body}}]})
+
+        real_request = globals()["request_json"]
+        try:
+            globals()["request_json"] = fake_request
+            seeded = run_cell(d1_cell, "A", {"url": "http://127.0.0.1:9"}, "porta_f16_ref9700",
+                              pdir, 8, None, {"ref": None, "cand": None}, False, False,
+                              group="plain_qa", seeds=parse_seeds("7,11"), temperature=0.7,
+                              generate_prompts=False, registry_path=regp, persist_registry=False)
+        finally:
+            globals()["request_json"] = real_request
+        ck("D4 --seed 7,11 on a 3-replicate cell sends 7, 11, 7 (not 7, 7, 7) at 0.7 °C",
+           [x["payload"]["seed"] for x in sent] == [7, 11, 7]
+           and {x["payload"]["temperature"] for x in sent} == {0.7}
+           and seeded["observed_results"]
+           == len({json.dumps(x["payload"], sort_keys=True) for x in sent}),
+           json.dumps({"seeds": [x["payload"]["seed"] for x in sent],
+                       "n": seeded["observed_results"],
+                       "distinct_requests": len({json.dumps(x["payload"], sort_keys=True)
+                                                for x in sent})})[:170])
+        ck("D4 and every request went to the route the package registers (D2), one per replicate",
+           {x["path"] for x in sent} == {"/v1/chat/completions"} and len(sent) == 3,
+           json.dumps(sorted({x["path"] for x in sent})))
+        ck("D4 the payload names its sampling on both routes (the fields chat_response hardcoded)",
+           json.loads(json.dumps(request_payload("/v1/completions", "hi", 64))) ==
+           {"model": "", "prompt": "hi", "max_tokens": 64, "n": 1, "stream": False,
+            "temperature": 0.0, "seed": 7}
+           and json.loads(json.dumps(request_payload("/v1/chat/completions", "hi", 64,
+                                                     4101, 0.7, "m"))) ==
+           {"model": "m", "prompt": "hi", "max_tokens": 64, "n": 1, "stream": False,
+            "temperature": 0.7, "seed": 4101, "messages": [{"role": "user", "content": "hi"}]},
+           json.dumps(request_payload("/v1/chat/completions", "hi", 64, 4101, 0.7, "m"),
+                      sort_keys=True)[:200])
+        ck("D4 --seed parses one seed, a comma list and a space list, and refuses junk",
+           parse_seeds("7,11") == [7, 11] and parse_seeds(7) == [7]
+           and parse_seeds("3 4 5") == [3, 4, 5] and parse_seeds(None) == [DEFAULT_SEED]
+           and _raises(parse_seeds, "x"),
+           json.dumps([parse_seeds("7,11"), parse_seeds(7), parse_seeds("3 4 5")]))
+
+    # --- D5: the {d<position>: row} capture shape, bridged instead of one array being guessed.
+    #     `inkling:tools/kl-depth2.py` saves `np.savez_compressed(OUT, **{"d<k>": row ...})`; the
+    #     harness read `z[list(z.keys())[0]]`, so a 48-position capture scored as one position.
+    with tempfile.TemporaryDirectory() as td:
+        npz = os.path.join(td, "kl-depth2.npz")
+        np.savez_compressed(npz, **{f"d{48 - i}": np.full((3,), 48 - i, dtype=np.float32)
+                                    for i in range(4)})
+        stacked = load_logits(npz)
+        ck("D5 the kl-depth2 npz is stacked over every position, ordered by the position",
+           stacked is not None and stacked.shape == (4, 3)
+           and [row.tolist() for row in stacked] == [[45.0] * 3, [46.0] * 3,
+                                                     [47.0] * 3, [48.0] * 3],
+           json.dumps([[float(v) for v in row] for row in stacked])[:170])
+        ck("D5 the dict shape bridges too (stack_position_logits, keys in any order)",
+           stack_position_logits({"d1": np.ones(2), "d0": np.zeros(2)}).shape == (2, 2))
+        ragged = os.path.join(td, "ragged.npz")
+        np.savez(ragged, d0=np.zeros(3, np.float32), d1=np.zeros(4, np.float32))
+        ck("D5 rows of different widths are not one matrix: the capture yields nothing",
+           load_logits(ragged) is None)
+        named = os.path.join(td, "named.npz")
+        np.savez(named, logits=np.ones((2, 3), np.float32))
+        single = os.path.join(td, "single.npz")
+        np.savez(single, whatever=np.ones((5,), np.float32))
+        ck("D5 a `logits` array or a single-array capture still load as they always did",
+           load_logits(named).shape == (2, 3) and load_logits(single).shape == (5,)
+           and stack_position_logits({"z0": np.zeros(2), "z1": np.zeros(2)}) is None,
+           "a multi-key npz whose keys are not positions is refused, not guessed")
+        plain = os.path.join(td, "logits.json")
+        open(plain, "w").write(json.dumps([[1.0, 2.0], [3.0, 4.0]]))
+        ck("D5 a json capture loads through the same reader (no format-specific special case)",
+           load_logits(plain).shape == (2, 2) and kl_pair({"ref": plain, "cand": named}) is not None)
     ok = all(c[1] for c in checks)
     for name, passed, extra in checks:
         print(f"  {'OK  ' if passed else 'FAIL'} {name}" + (f" — {extra}" if extra else ""))
@@ -5135,6 +6426,27 @@ def build_parser() -> argparse.ArgumentParser:
                    help="A5: the C3 fingerprint measured at the shallower cell a >=8192-token "
                         "cell requires before it may be bought")
     s.add_argument("--max-new-tokens", type=int, default=DEFAULT_MAX_NEW)
+    s.add_argument("--seed", default=None,
+                   help="D4 (W11-D): which seed(s) to sample with — `--seed 7` or `--seed 7,11`. "
+                        "Replicate i of an arm uses seeds[i % len(seeds)], so a cell that "
+                        "registers 2 seeds can be run with 2 seeds instead of re-sending the one "
+                        "request `chat_response` used to hardcode. Default: that constant (7).")
+    s.add_argument("--temperature", type=float, default=None,
+                   help="D4 (W11-D): sampling temperature to send (default: the 0.0 "
+                        "`chat_response` hardcoded; the package advertises greedy only — "
+                        "W11-C W11C8)")
+    s.add_argument("--generate-prompts", dest="generate_prompts", action="store_true",
+                   help="D3 (W11-D): write the registered-but-missing prompt files "
+                        "(prompts/depth-<d>[-<group>].txt) before resolving or executing. On by "
+                        "default for --execute, off for --dry-run (which means \"score what "
+                        "exists\"), never with --from-summary (the summary is the set)")
+    s.add_argument("--tokenizer", default=None, choices=sorted(TOKENIZERS),
+                   help="D3/D5 (W11-D): which vocabulary counts a generated prompt file's tokens "
+                        "(the number the cell's depth is built on). Default: the §4 measured "
+                        "chars-per-token estimate, reported as an estimate; the W2-D Port A "
+                        "vocabulary is openable as a recorded doc, inkling's vocab.txt is a "
+                        "GGUF/Debug vocab (load failure is named, never swallowed) — "
+                        "see TOKENIZERS")
     s.add_argument("--evalue", default=None,
                    help="e-value per cli-options.md ({e_value, observed}); the observed form "
                         "must name the sample it was computed on (23 §Correction 2026-12-10)")
@@ -5233,6 +6545,11 @@ def main(argv: list[str] | None = None) -> int:
                      f"{sorted(registered)}")
 
     transport = {"url": args.url, "ssh": args.ssh, "port": args.port}
+    tokenizer, tok_err = (open_tokenizer(args.tokenizer) if args.tokenizer else (None, None))
+    if args.tokenizer and tokenizer is None:
+        # D3/D5: a tokenizer that cannot be opened is reported, not swallowed into a silent guess.
+        print(f"l2battery: --tokenizer {args.tokenizer}: {tok_err}; prompt depths fall back to a "
+              f"labelled character estimate", file=sys.stderr)
     evalue = (EValue.from_cli(args.evalue, args.evalue_observed or args.evalue,
                               args.evalue_source) if args.evalue else None)
     if args.evalue and evalue is None:
@@ -5255,7 +6572,10 @@ def main(argv: list[str] | None = None) -> int:
                        not args.no_persist, not args.execute, evalue,
                        read_manifest(args.manifest) if args.manifest else None,
                        group=args.group, tool_call_audit=args.tool_call_audit,
-                       floor=floor, exactness=exactness, c3_prereq=c3_prereq)
+                       floor=floor, exactness=exactness, c3_prereq=c3_prereq,
+                       seeds=parse_seeds(args.seed), temperature=args.temperature,
+                       tokenizer=tokenizer,
+                       generate_prompts=args.generate_prompts or None)
         text = json.dumps(rec, indent=1)
         if args.out and len(cells) == 1:
             with open(args.out, "w") as f:

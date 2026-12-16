@@ -23,9 +23,9 @@ that measurement does not contain.
 | in_band_value | 0.00304 |
 | in_band_source | 23 §Correction 2026-12-10 (C2), via the draft §5 and A2–A6 §3 |
 | comparisons_registered | f16-KV(12ac6f67b0) vs d2abl(6017284723), fp8-KV(3037bff8) vs f16-KV |
-| l2battery_sha_after | 7816fc9e71aa58297f3bdf60fee85c049d420304e228c274e8e5ac0e191850e7 |
-| a2a6_amendment_sha256 | 35d20cade1c739002464e9b18f21b1a8b8fd7370e87f4f71b9c9d70325a0216f |
-| a2a6_l2battery_quoted | 7816fc9e71aa58297f3bdf60fee85c049d420304e228c274e8e5ac0e191850e7 |
+| l2battery_sha_after | 82cac5ff9f7b2a0d93e15f80db2f96667aae2f62d9b055d2da6df5eb2777448e |
+| a2a6_amendment_sha256 | cbe5f842c850e12e7380441de9cf65046a62d864d7961ba168d4c8e340f4bb2f |
+| a2a6_l2battery_quoted | 82cac5ff9f7b2a0d93e15f80db2f96667aae2f62d9b055d2da6df5eb2777448e |
 
 ## 2. Derivation: what 0.00304 is, and what it is at 8 183 tokens
 
