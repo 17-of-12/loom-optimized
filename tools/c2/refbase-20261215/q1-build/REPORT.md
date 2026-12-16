@@ -226,3 +226,13 @@ occupancy = `target_resources.occupancy_percent`; limiting resource = `target_re
 shared memory = `memory.local_bytes` (residency rounds to 1024 B granularity, e.g. 32,000 → 32,768).
 Workgroup size for attn_tile: 128×1×1. No card, no service, no casper access used; only venus-local
 compile/link/disassemble plus two read-only HF fetches of the package's own metadata.
+
+## Friction
+
+Retroactive addition (2026-12-16, per AGENTS.md section 4): the original run recorded no friction
+lines in this report, so each list is written `none` explicitly instead of omitting the section.
+Original text above untouched.
+
+Unclear directions: none
+Surprising defaults: none
+Missing tooling: none

@@ -52,3 +52,13 @@ fails on drift, and writes `records/w19c-headline-figures.json` (16 entries, sch
 Statuses: 10 record-bound (value computed from committed measurement records), 5 prose-bound (artifact is
 a committed document, because no committed measurement record carries the figure), 1 code-fact. Forward-
 looking windows bind warm/cold state via `tools/c2/windowlib/warm_probe.py` (W20-C, `WARM-PROBE.md`).
+
+## Friction
+
+Retroactive addition (2026-12-16, per AGENTS.md section 4): the original run recorded no friction
+lines in this report, so each list is written `none` explicitly instead of omitting the section.
+Original text above untouched.
+
+Unclear directions: none
+Surprising defaults: none
+Missing tooling: none

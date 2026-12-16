@@ -5,3 +5,13 @@
   W16-A's headline max KL 0.217996 is CTOK pos 16 (row bytes not on disk); on-disk max|dlogit| 8.349 row is
   pos 209 with KL 0.003159 and p_f16=2.8e-13. Original text untouched.
 - Gates: open-items-table 269 rows OK; doc-staleness PASS; docs-index OK; cpu-only-check PASS_PUBLIC.
+
+## Friction
+
+Retroactive addition (2026-12-16, per AGENTS.md section 4): the original run recorded no friction
+lines in this report, so each list is written `none` explicitly instead of omitting the section.
+Original text above untouched.
+
+Unclear directions: none
+Surprising defaults: none
+Missing tooling: none

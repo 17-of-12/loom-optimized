@@ -56,3 +56,13 @@ before and after), 453 us host-stall gaps, any end-to-end claim.
 - inkling_router_decode fuses select+routes, not logits+select.
 - The reference launches inkling_attn_tile twice per visit (96 = 2/48) while we launch 48.
 - g_ink_attn_split_span_l1: 8 launches, 5.215 ms (24.3% of step busy, 651.9 us/call).
+
+## Friction
+
+Retroactive addition (2026-12-16, per AGENTS.md section 4): the original run recorded no friction
+lines in this report, so each list is written `none` explicitly instead of omitting the section.
+Original text above untouched.
+
+Unclear directions: none
+Surprising defaults: none
+Missing tooling: none

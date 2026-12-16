@@ -28,3 +28,13 @@ cost per token (all_rows=1 runs head gemm over all live rows, ~410MB alloca at 5
 packet_capacity*capture_width*4 (819MB at 1024, 1.64GB at 2048 for width 200064); name only the span's
 last token row per capture range (transfer economy); traps: capture_id 31 only (30 stale cols), one card
 one model, /usr/bin/python3, max_sessions 1; sequence.loom must be in programs.source.inputs.
+
+## Friction
+
+Retroactive addition (2026-12-16, per AGENTS.md section 4): the original run recorded no friction
+lines in this report, so each list is written `none` explicitly instead of omitting the section.
+Original text above untouched.
+
+Unclear directions: none
+Surprising defaults: none
+Missing tooling: none

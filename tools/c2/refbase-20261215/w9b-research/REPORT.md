@@ -29,3 +29,13 @@ Full lane reply in the session transcript. Papers checked:
   result is byte equality by fixture construction (f16[i] == decode(fp8[i])).
 - A8: skip expert prefetch/predictors (no eviction/hierarchy; batch 4; link 640 GB/s).
 - A9: record DartMoQP visit-level DP as deferred.
+
+## Friction
+
+Retroactive addition (2026-12-16, per AGENTS.md section 4): the original run recorded no friction
+lines in this report, so each list is written `none` explicitly instead of omitting the section.
+Original text above untouched.
+
+Unclear directions: none
+Surprising defaults: none
+Missing tooling: none

@@ -20,3 +20,13 @@ Full text in the session transcript. Key findings (all code-path pasted in the l
 - Pre-existing findings: L2.2 reps mismatch (registered 3 vs 12 observations); serve-recipe/executor endpoint
   disagree (route_for None); group run emits zero requests without prompt files; no seed control; only
   tool-call evidence in /tmp and its two arms are identical strings.
+
+## Friction
+
+Retroactive addition (2026-12-16, per AGENTS.md section 4): the original run recorded no friction
+lines in this report, so each list is written `none` explicitly instead of omitting the section.
+Original text above untouched.
+
+Unclear directions: none
+Surprising defaults: none
+Missing tooling: none
