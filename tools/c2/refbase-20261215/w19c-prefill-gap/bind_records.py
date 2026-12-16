@@ -282,9 +282,11 @@ figures = [
         "regime": w3a_shape,
         "derivation": "w3a-ref-fairpool (reference R9700, fair pool holding all 4x33K sessions, 16 measured "
                       "rounds): round-3 per-session TTFT 45.991/45.990/45.989/46.011 s. NOTE: w3a's regime is "
-                      "max_new 256 vs the refwin max_new 16 record, and the W20-B correction block in "
-                      "h1-capture-attr/REPORT.md records this figure as 'unreproduced' (that statement does "
-                      "not acknowledge w3a). The figure may not be pooled with the max_new 16 numbers.",
+                      "max_new 256 vs the refwin max_new 16 record, and the figure may not be pooled with the "
+                      "max_new 16 numbers. The W20-B correction block in h1-capture-attr/REPORT.md first "
+                      "recorded this figure as 'unreproduced' without acknowledging w3a; that statement is "
+                      "superseded by the dated correction appended to h1-capture-attr/REPORT.md (2026-12-16), "
+                      "which binds the figure to this window.",
         "status": "record-bound",
         "sources": [src(W3A_TABLES, "per-round table, round 3 measured row, TTFT column",
                         w3a_r3_ttfts),

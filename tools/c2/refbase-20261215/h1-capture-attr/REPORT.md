@@ -560,3 +560,36 @@ regime difference: ours pays ~6 s of cold activation in that window, the referen
 its own worst session, and on equal footing (warm probe both sides) the ratio is 0.770–0.776 in our
 favour. Row 283 of `lean-kernel:docs/50-OPEN-ITEMS.md` files this; row 282 files the profwin span
 arithmetic that fed it.
+
+---
+
+## Correction, 2026-12-16 (appended after the W20-B block above; that block's text is unchanged)
+
+The "Not used" sentence of the W20-B block is wrong on one point. It says:
+
+> no record committed in this tree derives that figure — … — so it is recorded as unreproduced here
+
+The figure **is derived by a committed record**: `tools/c2/refbase-20261215/w3a-ref-fairpool/` (lane
+W3-A, reference R9700 at 4 × 33,390 with a fair pool holding all four sessions; 17 rounds, 16
+measured, all concurrent). Its round table (`evidence/TABLES.txt`) gives per-session TTFT
+**45.991/45.990/45.989/46.011 s** for measured round 3 — the 45.99 s "fair pool all four" TTFT that
+W19-C quotes — with 45.59–46.08 s across all 17 rounds (46.03 s median per the window's comparison
+table). The w3a window was committed as `650b68c` (2026-12-15), before this block was written
+(`6d45d9c`, 2026-12-16), so the statement was wrong when it was made, not merely stale. The
+record-binding lives in `tools/c2/refbase-20261215/w19c-prefill-gap/records/w19c-headline-figures.json`
+(`ref_fair_pool_ttft_s`), which `bind_records.py` re-derives from the w3a artifacts and fails on
+drift.
+
+What is unchanged:
+
+- **The regime caveat stands, and it was the right reason to keep the figure out of the block's
+  ratios.** w3a's workload is **max_new 256** (`w3a-ref-fairpool/summary.json`, workload shape),
+  not the max_new 16 regime of the profwin/refwin comparison, so 45.99 s may not be pooled with
+  the max_new 16 numbers. The block's "no claim in this block rests on it" conclusion is untouched.
+- **The refwin sentence stays accurate for its own record.** The 40.103 s pooled first token and
+  40.3 s session wall come from `tools/c2/refwin-20261214/summary-mainline-20261215.json` (fixed
+  pool, fourth session serialized); w3a is the fair-pool re-measurement of the same reference, which
+  is why its all-four TTFT (≈ 45.99 s) is higher, not contradictory.
+
+Only the "unreproduced" label is corrected: the figure is record-bound to w3a-ref-fairpool, and the
+W20-B ratios above are unaffected.
