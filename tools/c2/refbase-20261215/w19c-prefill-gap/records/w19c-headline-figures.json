@@ -1,0 +1,438 @@
+{
+ "schema": "w19c-headline-figures/1",
+ "window": "w19c-prefill-gap (deepseek-flash-investigator, refbase-20261215)",
+ "generated_utc": "2026-12-16T20:52:12Z",
+ "generator": "tools/c2/refbase-20261215/w19c-prefill-gap/bind_records.py",
+ "note": "Backfill 2026-12-17: W19-C published its REPORT.md without a records/ directory. W19-C was a derivation window: every figure was extracted from the committed artifacts named in sources[] below, re-derived by this script, and self-checked against REPORT.md. Re-run after touching any source to re-bind; it fails on drift.",
+ "figures": [
+  {
+   "id": "host_gap_total_s",
+   "figure": "the ~6.6 s 'host gap' (title figure)",
+   "value_reported": "~6.6 s",
+   "value": 6.6537,
+   "derivation": "37.209 (profwin cold TTFT, session 0) - 30.55529488 (profwin startup_prefill.busy_s)",
+   "status": "record-bound",
+   "sources": [
+    {
+     "path": "tools/c2/casper-profwin-20261214/evidence/summary.json",
+     "locator": "rows[0].ttft",
+     "extracted": 37.209
+    },
+    {
+     "path": "tools/c2/casper-profwin-20261214/evidence/analysis.json",
+     "locator": "startup_prefill.busy_s",
+     "extracted": 30.555294880000066
+    }
+   ]
+  },
+  {
+   "id": "first_request_activation_s",
+   "figure": "~5.95 s (89%) one-time first-request parameter activation before the first dispatch record",
+   "value_reported": "~5.95 s (89%)",
+   "value": 5.9491,
+   "value_pct_of_gap": 89.4,
+   "derivation": "37.209 (profwin cold TTFT) - 31.25992984 (profwin capture span, analysis.json last/1e9); pct = 5.9491 / 6.6537",
+   "status": "record-bound",
+   "sources": [
+    {
+     "path": "tools/c2/casper-profwin-20261214/evidence/summary.json",
+     "locator": "rows[0].ttft",
+     "extracted": 37.209
+    },
+    {
+     "path": "tools/c2/casper-profwin-20261214/evidence/analysis.json",
+     "locator": "last/1e9 (capture span)",
+     "extracted": 31.25993
+    }
+   ]
+  },
+  {
+   "id": "weight_set_bytes",
+   "figure": "first touch of 17.385 GB",
+   "value_reported": "17.385 GB",
+   "value_bytes": 17384951808,
+   "derivation": "committed_bytes 0 -> 17384951808 as published in WARM-PROBE.md (the /v1/status activation field this figure was read from)",
+   "status": "prose-bound",
+   "sources": [
+    {
+     "path": "tools/c2/windowlib/WARM-PROBE.md",
+     "locator": "section 3 table: committed_bytes 0 -> 17384951808",
+     "extracted": 17384951808
+    }
+   ]
+  },
+  {
+   "id": "capture_record_0",
+   "figure": "capture record #0 is g_prep_q8_0_q4_0",
+   "value_reported": "g_prep_q8_0_q4_0",
+   "derivation": "kernel name quoted from W19-C by profwin REPORT.md (2026-12-17 addendum); the 8.9 MB dispatch bundle is not committed, so the name is not re-derivable in this tree",
+   "status": "prose-bound",
+   "sources": [
+    {
+     "path": "tools/c2/casper-profwin-20261214/REPORT.md",
+     "locator": "'What the records say' table, first capture record row",
+     "extracted": "g_prep_q8_0_q4_0"
+    }
+   ]
+  },
+  {
+   "id": "in_capture_host_idle_s",
+   "figure": "~0.53 s in-capture host idle",
+   "value_reported": "~0.53 s",
+   "value": 0.53,
+   "derivation": "31.2599 (profwin capture span) - 30.73 (profwin in-capture device busy = startup_prefill.busy_s 30.5553 + ~0.18 decode busy), per profwin REPORT.md table",
+   "status": "prose-bound",
+   "sources": [
+    {
+     "path": "tools/c2/casper-profwin-20261214/REPORT.md",
+     "locator": "'What the records say' table: in-capture host idle 0.53 s = 31.2599 - 30.73",
+     "extracted": 0.53
+    },
+    {
+     "path": "tools/c2/casper-profwin-20261214/evidence/analysis.json",
+     "locator": "last/1e9",
+     "extracted": 31.25993
+    },
+    {
+     "path": "tools/c2/casper-profwin-20261214/evidence/analysis.json",
+     "locator": "startup_prefill.busy_s",
+     "extracted": 30.555294880000066
+    }
+   ]
+  },
+  {
+   "id": "serialized_publish_ms_per_epoch",
+   "figure": "~0.15-0.17 s serialised submit->drain->publish, 4.6-5.2 ms/epoch (from W17-B)",
+   "value_reported": "4.6-5.2 ms/epoch; ~0.15-0.17 s over 33 epochs",
+   "value_ms_per_epoch": [
+    4.6,
+    5.2
+   ],
+   "value_total_s": [
+    0.1518,
+    0.1716
+   ],
+   "derivation": "W17-B: 22.9-23.3 ms profiled cadence vs 18.15 ms un-profiled; total = 33 epochs x range",
+   "status": "prose-bound",
+   "sources": [
+    {
+     "path": "tools/c2/refbase-20261215/w17b-gate-forensics/REPORT.md",
+     "locator": "'the real host-side cost per epoch' paragraph: 22.9-23.3 ms vs 18.15 ms",
+     "extracted": [
+      4.6,
+      5.2
+     ]
+    }
+   ]
+  },
+  {
+   "id": "prefill_epochs",
+   "figure": "33 prefill epochs of 1,024 tokens/session (token_capacity shared by 4 rows, packing.c:15)",
+   "value_reported": "33 epochs",
+   "value": 33,
+   "derivation": "ceil(33390 prompt tokens / 1024 epoch token capacity); the shared-budget fact is packing.c:15 `iree_host_size_t remaining = token_capacity;` in inkling/reference/hrx-system/loom/src/loom/serve/service/text/packing.c",
+   "status": "code-fact",
+   "sources": [
+    {
+     "path": "tools/c2/casper-profwin-20261214/evidence/summary.json",
+     "locator": "rows[0].prompt_tokens",
+     "extracted": 33390
+    },
+    {
+     "path": "inkling/reference/hrx-system/loom/src/loom/serve/service/text/packing.c",
+     "locator": "line 15 (sibling tree, not this repo)",
+     "extracted": "remaining = token_capacity"
+    }
+   ]
+  },
+  {
+   "id": "queueing_spread_ms",
+   "figure": "queueing: 0 (TTFT spread 1-4 ms across 4 sessions)",
+   "value_reported": "spread 1-4 ms",
+   "value_ms_by_window": {
+    "refwin (warm 3 of 4)": 4.000000000001336,
+    "w12a-pregen": 3.999999999997783,
+    "w9a-c01": 3.0000000000001137,
+    "w10a-soak": 4.000000000001336,
+    "w18a-soak": 3.0000000000001137
+   },
+   "derivation": "per-window TTFT spread from the five committed 4x33K summaries (3-4 ms in all; the report's lower bound 1 ms is looser than what these records show)",
+   "status": "record-bound",
+   "sources": [
+    {
+     "path": "tools/c2/refwin-20261214/summary-mainline-20261215.json",
+     "locator": "rows[].ttft",
+     "extracted": [
+      29.843,
+      29.841,
+      40.103,
+      29.839
+     ]
+    },
+    {
+     "path": "tools/c2/refbase-20261215/w12a-expert-window/work/casper-evidence/pregen/summary.json",
+     "locator": "rows[].ttft",
+     "extracted": [
+      30.848,
+      30.847,
+      30.845,
+      30.844
+     ]
+    },
+    {
+     "path": "tools/c2/refbase-20261215/w9a-combined-proddeck/evidence/w9a-casper-evidence/runs/c01_a.summary.json",
+     "locator": "rows[].ttft",
+     "extracted": [
+      31.249,
+      31.248,
+      31.247,
+      31.246
+     ]
+    },
+    {
+     "path": "tools/c2/refbase-20261215/w10a-deploy/evidence/casper-work/runs/soak_r1.json",
+     "locator": "rows[].ttft",
+     "extracted": [
+      30.884,
+      30.883,
+      30.881,
+      30.88
+     ]
+    },
+    {
+     "path": "tools/c2/refbase-20261215/w18a-deck-deploy/evidence/casper-work/runs/soak_r1.json",
+     "locator": "rows[].ttft",
+     "extracted": [
+      30.774,
+      30.773,
+      30.773,
+      30.771
+     ]
+    }
+   ]
+  },
+  {
+   "id": "warm_ttft_s",
+   "figure": "warm 4x33K TTFT 30.77-31.24 s (all windows with a completion probe)",
+   "value_reported": "30.77-31.24 s",
+   "value_min_s": 30.771,
+   "value_max_s": 31.249,
+   "value_by_window": {
+    "w18a-deck-deploy/soak_r1": [
+     30.774,
+     30.773,
+     30.773,
+     30.771
+    ],
+    "w12a-expert-window/pregen": [
+     30.848,
+     30.847,
+     30.845,
+     30.844
+    ],
+    "w10a-deploy/soak_r1": [
+     30.884,
+     30.883,
+     30.881,
+     30.88
+    ],
+    "w9a-combined-proddeck/c01_a": [
+     31.249,
+     31.248,
+     31.247,
+     31.246
+    ]
+   },
+   "derivation": "min/max over the per-session TTFTs of the four committed warm windows (all serve a completion before measuring)",
+   "status": "record-bound",
+   "sources": [
+    {
+     "path": "tools/c2/refbase-20261215/w18a-deck-deploy/evidence/casper-work/runs/soak_r1.json",
+     "locator": "rows[].ttft",
+     "extracted": [
+      30.774,
+      30.773,
+      30.773,
+      30.771
+     ]
+    },
+    {
+     "path": "tools/c2/refbase-20261215/w12a-expert-window/work/casper-evidence/pregen/summary.json",
+     "locator": "rows[].ttft",
+     "extracted": [
+      30.848,
+      30.847,
+      30.845,
+      30.844
+     ]
+    },
+    {
+     "path": "tools/c2/refbase-20261215/w10a-deploy/evidence/casper-work/runs/soak_r1.json",
+     "locator": "rows[].ttft",
+     "extracted": [
+      30.884,
+      30.883,
+      30.881,
+      30.88
+     ]
+    },
+    {
+     "path": "tools/c2/refbase-20261215/w9a-combined-proddeck/evidence/w9a-casper-evidence/runs/c01_a.summary.json",
+     "locator": "rows[].ttft",
+     "extracted": [
+      31.249,
+      31.248,
+      31.247,
+      31.246
+     ]
+    }
+   ]
+  },
+  {
+   "id": "prefill_device_busy_s",
+   "figure": "prefill device busy 30.555 s",
+   "value_reported": "30.555 s",
+   "value": 30.555294880000066,
+   "dispatches": 70801,
+   "derivation": "profwin analysis.json startup_prefill.busy_s (70,801 dispatches); h1-capture-attr prose re-quotes 30.5545 s / 70,817 dispatches (its own re-filter)",
+   "status": "record-bound",
+   "sources": [
+    {
+     "path": "tools/c2/casper-profwin-20261214/evidence/analysis.json",
+     "locator": "startup_prefill.busy_s / .n",
+     "extracted": 30.555294880000066
+    }
+   ]
+  },
+  {
+   "id": "profiled_vs_plain_delta_s",
+   "figure": "profiled-vs-plain diff ~0.05 s",
+   "value_reported": "~0.05 s",
+   "derivation": "prose-derived: W19-C bullet, restated in the W20-B correction block of h1-capture-attr/REPORT.md; no standalone committed record carries it, so it is bound to the two documents, not to a measurement",
+   "status": "prose-bound",
+   "sources": [
+    {
+     "path": "tools/c2/refbase-20261215/h1-capture-attr/REPORT.md",
+     "locator": "W20-B correction block, item 3 ('~0.05 s of profiled-vs-plain difference')",
+     "extracted": 0.05
+    }
+   ]
+  },
+  {
+   "id": "ref_ttft_per_session_s",
+   "figure": "ref 29.84 s is the first 3 sessions; its 4th is 40.10 s",
+   "value_reported": "29.84 s x3, 40.10 s x1",
+   "value": [
+    29.843,
+    29.841,
+    40.103,
+    29.839
+   ],
+   "derivation": "refwin per-session TTFTs 29.843/29.841/40.103/29.839 (wall_s 40.3); W20-B correction: the 40.103 s session is the third (index 2), the 'fourth' label is a position mislabel only",
+   "status": "record-bound",
+   "sources": [
+    {
+     "path": "tools/c2/refwin-20261214/summary-mainline-20261215.json",
+     "locator": "rows[].ttft",
+     "extracted": [
+      29.843,
+      29.841,
+      40.103,
+      29.839
+     ]
+    },
+    {
+     "path": "tools/c2/refwin-20261214/summary-mainline-20261215.json",
+     "locator": "wall_s",
+     "extracted": 40.3
+    }
+   ]
+  },
+  {
+   "id": "ref_queue_component_s",
+   "figure": "10.26 s queue component (pool serialization) on the serialized reference session",
+   "value_reported": "10.26 s",
+   "value": 10.26,
+   "derivation": "40.103 (serialized session) - 29.843 (first session)",
+   "status": "record-bound",
+   "sources": [
+    {
+     "path": "tools/c2/refwin-20261214/summary-mainline-20261215.json",
+     "locator": "rows[2].ttft - rows[0].ttft",
+     "extracted": 10.260000000000002
+    }
+   ]
+  },
+  {
+   "id": "ref_fair_pool_ttft_s",
+   "figure": "fair pool all four: 45.99 s (reference)",
+   "value_reported": "45.99 s",
+   "value_round3": [
+    45.991,
+    45.99,
+    45.989,
+    46.011
+   ],
+   "regime": "4 sessions x 33390 prompt tokens, max_new 256, temperature 0.0, seed 7, streaming",
+   "derivation": "w3a-ref-fairpool (reference R9700, fair pool holding all 4x33K sessions, 16 measured rounds): round-3 per-session TTFT 45.991/45.990/45.989/46.011 s. NOTE: w3a's regime is max_new 256 vs the refwin max_new 16 record, and the W20-B correction block in h1-capture-attr/REPORT.md records this figure as 'unreproduced' (that statement does not acknowledge w3a). The figure may not be pooled with the max_new 16 numbers.",
+   "status": "record-bound",
+   "sources": [
+    {
+     "path": "tools/c2/refbase-20261215/w3a-ref-fairpool/evidence/TABLES.txt",
+     "locator": "per-round table, round 3 measured row, TTFT column",
+     "extracted": [
+      45.991,
+      45.99,
+      45.989,
+      46.011
+     ]
+    },
+    {
+     "path": "tools/c2/refbase-20261215/w3a-ref-fairpool/summary.json",
+     "locator": "workload.shape",
+     "extracted": "4 sessions x 33390 prompt tokens, max_new 256, temperature 0.0, seed 7, streaming"
+    }
+   ]
+  },
+  {
+   "id": "fair_ratio",
+   "figure": "Fair: ours 30.884 vs ref 40.103 (0.770)",
+   "value_reported": "30.884 vs 40.103 (0.770)",
+   "value_ratio": 0.7701,
+   "derivation": "30.884 (w10a-deploy warm soak, session 0) / 40.103 (refwin serialized session)",
+   "status": "record-bound",
+   "sources": [
+    {
+     "path": "tools/c2/refbase-20261215/w10a-deploy/evidence/casper-work/runs/soak_r1.json",
+     "locator": "rows[0].ttft",
+     "extracted": 30.884
+    },
+    {
+     "path": "tools/c2/refwin-20261214/summary-mainline-20261215.json",
+     "locator": "rows[2].ttft",
+     "extracted": 40.103
+    }
+   ]
+  },
+  {
+   "id": "device_busy_ratio",
+   "figure": "matching device busy ratio 0.776",
+   "value_reported": "0.776",
+   "value_ratio": 0.776,
+   "derivation": "30.55529488 (profwin startup_prefill.busy_s) / 39.373848 (h1-capture-attr phase B 4x33K-prefill device busy); h1 quotes the same pair as 30.5545/39.374 = 0.776",
+   "status": "record-bound",
+   "sources": [
+    {
+     "path": "tools/c2/casper-profwin-20261214/evidence/analysis.json",
+     "locator": "startup_prefill.busy_s",
+     "extracted": 30.555294880000066
+    },
+    {
+     "path": "tools/c2/refbase-20261215/h1-capture-attr/evidence/analysis.json",
+     "locator": "phases[1].busy_s (phase B)",
+     "extracted": 39.373848
+    }
+   ]
+  }
+ ]
+}
