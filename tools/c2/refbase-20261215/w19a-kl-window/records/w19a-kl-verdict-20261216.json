@@ -1,0 +1,78 @@
+{
+  "record": "w19a-kl-verdict",
+  "lane": "W19-A (implement-qwen4) — card window executing W18-D pre-registration (tools/c2/refbase-20261215/w18d-kl-twoarm/PLAN.md §5 verdict rule, frozen 2026-12-16/17 before this window)",
+  "window": {
+    "ts": "20261216T195444Z",
+    "host": "casper, GPU 1 (amdgpu://GPU-df296ae94fa9916a), loom-serve-gfx12 :8402",
+    "timeline_utc": {
+      "preflight_ok": "2026-12-16T19:54:53Z",
+      "arm-a_first_attempt_failed_closed": "2026-12-16T19:55Z (driver pin defect, see deviations; production stopped 19:54:55, diagnosis to 19:57:15)",
+      "arm-a_ok": "2026-12-16T19:57:27Z",
+      "arm-b_ok": "2026-12-16T19:57:50Z",
+      "restore_verified": "2026-12-16T19:58:05Z"
+    },
+    "card_occupancy": "~3.2 min wall (19:54:53 → 19:58:05), budget ≤ 90 min; production outage ~3 min (serialized window)"
+  },
+  "claim_class": "tested — end-to-end on the live service, one depth, one position, one window; n = 1 position",
+  "verdict_rule_application": {
+    "rule_source": "w18d-kl-twoarm/PLAN.md §5 (pre-registered, frozen before this window ran)",
+    "c1_floor": "PASS — B1 vs B2 byte-identical (row sha 588ca82f5cd7a9e5a47bd71b07fe570f0d16b0301d72b6ad23e6f9fdb2eaa858 both), full-vocab KL 0.000000 (records/kl-stats-B-vs-B-floor.txt)",
+    "pass_conditions": {
+      "kl_mean_0": "0.000000 (mean = p95 = max = 0.000000, full-vocab)",
+      "top1_100pct": "100.000% (1/1)",
+      "row_sha_equal_strong_form": "row_sha(A1) == row_sha(B1) == row_sha(B2) == 588ca82f… (identical 800,256 B rows, not merely equal distributions)"
+    },
+    "verdict": "PASS — the row-20 deviation ('the L2 KL capture was NOT run for this candidate') is closed at depth 102, plain_qa, one position",
+    "cross_check_bonus": "A1's row is byte-identical to W15-A's 3-rep A-vs-A floor row (same sha 588ca82f…, w15a-gates-window/records/kl-rep-shas.txt): the reference arm reproduces, byte-for-byte, the row W15-A measured on the candidate program alone"
+  },
+  "scorer_output_verbatim": {
+    "file": "/home/user/projects/inkling/tools/kl-stats.py sha256 60448f596fe32efa9271106877391cf7976a3bb261e53858975ed3fe64052d83",
+    "A_vs_B": "positions 1  depth 102..102 | full-vocab KL mean 0.000000 p95 0.000000 max 0.000000 | trunc KL mean 0.000000 | same top token 100.000% (1/1) | RMS delta p 0.000% | records/kl-stats-A-vs-B.txt",
+    "B_vs_B_floor": "positions 1  depth 102..102 | full-vocab KL mean 0.000000 p95 0.000000 max 0.000000 | trunc KL mean 0.000000 | same top token 100.000% (1/1) | RMS delta p 0.000% | records/kl-stats-B-vs-B-floor.txt"
+  },
+  "rep_shas": {
+    "A1_bin": "588ca82f5cd7a9e5a47bd71b07fe570f0d16b0301d72b6ad23e6f9fdb2eaa858",
+    "B1_bin": "588ca82f5cd7a9e5a47bd71b07fe570f0d16b0301d72b6ad23e6f9fdb2eaa858",
+    "B2_bin": "588ca82f5cd7a9e5a47bd71b07fe570f0d16b0301d72b6ad23e6f9fdb2eaa858",
+    "meta_json_all_three": "2f43b4331f64ba0a351c315dd3d74637b106abb542142f09cdd5968ba6192929",
+    "position": 102,
+    "rows_per_rep": 1
+  },
+  "non_finite": {
+    "probe_arm_A": "PROBE OK: 1 row(s), 800256 B each, pad 0x80644000 x6, body NaN 0, inf 0, finite 200058/200058",
+    "probe_arm_B": "PROBE OK: 1 row(s), 800256 B each, pad 0x80644000 x6, body NaN 0, inf 0, finite 200058/200058",
+    "capture_rows": "pad sentinel 0x80644000 x6 gated per row by kl_capture.py; no refusal"
+  },
+  "instrument_identity": {
+    "patcher": "inkling:bin/kl-patch-seq.py d2edf75 sha256 2a7fba05039e3c5178b46a23e2d3c4c638eb5d97fef4e7ed295d28685ea83986 (16 anchors hit exactly once on both programs; w18d evidence/build-arms-20261217.log)",
+    "arm_A_capture_llm": "8a0dc174f5a2ef3c430755d4084e238b80f6d1887bbcfa13ed151436b08949ef (113c95b7 + kl patch)",
+    "arm_B_capture_llm": "9e5c760f9e3fee2a1b018844f11956528fa428823442a2e1b69c2c239792b159 (534f6e73 + kl patch)",
+    "support_both_arms": {
+      "storage": "5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793",
+      "prepare": "aa8d5185fca6a0e05e67c29f482282ab16f4b9ac0881daf97fbc1ad2ec34b946",
+      "control": "3d9ac16a7ddc308f792a976df86b7ae89d38fd1353b1bf7f696d43525aca3af9",
+      "service": "b1c75c8e73e247da31266c75129bcfdb54f79f34e1766527727fd501185815f7",
+      "model.json": "ea19784b8eef95dc51fec8863ebc96aaa962bb6eb9de4093447e63ec203458d5"
+    },
+    "capture_kernel_hsaco": "21fb8573677068db316bcad06910429da20f2844e20e7f7fcd2183656f145409 (g_logits_capture, root-compiles identically from both arms; = W15-A's served kernel; w18d evidence/compile-arms-20261217.log)",
+    "prompt": "l2-ids-103.json sha256 b43011dc4a8f1f28da340b65e2fdbefcd8cc9de3eb5f0329565abc925aaf3d52 (103 ids, plain_qa depth 102; chunk 102 → one row at position 102, teacher-forced)",
+    "kl_probe": "6a743635334b55e3ff99030bdec948fa763fd8ed52e2de453c3a30061438f9b4",
+    "kl_capture": "b4a003df5dc51eb0b6e2aef1d011ed9e9c921ed5511045e5c9ed8bd3dfb5b552",
+    "kl_npz": "ab3196907cee7161cbad96d8fcca929ec91f57972259efeec5bf68522dbd614d",
+    "registration_poll": "06a414420630c85e107a93d70e890531fbefdc2f85c8ef6952ffbde51d307725",
+    "kl_stats": "60448f596fe32efa9271106877391cf7976a3bb261e53858975ed3fe64052d83",
+    "deck": "deploy-w18d-kl.json sha256 5a2d7b11b4a063a13e246daadfde59e778103ed7a0c38b891575cf5ec8c0b871 (id w18d-kl-seq, kind sequence, rows 4, ctx 8192, prefill 512 — no draft_depth key; drafting cannot interfere)"
+  },
+  "l1_rung": "satisfied at the rungs this program family has (w18d PLAN §6): compile-identity (untouched kernels byte-identical hsaco from both source programs; the one new fused kernel's construction argument proved_symbolic at declared tolerance 0, W4-B EQUIV.md) + W8-A §4 / W9-A short-context byte-exact content gates at t=1/2/4 + this lane reuses the W18-D compile receipts. NOT run (unchanged): W4-B §4 executed buffer oracle (optional hardening).",
+  "deviations": [
+    "RUN-SHEET §2 staging defect: it stages capture-package support files from tmp/w15a/pkg-base, which carries the PRODUCTION pre-patch pins (storage 5133094f…, prepare 3a111c8a…, control ebe653e0…, service a390abcf…, model.json 00c66e64…), while the driver's install_arm() checks them against the POST-patch PIN_KL_SUPPORT — as written it would fail closed at arm-a install with production already stopped. Fix: staged all six files per arm from the built capture packages tmp/w18d-20261217/pkg-kl-{A,B} (12 files hashed, all match §0 pins byte-level).",
+    "Driver pin defect (W18-D never executed the driver; this is its first run): window_w18d.sh PIN_KL_SUPPORT service.loom pin carried 'b1c75c8e73e247da31266c74…' (offset 23 = '4'); the actual capture-package service.loom — identical in pkg-kl-A and pkg-kl-B (cmp), equal to the W18-D evidence-log value, and equal to the support file W15-A served (w15a preflight.json stage_pins) — is 'b1c75c8e73e247da31266c75…' (offset 23 = '5'). The driver failed closed on arm-a install (19:55Z, before any serve; production package left mixed for ~2.5 min, then the fixed run reinstalled idempotently). Fix applied to the as-run copy only: sha f3c18603599a04463903313af10e74291fa385db508ccb4af35498c3bf39ffc5 → 3f284b656c558498e6c6e979d23e5cb27afa6b69d93505f996ea803485741265, via bin/w19a-fix-driver-pin.py (fail-closed: wrong token exactly once; corrected pin re-checked against both staged files' hashlib shas). Full byte-level audit of all 18 driver pins: this was the only mismatch.",
+    "Needle-completion check on the independent restore verify first ran max_tokens=16, which the reasoning model spent entirely on reasoning_content (finish=length, content=''); re-run at max_tokens=256 → '391', finish=stop, cached_tokens 0. Not a restore defect; recorded for honesty."
+  ],
+  "restore_verified_from_venus": {
+    "method": "bin/w19a-restore-verify.sh run on casper (byte-level comparisons on the host; only OK/FAIL printed) + venus-side driver restore phase output",
+    "checks": "all 6 package pins OK; live deck 7581042b… OK (draft0); drop-in dir exactly 10-variant.conf (7c5804bf…) + 20-stop-timeout.conf (4aa49897…); no stray .new; unit active (ExecMainPID 2694861 → 2703292, NRestarts 0); /v1/models = inkling-4x192k-agent, registration ready; driver completion check 8 tokens OK; needle 17 x 23 → 391 (finish stop, 50 tokens, cold); GPU-1 page faults 85 → 85 (delta 0); loom-serve-qwen35 untouched (inactive/disabled)",
+    "w18a_post_deploy_pins_matched": "program 534f6e73…, prepare 3a111c8a…, model.json 00c66e64…, deck 7581042b…, drop-in 7c5804bf… — all equal to the W18-A receipt (evidence/casper-work/deploy_receipt.json)"
+  },
+  "what_this_does_not_prove": "Distribution equivalence at any depth other than position 102; anything at ≥ 8,192 (instrument limit); anything about the drafter path (sequence deck has no drafting); performance; the W4-B executed-buffer oracle. n = 1 position — docs/23's own precedent applies a fortiori (PLAN §5.5)."
+}

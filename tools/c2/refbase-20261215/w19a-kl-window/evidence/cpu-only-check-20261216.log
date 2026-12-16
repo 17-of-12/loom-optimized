@@ -1,0 +1,584 @@
+run-scoped gate dir: /tmp/cpu-only-gate.8rtolB (kept for inspection; sections log here, nowhere else)
+== CPU-only gate ==
+== toolchain hash pin (ref -> commit + binary hashes) ==
+== toolchain hash pin ==
+commit OK: 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9
+binary hashes OK (lean, nanoda_bin, leanexport, lean4lean, con-leche, con-ron)
+== clean build (includes the axiom audit) ==
+info: WaveTheorem/Checks/AxiomAudit.lean:353:0: AUDIT PASS  WaveTheorem.Campaign.StrataR9700.DocVsCode.documented_default_refuted  [strata docs: the header's default-off claim is refuted by kDefaultOn = true]  axioms=[]
+info: WaveTheorem/Checks/AxiomAudit.lean:353:0: axiom audit: 245 declarations, all within [propext, Classical.choice, Quot.sound]
+Build completed successfully (75 jobs).
+== deployment ledger vs live (docs/34) ==
+ledger check OK: live llm.loom=534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb
+                live prepare.loom=3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54
+                matches docs/34 LEDGER-LIVE anchor and AGENTS.md section 2
+                serving config matches docs/34 LEDGER-SERVING anchor (deploy-inkling-4x192k-agent.json)
+                APU anchor matches: bad809057596ff90… on inkling-apu-pool64-d3-rebased.json
+== campaign KV port on Lean 4.19 (verifier-port) ==
+campaign-419: PASS (port build + axioms of pageAddress_inj, kvBytes_inj, fp8Row_cover, UniqueWriter_of_pageTable within the allowed set)
+== certificate fixtures ==
+wavetheorem-selftest: certificate replay fixtures
+
+positive controls (must be accepted)
+  PASS  scale certificate replays
+  PASS  reconstruction matches the candidate
+  PASS  all cited rules are trusted
+  PASS  chained certificate replays
+
+negative controls (must be refused)
+  PASS  unknown rule id refused
+  PASS  unknown rule id reported as untrusted
+  PASS  wrong path refused
+  PASS  position outside the supported spine refused
+  PASS  reconstruction mismatch refused
+  PASS  stale rule version refused at replay
+  PASS  stale rule version reported as untrusted
+  PASS  empty certificate rewrites nothing
+
+applicability guards
+  PASS  non-power-of-two constant does not fire
+  PASS  wrong shift amount does not fire
+  PASS  unregistered k3 instantiation refused at replay
+  PASS  unregistered k3 instantiation reported as untrusted
+
+WP-016 widened-spine positions (must be accepted)
+  PASS  k4 at [.l] under .sub
+  PASS  k4 at [.r] under .sub
+  PASS  k4 at [.l] under .and
+  PASS  k4 at [.r] under .and
+  PASS  k4 at [.l] under .or
+  PASS  k4 at [.r] under .or
+  PASS  k4 at [.l] under .shr
+  PASS  and_self at [.l] under .add replays
+  PASS  and_self at [.r] under .and
+  PASS  and_self at [.l] under .sub
+
+WP-016 refused positions (must be refused)
+  PASS  [.r] into .shr refused
+  PASS  [.r] into .xor refused
+  PASS  [.l,.l] into .sub (.cst 5) (.inp 0) refused
+  PASS  [.l] into .and (.inp 1) (.inp 2) with and_self refused
+  PASS  [.r] into .add (.inp 1) (.inp 2) with and_self refused
+
+result: 31 passed, 0 failed
+OK
+== rule registry agreement ==
+pure.add_zero                    v1   x + 0 = x, 64-bit  [no measured effect on emitted code]
+pure.mul_one                     v1   x * 1 = x, 64-bit  [no measured effect on emitted code]
+pure.and_self                    v1   x &&& x = x  [no measured effect on emitted code]
+pure.add_assoc                   v1   (x + y) + z = x + (y + z), 64-bit wrapping  [no measured effect on emitted code]
+pure.shl_shl                     v1   (x <<< n) <<< m = x <<< (n + m)  [no measured effect on emitted code]
+pure.mul_pow2_to_shl.k4          v1   x * 2^4 = x <<< 4, 64-bit  [no measured effect on emitted code]
+pure.mul_pow2_to_shl.k8          v1   x * 2^8 = x <<< 8, 64-bit  [no measured effect on emitted code]
+pure.mul_pow2_to_shl.k16         v1   x * 2^16 = x <<< 16, 64-bit  [no measured effect on emitted code]
+
+8 rules; supported spine: ['add', 'mul', 'shl', 'sub', 'and', 'or', 'shr']
+registry agreement: 8 ids match (textual check)
+== challenge comparator (docs/32) ==
+PASS       g_dsp_zero_state             OK                         6/6 challenge statements match the proved theorems
+PASS       kvstore-paged-f16            OK                         8/8 challenge statements match the proved theorems; 1 verifier-tree claim(s) routed to scripts/kvread-agree-check.py (kv_read_agreement)
+                                        note: kv_read_agreement: kv_agree_iff -> LarkKvReadAgree.kv_agree_iff (pin 104fc2beb9a2... verified in /home/user/projects/lean-kernel/third_party/lark/lean/Lark/KvReadAgree.lean)
+PASS       kvstore-paged-f16-live       OK                         4/4 challenge statements match the proved theorems; 1 verifier-tree claim(s) routed to scripts/kvread-agree-check.py (kv_read_agreement)
+                                        note: kv_read_agreement: kv_agree_iff -> LarkKvReadAgree.kv_agree_iff (pin 104fc2beb9a2... verified in /home/user/projects/lean-kernel/third_party/lark/lean/Lark/KvReadAgree.lean)
+PASS       kvstore-paged-indirect       OK                         9/9 challenge statements match the proved theorems
+NOT_PROVED q3-flash2-ts2-rdna4          NOT_PROVED                 not proved, nothing to compare (no asserting claim)
+PASS       slot-copy-reduced            OK                         2/2 challenge statements match the proved theorems
+NOT_PROVED strata-r9700                 NOT_PROVED                 not proved, nothing to compare (no asserting claim)
+                                        note: challenge statements elaborated; no proved claim to compare
+
+7 package(s): 5 matched, 2 not proved, 0 failed
+== claim-scope schema validity of every manifest (docs/41) ==
+OK kernels/_template/certificates/manifest.json (4 claims, 4 structured)
+OK kernels/g_dsp_zero_state/certificates/manifest.json (5 claims, 5 structured)
+OK kernels/kvstore-paged-f16-live/certificates/manifest.json (6 claims, 6 structured)
+OK kernels/kvstore-paged-f16/certificates/manifest.json (10 claims, 10 structured)
+OK kernels/kvstore-paged-indirect/certificates/manifest.json (6 claims, 6 structured)
+OK kernels/q3-flash2-ts2-rdna4/certificates/manifest.json (4 claims, 4 structured)
+OK kernels/slot-copy-reduced/certificates/manifest.json (3 claims, 3 structured)
+OK kernels/strata-r9700/certificates/manifest.json (4 claims, 4 structured)
+claim-scope schema check: 8 manifests, 0 invalid
+== spec.lean identity: every module-copy package spec is byte-identical to its library module ==
+  OK  positive: a byte-identical module/copy pair passes (0 failure(s))
+  OK  negative drift: one byte moved in strata-r9700/spec.lean -> named
+  OK  negative missing-module: header -> NoSuchModule -> named
+  OK  negative header-less: header removed -> named
+  OK  negative unclassified: a spec opening with `theorem` -> named
+SELFTEST: PASS
+SPEC-IDENTITY SKIP _template: standalone certificate spec (copies no module)
+SPEC-IDENTITY SKIP g_dsp_zero_state: standalone certificate spec (copies no module)
+SPEC-IDENTITY OK   kvstore-paged-f16: spec.lean byte-identical to WaveTheorem/Campaign/KvStorePaged.lean
+SPEC-IDENTITY OK   kvstore-paged-f16-live: spec.lean byte-identical to WaveTheorem/Campaign/KvStorePaged.lean
+SPEC-IDENTITY SKIP kvstore-paged-indirect: standalone certificate spec (copies no module)
+SPEC-IDENTITY SKIP slot-copy-reduced: standalone certificate spec (copies no module)
+SPEC-IDENTITY OK   strata-r9700: spec.lean byte-identical to WaveTheorem/Campaign/StrataR9700.lean
+spec-identity: 3 module copy(ies) byte-identical, 4 standalone spec(s) skipped, 0 failure(s)
+== arena geometry: every registered (program, storage, deck) triple ==
+  OK     type-bytes: 13 shapes, multi-dimensional and f8E4M3 included
+SYNTHETIC CASES
+  OK     inline-2048-pass         expect pass               got pass
+  OK     inline-1024-vs-2048      expect STRIDE_MISMATCH    got STRIDE_MISMATCH
+  OK     storage-geometry         expect STORAGE_GEOMETRY   got STORAGE_GEOMETRY
+  OK     unparsable-storage       expect UNPARSABLE_STORAGE got UNPARSABLE_STORAGE
+  OK     unparsable-program       expect UNPARSABLE_PROGRAM got UNPARSABLE_PROGRAM
+  OK     layout-split             expect LAYOUT_SPLIT       got LAYOUT_SPLIT
+  OK     pool-not-admitted        expect POOL_NOT_ADMITTED  got POOL_NOT_ADMITTED
+  OK     vacuous-program          expect VACUOUS_PROGRAM    got VACUOUS_PROGRAM
+  OK     extra-storage-root       expect pass               got pass
+  OK     paged-f16-stride-1024-vs-2048 expect STRIDE_MISMATCH    got STRIDE_MISMATCH
+  OK     paged-f16-coherent       expect pass               got pass
+  OK     paged-one-byte-past      expect OUT_OF_BOUNDS      got OUT_OF_BOUNDS
+
+PAIRING
+  OK     pair:apu-rebase-fp8-assume-honest            expect pass               got pass
+  OK     pair:f16-arena-variant                       expect refuse:STRIDE_MISMATCH got STRIDE_MISMATCH
+  OK     pair:f16-arena-converted                     expect refuse:OUT_OF_BOUNDS got OUT_OF_BOUNDS
+  OK     pair:f16-window-base                         expect refuse:OUT_OF_BOUNDS got OUT_OF_BOUNDS
+  OK     pair:apu-rebase-fp8                          expect refuse:OUT_OF_BOUNDS got OUT_OF_BOUNDS
+  OK     pair:apu-kv-fp4-unbuilt                      expect refuse:STRIDE_MISMATCH got STRIDE_MISMATCH
+  OK     pair:apu-kv-fp4-converted                    expect pass               got pass
+  OK     pair:apu-kv-fp4b3-far2v                      expect pass               got pass
+  OK     pair:apu-kv-fp4b3-far2v-fp8-control          expect refuse:STRIDE_MISMATCH got STRIDE_MISMATCH
+  OK     pair:apu-deployed-vs-fp4b3-pair-storage      expect refuse:STRIDE_MISMATCH got STRIDE_MISMATCH
+  OK     pair:apu-kv-fp4b3-pair-assume-honest         expect pass               got pass
+  OK     sha-drift: UNPARSABLE_PAIR
+  OK     bad-schema: UNPARSABLE_PAIR
+
+SELFTEST: PASS
+OK       apu-rebase-fp8-assume-honest pass (None)
+OK       f16-arena-variant        refuse (STRIDE_MISMATCH)
+OK       f16-arena-converted      refuse (OUT_OF_BOUNDS)
+OK       f16-window-base          refuse (OUT_OF_BOUNDS)
+OK       apu-rebase-fp8           refuse (OUT_OF_BOUNDS)
+OK       apu-kv-fp4-unbuilt       refuse (STRIDE_MISMATCH)
+OK       apu-kv-fp4-converted     pass (None)
+OK       apu-kv-fp4b3-far2v       pass (None)
+OK       apu-kv-fp4b3-far2v-fp8-control refuse (STRIDE_MISMATCH)
+OK       apu-deployed-vs-fp4b3-pair-storage refuse (STRIDE_MISMATCH)
+OK       apu-kv-fp4b3-pair-assume-honest pass (None)
+== allocation/launch-ABI: deployed pin + registered arena pairs (allocation-check.py) ==
+[ok] control: minimal program                     PASS -
+[ok] NEGATIVE: drop %src alloca                   FAIL UNDECLARED_BUFFER
+[ok] NEGATIVE: param inserted, arg appended       FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: ... and the mis-bound root is too small FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: view 4096 B over a 1024 B root     FAIL ROOT_TOO_SMALL
+[ok] NEGATIVE: one argument fewer than the ABI    FAIL ARITY_MISMATCH
+[ok] control: storage covers the command          PASS
+[ok] NEGATIVE: storage row is missing roots       FAIL(expected) (1 rows)
+[ok] control: builder storage, 3 rows             PASS -
+[ok] control: builder storage, conditional override PASS -
+[ok] NEGATIVE: builder storage drops a row        FAIL STORAGE_SLOT_GAP
+[ok] NEGATIVE: arena smaller than the program's span FAIL ARENA_TOO_SMALL
+[ok] built-in base program: unmodified PASS; insertion into @k_demo line 5 -> FAIL (ABI_DRIFT,ARITY_MISMATCH,ROOT_TOO_SMALL) with ABI_DRIFT x1
+SELFTEST PASS
+[ok] checker --selftest (built-in controls): rc=0 (want 0)
+PASS {"kernels": 1, "commands": 1, "funcs": 0, "allocas": 2, "command_parameters": 0, "launch_sites": 1, "views": 2}
+[ok] checker <mini> PASS: rc=0 (want 0)
+[ok] control: minimal program                     PASS -
+[ok] NEGATIVE: drop %src alloca                   FAIL UNDECLARED_BUFFER
+[ok] NEGATIVE: param inserted, arg appended       FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: ... and the mis-bound root is too small FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: view 4096 B over a 1024 B root     FAIL ROOT_TOO_SMALL
+[ok] NEGATIVE: one argument fewer than the ABI    FAIL ARITY_MISMATCH
+[ok] control: storage covers the command          PASS
+[ok] NEGATIVE: storage row is missing roots       FAIL(expected) (1 rows)
+[ok] control: builder storage, 3 rows             PASS -
+[ok] control: builder storage, conditional override PASS -
+[ok] NEGATIVE: builder storage drops a row        FAIL STORAGE_SLOT_GAP
+[ok] NEGATIVE: arena smaller than the program's span FAIL ARENA_TOO_SMALL
+[ok] built-in base program: unmodified PASS; insertion into @k_demo line 5 -> FAIL (ABI_DRIFT,ARITY_MISMATCH,ROOT_TOO_SMALL) with ABI_DRIFT x1
+[ok] /tmp/alloc-abi-selftest-20u7xv2p/mini.loom: unmodified PASS; insertion into @k_demo line 4 -> FAIL (ABI_DRIFT,ARITY_MISMATCH) with ABI_DRIFT x1
+SELFTEST PASS
+[ok] checker --selftest <mini> (drift control on the mini text): rc=0 (want 0)
+PASS {"kernels": 1, "commands": 1, "funcs": 0, "allocas": 2, "command_parameters": 0, "launch_sites": 1, "views": 2}
+OK       deployed pin 65057c5ada7ad70f... (/tmp/alloc-abi-selftest-20u7xv2p/mini.loom)
+[ok] control: minimal program                     PASS -
+[ok] NEGATIVE: drop %src alloca                   FAIL UNDECLARED_BUFFER
+[ok] NEGATIVE: param inserted, arg appended       FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: ... and the mis-bound root is too small FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: view 4096 B over a 1024 B root     FAIL ROOT_TOO_SMALL
+[ok] NEGATIVE: one argument fewer than the ABI    FAIL ARITY_MISMATCH
+[ok] control: storage covers the command          PASS
+[ok] NEGATIVE: storage row is missing roots       FAIL(expected) (1 rows)
+[ok] control: builder storage, 3 rows             PASS -
+[ok] control: builder storage, conditional override PASS -
+[ok] NEGATIVE: builder storage drops a row        FAIL STORAGE_SLOT_GAP
+[ok] NEGATIVE: arena smaller than the program's span FAIL ARENA_TOO_SMALL
+[ok] built-in base program: unmodified PASS; insertion into @k_demo line 5 -> FAIL (ABI_DRIFT,ARITY_MISMATCH,ROOT_TOO_SMALL) with ABI_DRIFT x1
+[ok] /tmp/alloc-abi-selftest-20u7xv2p/mini.loom: unmodified PASS; insertion into @k_demo line 4 -> FAIL (ABI_DRIFT,ARITY_MISMATCH) with ABI_DRIFT x1
+SELFTEST PASS
+PASS {"kernels": 1, "commands": 1, "funcs": 0, "allocas": 2, "command_parameters": 0, "launch_sites": 1, "views": 2}
+OK       selftest-pair            mini.loom
+PASS: 2 programme(s) checked (allocation declarations + launch-ABI)
+[ok] gate happy path (pin + pair): rc=0 (want 0)
+PASS {"kernels": 1, "commands": 1, "funcs": 0, "allocas": 2, "command_parameters": 0, "launch_sites": 1, "views": 2}
+OK       deployed pin 65057c5ada7ad70f... (/tmp/alloc-abi-selftest-20u7xv2p/mini.loom)
+[ok] control: minimal program                     PASS -
+[ok] NEGATIVE: drop %src alloca                   FAIL UNDECLARED_BUFFER
+[ok] NEGATIVE: param inserted, arg appended       FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: ... and the mis-bound root is too small FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: view 4096 B over a 1024 B root     FAIL ROOT_TOO_SMALL
+[ok] NEGATIVE: one argument fewer than the ABI    FAIL ARITY_MISMATCH
+[ok] control: storage covers the command          PASS
+[ok] NEGATIVE: storage row is missing roots       FAIL(expected) (1 rows)
+[ok] control: builder storage, 3 rows             PASS -
+[ok] control: builder storage, conditional override PASS -
+[ok] NEGATIVE: builder storage drops a row        FAIL STORAGE_SLOT_GAP
+[ok] NEGATIVE: arena smaller than the program's span FAIL ARENA_TOO_SMALL
+[ok] built-in base program: unmodified PASS; insertion into @k_demo line 5 -> FAIL (ABI_DRIFT,ARITY_MISMATCH,ROOT_TOO_SMALL) with ABI_DRIFT x1
+[ok] /tmp/alloc-abi-selftest-20u7xv2p/mini.loom: unmodified PASS; insertion into @k_demo line 4 -> FAIL (ABI_DRIFT,ARITY_MISMATCH) with ABI_DRIFT x1
+SELFTEST PASS
+FAIL [alloc-abi]: registry drift for pair selftest-pair: /tmp/alloc-abi-selftest-20u7xv2p/mini.loom has sha256 65057c5ada7ad70f..., the registry says 0000000000000000...
+[ok] gate registry sha drift -> named FAIL: rc=1 (want 1)
+FAIL {"kernels": 1, "commands": 1, "funcs": 0, "allocas": 1, "command_parameters": 0, "launch_sites": 1, "views": 2}
+  UNDECLARED_BUFFER      command @cmd_demo:17                         reference to `%src` has no declaration in @cmd_demo (not a parameter, allocation, command.parameter, or SSA va
+FAIL [alloc-abi]: deployed pin 6e983de9c623fc31... (/tmp/alloc-abi-selftest-20u7xv2p/broken.loom) FAILED the allocation/launch-ABI check
+[ok] gate pin with dropped alloca (trap 52) -> named FAIL: rc=1 (want 1)
+SKIP     deployed pin 1111111111111111...: no local copy in this tree
+[ok] control: minimal program                     PASS -
+[ok] NEGATIVE: drop %src alloca                   FAIL UNDECLARED_BUFFER
+[ok] NEGATIVE: param inserted, arg appended       FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: ... and the mis-bound root is too small FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: view 4096 B over a 1024 B root     FAIL ROOT_TOO_SMALL
+[ok] NEGATIVE: one argument fewer than the ABI    FAIL ARITY_MISMATCH
+[ok] control: storage covers the command          PASS
+[ok] NEGATIVE: storage row is missing roots       FAIL(expected) (1 rows)
+[ok] control: builder storage, 3 rows             PASS -
+[ok] control: builder storage, conditional override PASS -
+[ok] NEGATIVE: builder storage drops a row        FAIL STORAGE_SLOT_GAP
+[ok] NEGATIVE: arena smaller than the program's span FAIL ARENA_TOO_SMALL
+[ok] built-in base program: unmodified PASS; insertion into @k_demo line 5 -> FAIL (ABI_DRIFT,ARITY_MISMATCH,ROOT_TOO_SMALL) with ABI_DRIFT x1
+SELFTEST PASS
+SKIP     selftest-pair            programme not in this tree: absent.loom
+ALLOC-ABI SKIP: no programme in this tree carries the deployed pin or any registered arena pair -- nothing checked here (published-export shape)
+[ok] gate with nothing checkable -> SKIP (exit 3, marker): rc=3 (want 3)
+ALLOC-ABI SELFTEST PASS
+  candidate /home/user/projects/lean-kernel/../inkling/tmp/reproduce/live/llm.loom: stale (sha256 113c95b7adade76d..., pin 534f6e7353c0544f...) -- not used
+  candidate /home/user/projects/lean-kernel/../inkling/work/kvint8v2/stock-deployed.loom: stale (sha256 113c95b7adade76d..., pin 534f6e7353c0544f...) -- not used
+SKIP     deployed pin 534f6e7353c0544f...: no local copy in this tree
+[ok] control: minimal program                     PASS -
+[ok] NEGATIVE: drop %src alloca                   FAIL UNDECLARED_BUFFER
+[ok] NEGATIVE: param inserted, arg appended       FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: ... and the mis-bound root is too small FAIL ABI_DRIFT,ROOT_TOO_SMALL
+[ok] NEGATIVE: view 4096 B over a 1024 B root     FAIL ROOT_TOO_SMALL
+[ok] NEGATIVE: one argument fewer than the ABI    FAIL ARITY_MISMATCH
+[ok] control: storage covers the command          PASS
+[ok] NEGATIVE: storage row is missing roots       FAIL(expected) (1 rows)
+[ok] control: builder storage, 3 rows             PASS -
+[ok] control: builder storage, conditional override PASS -
+[ok] NEGATIVE: builder storage drops a row        FAIL STORAGE_SLOT_GAP
+[ok] NEGATIVE: arena smaller than the program's span FAIL ARENA_TOO_SMALL
+[ok] built-in base program: unmodified PASS; insertion into @k_demo line 5 -> FAIL (ABI_DRIFT,ARITY_MISMATCH,ROOT_TOO_SMALL) with ABI_DRIFT x1
+SELFTEST PASS
+PASS {"kernels": 230, "commands": 6, "funcs": 0, "allocas": 326, "command_parameters": 3093, "launch_sites": 9057, "views": 4739}
+OK       apu-rebase-fp8-assume-honest llm.rebase-fp8.honest.loom
+       f16-arena-variant        storage stage0.json is not a .loom -- storage check skipped, programme only
+PASS {"kernels": 136, "commands": 5, "funcs": 0, "allocas": 242, "command_parameters": 3093, "launch_sites": 8223, "views": 3823}
+OK       f16-arena-variant        ours_f16.llm
+       f16-arena-converted      storage stage0.json is not a .loom -- storage check skipped, programme only
+PASS {"kernels": 136, "commands": 5, "funcs": 0, "allocas": 242, "command_parameters": 3093, "launch_sites": 8223, "views": 3823}
+OK       f16-arena-converted      ours_f16_wconv.llm
+PASS {"kernels": 136, "commands": 5, "funcs": 0, "allocas": 242, "command_parameters": 3093, "launch_sites": 8223, "views": 3823}
+OK       f16-window-base          base.llm
+PASS {"kernels": 230, "commands": 6, "funcs": 0, "allocas": 326, "command_parameters": 3093, "launch_sites": 9057, "views": 4739}
+OK       apu-rebase-fp8           llm.rebase-fp8.loom
+PASS {"kernels": 230, "commands": 6, "funcs": 0, "allocas": 326, "command_parameters": 3093, "launch_sites": 9057, "views": 4739}
+OK       apu-kv-fp4-unbuilt       llm.loom
+PASS {"kernels": 230, "commands": 6, "funcs": 0, "allocas": 326, "command_parameters": 3093, "launch_sites": 9057, "views": 4739}
+OK       apu-kv-fp4-converted     llm.f4e2m1-kv.loom
+PASS {"kernels": 230, "commands": 6, "funcs": 0, "allocas": 326, "command_parameters": 3093, "launch_sites": 9057, "views": 4743}
+OK       apu-kv-fp4b3-far2v       llm.fp4b3-far2v.loom
+PASS {"kernels": 230, "commands": 6, "funcs": 0, "allocas": 326, "command_parameters": 3093, "launch_sites": 9057, "views": 4743}
+OK       apu-kv-fp4b3-far2v-fp8-control llm.fp4b3-far2v.loom
+PASS {"kernels": 230, "commands": 6, "funcs": 0, "allocas": 326, "command_parameters": 3093, "launch_sites": 9057, "views": 4739}
+OK       apu-deployed-vs-fp4b3-pair-storage llm.loom
+PASS {"kernels": 230, "commands": 6, "funcs": 0, "allocas": 326, "command_parameters": 3093, "launch_sites": 9057, "views": 4743}
+OK       apu-kv-fp4b3-pair-assume-honest llm.fp4b3-far2v.assume-honest.loom
+PASS: 11 programme(s) checked (allocation declarations + launch-ABI)
+== L1 launch graph: dead producers and too-small bindings (loom-optimized l1-dataflow-check.py) ==
+ok   base: producer launched, reader launched, binding sized
+       got      PASS []
+ok   C1 shape in miniature: an unlaunched producer writes the region a launched consumer reads past its buffer -- names both kernels and fails both checks
+       got      FAIL ['BINDING_TOO_SMALL', 'DEAD_PRODUCER']
+ok   scope limit: an in-bounds read whose only writer is unlaunched is not reported from one file (that needs the previous program; see DEAD_EVIDENCE)
+       got      PASS []
+ok   not a lint: unlaunched kernel whose output nothing reads
+       got      PASS []
+ok   static extent overruns its buffer (128 + 256 > 256)
+       got      FAIL ['BINDING_TOO_SMALL']
+ok   dynamic extent overruns its buffer (the class allocation-check.py skips)
+       got      FAIL ['BINDING_TOO_SMALL']
+ok   template.apply binding too small (sites inside templates must be resolved)
+       got      FAIL ['BINDING_TOO_SMALL']
+ok   template.apply binding correctly sized (no false failure)
+       got      PASS []
+SELFTEST PASS
+ok   deployed-apu: PASS {'DEAD_PRODUCER': 0, 'BINDING_TOO_SMALL': 0} (registered PASS)
+ok   c1-arm-b: FAIL {'DEAD_PRODUCER': 44, 'BINDING_TOO_SMALL': 5} (registered FAIL)
+
+=== /home/user/projects/loom-optimized/tools/c2/c1-fixtures-20261212/programs/base.loom
+    stats {"kernel_defs": 248, "command_defs": 6, "func_defs": 0, "template_defs": 36, "launch_sites": 9093, "unlaunched_kernel_defs": 49, "buffer_ids": 962, "accessors_judged": 117432, "accessors_unattributed": 1666, "views_static": 445, "views_dynamic": 827, "views_unjudged": 626}
+    PASS {'DEAD_PRODUCER': 0, 'BINDING_TOO_SMALL': 0} (total 0, shown 0)
+
+=== /home/user/projects/loom-optimized/tools/c2/c1-fixtures-20261212/programs/variant-l1.loom
+    stats {"kernel_defs": 250, "command_defs": 6, "func_defs": 0, "template_defs": 36, "launch_sites": 9093, "unlaunched_kernel_defs": 51, "buffer_ids": 962, "accessors_judged": 117432, "accessors_unattributed": 1666, "views_static": 447, "views_dynamic": 842, "views_unjudged": 626}
+    FAIL {'DEAD_PRODUCER': 44, 'BINDING_TOO_SMALL': 5} (total 49, shown 49)
+    BINDING_TOO_SMALL kernel @g_ink_attn_split_span_q1:45415 -> blk.5.attn_rel_bias.weight: kernel @g_ink_attn_split_span_q1 reads %rel_bias[65536] : view<[%tokens]x24x1024xf32> (98304 B, up to 805306368 B); llm_advance binds that parameter to blk.5.attn_rel_bias.weight, which is 65536 B (65536 + 98304 = 163840 > 65536)
+    BINDING_TOO_SMALL kernel @g_ink_attn_split_span_q2:46009 -> blk.5.attn_rel_bias.weight: kernel @g_ink_attn_split_span_q2 reads %rel_bias[65536] : view<[%tokens]x24x1024xf32> (98304 B, up to 805306368 B); llm_advance binds that parameter to blk.5.attn_rel_bias.weight, which is 65536 B (65536 + 98304 = 163840 > 65536)
+    BINDING_TOO_SMALL kernel @g_ink_attn_split_span_q4:46946 -> blk.5.attn_rel_bias.weight: kernel @g_ink_attn_split_span_q4 reads %rel_bias[65536] : view<[%tokens]x24x1024xf32> (98304 B, up to 805306368 B); llm_advance binds that parameter to blk.5.attn_rel_bias.weight, which is 65536 B (65536 + 98304 = 163840 > 65536)
+    BINDING_TOO_SMALL kernel @g_ink_attn_split_swa:42960 -> blk.0.attn_rel_bias.weight: kernel @g_ink_attn_split_swa reads %rel_bias[65536] : view<[%tokens]x24x1024xf32> (98304 B, up to 805306368 B); llm_advance binds that parameter to blk.0.attn_rel_bias.weight, which is 65536 B (65536 + 98304 = 163840 > 65536)
+    BINDING_TOO_SMALL kernel @g_ink_attn_split_swa_span:48578 -> blk.0.attn_rel_bias.weight: kernel @g_ink_attn_split_swa_span reads %rel_bias[65536] : view<[%tokens]x24x256x4xf32> (98304 B, up to 805306368 B); llm_advance binds that parameter to blk.0.attn_rel_bias.weight, which is 65536 B (65536 + 98304 = 163840 > 65536)
+    DEAD_PRODUCER blk.0.attn_rel_bias.weight: buffer blk.0.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.0.attn_rel_bias.weight: buffer blk.0.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.1.attn_rel_bias.weight: buffer blk.1.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.1.attn_rel_bias.weight: buffer blk.1.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.10.attn_rel_bias.weight: buffer blk.10.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.10.attn_rel_bias.weight: buffer blk.10.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.11.attn_rel_bias.weight: buffer blk.11.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_span_q1, @g_ink_attn_split_span_q2, @g_ink_attn_split_span_q4, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.12.attn_rel_bias.weight: buffer blk.12.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.12.attn_rel_bias.weight: buffer blk.12.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.13.attn_rel_bias.weight: buffer blk.13.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.13.attn_rel_bias.weight: buffer blk.13.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.14.attn_rel_bias.weight: buffer blk.14.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.14.attn_rel_bias.weight: buffer blk.14.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.15.attn_rel_bias.weight: buffer blk.15.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.15.attn_rel_bias.weight: buffer blk.15.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.16.attn_rel_bias.weight: buffer blk.16.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.16.attn_rel_bias.weight: buffer blk.16.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.17.attn_rel_bias.weight: buffer blk.17.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_span_q1, @g_ink_attn_split_span_q2, @g_ink_attn_split_span_q4, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.18.attn_rel_bias.weight: buffer blk.18.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.18.attn_rel_bias.weight: buffer blk.18.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.19.attn_rel_bias.weight: buffer blk.19.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.19.attn_rel_bias.weight: buffer blk.19.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.2.attn_rel_bias.weight: buffer blk.2.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.2.attn_rel_bias.weight: buffer blk.2.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.20.attn_rel_bias.weight: buffer blk.20.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.20.attn_rel_bias.weight: buffer blk.20.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.21.attn_rel_bias.weight: buffer blk.21.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.21.attn_rel_bias.weight: buffer blk.21.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.22.attn_rel_bias.weight: buffer blk.22.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.22.attn_rel_bias.weight: buffer blk.22.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.23.attn_rel_bias.weight: buffer blk.23.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_span_q1, @g_ink_attn_split_span_q2, @g_ink_attn_split_span_q4, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.3.attn_rel_bias.weight: buffer blk.3.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.3.attn_rel_bias.weight: buffer blk.3.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.4.attn_rel_bias.weight: buffer blk.4.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.4.attn_rel_bias.weight: buffer blk.4.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.5.attn_rel_bias.weight: buffer blk.5.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_span_q1, @g_ink_attn_split_span_q2, @g_ink_attn_split_span_q4, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.6.attn_rel_bias.weight: buffer blk.6.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.6.attn_rel_bias.weight: buffer blk.6.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.7.attn_rel_bias.weight: buffer blk.7.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.7.attn_rel_bias.weight: buffer blk.7.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.8.attn_rel_bias.weight: buffer blk.8.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.8.attn_rel_bias.weight: buffer blk.8.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.9.attn_rel_bias.weight: buffer blk.9.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x1024xf32> is read by @g_ink_attn_split_swa, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+    DEAD_PRODUCER blk.9.attn_rel_bias.weight: buffer blk.9.attn_rel_bias.weight[65536, 163840) : view<[%tokens]x24x256x4xf32> is read by @g_ink_attn_split_swa_span, but all of its writers -- @g_ink_attn_rel_slab, @g_ink_attn_rel_slab_log2 -- have 0 launch sites in any command
+== stride-agreement lemma: Lean-backed stride adjudication (trap 46, proved half) ==
+  OK  pair (1024,1024) expect proved-consistent got proved-consistent region {'planes': 16, 'pool': 4194304}
+  OK  pair (1024,2048) expect refuted           got refuted region {'planes': 16, 'pool': 4194304}
+  OK  pair (1104,1104) expect proved-consistent got proved-consistent region {'planes': 8, 'pool': 4194304}
+  OK  pair (1104,1104) region+record: {'planes': 8, 'pool': 4194304} WaveTheorem.Campaign.fp4_pair_stride_consistent
+  OK  control (1024,2048) consistent-branch refuses (elaboration error, as required)
+  OK  control (1024,1024) refuted-branch refuses (elaboration error, as required)
+  OK  pair (2048,1024) expect refuted            got refuted
+SELFTEST: PASS
+STRIDE-ADJUDICATION pair (writer=1024, reader=1024) over region (planes=16, pool=4194304):
+  verdict:  proved-consistent
+  theorem:  WaveTheorem.Campaign.stride_agreement_consistent (driver block StrideAdjudication.coherent, elaborated)
+  record:   WaveTheorem.Campaign.deployed_stride_pair_consistent (exact-constant; #check elaborated; does not depend on any axioms)
+STRIDE-ADJUDICATION pair (writer=1024, reader=2048) over region (planes=16, pool=4194304):
+  verdict:  refuted
+  theorem:  WaveTheorem.Campaign.stride_split_incoherent (driver block StrideAdjudication.not_coherent, elaborated)
+  record:   WaveTheorem.Campaign.f16_arena_split_refuted (exact-constant; #check elaborated; depends on axioms: [propext, Quot.sound])
+STRIDE-ADJUDICATION pair (writer=1104, reader=1104) over region (planes=8, pool=4194304):
+  verdict:  proved-consistent
+  theorem:  WaveTheorem.Campaign.stride_agreement_consistent (driver block StrideAdjudication.coherent, elaborated)
+  record:   WaveTheorem.Campaign.fp4_pair_stride_consistent (exact-constant; #check elaborated; does not depend on any axioms)
+== read-side KV agreement: claim obligation on Lark.KvReadAgree (kv_agree_iff) ==
+SELFTEST PASS [pin_drift] refused as required: CLAIM_PROOF_PIN_DRIFT: claim 'kv_read_agreement': /tmp/kvread-agree-selftest.hahc_ujb/tree/lean/Lark/KvReadAgree.lean sha25
+SELFTEST PASS [undeclared_theorem] refused as required: THEOREM_NOT_DECLARED: theorem 'kv_agree_iff' is not declared in /tmp/kvread-agree-selftest.hahc_ujb/tree/lean/Lark/KvReadA
+SELFTEST PASS [scope_overreach] refused as required: SCOPE_STRING: claim 'kv_read_agreement': scope.note mentions 'e4m3' before its 'NOT covered' marker (an exclusion 
+SELFTEST PASS [scope_dropped_exclusion] refused as required: SCOPE_STRING: claim 'kv_read_agreement': scope.note does not state the exclusion 'e4m3'
+SELFTEST PASS [malformed_override] refused as required: CLAIM_PROOF_MALFORMED: claim 'kv_read_agreement': proof.tree 'somewhere-else' is not 'lark-verifier'
+SELFTEST PASS [axiom_bar] breach ['Classical.choice'] inside-bar []
+SELFTEST PASS [positive] the real module grounds the token lists and the good claim passes the file-logic legs
+SELFTEST PASS [discovery] 2 bound claim(s) in the real tree: kernels/kvstore-paged-f16/certificates/manifest.json, kernels/kvstore-paged-f16-live/certificates/manifest.json
+self-test OK: all controls fired as required
+OK    kernels/kvstore-paged-f16/certificates/manifest.json  kv_read_agreement  LarkKvReadAgree.kv_agree_iff
+      source /home/user/projects/lean-kernel/third_party/lark/lean/Lark/KvReadAgree.lean sha256 104fc2beb9a26979... pinned; axioms ['Quot.sound', 'propext']; legs ['shape', 'pin', 'declared', 'scope', 'build', 'elaboration', 'axioms']
+OK    kernels/kvstore-paged-f16-live/certificates/manifest.json  kv_read_agreement  LarkKvReadAgree.kv_agree_iff
+      source /home/user/projects/lean-kernel/third_party/lark/lean/Lark/KvReadAgree.lean sha256 104fc2beb9a26979... pinned; axioms ['Quot.sound', 'propext']; legs ['shape', 'pin', 'declared', 'scope', 'build', 'elaboration', 'axioms']
+kvread-agree: 2 bound claim(s) checked, all agreed
+== decision records: every row in decisions/ replays (adjudicator, shas, registry, cert binding) ==
+  OK  control checked_value: exit-1 drift names row+'checked_values.position_bytes_reader': L1 VERDICT_DRIFT: 2026-12-06-f16-layout-split.json [2026-12-06-f16-layout-split]: the adjudicator says 'proved-consistent' for (writer=1024, reader=1024), the record says 'refuted' -> 'refuted' (field verdict.status / checked_values.position_bytes_reader)
+  OK  control artifact_bytes: exit-1 drift names row+'/tmp/decision-replay-selftest.mlzdoeuq/artifact_bytes/ours_f16.llm.tampered': L2 ARTIFACT_SHA_MISMATCH: 2026-12-06-f16-layout-split.json [2026-12-06-f16-layout-split]: /tmp/decision-replay-selftest.mlzdoeuq/artifact_bytes/ours_f16.llm.tampered sha256 is 3b5828d9cd9ca2d8d2027dd8b7ec4959ad4bdfc2b878938db0049284ebf4585d but the record says 8b470204886afd5f8513fb21015372a161f8d88427897eb696bd5b2ea27fb39b (field artifacts[0].sha256; the file moved out from under the record)
+  OK  control region: exit-1 drift names row+'checked_values.planes': L1 REGION_OUTSIDE_ADJUDICATOR: 2026-12-06-f16-layout-split.json [2026-12-06-f16-layout-split]: checked_values region (planes 7, pool 4194304) is outside the adjudicator's known regions ([(8, 4194304), (16, 4194304)]); a different region needs a new nondegeneracy theorem, not a flag (fields checked_values.planes, checked_values.pool)
+  OK  committed record 2026-12-06-f16-layout-split.json replays (all legs agree)
+  OK  committed record 2026-12-09-fp4-parameter-space.json replays (all legs agree)
+SELFTEST: PASS
+decision-replay: 2026-12-06-f16-layout-split.json replays (all legs agree)
+decision-replay: 2026-12-09-fp4-parameter-space.json replays (all legs agree)
+decision-replay: 2 record(s) replayed, all agree
+== contract propagation: change surface, staleness, every kernel contract ==
+  PASS  null template is a named problem, not a contract
+  PASS  two real contracts load
+  PASS  surface sees both stride values
+  PASS  1024 is STALE against b
+  PASS  1024 is COMPATIBLE against a
+  PASS  bound respected
+  PASS  bound violated
+  PASS  expression is UNKNOWN
+  PASS  missing constraint is UNKNOWN
+  selftest: PASS
+selftest OK: valid contract passes; schema-invalid, syntax-error and missing contracts all fail by name (4 synthetic packages, real schema)
+  PASS kernels/_template/contract.json (template)
+  PASS kernels/g_dsp_zero_state/contract.json (package)
+  PASS kernels/kvstore-paged-f16/contract.json (package)
+  PASS kernels/kvstore-paged-f16-live/contract.json (package)
+  PASS kernels/kvstore-paged-indirect/contract.json (package)
+  PASS kernels/q3-flash2-ts2-rdna4/contract.json (package)
+  PASS kernels/slot-copy-reduced/contract.json (package)
+  PASS kernels/strata-r9700/contract.json (package)
+8/8 contracts valid against schemas/contract.schema.json
+  negative control: position_bytes=4096 refused as STALE
+== schema validity of fixtures ==
+schemas OK
+== pytest suite ==
+.................................................................................................. [ 87%]
+..............                                                           [100%]
+112 passed, 46 subtests passed in 47.74s
+== doc staleness gate (self-test, then the docs) ==
+self-test PASS [path]: gate flagged the injected contradiction
+self-test PASS [hash]: gate flagged the injected contradiction
+self-test PASS [not-installed]: gate flagged the injected contradiction
+self-test PASS [pin]: gate flagged the injected contradiction
+self-test OK: all 4 classes fail on injected contradictions (rc=1)
+doc-staleness SKIP [not-installed] AGENTS.md:118: no command named on the line
+doc-staleness SKIP [not-installed] AGENTS.md:558: no command named on the line
+doc-staleness SKIP [not-installed] docs/04-DECISIONS.md:648: no command named on the line
+doc-staleness SKIP [not-installed] docs/19-ROCJITSU-QUALIFICATION.md:225: no command named on the line
+doc-staleness SKIP [not-installed] scripts/campaign-419-check.sh:36: no command named on the line
+doc-staleness SKIP [not-installed] scripts/cert-check.sh:53: no command named on the line
+doc-staleness SKIP [not-installed] scripts/check-claim-scope.py:630: no command named on the line
+doc-staleness SKIP [not-installed] scripts/check-contracts.py:89: no command named on the line
+doc-staleness SKIP [not-installed] scripts/check-decision-schema.py:15: no command named on the line
+doc-staleness SKIP [not-installed] scripts/check-decision-schema.py:43: no command named on the line
+doc-staleness SKIP [not-installed] scripts/cpu-only-check.sh:760: no command named on the line
+doc-staleness SKIP [pin] AGENTS.md:97: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] AGENTS.md:114: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] AGENTS.md:321: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] AGENTS.md:864: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] docs/04-DECISIONS.md:218: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] docs/15-KERNEL-QUEUE.md:601: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] docs/19-ROCJITSU-QUALIFICATION.md:665: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] docs/24-ENGINE-IDEAS.md:28: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] docs/24-ENGINE-IDEAS.md:41: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] docs/43-READER-REFUSAL-INVENTORY.md:1354: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] docs/43-READER-REFUSAL-INVENTORY.md:1670: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] docs/45-PROFILING-STACK.md:32: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] docs/45-PROFILING-STACK.md:144: reference/hrx-system absent, SDK-version claim skipped
+doc-staleness SKIP [pin] scripts/arena-pairs.json:16: reference/hrx-system absent, SDK-version claim skipped
+
+doc-staleness: PASS
+  [path]          claims=2144  ok=1543  exempt=70  fail=0  skip: remote=0 external=531 tree-absent=0 placeholder=4
+                external refs skipped: deepmind, exllamav2, lean-kernel, llumnix, loom-optimized, mlc-llm, sarathi-serve, sglang, vllm
+  [hash]          claims=23  ok=23  fail=0
+  [not-installed] lines=12  verified-holds=1  fail=0  skip: remote=0 no-command=11
+  [pin]           claims=34  ok=20  fail=0  skip: pin-file-absent=14
+  exemptions:     52 entries in scripts/doc-staleness-allow.txt (70 applied)
+doc-staleness check OK
+open-items-table: 268 rows, unique, line-anchored; numbering gaps (retired/merged): [62, 69, 70, 71, 72, 73]
+== privilege: no mutating systemctl without sudo -n ==
+no mutating systemctl outside sudo -n
+== docs index (docs/INDEX.md is generated and cannot drift) ==
+docs-index OK: docs/INDEX.md matches the regeneration (54 docs)
+== theorem index (THEOREMS.md) ==
+theorem-index: 266 theorems across 28 files
+theorem-index: THEOREMS.md current
+== publication gate (research-gate: every README figure bound) ==
+update_gate: registries are current with the sources (4 files verified)
+  REVIEW_REQUIRED  claims       m.kernels.kvstore-paged-f16.refuted|m.kernels.kvstore-paged-f16.unsupported  m.kernels.kvstore-paged-f16.refuted and m.kernels.kvstore-paged-f16.unsupported in block 'kernels.kvstore-paged-f16' hold bit-identical values (1); 3 arms of 'm.kernels.kvstore-paged-f16' were measured and two agree exactly. That is the signature of a control-arm configuration bug (the audit-view incident) as often as it is a result; the gate cannot decide which, and does not fail it
+  WAIVED           rendering    readme:001                                                                   readme: exempt -- the report label in 'Technical Report 001' / 'REPORT-001' (...Scale* (17 of 12 Research, Technical Report 001, revision 5, 28 November 2026 - draft, not p...)
+  WAIVED           rendering    readme:12                                                                    readme: exempt -- part of the publisher name, 17 of 12 Research (...that checks it. A research project by [17 of 12] . --- ## What this is WaveTheorem is a fram...)
+  WAIVED           rendering    readme:17                                                                    readme: exempt -- part of the publisher name, 17 of 12 Research (...mmand that checks it. A research project by [17 of 12] . --- ## What this is WaveTheorem is...)
+  WAIVED           rendering    readme:2026                                                                  readme: exempt -- the year, in prose dates (2026-11-28, 2026-11-30, 28 November 2026) (...e relying on that assume > DONE (regenerated 2026-11-30, inkling ) - the generator fix landed...)
+  WAIVED           rendering    readme:2096962                                                               readme: exempt -- the lower edge of the violated n_keys range, quoted in the bug narrative (...xceeds 2097216. - - not one point: every in [2096962, 2097152] exceeds the stated bound. - - the...)
+  WAIVED           rendering    readme:2097152                                                               readme: exempt -- the C=64 maximum n_keys from the deployment contract, quoted in the bug narrative (...C=64 base kernel, where it is tight (maximum 2097152 + 64 - 1 = 2097215). The generator re-parame...)
+  WAIVED           rendering    readme:2097215                                                               readme: exempt -- 2097152 + 64 - 1, the tight C=64 maximum, quoted in the bug narrative; a deployment-contract constant (...here it is tight (maximum 2097152 + 64 - 1 = 2097215). The generator re-parameterized C to 256 wi...)
+  WAIVED           rendering    readme:2097216                                                               readme: exempt -- the stale C=64 assume bound quoted in the bug narrative; an annotation of the deployed program, refuted in-tree by the SplitCombine theorems; the constant lives in the deployment artifact (...context the C=256 is 2097407, which exceeds 2097216. - - not one point: every in [2096962, 20971...)
+  WAIVED           rendering    readme:2097407                                                               readme: exempt -- the C=256 maximum chunk1 (2097152 + 256 - 1) from the refutation theorems, quoted in the bug narrative; derived from deployment-contract constants (...in : - - at the maximum context the C=256 is 2097407, which exceeds 2097216. - - not one point: e...)
+  WAIVED           rendering    readme:23399                                                                 readme: exempt -- line 23399 of the deployed program (the stale-assume site) quoted in the bug narrative; a position in the deployment artifact, not a quantity of this library (...tation rather than an arithmetic error: line 23399 of the deployed program carries - the claim...)
+  WAIVED           rendering    readme:256                                                                   readme: exempt -- the C=256 re-parameterized split-kernel configuration constant (queue item Q1), quoted in the bug narrative; a deployment-contract value, not a quantity of this library (...n the project exists. While certifying the C=256 re-parameterization of the deployed attentio...)
+  WAIVED           rendering    readme:28                                                                    readme: exempt -- the day in '28 November 2026', the report's publication date, in prose (...Research, Technical Report 001, revision 5, 28 November 2026 - draft, not peer reviewed, n...)
+  WAIVED           rendering    readme:29                                                                    readme: exempt -- the line pointer 'report-001 README.md:29' in the source column (...h 15 m (33,308.475 s) | report-001 README.md:29; paper §9.3 | | Assistant turns | 1,577 | re...)
+  WAIVED           rendering    readme:3.6                                                                   readme: exempt -- the section pointer docs/02-TRUST.md §3.6 (...ifferent amounts of trust (docs/02-TRUST.md §3.6): - Reader translation (manifests: kind ; th...)
+  WAIVED           rendering    readme:30                                                                    readme: exempt -- the line pointer 'report-001 README.md:30' in the source column (...sistant turns | 1,577 | report-001 README.md:30; paper §9.3 | | Generated tokens | 2,242,005...)
+  WAIVED           rendering    readme:32                                                                    readme: exempt -- the line pointer 'report-001 README.md:32' in the source column (...actions survived | 31 | report-001 README.md:32; paper §1 | | Human messages in that session...)
+  WAIVED           rendering    readme:33                                                                    readme: exempt -- the line pointer 'report-001 README.md:33' in the source column (...s in that session | 1 | report-001 README.md:33; paper §1 | | Theorems produced | 54, in a 1...)
+  WAIVED           rendering    readme:34                                                                    readme: exempt -- the line pointer 'report-001 README.md:34' in the source column (...six-day study: 3.95) | report-001 README.md:34; paper §9.5 | The module the report produced...)
+  WAIVED           rendering    readme:35                                                                    readme: exempt -- the line pointer 'report-001 README.md:35' in the source column (...n a 1,975-line module | report-001 README.md:35; paper §1 | | Metered inference cost, that s...)
+  WAIVED           rendering    readme:4.0                                                                   readme: exempt -- the prose license on the badges, CC BY 4.0 (see NOTICE); a licence identifier, not a measured figure (...Code license: MIT] ] [![Prose license: CC BY 4.0] ] [![Proofs: Lean 4] ] [![Gate: CPU only] ]...)
+  WAIVED           rendering    readme:64                                                                    readme: exempt -- the C=64 base-kernel configuration constant, quoted throughout the bug narrative; a deployment-contract value, not a quantity of this library (...kernel. The bound had been derived for the C=64 base kernel, where it is tight (maximum 2097...)
+  WAIVED           rendering    readme:9.3                                                                   readme: exempt -- the section pointer 'paper §9.3' in the source column (...308.475 s) | report-001 README.md:29; paper §9.3 | | Assistant turns | 1,577 | report-001 REA...)
+  WAIVED           rendering    readme:9.5                                                                   readme: exempt -- the section pointer 'paper §9.5' in the source column (...udy: 3.95) | report-001 README.md:34; paper §9.5 | The module the report produced is ; the co...)
+
+  wavetheorem-readme revision 1 — coverage: 203/227 verified (89%) — 203 verified, 1 review_required, 23 waived
+  1 item(s) need a human: `research-gate coverage` lists them
+  no blocking defect
+== loom-optimized publication gate (benchmark record under research-gate) ==
+derive: registries and rendering match the records
+  REVIEW_REQUIRED  claims       m.dab.a32_distinct|m.dab.r32_reps     m.dab.a32_distinct and m.dab.r32_reps in block 'dab' hold bit-identical values (3); 7 arms of 'm.dab' were measured and two agree exactly. That is the signature of a control-arm configuration bug (the audit-view incident) as often as it is a result; the gate cannot decide which, and does not fail it
+  REVIEW_REQUIRED  claims       m.dab.r2_distinct|m.dab.a2_distinct   m.dab.r2_distinct and m.dab.a2_distinct in block 'dab' hold bit-identical values (1); 7 arms of 'm.dab' were measured and two agree exactly. That is the signature of a control-arm configuration bug (the audit-view incident) as often as it is a result; the gate cannot decide which, and does not fail it
+  REVIEW_REQUIRED  claims       m.dab.r32_distinct|m.dab.a2_distinct  m.dab.r32_distinct and m.dab.a2_distinct in block 'dab' hold bit-identical values (1); 7 arms of 'm.dab' were measured and two agree exactly. That is the signature of a control-arm configuration bug (the audit-view incident) as often as it is a result; the gate cannot decide which, and does not fail it
+  REVIEW_REQUIRED  claims       m.dab.r32_distinct|m.dab.r2_distinct  m.dab.r32_distinct and m.dab.r2_distinct in block 'dab' hold bit-identical values (1); 7 arms of 'm.dab' were measured and two agree exactly. That is the signature of a control-arm configuration bug (the audit-view incident) as often as it is a result; the gate cannot decide which, and does not fail it
+  REVIEW_REQUIRED  claims       m3.distinct_pre|m3.distinct_post      m3.distinct_pre and m3.distinct_post in block 'm3' hold bit-identical values (1); 3 arms of 'm3' were measured and two agree exactly. That is the signature of a control-arm configuration bug (the audit-view incident) as often as it is a result; the gate cannot decide which, and does not fail it
+  WAIVED           rendering    record:0                              record: exempt -- a drafter depth, a configuration value; its measured effect is bound (...ercent | |---|---|---|---|---| | draft_depth 0 | 29.45 | 0 | 0 | 0.0 | | draft_depth 2 | 26...)
+  WAIVED           rendering    record:196,608                        record: exempt -- the deployment's context capacity from the deck, a configuration value; the measured prefill rate beside it is bound (...at 196K | 40.6 | 37.0 | 37.8 | | prefill at 196,608 | 4607.4 | 2048.1 | 2792.8 | | four-stream s...)
+  WAIVED           rendering    record:2,000                          record: exempt -- the input size in a row label; the measured quantity beside it is bound (...fficial export, both arms | arm | prefill at 2,000 | decode at 2,000 | prefill at 8,000 | decod...)
+  WAIVED           rendering    record:2026                           record: exempt -- the publication year and the dirty-arena control's run date, not a measurement (...rty-arena control - determinism lane, arm B (2026-12-07) | quantity | value | |---|---| | dist...)
+  WAIVED           rendering    record:8,000                          record: exempt -- the input size in a row label; the measured quantity beside it is bound (...fill at 2,000 | decode at 2,000 | prefill at 8,000 | decode at 8,000 | four-stream | |---|---|-...)
+
+  loom-optimized-bench-record revision 1 — coverage: 174/184 verified (95%) — 174 verified, 5 review_required, 5 waived
+  5 item(s) need a human: `research-gate coverage` lists them
+  no blocking defect
+SKIP [public]: redaction -- development tree: the redaction gate runs on the published export (see docs/38)
+== independent kernel check (nanoda) ==
+== independent kernel (nanoda) ==
+Checked 4232 declarations with no typechecker errors, 1 pretty printer errors: [
+    "Unable to print axioms",
+]
+sabotage control OK: corrupted export refused (exit 101)
+nanoda gate OK: trusted surface accepted, corrupted export refused
+== Loom reader tests (upstream patch) ==
+
+OK
+[structural] verify + bounded elaboration took 90.5s
+== slot-copy certificate recheck ==
+certificate check cached: kernels/slot-copy-reduced/certificates/lark (3ea94a23841f079f1d6dbdb82cf78f8742dfb0684a2e503306d989aed404d389)
+== upstream patch completeness (ADR-009; tracked + untracked) ==
+patch completeness OK: 48 files, 18 lean/Lark modules, all carried in the patch
+selftest: dropping lean/Lark/InOutModel.lean from a scratch copy of the patch
+selftest: running the check against the real checkout + the reduced patch
+PATCH MISSING LEAN MODULE: lean/Lark/InOutModel.lean
+selftest OK: the reduced patch was rejected with the named failure above
+== patch drift: does the committed patch still reproduce tmp/lark? ==
+patch-drift OK: 48 patch files, 48 source-tree files, all present and byte-identical
+selftest control 0: the real tree passes
+selftest negative FILES: dropped lean/Lark/InOutModel.lean -> named
+selftest negative CONTENT: one byte moved in lean/Lark/InOutModel.lean -> named
+selftest negative STRAY: added a bogus diff header -> named
+== certificate cache-key regression (2026-12-02 review) ==
+baseline key: 3ea94a23841f079f1d6dbdb82cf78f8742dfb0684a2e503306d989aed404d389
+PASS  lark checker source: key changed (3ea94a23841f -> 058c6f023758)
+PASS  resolved Lean toolchain: key changed (3ea94a23841f -> 082d2599adc2)
+PASS  certificate source: key changed (3ea94a23841f -> dd19812ac59d)
+cert cache-key regression: PASS (key tracks the effective material)
+== Q1 split-mutation confinement (real pair + selftest) ==
+pass: 101 sites (97 kernel, 4 scratch) in kernels: g_ink_attn_combine, g_ink_attn_split, g_ink_attn_split_span, g_ink_attn_split_swa, g_ink_attn_split_swa_span
+confinement OK: 101 sites, kernels: g_ink_attn_combine, g_ink_attn_split, g_ink_attn_split_span, g_ink_attn_split_swa, g_ink_attn_split_swa_span
+selftest base: /home/user/projects/lean-kernel/../inkling/dist/pkg/inkling-kernel-handoff/programs/llm.fp8.loom (sha d30ae3eba6cc097e...)
+  positive: pass - 101 sites, kernels: g_ink_attn_combine, g_ink_attn_split, g_ink_attn_split_span, g_ink_attn_split_swa, g_ink_attn_split_swa_span
+  negative A: body line 22392 (%tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)]) mutated in temp copy -> refused at line 22392 (line change matches no declared mutation pattern)
+  negative B: constant line 709 in non-declared kernel g_quant_q8 (%c1 = index.constant 1 : index) mutated in temp copy -> refused at line 709
+selftest ok (positive + 2 negative controls)
+skipped: 1 section(s) named in /home/user/projects/lean-kernel/tmp/gate-receipt.json
+GATE: PASS_PUBLIC (receipt: /home/user/projects/lean-kernel/tmp/gate-receipt.json)
+receipt: /home/user/projects/lean-kernel/tmp/gate-receipt.json
