@@ -1,0 +1,64 @@
+{
+  "campaign": "W11-B expert-id tap",
+  "date": "2026-12-16",
+  "host": "venus (build, compile, emulator); window host = casper GPU 1",
+  "inputs": {
+    "llm_base": {
+      "path": "work/base.llm.loom",
+      "sha256": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb",
+      "origin": "tools/c2/refbase-20261215/w8a-combined/build/casper-deployed.w8a-combined.loom (deployed base, task fact)"
+    },
+    "storage_base": {
+      "path": "work/base.storage.loom",
+      "sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+      "origin": "w10a-deploy/evidence/preflight-inputs/storage.loom (trap-42 deployed pin, W10-A verified)"
+    },
+    "prepare_base": {
+      "path": "work/base.prepare.loom",
+      "sha256": "3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54",
+      "origin": "tools/c2/apu-profile-20261202/pkg/prepare.loom"
+    },
+    "control_base": {
+      "path": "work/base.control.loom",
+      "sha256": "ebe653e0ea884177987fd98058b2b06d8adfd22580d4d88effd8f0091b01a633",
+      "origin": "w10a-deploy/evidence/preflight-inputs/control.loom"
+    }
+  },
+  "patched_outputs": {
+    "llm": {"sha256": "af67361072fcbc008492b88133846b8195b3b60cbc274c72b4d005768d571739", "lines": 85059},
+    "storage": {"sha256": "c7ec05a30086f8303a7c7add4a6b9d24f20dfe069a9e1d5e5c433f1f252f9612"},
+    "prepare": {"sha256": "eb8f65bc272d6a304a92ce2eb8303606826e5956df0bb5ffff29107bc329d52f"},
+    "control": {"sha256": "9537d2c5f8c340d8b46e534f468c26f591020aba0f428f0cf0d64ab0af082eaf"}
+  },
+  "tools": {
+    "patch_expert_tap.py": "d3f7ff54d3608d1556bba8997b414c4900a9692249f2334fcbb20d04ac6623f2",
+    "trap52_check.py": "2406599e8ff9cfdd9554dc5f9c404c2e686d5fadfe1786a6909de8bbc1274dcb",
+    "gen_fixtures.py": "c2a2869e11a6df66660a51006a466901216962cb253cc24c64a66a347c732b1a",
+    "verify_fixtures.py": "d6fef8aad1f9f8accd775841a44fb4c652144f6023f5212dd200fd4800b7c2da",
+    "compile_tap.sh": "6eb5ddc0c658e495417361ae8c7fbfb36449ff71073825787b3d28d3123bd473",
+    "run_emu.sh": "418e2d5a0ff25923ab120db367245d0d245461abc9dc391c143803d56652f30a"
+  },
+  "compiles_gfx1201": {
+    "tap_kernel": "38caa2080fdbcbee20f5a47663f3d0601356c7a749c1f8e381fb254c54771220",
+    "topk_pristine": "e3f91e2d1a481c94edc50af9443a149f688c41fd8b488152fcf1e06f836ee2b3",
+    "topk_patched": "e3f91e2d1a481c94edc50af9443a149f688c41fd8b488152fcf1e06f836ee2b3",
+    "fk1lite_base": "85946d2df41e255917288d6b7d0e13dab7772883e37b38155810f684c552eec6",
+    "fk1lite_tap": "85946d2df41e255917288d6b7d0e13dab7772883e37b38155810f684c552eec6",
+    "notes": "topk pristine==patched; fk1lite base==tap==w8a pin 85946d2d (base integrity); unrooted patched file: only the documented 'mixed default entry categories' rejection, 0 STRUCTURE errors (build/unrooted-tap.log)"
+  },
+  "trap52_static_check": "PASS (bin/trap52_check.py: no new alloca<global>, @allocation count unchanged (13), slot-0 = feedback_bytes + 1048576, max tap offset 7248150528 <= declared 7248805888, 48 launch sites all dump to %features)",
+  "emulator": {
+    "preset": "gfx1201_r9700 (run_bridge.sh default)",
+    "runs": "7/7 rc=0",
+    "verify": "all fixture checks PASS (bin/verify_fixtures.py)",
+    "topk_tie_ids": "[0,1,2,3,4,5,6,7] per token (t=4, zero weights)",
+    "topk_distinct_ids": "[3,7,11,15,19,23,27,31] per token (boosted bias, distinct scores)",
+    "tap_checks": "header magic 1414551621 + t + 48; visit offsets 0/5/12/47; t=1 and t=4 slot geometry; t>4 fail-closed gate (no writes); chained topk->tap device output verified"
+  },
+  "first_attempt_failures_retained": {
+    "parse": "view<[2048]xi32> rejected (PARSE/003); 1-D static view shape is view<2048xi32> (no brackets) — build/tap-kernel.log first attempt retained in work/emulator history",
+    "offset": "first tap kernel missing +4 header offset (ids overwrote header at row[0..]); fixed by %voff4 = index.add %voff, %c4; recompiled tap.hsaco 38caa208",
+    "verifier": "tail-untouched check compared signed i32 against unsigned 0xABABABAB — verifier bug, fixed to byte compare",
+    "sconv_c1024": "g_ink_sconv_stat_c1024 root-compile fails TARGET/005 on the BASE file (unassumed index.cast to offset) — pre-existing, not caused by the tap; switched the untouched-kernel proof to w8a-pinned g_ink_sconv_stat_add_c2304_t4"
+  }
+}

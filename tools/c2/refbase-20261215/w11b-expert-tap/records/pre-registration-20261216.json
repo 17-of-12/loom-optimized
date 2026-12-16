@@ -1,0 +1,25 @@
+{
+  "record": "w11b-window-preregistration",
+  "date": "2026-12-16",
+  "status": "pre-registered, NOT run — no card window dispatched",
+  "question": "E = distinct expert ids per MoE visit per decode step (128 experts, top-8, 48 visits). Discriminator for the W9-B open measurement: 4.2 GB/step issued at 1124 GB/s = 1.76x the 640 GB/s DRAM peak — cache-served working set vs fewer-than-32-distinct-experts-per-visit.",
+  "plan": "PLAN.md (this directory) — sections 0-6: proved-prep table, design facts, tap design, window procedure (casper GPU 1, loom-serve-gfx12 only), analysis formulas, acceptance/stop, pins",
+  "host": "casper (192.168.4.15), GPU 1 / loom-serve-gfx12. GPU 0 / loom-serve-qwen35 / casper-gpu-api not touched.",
+  "prep_artifacts": {
+    "patcher": "bin/patch_expert_tap.py sha256 d3f7ff54d3608d1556bba8997b414c4900a9692249f2334fcbb20d04ac6623f2",
+    "patched_package": "work/{llm,storage,prepare,control}.expert-tap.loom — shas in evidence/pins.json",
+    "trap52": "bin/trap52_check.py PASS (static)",
+    "compile": "gfx1201: tap 38caa208, topk e3f91e2d (pristine==patched), fk1lite 85946d2d (==w8a pin, base==tap), unrooted = documented rejection only",
+    "emulator": "records/emulator-verification-20261216.json — 7/7 rc=0, all checks PASS"
+  },
+  "workload": "4 sessions x (33K-token prompt + 256 completion tokens), T=0, teacher-forced via /v1/sequences, single session at a time (shared row-0 tail), decode appends 1 token at a time; expected 1024 valid tap rows + 36 stale prompt rows; determinism replay of session 1",
+  "acceptance": "1024 valid rows; E distribution per visit; estimated distinct weight bytes/step vs 4.2 GB (formulas in PLAN.md section 4); restore verified (program shas, unit active, content-level check)",
+  "stop_conditions": "probe fails twice; materialize refusal (pool); restore sha mismatch; GPU 1 not idle at start; any anchor/pin mismatch in the casper patcher run",
+  "cost_estimate": "~25 min card time (pre-generation ~5 min, window ~5 min, deploy/restore/verify ~15 min)",
+  "caveats_carried": [
+    "re-tokenized completions may differ from decoded token sequence at BPE boundaries (E measured on text-as-re-encoded)",
+    "t=1 rows; concurrent t=4 union approximated by pooling 4 independent sessions; t4_r1 vs r1 gemv last-ulp rounding could flip exact ties",
+    "draft0 advance band only (@llm_verify untouched)",
+    "gu bytes only in the 4.2 GB comparison (dn 1,492,992 B/expert separate)"
+  ]
+}

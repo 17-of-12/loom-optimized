@@ -1,0 +1,34 @@
+{
+  "record": "w11b-emulator-verification",
+  "date": "2026-12-16",
+  "host": "venus",
+  "claim_class": "tested (emulator, gfx1201_r9700 preset) + tested_symbolic (static checks)",
+  "scope": "g_ink_moe_topk tie/selection semantics and g_ink_expert_tap copy mechanism in isolation; NOT in-command wiring, NOT the capture channel, NOT real-weight routing",
+  "inputs": {
+    "topk_hsaco": "build/hsaco/topk-patched.hsaco sha256 e3f91e2d1a481c94edc50af9443a149f688c41fd8b488152fcf1e06f836ee2b3 (byte-identical to pristine root compile)",
+    "tap_hsaco": "build/hsaco/tap.hsaco sha256 38caa2080fdbcbee20f5a47663f3d0601356c7a749c1f8e381fb254c54771220",
+    "bridge": "/home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/run_bridge.sh, QUAL=/home/austinsr/rocjitsu-venus, preset gfx1201_r9700"
+  },
+  "results": [
+    {"case": "topk-tie", "config": "t=4, logits=0, bias=0, dn_scale=1, use_dn_scale=1", "expected": "ids=[0,1,2,3,4,5,6,7] per token (every round's winner = smallest remaining id among equal scores); wts=1.0 (rel 1e-5)", "result": "PASS — device ids exactly [0..7] x4, wts within 1e-5 of 1.0"},
+    {"case": "topk-distinct", "config": "t=4, logits=0, bias boosts {3,7,11,15,19,23,27,31} to distinct scores 10.5..3.5", "expected": "ids=[3,7,11,15,19,23,27,31] per token; wts=1.0 (rel 1e-5)", "result": "PASS — device ids exactly the boosted set in score order"},
+    {"case": "tap-synthetic", "config": "visit 0, t=4, ids[i]=1000+i, tail=0, dump init 0xAB", "expected": "header magic 1414551621/t=4/48/0 at [0..3]; ids at [4..35]; rest untouched", "result": "PASS"},
+    {"case": "tap-v47", "config": "visit 47, t=4", "expected": "no header (visit!=0); ids at [1508..1539]; rest untouched", "result": "PASS"},
+    {"case": "tap-t1", "config": "visit 5, t=1", "expected": "no header; 8 ids at [164..171]; rest untouched", "result": "PASS"},
+    {"case": "tap-t5-gate", "config": "t=5 (>4)", "expected": "no writes at all (fail-closed gate)", "result": "PASS — all 8192 bytes == init 0xAB"},
+    {"case": "tap-chained", "config": "visit 12, t=4, ids = topk-distinct DEVICE output", "expected": "ids at [388..419] = [3,7,11,15,19,23,27,31] x4", "result": "PASS — end-to-end topk->tap on device data"}
+  ],
+  "runs": "7/7 rc=0 (work/emulator/*/emulator-out/run.log)",
+  "verifier": "bin/verify_fixtures.py sha256 d6fef8aad1f9f8accd775841a44fb4c652144f6023f5212dd200fd4800b7c2da — all checks PASS",
+  "first_attempt_failures": [
+    "view<[2048]xi32> parse rejection (PARSE/003) — 1-D static view shape must be view<2048xi32>",
+    "missing +4 header offset in first tap kernel — ids overwrote header; fixed (%voff4), tap.hsaco recompiled to 38caa208",
+    "verifier signed/unsigned 0xABABABAB comparison bug — fixed to byte compare",
+    "g_ink_sconv_stat_c1024 root-compile fails TARGET/005 on the BASE file (unassumed index.cast to offset) — pre-existing; untouched-kernel proof switched to w8a-pinned g_ink_sconv_stat_add_c2304_t4 (85946d2d == w8a pin, base==tap)"
+  ],
+  "what_this_does_not_prove": [
+    "the 48 launch sites fire in order inside a real @llm_advance command (in-order dispatch within a command is a compiler/runtime property the single-kernel emulator cannot exercise)",
+    "the sequence-capture channel end-to-end on casper/gfx1201 (never run on this host before; window Step 6 is the bounded probe)",
+    "expert routing under real weights (fixture logits/bias are synthetic)"
+  ]
+}
