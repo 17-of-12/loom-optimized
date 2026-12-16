@@ -23,7 +23,7 @@ follow.
 | amends | w7c-porta-l12b/L2-PREREG-DRAFT.md §5 (C1, C3), §6 (the cell matrix), §7 (verdict rules); w9c-canary-l2/L2-PREREG-AMENDMENT-canary.md §4 (group registry), §5 (cell × group matrix), §6 (per-group budgets), §7 (R1–R5) |
 | draft_sha256 | c680a5e09c5ebbe97bd794a607d2abb97eaf53b2727b22ac7b327f2dcd584716 (re-hashed by parse_registered_cells; the header check fails if the draft has moved) |
 | w9c_amendment_sha256 | a27a62ab050d6e2c8c30a73910eb03da75f25caa3d6204c0f1775adcb181c510 (re-hashed; must equal cells.json → amendment_sha256) |
-| code amended | ../w8c-l2-harness/l2battery.py, sha before 45924f5516df2ff6211ba3040fb487afbf392315d9753be7991cf9caa06dfaa3, after e201d2ba3dac7177f8b58a47fc2141eea3cdf46b5ebfbba49d05f3b7541d9606 (the l2battery_sha_after row below is checked against the file's own hash at runtime) |
+| code amended | ../w8c-l2-harness/l2battery.py, sha before 45924f5516df2ff6211ba3040fb487afbf392315d9753be7991cf9caa06dfaa3, after 7816fc9e71aa58297f3bdf60fee85c049d420304e228c274e8e5ac0e191850e7 (the l2battery_sha_after row below is checked against the file's own hash at runtime) |
 | new corpora | corpora/code.json (sha 50802259dcae8b618f58b304d3ea1b963b3cca6527b88f6c8ae778103d295323), corpora/prose.json (sha e3333a679821a1a2ef4876fe929a173426f0c587fc885e039f785d5ed89cc7f8), corpora/build_code_corpus.py (the deterministic slicer — code.json is a slice of a corpus this repo already hashes) |
 | source | ../w9b-research/REPORT.md items A2–A7, and the paper behind them: arXiv:2612.19731 — https://arxiv.org/abs/2612.19731 (methodology items: declared quality budget with a derived threshold, input-class grid, per-input reporting, in-sample vs held-out, **noise floor in sigma**, behavioural metric, **instrument exactness gate** before patch results) |
 
@@ -39,7 +39,7 @@ follow.
 | draft_sha256 | `c680a5e09c5ebbe97bd794a607d2abb97eaf53b2727b22ac7b327f2dcd584716` |
 | w9c_amendment_sha256 | `a27a62ab050d6e2c8c30a73910eb03da75f25caa3d6204c0f1775adcb181c510` |
 | l2battery_sha_before | `45924f5516df2ff6211ba3040fb487afbf392315d9753be7991cf9caa06dfaa3` |
-| l2battery_sha_after | `e201d2ba3dac7177f8b58a47fc2141eea3cdf46b5ebfbba49d05f3b7541d9606` |
+| l2battery_sha_after | `7816fc9e71aa58297f3bdf60fee85c049d420304e228c274e8e5ac0e191850e7` |
 | source | ../w9b-research/REPORT.md (A2–A7); arXiv:2612.19731 |
 | scope | A2 C1 noise floor, A3 the >512-token budget gap, A4 an input-class canary cell, A5 C3 registration, A6 the instrument exactness gate, A7 the L1 summary correction |
 

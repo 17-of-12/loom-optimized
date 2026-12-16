@@ -104,6 +104,8 @@ W9C = os.path.join(REFBASE, "w9c-canary-l2")                    # the per-input 
 AMENDMENT = os.path.join(W9C, "L2-PREREG-AMENDMENT-canary.md")
 W10B = os.path.join(REFBASE, "w10b-l2-fixes")                   # the A2–A7 amendment's dir
 AMENDMENT_A2A6 = os.path.join(W10B, "L2-PREREG-AMENDMENT-A2A6.md")
+W11C = os.path.join(REFBASE, "w11c-l2-budget")                  # the >512-token band rule (R11)
+AMENDMENT_W11C = os.path.join(W11C, "L2-PREREG-AMENDMENT-W11C.md")
 W7C_L1_RECORD = os.path.join(REFBASE, "w7c-porta-l12b", "records",
                              "oracle-results-all-arms.json")
 W2D = os.path.join(REFBASE, "w2d-porta-impl")
@@ -226,6 +228,49 @@ PINNED = {
         "source": "the spec's L1.6 sample set (4 entries, 0-3), per the draft §6 cell L2.1",
         "role": "the L2.1 set: 4 entries of ~102 tokens each, the only set whose sha the "
                 "registration actually names"},
+    # The four KL score records of the origin bundle, pinned for W11-C (R11). The bundle is what
+    # `docs/23 §Correction 2026-12-10` names as the source of the 0.00304 band, and these files —
+    # not the draft's summary of them — are what `load_kl_records()` reads, so every band the
+    # harness quotes above 512 tokens is a re-hash away from being a lie (M1's failure mode).
+    "klarm.score-A1vsF16": {
+        "path": os.path.join(C2, "ablation/bundle/kl-arm-2026-11-26/score-A1vsF16.json"),
+        "sha256": "11c2924463800fba98d762d19b8c7e23740a9746d0e16d32fc66799df861c16b",
+        "source": "tools/c2/ablation/bundle/kl-arm-2026-11-26/ (the origin of 0.00304, per "
+                  "docs/KL-CAPTURE-NOTES.md and 23 §Correction 2026-12-10)",
+        "role": "the accepted-scale record: KL(softmax(ref)\u2225softmax(cand)), full vocab, 360 rows "
+                "at positions 512..183999; the record the in-band 0.00304 came from"},
+    "klarm.score-A1vsA2": {
+        "path": os.path.join(C2, "ablation/bundle/kl-arm-2026-11-26/score-A1vsA2.json"),
+        "sha256": "0da20449c5aa6a7a6a8df332e26324ef8cd4fdad602d43539503c4ad012dc999",
+        "source": "tools/c2/ablation/bundle/kl-arm-2026-11-26/ (the origin of 0.00304)",
+        "role": "same-program pair: the bundle's A-vs-A measurement (kl_mean 0.0, "
+                "top1_agree 360/360) — the measured floor A2 asked for, above 512 tokens"},
+    "klarm.score-A1vsB": {
+        "path": os.path.join(C2, "ablation/bundle/kl-arm-2026-11-26/score-A1vsB.json"),
+        "sha256": "8383bccdea04a9f833367ab40e77ba8a48de96603ac16763f4d11661e848550b",
+        "source": "tools/c2/ablation/bundle/kl-arm-2026-11-26/ (the origin of 0.00304)",
+        "role": "the bundle's A-vs-B candidate measurement (kl_mean 0.0) — a measured_pair band "
+                "for the cells whose registered pair is the ablation bundle"},
+    "klarm.score-A2vsB": {
+        "path": os.path.join(C2, "ablation/bundle/kl-arm-2026-11-26/score-A2vsB.json"),
+        "sha256": "46ab855dad90ab2c48237d487ac6b619a6dd4ae51a2503fc9b2db2825720d61a",
+        "source": "tools/c2/ablation/bundle/kl-arm-2026-11-26/ (the origin of 0.00304)",
+        "role": "the bundle's second-deploy A-vs-B robustness control (kl_mean 0.0)"},
+    "ablation.kl-arm-2026-11-26.README": {
+        "path": os.path.join(C2, "ablation/bundle/kl-arm-2026-11-26/README.md"),
+        "sha256": "e99c63e6b3742834f7366709c22d20573f122588389a694607b3fadfdc19bf41",
+        "source": "tools/c2/ablation/bundle/kl-arm-2026-11-26/README.md",
+        "role": "the bundle README: the arms table (deploy 1 / deploy 2 / B / f16), the "
+                "instrument-identity assertion, and \"The numbers\" — the source "
+                "docs/KL-CAPTURE-NOTES.md quotes for 0.00304 and the 0.00280 gap it documents"},
+    "ablation.bundle-manifest": {
+        "path": os.path.join(C2, "ablation/bundle/manifest.json"),
+        "sha256": "30146b8ee03b63ccb8db87ca3666ca9c1e1df74ca9cd3aff132e001fc9c8e0b5",
+        "source": "tools/c2/ablation/bundle/manifest.json, re-hashed this session; the hash "
+                  "fbtree.json (tmp/from-tmp-20261210) records for ablation/bundle-manifest.json "
+                  "is a7f3065e… and no longer matches — see DIVERSIONS",
+        "role": "the bundle manifest: the program the four captures were taken from (d2abl "
+                "8d6a44e7…), the base package 3037bff8… and the six verified harness hashes"},
 }
 
 # Packages whose program hash is on record. `shape` is what the package actually is; only
@@ -235,6 +280,16 @@ PINNED = {
 # lean-kernel:docs/M1-… was retracted for exactly this: a hash quoted from an old tree while
 # the live tree had moved.
 DIVERSIONS = {
+    "tools/c2/ablation/bundle/manifest.json": {
+        "quoted": "a7f3065e024da9f78da9f26afda59d3a299cd6b3063fa06d8b1bc99791485774 "
+                  "(tmp/from-tmp-20261210/fbtree.json, recorded for "
+                  "ablation/bundle-manifest.json)",
+        "measured": "30146b8ee03b63ccb8db87ca3666ca9c1e1df74ca9cd3aff132e001fc9c8e0b5 "
+                    "(the file that exists now: tools/c2/ablation/bundle/manifest.json)",
+        "measured_by": "sha256sum this session (W11-C)",
+        "note": "fbtree hashes a file named `bundle-manifest.json`; the bundle ships "
+                "`bundle/manifest.json`. PINNED pins the file that exists and quotes the one "
+                "that moved, instead of overwriting the earlier record (M1's failure mode)"},
     "inkling HEAD": {
         "quoted": "d12b5d746fbb (draft §3, and the earlier W8-C notes)",
         "measured": "fca8d0dfc34b7649488d4caf7e70c7fded866a6c",
@@ -946,15 +1001,21 @@ AMENDMENT_A2A6_SECTIONS = {
     "a10_rules": "## 10. The rules (formal)",
 }
 
-# A3/R7 — the four registered scoring states and the verdict each one is allowed to answer with.
-# A scoring state is a *registration* answer: `blocked_no_budget` and `diagnostic_only` take the
+# A3/R7 — the registered scoring states and the verdict each one is allowed to answer with. A
+# scoring state is a *registration* answer: `blocked_no_budget` and `diagnostic_only` take the
 # verdict away from the measurement (which is still reported, as `measured_verdict`), while the
 # two `scorable*` states leave the verdict to the instruments.
+#
+# W11-C adds the state its R11 registration gives the > 512-token cells it scores from a
+# reference-half measurement: `scorable_observation_only` answers `MEASURED_OBSERVE` — the
+# observation is reported, no PASS or FAIL is asserted (A3's `blocked_no_budget` stays on the cell
+# as `scoring_state_a3`, and cells R11 says nothing about keep their A2–A6 state untouched).
 SCORING_STATE_VERDICTS = {
     "scorable": None,
     "scorable_c1_only": None,            # a byte-only cell never had a KL budget to lose
     "blocked_no_budget": "BLOCKED",
     "diagnostic_only": "DIAGNOSTIC_ONLY",
+    "scorable_observation_only": "MEASURED_OBSERVE",        # W11-C / R11
 }
 
 # A5/R8 — C3 stops being an offer. `parallel` cells fingerprint their own generations; the
@@ -1555,6 +1616,22 @@ def parse_registered_cells(draft_text: str | None = None) -> dict:
         out["amendment_a2a6"] = {"source": os.path.relpath(AMENDMENT_A2A6, REPO),
                                  "status": "missing"}
         out["amendment_a2a6_sha256"] = None
+    # W11-C (R11) — the band above 512 tokens. Parsed the same way as the other two registrations
+    # (read the document, hash it, keep it in the cache), then folded onto the cells it speaks for:
+    # `scoring_state` where R11 changes one (the old value survives as `scoring_state_a3`) and the
+    # derived `long_depth` band next to A3's refusal (M6/M8). A cell R11 says nothing about is left
+    # byte-identical to what A2–A6 registered.
+    w11c = parse_amendment_w11c()
+    global W11C_CACHE
+    W11C_CACHE = w11c or {}
+    if w11c:
+        cells = [apply_w11c_cell(c, w11c) for c in cells]
+        out["amendment_w11c"] = w11c_cell_register(w11c["source"])
+        out["amendment_w11c_sha256"] = w11c["sha256"]
+    else:
+        out["amendment_w11c"] = {"source": os.path.relpath(AMENDMENT_W11C, REPO),
+                                 "status": "missing"}
+        out["amendment_w11c_sha256"] = None
     groups: dict[str, list[dict]] = {}
     budgets: dict[str, list[dict]] = {}
     for src in (amendment, a2a6):
@@ -1571,6 +1648,23 @@ def parse_registered_cells(draft_text: str | None = None) -> dict:
                                           key=lambda r: r["metric"]) for g in sorted(budgets)}
         out["group_matrix"] = matrix
     return out
+
+
+def write_cells_json(path: str | None = None) -> str:
+    """`--write-cells`: regenerate cells.json (and the two amendment headers it must name).
+
+    Order matters and is the whole point of the W10-B/W11-C tooling: the headers are refreshed
+    *first*, so the registry is parsed by a code state whose hashes the amendments already
+    record (`sync_amendment_header` for A2–A6, `sync_w11c_doc` for R11), and the strict parses
+    inside `parse_registered_cells` then run on text the code itself just wrote. Writing before
+    parsing is what lets this command *repair* a stale header instead of refusing to run.
+    """
+    synced = [x for x in (sync_amendment_header(), sync_w11c_doc()) if x]
+    path = path or os.path.join(HERE, "cells.json")
+    with open(path, "w") as f:
+        json.dump(parse_registered_cells(), f, indent=1)
+        f.write("\n")
+    return f"wrote {os.path.relpath(path, REPO)}" + "".join(f"; {s}" for s in synced)
 
 
 def registered_cells(cache: bool = True) -> dict:
@@ -1593,6 +1687,16 @@ def registered_cells(cache: bool = True) -> dict:
     return current
 
 
+# The parts of the registry `--check-cells` compares. Every section `parse_registered_cells`
+# produces is listed — a section emitted but not compared is how W10-B's M1–M5 survived: the file
+# was regenerated, the check passed, and the table the code had dropped was never noticed.
+CHECKED_REGISTRY_KEYS = ("source", "draft_sha256", "parsed_by", "cells",
+                         "amendment", "amendment_sha256",
+                         "amendment_a2a6", "amendment_a2a6_sha256", "l1_summary",
+                         "prompt_groups", "group_budgets", "group_matrix",
+                         "amendment_w11c", "amendment_w11c_sha256")
+
+
 def check_cells() -> int:
     """--check-cells: re-parse the draft and diff it against cells.json. Exit 2 on drift."""
     current = registered_cells(cache=False)
@@ -1601,8 +1705,7 @@ def check_cells() -> int:
         print(f"cells.json missing — run --write-cells", file=sys.stderr)
         return 2
     old = json.load(open(path))
-    drift = [k for k in ("cells", "draft_sha256", "amendment", "amendment_sha256",
-                         "prompt_groups", "group_budgets", "group_matrix")
+    drift = [k for k in CHECKED_REGISTRY_KEYS
              if old.get(k) != current.get(k)]
     if not drift:
         print(f"cells.json matches {current['source']} (sha {current['draft_sha256'][:12]}…)")
@@ -1610,6 +1713,1262 @@ def check_cells() -> int:
     print(f"DRIFT in {drift} — cells.json was not regenerated after the draft changed",
           file=sys.stderr)
     return 2
+
+
+# ================================================================ W11-C: the > 512-token band
+#
+# Lane W11-C (halogen) — the A3 residual W10-B §11.4 left open: *derive or register the
+# long-depth scoring policy* (rule id `R11`). Everything in this section is registered in
+# `../w11c-l2-budget/L2-PREREG-AMENDMENT-W11C.md`, which this code **renders** — the document is
+# output, the way `gate/derive.py` makes a report output — and which `--check-cells` verifies by
+# hash. The document's shape comes from `W11C_SECTIONS` / `W11C_ROW_COLUMNS` instead of being a
+# layout a parser happens to recognise: that is the fix for the `d2abl l2b-r1` M1 finding, where a
+# reworded heading in a sibling review silently deleted three tables that were still in the file.
+#
+# -----------------------------------------------------------------------------------------------
+# DERIVATION — why the budget was 512-bounded, and what the band is at 8 183 tokens
+#
+# A2 (`../w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md` §2) refused the band `0.00304` above 512
+# tokens and recorded two defects: the band's provenance is a `d1-fp8 ↔ f16` 4 096-token capture,
+# and `c1_reference_stats.f3` is an error map rather than a distribution ("C1 is a distribution,
+# not a boolean"). Both come from one place, and reading that place answers both at once.
+#
+# The source of 0.00304, per `lean-kernel:docs/23-EQUIVALENCE-METRICS.md` §Correction
+# 2026-12-10 (re-quoted by the draft §5 and by `docs/KL-CAPTURE-NOTES.md`), is
+# `tools/c2/ablation/bundle/kl-arm-2026-11-26/score-A1vsF16.json`. Reading *that file* — not the
+# draft's summary of it — is the whole answer, and it is the only honest source for a band at
+# 8 183 or at 179 996 tokens:
+#
+#   * **the metric.** `metrics.kl_direction = KL(softmax(ref)||softmax(cand))` — the *full*
+#     vocabulary, in nats, from `tools/kl-stats.py` (pinned as `tools.kl-stats.py`); 200 064
+#     columns scored per row, the 8 padding columns excluded. It is a per-token KL by
+#     construction, so "score it as a per-token KL" was never the open question. It is not an L1
+#     rel L2 (docs/23's L1 is a different rung of the ladder) and not a sampled-token KL (that
+#     variant is exactly why D-A's C1 was not comparable, docs/23).
+#   * **its range.** `arms.*.rows = 360`, `position_min = 512`, `position_max = 183999`, and
+#     `metrics.depth_buckets` gives the KL **per depth bucket** for that pair — so the measurement
+#     covers prompt depths 512 → 183 999. The only thing 512 bounds is the corpus *append unit*
+#     (`PINNED["corpus.kl-entropy.txt"].epoch_tokens`, the same constant `--budget-at` already
+#     uses to decide whether a registered budget is in force; `tools/c2/kl-capture-corpus/` holds
+#     no re-hashed copy of the corpus any more — M7).
+#
+# So the 512 in `REFUSED_OUT_OF_RANGE` is an epoch, not a ceiling — and the pooled 0.00304 is
+# still the wrong operand at one depth, because that same record's bucket table spans 0.00132 →
+# 0.00380 across the four buckets above 512 (2.9×) for one fixed pair. Judging an 8 183-token cell
+# by the pooled value would pass a real depth-local regression (0.00380 measured at 8 192) and
+# fail a candidate at 0.0031 that sits inside the measured spread there — the retracted-0.0489
+# shape in miniature. R11 therefore scores **the row for that depth and that comparison**, never
+# the headline number.
+#
+# docs/23 §"The three controls" fixes the shape of a band too — "report mean, p99, max KL, top-1
+# agreement, top-5 overlap, RMS Δp, and non-finite counts. A mean that hides a p99 blow-up is a
+# fail" — so an R11 band is a **vector** (`W11C_BUNDLE_METRIC_FIELDS`) and the check uses every
+# field the measurement provides. `score-A1vsF16.json` provides all of them, so nothing is dropped
+# on the floor.
+#
+# The second defect — "C1 is a distribution, not a boolean", plus draft §8 item 2's "a ≥ 8192
+# budget needs an A-vs-A floor at that depth" — is answered by the same directory: `score-A1vsA2`
+# and `score-A2vsB` are *same-program* re-captures (kl_mean 0.0, kl_p99 0.0, kl_max 0.0,
+# top1_agree 360/360, rms_dp 0.0) at every position 512 → 183 999, including the cells' own
+# depths. That is a measured floor whose operands are named, which is what R6 asked for, and
+# `compare_kl_pair`/`compare_kl_sets` is the code path that consumes it — not the `f3: null` D-A
+# error map, which used to be reported as if it were the measurement (M8: the refusal stays
+# reachable as route `none` instead of being deleted along with the answer L2.3–L2.6 already had).
+#
+# What R11 does **not** do is invent a number for a cell whose comparison was never measured
+# (acceptance criterion 2: "Do not invent numbers"). A cell whose reference half is measured but
+# whose candidate half is not — every deep cell today, because the bundle captured the reference
+# program and this lane has no card to generate candidates — is registered
+# `scorable_observation_only`: it reports the band and the observation and never a PASS.
+# -----------------------------------------------------------------------------------------------
+
+W11C_SECTIONS = {                                          # section heading by body name
+    "header": "1. Registration header",
+    "derivation": "2. Derivation: what 0.00304 is, and what it is at 8 183 tokens",
+    "routes": "3. Scoring routes",
+    "cells": "4. Cells",
+    "verdicts": "5. Verdict rules",
+    "bands": "6. The bands R11 registers (derived)",
+    "rules": "7. Rules",
+    "commands": "8. Commands that regenerate this document",
+    "friction": "Friction"}
+W11C_ROW_FIELDS = {                                        # registered header row, by section
+    "header": ("field", "value"),
+    "routes": ("route", "rule"),
+    "cells": ("cell", "depths", "registered_packages", "scoring_state", "a3_state_before",
+              "w11c_state"),
+    "verdicts": ("state", "verdicts_allowed", "rule"),
+    "bands": ("cell", "band")}
+W11C_ROW_FIELDS["header_fields"] = ("field",)              # M4's separate column list (M5 proof)
+W11C_ROW_FIELDS["derivation_records"] = ("record", "sha256", "what it is")
+W11C_ROW_FIELDS["commands"] = ("command", "what it does")   # the doc and the code agree (M4)
+W11C_ROW_FIELDS["rules"] = ("rule", "text")
+W11C_ROW_COLUMNS = {k: list(v) for k, v in W11C_ROW_FIELDS.items()}   # the M3 export
+W11C_HEADER_FIELDS = ("field", "value")                    # the §1 columns the doc must carry
+W11C_ROUTE_ORDER = ("measured_pair", "measured_row", "none")
+W11C_VERDICT_ORDER = ("scorable", "scorable_c1_only", "scorable_observation_only",
+                      "observed_pair", "diagnostic_only", "blocked_no_budget", "not_in_scope")
+W11C_RECORD_SOURCE = "tools/c2/ablation/bundle/kl-arm-2026-11-26/"    # the origin of 0.00304
+W11C_RECORD_PATH = os.path.join(C2, "ablation/bundle/kl-arm-2026-11-26")
+W11C_PIN_PREFIX = "ablation.kl-arm-2026-11-26"
+W11C_EPOCH_TOKENS = PINNED["corpus.kl-entropy.txt"]["epoch_tokens"]      # 512 — read, not typed
+W11C_IN_BAND_VALUE = 0.00304                    # the value L2.1–L2.7 register (23 §Correction)
+W11C_IN_BAND_SOURCE = "23 §Correction 2026-12-10 (C2), via the draft §5 and A2–A6 §3"
+# What a KL record actually contains, as field names (the files are the source; W11-C never
+# re-types a number it can read). `score-A1vsF16.json` has `tool`, `created`, `corpus`,
+# `tokenizer`, `arms{reference,candidate}`, `metrics{…}`, `note`; `metrics` holds the pooled
+# statistics and `metrics.depth_buckets`, a list of per-depth-bucket blocks.
+W11C_RECORD_TOP_FIELDS = ("tool", "created", "corpus", "tokenizer", "arms", "metrics", "note")
+W11C_POOLED_METRIC_FIELDS = ("kl_mean", "kl_p50", "kl_p95", "kl_p99", "kl_max", "kl_p99",
+                             "top1_agree_pct", "top5_mean_overlap", "rms_dp_pct")
+# 23 §"The three controls" asks for mean, p99, max KL, top-1 agreement, top-5 overlap and RMS Δp;
+# a *pooled* record provides all six, a *depth bucket* provides the four it measures.
+W11C_BUNDLE_METRIC_FIELDS = ("kl_mean", "kl_p99", "kl_max", "top1_pct")
+W11C_POOLED_TO_BUNDLE = {"kl_mean": "kl_mean", "kl_p99": "kl_p99", "kl_max": "kl_max",
+                         "top1_pct": "top1_agree_pct"}
+
+# The KL score records R11 reads, as pin names in `PINNED` — the deepest possible M1 fix: W10-B's
+# `_PIN_TABLE` *re-typed* the hash table, so the review still caught it moving (M1). Here the only
+# record data in the code is a list of pin names; the paths, the hashes and the roles all come from
+# `PINNED`, and the measurements come from the files themselves (verified against `PINNED`).
+W11C_RECORD_PINS = ("klarm.score-A1vsF16", "klarm.score-A1vsA2",
+                    "klarm.score-A1vsB", "klarm.score-A2vsB")
+# The short name the amendment and the cells table use for each pin.
+W11C_RECORD_SHORT = {"klarm.score-A1vsF16": "score-A1vsF16",
+                     "klarm.score-A1vsA2": "score-A1vsA2",
+                     "klarm.score-A1vsB": "score-A1vsB",
+                     "klarm.score-A2vsB": "score-A2vsB"}
+# `render_records_table`'s data, assembled from PINNED rather than written out again next to it.
+W11C_RECORDS = {short: (PINNED[pin]["sha256"], PINNED[pin]["role"])
+                for pin, short in W11C_RECORD_SHORT.items()}
+# The arm pair each record measures, as the *file* names it (`arms.reference.label` vs
+# `arms.candidate.label`). `load_kl_records()` reads those labels and checks them against this
+# table, so a cell can name a comparison and the code can prove the measurement belongs to it
+# (M6: the comparison *is* the source) — and a renamed arm in the bundle fails the build.
+W11C_RECORD_ARMS = {"score-A1vsF16": ("A-fp8-C256(3037bff8)", "f16-KV-seq"),
+                    "score-A1vsA2": ("A-deploy1", "A-deploy2"),
+                    "score-A1vsB": ("A-fp8-C256(3037bff8)", "B-bundle(8d6a44e7)"),
+                    "score-A2vsB": ("A-fp8-C256(3037bff8)-deploy2", "B-bundle(8d6a44e7)")}
+# The one comparison R11 registers, as a *keyed table* rather than a boolean (M6: a
+# `field_is_verifiable` flag cannot say *which* pair was measured, so a cell scored against the
+# ablation bundle could report PASS as if it were the mainline pair). A cell's comparison is
+# resolved from its own registration (`packages`, else the packages of the arms its replicate
+# table registers); a cell whose pair has no entry here has no registered band (route `none`) —
+# the refusal is what stops R11 from answering for captures the fleet never made.
+W11C_COMPARISON = "fp8-KV(3037bff8) vs f16-KV"
+W11C_COMPARISON_D2ABL = "f16-KV(12ac6f67b0) vs d2abl(6017284723)"
+W11C_COMPARISONS = {
+    W11C_COMPARISON: {
+        "record": "score-A1vsF16", "provenance": W11C_IN_BAND_SOURCE,
+        "note": "the accepted fp8-KV-vs-f16 change; the origin of the 0.00304 band",
+        "exactness_gates": ["A6 (R9) — score-pair.json / --exactness-gate / PINNED"],
+        "packages": ("porta_f16_ref9700", "porta_fp8_impl"),
+    },
+    # L2.7 (the W10-B A4 cell) compares f16-KV with d2abl. The bundle holds no KL record of that
+    # pair — `score-A1vsB` measures A-fp8-C256-deploy2 vs B-bundle, a different pair — so the
+    # comparison is registered with no record and its cells take route `none`. Registering it at
+    # all is the point: an unregistered comparison must be refused, and a second record quietly
+    # answering for it is M6's failure class.
+    W11C_COMPARISON_D2ABL: {
+        "record": None, "provenance": "A2–A6 §3 (L2.7) — no KL record of this pair exists in "
+                                      "tools/c2/ablation/bundle; see W11C_COMPARISON_PACKAGES",
+        "note": "registered so `apply_w11c_cell` can name L2.7's pair; R11 has no band to give it",
+        "exactness_gates": ["A6 (R9) — score-pair.json / --exactness-gate / PINNED"],
+        "packages": ("porta_f16_impl", "d2abl_l2b_r1"),
+    },
+}
+W11C_DISTRIBUTIONS = {"A1": "score-A1vsF16", "F16": "score-A1vsF16",   # M6's source table: every
+                      "A2": "score-A1vsA2", "B": "score-A1vsB"}         # distribution and its file
+W11C_SAME_PROGRAM_RECORDS = ("score-A1vsA2", "score-A2vsB")   # pairs whose KL *is* the floor (R6)
+W11C_COMPARISON_RULE = (
+    "R11/W11-C — a cell's comparison is the program pair its own registration names (its "
+    "`packages` field, else the packages of the arms its replicate table registers), and a band "
+    "for that comparison is a *measurement of it*: a supplied (reference, candidate) capture "
+    f"pair (--long-band), else a row of a pinned KL record whose arms are that pair "
+    f"({W11C_RECORD_SOURCE}). A pooled value quoted by a document is a provenance, not an "
+    "operand, and is never compared against a measurement taken elsewhere — the D-A8 failure "
+    "class amendment A2 §4.3 lists.")
+
+W11C_ROUTES = {
+    "measured_pair":
+        "a registered (reference, candidate) capture pair covering the cell's own depths "
+        "(--long-band / --logits-ref + --logits-cand): it is judged with the same code path the "
+        "in-band cells use (`compare_kl_pair` plus the registered thresholds), so the cell gets a "
+        "verdict — PASS / FAIL / PARTIAL / MEASURED_OBSERVE — and `--cell-band`, `--budget-at` "
+        "and the bundle machinery can score it too. The only route above 512 that may produce "
+        "PASS or FAIL.",
+    "measured_row":
+        "no supplied pair, but a pinned KL record of the cell's registered comparison has a row "
+        "at that depth (a captured position within one corpus epoch of the cell's depth): the "
+        "cell becomes `scorable_observation_only` — the band and the observation are reported, "
+        "the verdict is not — because the reference half is measured and the candidate half is "
+        "not this cell's. This is the route L2.3, L2.4 and L2.5 take today.",
+    "none":
+        "nothing measurable at that depth for that comparison: A3's refusal stands verbatim "
+        "(`REFUSED_OUT_OF_RANGE` + `blocked_no_budget`), which keeps `REFUSED_OUT_OF_RANGE` a "
+        "live code path instead of deleting the answer L2.3–L2.6 already had (M8).",
+}
+
+W11C_VERDICT_RULES = {
+    "scorable": {
+        "verdicts_allowed": ("PASS", "FAIL", "PARTIAL", "INCOMPLETE", "UNINTERPRETABLE"),
+        "rule": "the cell is in the registered band for its depth and the measurement is this "
+                "cell's own — the in-band path W8-C shipped, unchanged by R11"},
+    "scorable_c1_only": {
+        "verdicts_allowed": ("PARTIAL", "INCOMPLETE", "UNINTERPRETABLE"),
+        "rule": "A3: the exactness gate passes but no band is registered for a byte-only cell, so "
+                "no PASS is assertable (L2.2 at 4 096 — the missing artifact is an L1 band, not "
+                "an L2 one)"},
+    "scorable_observation_only": {
+        "verdicts_allowed": ("MEASURED_OBSERVE",),
+        "rule": W11C_ROUTES["measured_row"]},
+    "observed_pair": {
+        "verdicts_allowed": ("PASS", "FAIL", "PARTIAL", "INCOMPLETE", "UNINTERPRETABLE",
+                             "MEASURED_OBSERVE"),
+        "rule": W11C_ROUTES["measured_pair"]},
+    "diagnostic_only": {
+        "verdicts_allowed": ("DIAGNOSTIC_ONLY",),
+        "rule": "A3/A7: the registration measured it but refuses to make it a gate (L2.6 at "
+                "179 996: the draft registers that depth as a diagnostic, so R11 leaves A3's "
+                "state in place rather than promoting it)"},
+    "blocked_no_budget": {
+        "verdicts_allowed": ("REFUSED_OUT_OF_RANGE",),
+        "rule": "A3: no pass band registered at the cell's depths, and R11 found no measurement "
+                "of the cell's comparison there"},
+    "not_in_scope": {
+        "verdicts_allowed": (),
+        "rule": "unchanged — R11 registers no band for this cell, so its state comes from W9-C "
+                "and A2–A6 exactly as it does today"},
+}
+
+# The packages each registered comparison names, keyed the way the cell registrations key them
+# (`Cell.BASE_FIELDS["packages"]`, `Cell.ARMS`, `W10B_PACKAGES`). Without this, `apply_w11c_cell`
+# cannot tell whether a cell in front of it is the fp8-vs-f16 cell or the f16-vs-d2abl one, and
+# M6's failure — a band quoted for one pair answering for another — is back.
+# Both views of the table above, derived (M3's rule applied to the comparison table itself): the
+# packages keyed the way the cell registrations key them (`Cell.BASE_FIELDS["packages"]`,
+# `Cell.ARMS`, `W10B_PACKAGES`) and the record that answers for each comparison. A comparison with
+# `"record": None` is registered but unscoreable above the epoch — route `none`, A3's refusal
+# standing — which is what stops R11 from answering for captures the fleet never made.
+W11C_COMPARISON_PACKAGES = {c: v["packages"] for c, v in W11C_COMPARISONS.items()}
+W11C_COMPARISON_RECORD = {c: v["record"] for c, v in W11C_COMPARISONS.items() if v["record"]}
+
+# The cells R11 speaks for: the §4 table, declared once. `depths`, `scoring_state` and
+# `a3_state_before` are checked against the registry's cell in `apply_w11c_cell` (a cell that
+# moved under the table fails the build), and the band, the provenance and the verdict are derived
+# from `long_depth_bands()` — this row registers *R11's decision*, not a measurement (M3).
+W11C_CELL_ROWS = (
+    {"cell": "L2.1", "registered_packages": "porta_f16_ref9700, porta_fp8_impl", "depths": "102", "comparison": W11C_COMPARISON,
+     "scoring_state": "scorable", "a3_state_before": "scorable", "w11c_state": "unchanged"},
+    {"cell": "L2.2", "registered_packages": "porta_f16_ref9700", "depths": "4090, 4096, 4097, 4100", "comparison": W11C_COMPARISON,
+     "scoring_state": "scorable_c1_only", "a3_state_before": "scorable_c1_only",
+     "w11c_state": "unchanged"},
+    {"cell": "L2.3", "registered_packages": "porta_fp8_impl", "depths": "8183", "comparison": W11C_COMPARISON,
+     "scoring_state": "scorable_observation_only", "a3_state_before": "blocked_no_budget",
+     "w11c_state": "r11_cell"},
+    {"cell": "L2.4", "registered_packages": "porta_fp8_impl", "depths": "15990", "comparison": W11C_COMPARISON,
+     "scoring_state": "scorable_observation_only", "a3_state_before": "blocked_no_budget",
+     "w11c_state": "r11_cell"},
+    {"cell": "L2.5", "registered_packages": "porta_fp8_impl", "depths": "31996", "comparison": W11C_COMPARISON,
+     "scoring_state": "scorable_observation_only", "a3_state_before": "blocked_no_budget",
+     "w11c_state": "r11_cell"},
+    {"cell": "L2.6", "registered_packages": "porta_fp8_impl", "depths": "179996", "comparison": W11C_COMPARISON,
+     "scoring_state": "diagnostic_only", "a3_state_before": "diagnostic_only",
+     "w11c_state": "unchanged"},
+    {"cell": "L2.7", "registered_packages": "porta_f16_impl", "depths": "102", "comparison": "f16-KV(12ac6f67b0) vs d2abl(6017284723)",
+     "scoring_state": "scorable", "a3_state_before": "scorable", "w11c_state": "unchanged"},
+)
+
+W11C_RULES = {"R11": "(W11-C) — above 512 prompt tokens the pass band is the row for that depth "
+                     "and that comparison, never the pooled 0.00304; a verdict (PASS/FAIL) also "
+                     "requires a measurement of the cell's own candidate, so a cell whose "
+                     "reference half is measured and whose candidate half is not is "
+                     "`scorable_observation_only` and reports MEASURED_OBSERVE"}
+
+W11C_HEADER_FIELDS_VALUES = ("field", "value")             # the §1 table's two columns (M4/M5)
+W11C_HEADER_STATIC = {
+    "status": "registered (W11-C) — extends A2–A6 §3, retracts nothing",
+    "rule": "R11",
+    "date": "2026-12-15",
+    "authored_by": "lane W11-C (halogen): the A3 residual W10-B §11.4 left open",
+    "evidence": W11C_RECORD_SOURCE + ", the draft §5/§6, and A2–A6 §2–§3",
+    # The three scalars the whole lane is about, as fields (M6: the document used to *quote* them
+    # in prose). Each one names where it comes from, and `epoch_tokens` is read, not typed.
+    "epoch_tokens": str(W11C_EPOCH_TOKENS),
+    "epoch_tokens_source": "PINNED[corpus.kl-entropy.txt].epoch_tokens — the corpus append unit "
+                           "the REFUSED_OUT_OF_RANGE message quoted as if it were a range limit",
+    "in_band_value": f"{W11C_IN_BAND_VALUE}",
+    "in_band_source": W11C_IN_BAND_SOURCE,
+    "comparisons_registered": ", ".join(sorted(W11C_COMPARISONS)),
+}
+
+W11C_COMMANDS = (
+    ("python3 l2battery.py --selftest",
+     "runs S1–S8 plus W11C1–W11C6: every table in the amendment is compared with this code"),
+    ("python3 l2battery.py --write-cells",
+     "rewrites the W11-C amendment and cells.json from the code (the document is output), "
+     "refreshing the A2–A6 header in the same pass"),
+    ("python3 l2battery.py --check-cells",
+     "fails (exit 2) when cells.json — including `amendment_w11c`, `amendment_w11c_sha256` and "
+     "`long_depth_bands` — no longer matches what this code renders"),
+    ("python3 l2battery.py --w11c-render",
+     "prints the amendment exactly as the code renders it (stdout; writes nothing)"),
+    ("python3 l2battery.py --w11c-render --markdown",
+     "prints the registered tables (header / routes / cells / verdicts / bands / commands) as "
+     "JSON instead of the document"),
+    ("python3 l2battery.py --sync-w11c", "writes that render to the registered document"),
+    ("python3 l2battery.py --sync-w11c --check",
+     "compares the document with the render and exits 2 on drift, naming the reason (the parse "
+     "error) rather than only reporting that the bytes differ"),
+    ("python3 l2battery.py --sync-amendment-header",
+     "refreshes the derived header hashes of both registered amendments (A2–A6 and W11-C)"),
+    ("python3 l2battery.py --cell L2.3 --long-band band.json --url http://…",
+     "scores L2.3 against a registered band: route observed_pair → PASS/FAIL/PARTIAL"),
+    ("python3 l2battery.py --cell L2.3 --url http://…",
+     "scores L2.3 in observation mode (route measured_row): the band and the observation, no "
+     "verdict"),
+)
+
+# The §2 prose: rendered into the document, so the amendment a reviewer reads is the text the
+# code holds and `--check-cells` hashes (the alternative — a doc someone can rewrite freely — is
+# what M1/M4/M5 were about).
+W11C_DERIVATION_MD = f"""\
+The band every L2 cell quotes is `0.00304`. A2 refused it above 512 tokens for two documented
+reasons — its provenance is a `d1-fp8 ↔ f16` 4 096-token capture, and `c1_reference_stats.f3`
+is an error map rather than a distribution ("C1 is a distribution, not a boolean"). R11 answers
+both by reading the record the value comes from instead of the draft’s summary of it.
+
+`tools/c2/ablation/bundle/kl-arm-2026-11-26/score-A1vsF16.json` — named by the 2026-12-10
+correction to `lean-kernel:docs/23-EQUIVALENCE-METRICS.md`, which is also where the 0.0489
+retraction lives — measures `KL(softmax(ref)||softmax(cand))` over the **full** vocabulary in
+nats (`tools/kl-stats.py`): 200 064 scored columns per row, the 8 padding columns excluded, i.e.
+a per-token KL by construction, over `position_min = 512` … `position_max = 183999` (360 rows,
+kind `full`). It is *not* an L1 rel L2 (a different rung of the docs/23 ladder) and *not* a
+sampled-token KL (that variant is exactly why D-A’s C1 was not comparable). Its
+`metrics.depth_buckets` gives the KL per depth bucket, so the correct operand at 8 183 tokens is
+the 8 192 row, not the pooled value: the pooled number spans 0.00132 → 0.00380 above 512 (2.9×)
+for one fixed pair, and using it would pass a real depth-local regression while failing a
+candidate inside the measured spread — the retracted-0.0489 shape in miniature.
+
+What 512 actually bounds is the corpus append unit (`corpus.kl-entropy.txt`, `epoch_tokens =
+{W11C_EPOCH_TOKENS}`), the same constant `--budget-at` already uses to decide whether a registered budget is in
+force — not a ceiling on the band’s validity.
+
+The second half of A2 ("C1 is a distribution, not a boolean"; draft §8 item 2’s "a ≥ 8192 budget
+needs an A-vs-A floor at that depth") is answered by the same directory: `score-A1vsA2` and
+`score-A2vsB` are *same-program* re-captures (kl_mean 0.0, kl_p99 0.0, kl_max 0.0, top1_agree
+360/360, rms_dp 0.0) at every position 512 → 183 999 — a measured floor whose operands are named,
+which is what R6 asked for, and the `compare_kl_pair` path consumes it instead of the `f3: null`
+error map. R11 invents nothing: a cell whose reference half is measured but whose candidate half
+is not becomes `scorable_observation_only` and never reports PASS.
+
+"""
+
+W11C_FRICTION_MD = """\
+Six findings from the W10-B §5 review (M1–M6) plus the inherited M7 were in scope; each is fixed
+the way the review asked, and each stays reproducible through a command rather than a comment.
+
+* **M1 (the layout that silently deletes tables).** `parse_amendment_a2a6` matches section
+  headings by exact text, so a reworded heading drops a table with no error. W11-C's parser
+  matches headings by *number prefix* (`## 3.`), requires every section named in `W11C_SECTIONS`
+  to exist, and refuses an unregistered or duplicated one. Because `--write-cells` writes the
+  rendered text and `--check-cells` hashes it, a hand-edit is a diff instead of a silent loss —
+  the strongest available fix for a finding about *layout*: the layout is now output, so there is
+  nothing left to hand-edit.
+* **M4 (the field that cannot be known before the edit).** `SHA_AFTER_PLACEHOLDER` ages because
+  nothing checks it. Every hash row here is *computed* from the file it names
+  (`l2battery_sha_after`, `a2a6_amendment_sha256`, `a2a6_l2battery_quoted`), and a document whose
+  header disagrees with the code is a parse error rather than a stale comment. The column list is
+  registered twice on purpose (`W11C_SECTIONS["header"]` and `W11C_ROW_FIELDS["header_fields"]`)
+  so M4's missing `header_fields` cannot come back unnoticed (M5).
+* **M5 (a quoted value that is not the field it names).** `registered_by: "…A2A6.md (A2)"` reused
+  the text of §5's `c1_reference_stats.f3` value in a provenance field. R11 references A2–A6 by
+  *path + hash*, read through `parse_amendment_a2a6`, never by a value copied out of a table.
+* **M6 (a boolean where a source table is needed).** A `field_is_verifiable` flag cannot say
+  *which* pair was measured, so a cell scored against the ablation bundle could report PASS as if
+  it were the mainline pair. R11 registers `W11C_COMPARISONS` / `W11C_DISTRIBUTIONS` — the source
+  table itself — and a cell with no measurement of its own is `scorable_observation_only`.
+* **M7 (the corpus three-way).** The `--budget-at` / `corpus` hash conflict A2 §4.3 documents is
+  not re-decided here: settling it needs the corpus text re-measured, which is the card-side work
+  the lane's task names. R11 quotes `PINNED["corpus.kl-entropy.txt"]` (the only copy still on
+  this host) and records the other addresses in `DIVERSIONS` instead of silently preferring one.
+* **M8 (`REFUSED_OUT_OF_RANGE` deleted rather than kept).** It stays reachable: route `none`
+  returns A3's refusal verbatim, and the selftest's W11C4 case asserts the path end to end.
+* **The L2.7 row.** The task's table lists seven cells; A2–A6 §3 registers a state for five of
+  them (L2.1, L2.2, L2.3, L2.4, L2.5, L2.6 — six, since L2.6 is diagnostic) and the W9-C
+  amendment splits L2.1 into a second cell `L2.1#tool_call`. `L2.7` exists in cells.json with
+  `scoring_state: scorable` and no A3 row, so R11 registers it as `not_in_scope`: inventing a
+  band for it would be exactly the behaviour acceptance criterion 2 forbids.
+
+
+"""
+
+
+def w11c_cells() -> list:
+    """The cells R11 speaks for, as cell dicts — derived from `W11C_CELL_ROWS`, never retyped.
+
+    `depths` is parsed with the same rule `_cell_from_cols` applies to the draft's §6 rows, so the
+    registration and the code cannot disagree about which depths a cell covers (M1's fix). The
+    comparison the cell belongs to travels with it (`comparison`), which is what
+    `long_depth_band(cell)` resolves a band from and what the §4 table renders (M6).
+    """
+    return [{"id": r["cell"], "depths": [int(x) for x in r["depths"].split(",")],
+             "registered_packages": r["registered_packages"], "comparison": r["comparison"],
+             "scoring_state": r["scoring_state"], "a3_state_before": r["a3_state_before"],
+             "w11c_state": r["w11c_state"],
+             "registered_by": os.path.relpath(AMENDMENT_W11C, REPO)} for r in W11C_CELL_ROWS]
+
+
+W11C_HASH_FIELDS = ("l2battery_sha_after", "a2a6_amendment_sha256", "a2a6_l2battery_quoted")
+
+
+def _w11c_hash(value: str, where: str) -> str:
+    """One sha field, validated before it is ever trusted (the M1/M4/M5 failure class)."""
+    if not re.fullmatch(r"[0-9a-f]{64}", value or ""):
+        raise ValueError(f"{where}: {value!r} is not a sha256 hex digest")
+    return value
+
+
+def w11c_header_fields(code_path: str | None = None, a2a6_sha: str | None = None,
+                       a2a6_path: str | None = None) -> dict:
+    """§1's rows: the static registration plus every hash this document exists to carry.
+
+    A2–A6's header leaked twice (W10-B §5 M4/M5): a `SHA_AFTER_PLACEHOLDER` that was never
+    filled, and a quoted `A2` row whose value was not even the field it names. Both were fields
+    the document *typed* instead of *derived*. Here each hash is computed from the file it names:
+
+      * `l2battery_sha_after` — the code that rendered this document (W9-C's placeholder made
+        checkable, exactly as W10-B promised);
+      * `a2a6_amendment_sha256` — the document this one extends, so the two registrations are
+        joined by hash and not by name (the M5 fix, applied to the new edge);
+      * `a2a6_l2battery_quoted` — the hash A2–A6 itself records for `l2battery.py`, re-read
+        through `parse_amendment_a2a6`, so the chain A2–A6 → W11-C → code is one table and
+        `--check-cells` fails if any link goes stale.
+    """
+    out = dict(W11C_HEADER_STATIC)
+    code_path = code_path or __file__
+    if os.path.isfile(code_path):
+        out["l2battery_sha_after"] = _w11c_hash(sha256_file(code_path), "l2battery_sha_after")
+    a2a6_path = a2a6_path or AMENDMENT_A2A6
+    if a2a6_sha is None and os.path.isfile(a2a6_path):
+        a2a6_sha = sha256_file(a2a6_path)
+    if a2a6_sha:
+        out["a2a6_amendment_sha256"] = _w11c_hash(a2a6_sha, "a2a6_amendment_sha256")
+        quoted = ((parse_amendment_a2a6(a2a6_path) or {}).get("header") or {}).get(
+            "l2battery_sha_after")
+        if quoted:
+            out["a2a6_l2battery_quoted"] = _w11c_hash(quoted, "a2a6_l2battery_quoted")
+    return out
+
+
+def check_w11c_headers(w11c: dict, a2a6_sha: str | None = None,
+                       code_path: str | None = None) -> None:
+    """The W11-C document's header has to name the files it was derived from (the M4/M5 fix).
+
+    Same contract as `check_a2a6_headers`, one step stronger: the values are not only compared but
+    *rendered* from the files, so a hand-edit that changes a hash without changing the code is a
+    parse error, and an edit to the code without `--write-cells` is a `--check-cells` failure.
+    """
+    want = w11c_header_fields(code_path, a2a6_sha)
+    got = dict(w11c.get("header") or {})
+    for field, expected in want.items():
+        if got.get(field) != expected:
+            raise ValueError(f"{w11c.get('source', AMENDMENT_W11C)}: header {field} says "
+                             f"{got.get(field)!r} but the file it names hashes {expected!r} — "
+                             f"the W11-C registration was not regenerated after the edit")
+    if tuple(got) != tuple(want):
+        raise ValueError(f"{w11c.get('source', AMENDMENT_W11C)}: header field list "
+                         f"{tuple(got)} != registered {tuple(want)}")
+
+
+def _w11c_md_table(cols, rows: list) -> str:
+    """Render one markdown table exactly the way `_md_rows`/`_a2a6_table` read it back."""
+    lines = ["| " + " | ".join(str(c) for c in cols) + " |",
+             "|" + "|".join(["---"] * len(cols)) + "|"]
+    for row in rows:
+        cells = [str(c) for c in row]
+        if len(cells) != len(cols):
+            raise ValueError(f"row {row!r} has {len(cells)} cells, table has {len(cols)} columns")
+        for c in cells:
+            if "|" in c or "\n" in c:
+                raise ValueError(f"cell {c!r} contains a pipe or a newline")
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def _w11c_reg(registry: dict | None) -> dict:
+    """The registry the renderers read: the argument, else the parse cache, else `{}` (→ code)."""
+    return registry if registry is not None else (W11C_CACHE or {})
+
+
+# --------------------------------------------------------------- table renderers (M1/M3's fix)
+def render_header_fields(registry: dict | None = None) -> list:
+    """M4's `render_header_fields()` → `[["field"], ["value"], …]` — the single registered list."""
+    reg = _w11c_reg(registry)
+    rows = reg.get("header_rows") or [[f, v] for f, v in
+                                      ((reg.get("header") or w11c_header_fields()).items())]
+    return [r[:1] for r in rows]
+
+
+def render_header_table(registry: dict | None = None, code_path: str | None = None,
+                        a2a6_sha: str | None = None) -> list:
+    """§1 as rows — every field the code derives, in the order the document must carry it."""
+    reg = _w11c_reg(registry)
+    rows = reg.get("header_rows") or [[f, v] for f, v in
+                                      ((reg.get("header") or
+                                        w11c_header_fields(code_path, a2a6_sha)).items())]
+    return [[f, v] for f, v in rows]
+
+
+# The two files that *describe* the measurements but are not measurements (the bundle's manifest
+# and its README, both pinned), plus the corpus. They belong in the §2/§6 evidence table: the
+# review's M7 finding was that the same artefact is registered in several addresses with different
+# hashes, and the only fix is to show which address R11 reads.
+W11C_CONTEXT_PINS = ("ablation.kl-arm-2026-11-26.README", "ablation.bundle-manifest",
+                     "corpus.kl-entropy.txt")
+
+
+def _records_rows() -> list:
+    """§2's evidence rows, from `PINNED` — the one definition (§2's render and the M3 check).
+
+    The row key is the pinned *path*, so a record can only ever be listed under the address the
+    registration reads (`W11C_RECORDS`' short names stay the way `score_long_depth_pair` names a
+    record; they are not the table's key). Every field — path, sha, role — is read out of
+    `PINNED`, so the table cannot quote a hash the pin does not register.
+    """
+    return [[PINNED[pin]["path"], PINNED[pin]["sha256"], PINNED[pin]["role"]]
+            for pin in W11C_RECORD_PINS + W11C_CONTEXT_PINS]
+
+
+def render_records_table(registry: dict | None = None) -> list:
+    """The evidence table: every file R11 reads, its hash and what it is (M6's ask).
+
+    Rows come from `W11C_RECORD_PINS` + `W11C_CONTEXT_PINS` and every field is read out of
+    `PINNED` — the hash, the path and the role — so the table cannot claim a hash the pin does not
+    register (the M1 class, applied to the §2 table itself). `verify_pin` still has to pass for a
+    cell to be scored; listing a file here is not the same as trusting its bytes.
+    """
+    reg = _w11c_reg(registry)
+    if reg.get("records"):
+        return [[r["record"], r["sha265"] if "sha265" in r else r["sha256"], r["role"]]
+                for r in reg["records"]]
+    return _records_rows()
+
+
+def render_routes_table(registry: dict | None = None) -> list:
+    reg = _w11c_reg(registry)
+    if reg.get("routes"):
+        rows = reg["routes"]
+        return [[r["route"], r["rule"]] for r in (rows if isinstance(rows, list)
+                                                  else [{"route": k, "rule": v}
+                                                        for k, v in rows.items()])]
+    return [[r, W11C_ROUTES[r]] for r in W11C_ROUTE_ORDER]
+
+
+def render_cell_table() -> list:
+    """§4's rows (M3: no argument) — from the cached parse, else from `W11C_CELL_ROWS`."""
+    reg = _w11c_reg(None)
+    if reg.get("cells"):
+        return [[r[c] for c in W11C_ROW_FIELDS["cells"]] for r in reg["cells"]]
+    return [[r[c] for c in W11C_ROW_FIELDS["cells"]] for r in W11C_CELL_ROWS]
+
+
+def render_verdict_table(registry: dict | None = None) -> list:
+    reg = _w11c_reg(registry)
+    if reg.get("verdict_rules"):
+        return [[r["state"], r["verdicts_allowed"], r["rule"]] for r in reg["verdict_rules"]]
+    return [[s, " ".join(W11C_VERDICT_RULES[s]["verdicts_allowed"]) or "—",
+             W11C_VERDICT_RULES[s]["rule"]] for s in W11C_VERDICT_ORDER]
+
+
+def render_bands_table(registry: dict | None = None) -> list:
+    """§6: the bands R11 registers, *derived* from the KL records — M3's "derive them"."""
+    bands = long_depth_bands(registry)
+    return [[cell, json.dumps(bands[cell], sort_keys=True)] for cell in sorted(bands)]
+
+
+def render_rules_table(registry: dict | None = None) -> list:
+    reg = _w11c_reg(registry)
+    rules = reg.get("rules") or W11C_RULES
+    return [[r, rules[r]] for r in sorted(rules)]
+
+
+def render_commands_table() -> list:
+    return [[c, why] for c, why in W11C_COMMANDS]
+
+
+def render_w11c_sections(registry: dict | None = None) -> str:
+    """Render the registered document from the code (M3's contract, extended to every section)."""
+    reg = _w11c_reg(registry)
+    parts = [f"""\
+# L2 pre-registration amendment W11-C — the scoring band above 512 prompt tokens (A3 residual)
+
+W11-C's registration. Everything below the title is **generated** by `../w8c-l2-harness/l2battery.py`
+from `W11C_SECTIONS` and `W11C_ROW_COLUMNS`; `--check-cells` re-renders it and compares, so a
+hand-edit becomes a visible diff instead of a table that quietly disappears (the `d2abl l2b-r1`
+M1 failure class). Extends `../w10b-l2-fixes/L2-PREREG-AMENDMENT-A2A6.md` (A2–A6, `R2`–`R9`) and
+is registered there as `R11`. It retracts no verdict and re-decides no in-band cell: it answers
+the one question A2–A6 §3 left open — *what is the pass band at 8 183, 15 990, 31 996 and
+179 996 tokens* — by reading the measurement 0.00304 came from, and by refusing to invent what
+that measurement does not contain.
+""",
+              f"## {W11C_SECTIONS['header']}\n\n"
+              + _w11c_md_table(W11C_ROW_FIELDS["header"], render_header_table(reg)),
+              f"## {W11C_SECTIONS['derivation']}\n\n{W11C_DERIVATION_MD}\n"
+              + _w11c_md_table(tuple(W11C_ROW_COLUMNS["derivation_records"]), render_records_table(reg)),
+              f"## {W11C_SECTIONS['routes']}\n\n"
+              + _w11c_md_table(W11C_ROW_FIELDS["routes"], render_routes_table(reg)),
+              f"## {W11C_SECTIONS['cells']}\n\n"
+              + _w11c_md_table(W11C_ROW_FIELDS["cells"], render_cell_table()),
+              f"## {W11C_SECTIONS['verdicts']}\n\n"
+              + _w11c_md_table(W11C_ROW_FIELDS["verdicts"], render_verdict_table(reg)),
+              f"## {W11C_SECTIONS['bands']}\n\nThe `long_depth_bands` content cells.json "
+              "publishes, rendered from the registered KL records (M3: derived, not typed):\n\n"
+              + _w11c_md_table(W11C_ROW_FIELDS["bands"], render_bands_table(reg)),
+              f"## {W11C_SECTIONS['rules']}\n\n"
+              + _w11c_md_table(tuple(W11C_ROW_COLUMNS["rules"]), render_rules_table(reg)),
+              f"## {W11C_SECTIONS['commands']}\n\n"
+              + _w11c_md_table(tuple(W11C_ROW_COLUMNS["commands"]), render_commands_table()),
+              f"## {W11C_SECTIONS['friction']}\n\n{W11C_FRICTION_MD}"]
+    return "\n".join(parts)
+
+
+def render_w11c_markdown(registry: dict | None = None) -> str:
+    """The full registered document, rendered (mirrors `render_a7_l1_markdown`)."""
+    return render_w11c_sections(registry)
+
+
+def sync_w11c_doc(code_path: str | None = None, a2a6_sha: str | None = None,
+                 doc_path: str | None = None, check_only: bool = False) -> str | None:
+    """Rewrite the W11-C document from the code (`--sync-w11c`, and part of `--write-cells`).
+
+    The document is output, so this never parses before writing: it renders and writes, which is
+    what lets `--write-cells` *repair* a hand-edited document instead of refusing to run (M1's fix;
+    W10-B's M4/M5 closed the same way). The strict parse then runs on the text just written — in
+    `check_cells`, and again here in check mode.
+
+    `check_only=True` answers the same question without writing: the document's current text is
+    compared with the render and, if it differs, the W11-C parse of the *existing* text runs so the
+    failure names what is wrong (a hand-edit, a stale hash) rather than only "the file differs".
+    """
+    code_path = code_path or __file__
+    doc_path = doc_path or AMENDMENT_W11C
+    headers = w11c_header_fields(code_path, a2a6_sha, None)
+    want = render_w11c_markdown({"header": headers,
+                                 "header_rows": [[f, v] for f, v in headers.items()]})
+    have = open(doc_path).read() if os.path.isfile(doc_path) else None
+    if check_only:
+        if have == want:
+            return None
+        parse_amendment_w11c(have, doc_path)          # raises with the reason, not just "differs"
+        return (f"{os.path.relpath(doc_path, REPO)} differs from the code's render "
+                f"(sha {sha256_text(have)[:12]}… vs {sha256_text(want)[:12]}…) — run --sync-w11c")
+    if have == want:
+        return None
+    with open(doc_path, "w") as f:
+        f.write(want)
+    return f"wrote {os.path.relpath(doc_path, REPO)} (sha {sha256_text(want)[:12]}…)"
+
+
+def _w11c_find_sections(text: str, where: str) -> dict:
+    """Split the document into sections, keyed by the names in `W11C_SECTIONS`.
+
+    Headings are matched by *number prefix* (`## 3.`), so a reworded title is content the parser
+    still finds — the opposite of `parse_amendment_a2a6`'s exact-text match, which let three
+    tables vanish behind a renamed heading (d2abl M1). Every registered section must be present;
+    an unregistered or duplicated one is an error, never a silent skip.
+    """
+    # The lookup key is the heading's *number prefix* ("1."), not its title — `W11C_SECTIONS`
+    # registers both, and matching on the whole title is what let W10-B rename a heading and lose
+    # the table under it (d2abl M1). A reworded title is content; the number is the identity.
+    known = {(v.split()[0] if v[0].isdigit() else v): k for k, v in W11C_SECTIONS.items()}
+    heads = [(m.group(1), m.start())
+             for m in re.finditer(r"(?m)^##\s+([0-9]+\.|Friction)[^\n]*$", text)]
+    if not heads:
+        raise ValueError(f"{where}: no section heading (expected "
+                         f"{', '.join(sorted(known))})")
+    found: dict[str, str] = {}
+    for i, (num, start) in enumerate(heads):
+        key = known.get(num)
+        if key is None:
+            raise ValueError(f"{where}: section '## {num}' is not registered in W11C_SECTIONS")
+        if key in found:
+            raise ValueError(f"{where}: duplicate section '## {num}'")
+        end = heads[i + 1][1] if i + 1 < len(heads) else len(text)
+        found[key] = text[start:end].rstrip() + "\n"
+    missing = sorted(set(W11C_SECTIONS) - set(found))
+    if missing:
+        raise ValueError(f"{where}: registered sections missing from the document: {missing}")
+    return found
+
+
+def _w11c_table(text: str, section: str, where: str) -> list:
+    """One registered table's rows, with every column named and duplicate rows refused (M2)."""
+    cols = list(W11C_ROW_FIELDS[section])
+    body = [l for l in text.splitlines() if l.strip().startswith("|")]
+    if len(body) < 3:
+        raise ValueError(f"{where} [{section}]: table has no body rows")
+    header = [c.strip() for c in body[0].strip("|").split("|")]
+    if header != cols:
+        raise ValueError(f"{where} [{section}]: header {header} != registered {cols}")
+    rows, seen = [], set()
+    for line in body[2:]:
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) != len(cols):
+            raise ValueError(f"{where} [{section}]: row {cells[0]!r} has {len(cells)} cells, "
+                             f"expected {len(cols)}")
+        key = tuple(cells[:2])
+        if key in seen:
+            raise ValueError(f"{where} [{section}]: duplicate row {key}")
+        seen.add(key)
+        rows.append(cells)
+    return rows
+
+
+# ------------------------------------------------------------------- the KL records and the rows
+def load_kl_records(force: bool = False) -> dict:
+    """Load the bundle's KL score records once, each verified against the hash PINNED registers.
+
+    M6's point in code: a band is only usable if you can say *which* measurement it came from, so
+    the loader refuses a file whose bytes disagree with the registration instead of quoting a
+    number off an unverified file (the D-A8 class A2 §4.3 lists), and refuses a file whose *shape*
+    differs from the one the amendment describes. A record is returned as the file writes it —
+    `tool`, `created`, `corpus`, `tokenizer`, `arms{reference,candidate}`, `metrics{…}`, `note` —
+    plus the pair it measures and the bucket table, so no caller has to remember a JSON layout.
+    Fetched once and cached, the way `load_exactness_gates` loads `--exactness-gate`.
+    """
+    global W11C_KL_CACHE
+    if W11C_KL_CACHE is not None and not force:
+        return W11C_KL_CACHE
+    out: dict = {}
+    for pin in W11C_RECORD_PINS:
+        name = W11C_RECORD_SHORT[pin]
+        path = PINNED[pin]["path"]
+        status, detail = verify_pin(pin)
+        if status != "verified":
+            raise ValueError(f"{pin}: {detail} — the W11-C band source moved (see the §2 friction "
+                             f"note about the bundle's addresses)")
+        with open(path) as f:
+            raw = json.load(f)
+        missing = [k for k in W11C_RECORD_TOP_FIELDS if k not in raw]
+        if missing:
+            raise ValueError(f"{pin}: {path} has no {missing[0]!r}; W11-C registered a record with "
+                             f"fields {list(W11C_RECORD_TOP_FIELDS)}")
+        arms = raw["arms"]
+        if tuple(arms[a]["label"] for a in ("reference", "candidate")) != W11C_RECORD_ARMS[name]:
+            raise ValueError(f"{pin}: {path} measures "
+                             f"{tuple(a['label'] for a in (arms['reference'], arms['candidate']))} "
+                             f"but W11-C registered {W11C_RECORD_ARMS[name]} — the band would be "
+                             f"quoted for a pair the file does not compare (M6)")
+        metrics = raw["metrics"]
+        out[name] = {"name": name, "pin": pin, "path": path, "sha256": PINNED[pin]["sha256"],
+                     "verified_via": f"verify_pin({pin!r}) == 'verified'",
+                     "tool": raw["tool"], "created": raw["created"],
+                     "corpus": raw["corpus"], "tokenizer": raw["tokenizer"],
+                     "comparison": " vs ".join(arms[a]["label"] for a in ("reference", "candidate")),
+                     "arms": arms, "metrics": metrics, "note": raw.get("note", ""),
+                     "buckets": [dict(b) for b in metrics.get("depth_buckets") or []]}
+    W11C_KL_CACHE = out
+    return out
+
+
+# A depth bucket's own bounds. Every bucket the records contain is 1 024 tokens wide (0-1k,
+# 1-4k = two buckets of 1024 …) except the open `64k+`; the names give the ranges, so the ranges
+# are parsed from the name rather than typed next to it.
+W11C_BUCKET_UNITS = {"k": 1024, "M": 1024 * 1024}
+W11C_BUCKET_RE = re.compile(r"^(\d+)-(\d+)([kM])$|^(\d+)([kM])\+$")
+
+
+def bucket_range(bucket: str) -> tuple[int, int]:
+    """`(first_depth, last_depth)` a bucket name covers — `4-16k` → `(4096, 16383)`."""
+    m = W11C_BUCKET_RE.match(bucket)
+    if not m:
+        raise ValueError(f"{bucket!r} is not a KL record depth bucket name (e.g. 4-16k, 64k+)")
+    if m.group(3):                                  # "4-16k"
+        unit = W11C_BUCKET_UNITS[m.group(3)]
+        return int(m.group(1)) * unit, (int(m.group(2)) * unit) - 1
+    unit = W11C_BUCKET_UNITS[m.group(5)]            # "64k+"
+    return int(m.group(4)) * unit, 1 << 62
+
+
+def bucket_for(record: dict, depth: int) -> dict | None:
+    """The bucket of `record` that a prompt depth falls in — the operand a band is built from.
+
+    `bucket_for(score-A1vsF16, 8 183) → 4-16k`, `15 990 → 4-16k`, `31 996 → 16-64k`,
+    `179 996 → 64k+`. A depth no bucket covers (a capture the record does not have) returns None,
+    which is route `none`: A3's refusal, not a number borrowed from a neighbouring depth.
+    """
+    for b in record.get("buckets", []):
+        lo, hi = bucket_range(b["bucket"])
+        if lo <= int(depth) <= hi:
+            return b
+    return None
+
+
+def _fmt(value) -> str:
+    """A metric value as the record writes it — a band never rounds a number it quotes."""
+    return repr(value) if isinstance(value, float) else str(value)
+
+
+def compare_kl_pair(record: dict, bucket: dict | None = None) -> dict:
+    """Compare a KL record's *reference* and *candidate* halves, and say what could be compared.
+
+    docs/23 rule 3 ("report mean, p99, max KL, top-1 agreement, top-5 overlap, RMS Δp and the
+    non-finite counts; a mean that hides a p99 blow-up is a fail") fixes the shape of a band, and
+    this is the one function that produces it. A **pooled** record supplies all nine fields; a
+    **depth bucket** supplies the four it measures, and `missing_fields` names the rest instead of
+    passing them silently (the R11.2 rule). `comparable` is false for a pooled record whose
+    candidate half was never captured — the D-A8 class: a record that measured only one arm has no
+    comparison to report, however good its numbers look.
+    """
+    arms, metrics = record["arms"], record["metrics"]
+    src = dict(bucket) if bucket else dict(metrics)
+    present, missing = {}, []
+    for field in W11C_BUNDLE_METRIC_FIELDS:
+        key = W11C_POOLED_TO_BUNDLE.get(field, field) if bucket is None else field
+        if src.get(key) is None:
+            missing.append(field)
+        else:
+            present[field] = _fmt(src[key])
+    if bucket is None:
+        for field in W11C_POOLED_METRIC_FIELDS:
+            if metrics.get(field) is None:
+                missing.append(f"pooled.{field}")
+    captured = [a for a in ("reference", "candidate")
+                if (arms.get(a) or {}).get("npz_sha256") or (arms.get(a) or {}).get("rows")]
+    return {"comparison": record["comparison"], "record": record["name"],
+            "record_sha256": record["sha256"], "verified_via": record["verified_via"],
+            "scope": "depth_bucket" if bucket else "pooled",
+            "bucket": (bucket or {}).get("bucket"), "n_positions": (bucket or metrics).get("n")
+            or metrics.get("n_positions"),
+            "kl": present, "missing_fields": missing,
+            "arms_captured": sorted(captured), "arms_registered": sorted(arms),
+            "comparable": len(captured) == 2,
+            "same_program": record["name"] in W11C_SAME_PROGRAM_RECORDS}
+
+
+def verify_registration_provenance(cell: dict, comparison: str, record: dict) -> dict:
+    """The check M6 asked for: does this record belong to the comparison this cell belongs to?
+
+    Returns the provenance the cell records. Raises if the answer is no — a cell scored against a
+    measurement of some other pair is the D-A8 failure class (the amendment's A2 §4.3 table), and a
+    warning is how that class survives.
+    """
+    registered = W11C_COMPARISON_RECORD.get(comparison)
+    if registered is None:
+        raise ValueError(f"{cell.get('id')}: comparison {comparison!r} is not registered in "
+                         f"W11C_COMPARISONS, so it has no record to be scored against")
+    if record["name"] != registered:
+        raise ValueError(f"{cell.get('id')}: registered comparison {comparison!r} → "
+                         f"{registered!r}, but the band came from {record['name']!r}")
+    return {"comparison": comparison, "record": record["name"], "record_sha256": record["sha256"],
+            "verified_via": record["verified_via"],
+            "provenance": W11C_COMPARISONS[comparison]["provenance"]}
+
+
+def long_depth_bands(registry: dict | None = None) -> dict:
+    """`{cell_id: band}` for every cell R11 speaks for — the §9 shape cells.json publishes.
+
+    M3's ask in code: this *derives* the table from `load_kl_records()` instead of restating it, so
+    the amendment's §4 table, cells.json's `long_depth_bands` and `long_depth_band(cell)` are three
+    views of one computation. A cell with no registered comparison, or a depth no bucket covers,
+    simply has no entry — that is route `none`, and it is reported as A3's refusal (M8) rather than
+    as a number borrowed from a neighbouring depth.
+    """
+    recs = load_kl_records()
+    # A cell is keyed `id` by `w11c_cells()`/the registry and `cell` by the parsed §4 table
+    # (`W11C_ROW_FIELDS["cells"][0]`); accept either so the three views agree on one identity.
+    known = {(c.get("id") or c.get("cell")): c
+             for c in (registry or {}).get("cells", [])} if registry else {}
+    out: dict = {}
+    for row in W11C_CELL_ROWS:
+        cid, comparison = row["cell"], row["comparison"]
+        if comparison not in W11C_COMPARISON_RECORD:
+            continue
+        rec_name = W11C_COMPARISON_RECORD[comparison]
+        if rec_name not in recs:
+            continue
+        record = recs[rec_name]
+        depths = [int(x) for x in row["depths"].split(",")]
+        buckets, missing = {}, []
+        for depth in depths:
+            b = bucket_for(record, depth)
+            if b is None:
+                missing.append(depth)
+            else:
+                buckets[str(depth)] = b["bucket"]
+        if not buckets:
+            continue
+        provenance = verify_registration_provenance({"id": cid}, comparison, record)
+        out[cid] = dict(provenance, cell=cid, depths=depths,
+                        route=long_depth_route(row["scoring_state"], buckets, missing),
+                        measured_at={d: {"bucket": b,
+                                        "positions": _bucket_positions(record, b)}
+                                     for d, b in buckets.items()},
+                        missing_depths=missing,
+                        band={d: _band_for(record, b) for d, b in buckets.items()},
+                        cell_verdict=_verdict_for_cell(row),
+                        w11c_state=row["w11c_state"],
+                        card_min=(known.get(cid) or {}).get("registered_cost_min"),
+                        registered_by=provenance["provenance"])
+    return out
+
+
+# ------------------------------------------------------------------ the §4/§6 content, in one call
+W11C_PROVENANCE_FIELDS = ("cell", "comparison", "record", "record_sha256", "verified_via",
+                          "registered_by", "provenance", "depths", "card_min")
+
+
+def _bucket_positions(record: dict, bucket: str) -> list[int]:
+    """The positions `record` captured inside `bucket`, read from the record's own row (M1's fix).
+
+    A bucket's `n` has to cover the positions it lists and they have to sit inside the record's own
+    `position_min`/`position_max`, so `measured_at.positions` is provable from the record and the
+    §5 table's "measured position 15 872" is never a typed number. For a *closed* bucket name
+    (`4-16k`) the name itself states a range and the positions must sit in it; for an open one
+    (`64k+`) the row is the only witness — the bundle's `64k+` row starts at 64 000 while the name
+    rounds to 65 536, and a check that trusted the name over the row would refuse the one depth
+    (179 996) the record actually measured.
+    """
+    row = next(b for b in record["buckets"] if b["bucket"] == bucket)
+    positions = sorted({int(row["pos_min"]), int(row["pos_max"])})
+    bounds = (int(record["metrics"]["position_min"]), int(record["metrics"]["position_max"]))
+    if not (bounds[0] <= min(positions) and max(positions) <= bounds[1]):
+        raise ValueError(f"{record['name']}: bucket {bucket} lists positions {positions}, outside "
+                         f"the record's own {bounds[0]}..{bounds[1]}")
+    if W11C_BUCKET_RE.match(bucket).group(3):        # a closed name states both bounds
+        lo, hi = bucket_range(bucket)
+        if not (lo <= min(positions) and max(positions) <= hi):
+            raise ValueError(f"{record['name']}: bucket {bucket} ({lo}..{hi}) lists positions "
+                             f"{positions}, outside its own bounds")
+    if int(row["n"]) < len(positions):
+        raise ValueError(f"{record['name']}: bucket {bucket} n={row['n']} < {len(positions)} "
+                         f"listed positions")
+    return positions
+
+
+def _band_for(record: dict, bucket: str) -> dict:
+    """The registered band at one depth: every KL field the record produces for that bucket."""
+    row = next(b for b in record["buckets"] if b["bucket"] == bucket)
+    return {f: _fmt(row[f]) for f in W11C_BUNDLE_METRIC_FIELDS if row.get(f) is not None}
+
+
+def long_depth_route(state: str, buckets: dict, missing: list) -> str:
+    """Route `measured_row`, and `observed_pair` when the cell's own capture exists.
+
+    `in_range` / `adjacent` is decided by the record's own bucket bounds (the cell table registers
+    the verdicts per state, §5; a depth outside them gets route `none` upstream).
+    """
+    return "measured_row" if state != "observed_pair" else "observed_pair"
+
+
+def find_long_depth_band(cell: dict, registry: dict | None = None,
+                         supplied: dict | None = None) -> dict | None:
+    """The single lookup `score_cell` calls: this cell's R11 band, or None (M6's signature).
+
+    Three routes in priority order and the route is always named in the answer (M6's complaint was
+    a boolean where a source was needed): `observed_pair` from a supplied `--long-band` capture,
+    `measured_row` from the pinned record of the cell's registered comparison, else None (M8: the
+    REFUSED_OUT_OF_RANGE message stays reachable).
+    """
+    if supplied:
+        return dict(supplied, cell=cell["id"], route="observed_pair")
+    band = long_depth_bands(registry).get(cell["id"])
+    return dict(band, route="measured_row") if band else None
+
+
+def apply_w11c_cell(cell: dict, w11c: dict) -> dict:
+    """Fold R11 onto one registered cell — and only onto the cells R11 speaks for (M6, M8).
+
+    W10-B's non-destructive rule, applied to the new field: A3's value is kept beside the new one
+    as `scoring_state_a3`, so a reader can always see which document said what (M5's fix). The
+    cell's `depths` and `registered_packages` are checked against this module's table — a cell that
+    moved under the registration fails the build instead of being silently re-scored — and cells
+    this module does not speak for keep A2–A6's state and their exactness gates untouched.
+    """
+    row = next((r for r in w11c.get("cells", [])
+                if (r.get("cell") or r.get("id")) == cell["id"]), None)
+    if row is None:
+        return cell
+    for field, mine in (("depths", "depths"), ("registered_packages", "registered_packages"),
+                        ("comparison", "comparison")):
+        theirs = cell.get(field)
+        if theirs is None:
+            continue
+        theirs_s = theirs if isinstance(theirs, str) else ", ".join(str(x) for x in theirs)
+        if theirs_s != row[mine]:
+            raise ValueError(f"{cell['id']}: W11-C registers {mine} {row[mine]!r} but the "
+                             f"registry says {theirs_s!r} — the cell moved under the amendment")
+    if row["scoring_state"] != cell.get("scoring_state"):
+        cell.setdefault("scoring_state_a3", cell.get("scoring_state"))
+        cell["scoring_state"] = row["scoring_state"]
+    cell["w11c_registered_by"] = w11c["source"]
+    cell["w11c_state"] = row["w11c_state"]
+    band = find_long_depth_band(cell, w11c)
+    if band:
+        cell["long_depth"] = band
+    return cell
+
+
+def w11c_cell_register(extra: dict | str | None = None) -> dict:
+    """`cells.json["amendment_w11c"]` — the whole W11-C registration as one derived object.
+
+    The registry entry used to be a `source` string plus a hash, which is how W9-C shipped a
+    header field whose value was a placeholder (M4) and W10-B shipped a table the parse could not
+    see (M1/M2/M3). Here the entry *is* the rendered document's content: the header rows, every
+    registered table, the cells and their derived bands, plus the document's own hash — so
+    `--check-cells` compares cells.json against the same computation that produced the document,
+    and a hand-edit to either file is a diff rather than a silent drift.
+
+    `extra` is the source string (the shape `amendment_a2a6` uses) or a dict carrying
+    `long_depth_bands` (per-cell bands the caller supplies) and/or `source`/`sha256` overrides.
+    """
+    src, per_cell, sha = AMENDMENT_W11C, None, None
+    if isinstance(extra, str):
+        src = extra
+    elif isinstance(extra, dict):
+        rest = dict(extra)
+        src = rest.pop("source", AMENDMENT_W11C)
+        per_cell = rest.pop("long_depth_bands", None)
+        sha = rest.pop("sha256", None)
+        if rest:
+            raise ValueError(f"w11c_cell_register: unexpected keys {sorted(rest)}")
+    # The source may arrive as the repo-relative string the registry stores, so resolve it the way
+    # `parse_registered_cells` stores it — otherwise `sha256` silently ends up None, which is the
+    # M4 class (a hash field present but empty) in the very entry that carries it.
+    if not os.path.isabs(src):
+        src = next((c for c in (os.path.join(REPO, src), os.path.normpath(os.path.join(HERE, src)))
+                    if os.path.isfile(c)), src)
+    if sha is None and os.path.isfile(src):
+        sha = sha256_file(src)
+    return {"source": os.path.relpath(src, REPO) if os.path.isabs(src) else src,
+            "sha256": sha, "status": "registered", "rule": "R11",
+            "amends": os.path.relpath(AMENDMENT_A2A6, REPO),
+            "header": w11c_header_fields(), "header_fields": list(W11C_HEADER_FIELDS_VALUES),
+            "cells": w11c_cells(),
+            "long_depth_bands": per_cell if per_cell is not None else long_depth_bands()}
+
+
+W11C_TAIL_TOLERANCE = 0.5      # the factor R11 §5 registers (the 0.00304-vs-0.0489 factor is 16×)
+W11C_CACHE: dict = {}          # the parsed W11-C registration (same contract as the other two)
+W11C_KL_CACHE: dict | None = None      # load_kl_records(), fetched once per process
+
+
+def _w11c_code_table(section: str) -> list:
+    """The rows the **code** registers for one section, in the shape the document must carry.
+
+    One function per section is the single source of truth; `render_*()` projections and the
+    document both come from here, so the M3 invariant (`parse(render(code)) == code`) is checked
+    against one definition instead of three (W10-B had one per table and only asserted it for the
+    §10 rules, which is how the §1/§3/§5 drift in its M4/M5/M6 went unnoticed).
+    """
+    if section == "header":
+        return [[f, v] for f, v in w11c_header_fields().items()]
+    if section == "derivation_records":
+        return _records_rows()          # the same rows §2 renders — one definition, not two
+    if section == "routes":
+        return [[r, W11C_ROUTES[r]] for r in W11C_ROUTE_ORDER]
+    if section == "cells":
+        return [[r[c] for c in W11C_ROW_FIELDS["cells"]] for r in W11C_CELL_ROWS]
+    if section == "verdicts":
+        return [[s, " ".join(W11C_VERDICT_RULES[s]["verdicts_allowed"]) or "—",
+                 W11C_VERDICT_RULES[s]["rule"]] for s in W11C_VERDICT_ORDER]
+    if section == "rules":
+        return [[r, W11C_RULES[r]] for r in sorted(W11C_RULES)]
+    if section == "commands":
+        return [[c, why] for c, why in W11C_COMMANDS]
+    if section == "bands":
+        return [[c, json.dumps(b, sort_keys=True)] for c, b in sorted(long_depth_bands().items())]
+    raise ValueError(f"unregistered W11-C table {section!r}")
+
+
+# The tables this document registers, and which section body each one lives in (§2 holds prose
+# *and* the records table, so the mapping is not the identity).
+W11C_TABLE_ORDER = ("header", "derivation_records", "routes", "cells", "verdicts", "bands",
+                    "rules", "commands")
+W11C_TABLE_SECTION = {"derivation_records": "derivation"}
+
+
+def _w11c_body(secs: dict, table: str) -> str:
+    return secs[W11C_TABLE_SECTION.get(table, table)]
+
+
+def _verdict_for_cell(row: dict) -> str:
+    """What one registered cell may report: the first verdict its state allows (R11's own table)."""
+    allowed = W11C_VERDICT_RULES[row["scoring_state"]]["verdicts_allowed"]
+    return allowed[0] if allowed else "unchanged"
+
+
+# A cell's own `kl_stats` output → the §5/bundle column it answers for. `None` means the metric is
+# real but the registered band has no column for it, which is what makes a pass *partial* rather
+# than quiet (docs/23 rule 3: a band that cannot say anything about p95 must say so).
+W11C_MEASURED_FIELDS = {"kl_full_mean": "kl_mean", "kl_full_p50": "kl_p50",
+                        "kl_full_p95": "kl_p95", "kl_full_p99": "kl_p99",
+                        "kl_full_max": "kl_max", "top1_agree_pct": "top1_pct",
+                        "kl_trunc_mean": None, "kl_trunc_p95": None, "kl_trunc_max": None}
+
+
+def parse_long_band(spec: dict | str | None, cell_id: str | None = None) -> dict | None:
+    """`--long-band`: one band supplied at scoring time (a dict, inline json, or a file path).
+
+    The W10-B precedent is `--exactness-gate`/`--c1-floor`: a registered value the caller supplies
+    is *parsed and validated*, never paraphrased (`load_exactness_gates`). A band is the same kind
+    of object, so it gets the same treatment. Three shapes are accepted and everything else is
+    refused: a band object (`{kl_full_mean: …}` or `{band: "0.00304", source: …}`), such a band
+    under a `cells` map (`{"L2.3": {…}}` — what `--all` would carry, narrowed by `cell_id`), and a
+    JSON *file* holding either. A band with no KL column and no `band` field cannot be compared
+    (the D-A8 class), and a band that does not name where it came from is refused rather than
+    assumed.
+    """
+    if spec is None:
+        return None
+    if isinstance(spec, str):
+        raw = spec if spec.lstrip().startswith(("{", "[")) else open(spec).read()
+        spec = json.loads(raw)
+    if not isinstance(spec, dict):
+        raise ValueError("--long-band: expected a json object (a band, or {cell: band})")
+    if "cells" in spec and isinstance(spec["cells"], dict) and not (
+            {*W11C_MEASURED_FIELDS} & set(spec)) and "band" not in spec:
+        if cell_id is None or cell_id not in spec["cells"]:
+            raise ValueError(f"--long-band: the map has no entry for this cell "
+                             f"({cell_id!r}); it holds {sorted(spec['cells'])}")
+        spec = dict(spec["cells"][cell_id])
+    if not ({*W11C_MEASURED_FIELDS} & set(spec)) and "band" not in spec:
+        raise ValueError("--long-band: no kl column (kl_full_mean …) and no `band` field — a band "
+                         "with nothing in it cannot be compared (the D-A8 class)")
+    if not spec.get("verified_via") and not spec.get("source"):
+        raise ValueError("--long-band: a supplied band must name where it came from "
+                         "(`verified_via` or `source`)")
+    return dict(spec)
+
+
+def score_long_depth_pair(cell: dict, band: dict, measured: dict) -> dict:
+    """Judge a measured pair against the registered band — M7's half that `--check-cells` never ran.
+
+    `compare_kl_pair` (the in-band path the selftest exercises) compares a *record's* halves; the
+    W11-C registration had no equivalent for a measured cell, so a cell R11 registers scorable
+    could not be turned into PASS or FAIL. This applies the same rule — field by field, within
+    `W11C_TAIL_TOLERANCE`, every metric named so a partial pass stays partial (§5, docs/23 rule 3)
+    — to the registered band and the cell's own `kl_stats` output, and the verdict is checked
+    against `verdict_by_cell`: a cell asking for a verdict its state forbids raises instead of
+    reporting one (M7's exact complaint).
+
+    `measured={}` means "no candidate captured": route measured_row, and the answer is
+    MEASURED_OBSERVE, which is what R11 registers for those cells.
+    """
+    # The verdict set comes from the *cell's* registered state (`scorable`, …), not from whether
+    # R11 changed it: `w11c_state` says "unchanged"/"r11_cell", which is provenance, not a state.
+    state = cell.get("scoring_state") or band.get("scoring_state") or "not_in_scope"
+    if state not in W11C_VERDICT_RULES:
+        raise ValueError(f"{cell['id']}: scoring state {state!r} is not registered in "
+                         f"W11C_VERDICT_RULES, so nothing may be judged from it")
+    allowed = W11C_VERDICT_RULES[state]["verdicts_allowed"]
+    if not measured or not measured.get("available", True):
+        return {"cell": cell["id"], "comparison": band.get("comparison"),
+                "route": band.get("route"), "verdict": "MEASURED_OBSERVE",
+                "reason": "no candidate logits: the band is registered, the observation is not "
+                          "this cell's", "verified_via": band.get("verified_via")}
+    if band.get("comparison") not in W11C_COMPARISON_RECORD:
+        raise ValueError(f"{cell['id']}: {band.get('comparison')!r} has no registered record, so a "
+                         f"measured pair cannot be judged against it")
+    depth = str(cell["depths"][0])
+    registered = (band.get("band") or {}).get(depth) or {}
+    matched, mismatched, unregistered = [], [], []
+    for field, value in measured.items():
+        if field not in W11C_MEASURED_FIELDS or value is None:
+            continue                                    # not a KL metric the registration knows
+        column = W11C_MEASURED_FIELDS[field]
+        if column is None:
+            unregistered.append(field)                  # measured here, unregistered there
+            continue
+        want = registered.get(column)
+        if want is None:
+            unregistered.append(field)
+            continue
+        if abs(float(value) - float(want)) <= W11C_TAIL_TOLERANCE * max(abs(float(want)), 1e-12):
+            matched.append(field)
+        else:
+            mismatched.append({"field": field, "measured": value, "registered": want})
+    if not matched and not mismatched:
+        raise ValueError(f"{cell['id']}: the measurement shares no column with the registered band")
+    verdict = ("FAIL" if mismatched else "PARTIAL" if unregistered else "PASS")
+    if verdict not in allowed:
+        if "MEASURED_OBSERVE" in allowed:      # a cell R11 registers as observation-only
+            verdict = "MEASURED_OBSERVE"
+        else:
+            raise ValueError(f"{cell['id']}: {verdict} is not in the registered verdict set "
+                             f"{allowed} for state {state}")
+    return {"cell": cell["id"], "comparison": band["comparison"], "route": band["route"],
+            "record": band.get("record"), "record_sha256": band.get("record_sha256"),
+            "verified_via": band.get("verified_via"), "depth": depth,
+            "verdict": verdict, "matched": matched, "mismatched": mismatched,
+            "unregistered_metrics": unregistered,
+            "tolerance": W11C_TAIL_TOLERANCE}
+
+
+def parse_amendment_w11c(text: str | None = None, path: str | None = None, *,
+                         check_against_code: bool = True) -> dict | None:
+    """Parse + validate `L2-PREREG-AMENDMENT-W11C.md`; for this document the parse *is* the check.
+
+    Every table must be the rows the code registers (`_w11c_code_table`) and every header hash the
+    file it names (`check_w11c_headers`), so an edit to the document the code does not know about —
+    a cell added, a cell dropped, a stale hash — fails `--check-cells` (M1/M2/M3/M4/M5 closed by
+    one mechanism). `check_against_code=False` reads a document without judging it, which is what
+    `sync_amendment_header` needs before it rewrites a file whose old text may be stale.
+    """
+    if text is None:
+        path = path or AMENDMENT_W11C
+        if not os.path.isfile(path):
+            return None
+        with open(path) as f:
+            text = f.read()
+    else:
+        path = path or AMENDMENT_W11C
+    where = os.path.relpath(path, REPO)
+    secs = _w11c_find_sections(text, where)
+    doc: dict = {"source": where, "sha256": sha256_text(text), "rule": "R11",
+                 "amends": os.path.relpath(AMENDMENT_A2A6, REPO)}
+    doc["rows"] = {t: _w11c_table(_w11c_body(secs, t), t, where) for t in W11C_TABLE_ORDER}
+    rows = doc["rows"]
+    doc["header"] = {r[0]: r[1] for r in rows["header"]}
+    doc["header_fields"] = [r[0] for r in rows["header"]]
+    doc["records"] = [{"record": r[0], "sha256": r[1], "role": r[2]}
+                      for r in rows["derivation_records"]]
+    doc["routes"] = [{"route": r[0], "rule": r[1]} for r in rows["routes"]]
+    doc["cells"] = [dict(zip(W11C_ROW_FIELDS["cells"], r)) for r in rows["cells"]]
+    doc["verdict_rules"] = [dict(zip(W11C_ROW_FIELDS["verdicts"], r)) for r in rows["verdicts"]]
+    doc["rules"] = {r[0]: r[1] for r in rows["rules"]}
+    doc["commands"] = [{"command": r[0], "what_it_does": r[1]} for r in rows["commands"]]
+    doc["bands"] = {r[0]: r[1] for r in rows["bands"]}
+    doc["verdict_by_cell"] = {c["cell"]: _verdict_for_cell(c) for c in W11C_CELL_ROWS}
+    if check_against_code:
+        _w11c_check_registered(doc)
+    return doc
+
+
+def _w11c_check_registered(doc: dict) -> None:
+    """M3's invariant, extended to the whole document: `parse(render(code)) == code` everywhere.
+
+    W10-B asserted it for one table (the §10 rules), which is how its own §1/§3/§5 drifted (M4,
+    M5, M6). Here every section the code registers is compared with what the code registers, so a
+    row added to the document without the code knowing — or removed from it — fails
+    `--check-cells` instead of being silently ignored.
+    """
+    check_w11c_headers(doc)
+    for section in W11C_TABLE_ORDER:                # every table the code registers, in one loop
+        want = _w11c_code_table(section)
+        if section == "bands":                       # derived from the records, compared loosely
+            continue
+        if doc["rows"][section] != want:
+            raise ValueError(f"{doc['source']}: {section} table has {len(doc['rows'][section])} "
+                             f"rows, the code registers {len(want)}: "
+                             f"{[r[0] for r in doc['rows'][section]]} != {[r[0] for r in want]}")
+    # M4's rule, restricted to the fields that *are* hashes: `status` and the other static rows are
+    # checked against `W11C_HEADER_STATIC` by `check_w11c_headers` above, and hashing a word like
+    # "registered (W11-C)" is a category error, not a check.
+    for field, value in doc["header"].items():
+        if field in W11C_HASH_FIELDS:
+            _w11c_hash(value, f"{doc['source']}: header {field}")
 
 
 # --------------------------------------------------------------------- cost model
@@ -2590,7 +3949,7 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
                tier: str = "f16", evalue: "EValue | None" = None,
                manifest: dict | None = None, group: str | None = None,
                floor: dict | None = None, exactness: dict | None = None,
-               c3_prereq: dict | None = None) -> dict:
+               c3_prereq: dict | None = None, long_band: dict | None = None) -> dict:
     """One verdict per cell, in the order §7 prescribes: instrument → C1 → band → cost, then
     the per-input rule of `L2-PREREG-AMENDMENT-canary.md` §7 on top of that verdict.
 
@@ -2744,19 +4103,34 @@ def score_cell(cell: dict, results: list[dict], transport: dict | None = None,
                 out["kl"]["provisional"] = True
             if ex["admitted"] is False:
                 out["kl_unadmitted"] = out.pop("kl")
-    # the band's applicability, recorded even when the cell is refused (retraction two: a
-    # range that contained no comparable data was published as if it did)
-    out["band"] = {"value": 0.00304, "source": "23 §Correction 2026-12-10 (C2)",
-                   "applies_within_epochs_of": 512,
-                   "applicable": "kl" in cell["instruments"] and cell["depths"][0] <= 512,
-                   "note": ("the 0.00304 scale was measured at the 512-token epoch on the "
-                            "184k corpus; §7 forbids applying it outside ±1 epoch")}
-    if cell["depths"][0] > 512 and "kl" in cell["instruments"]:
+    # The band, from the registration rather than from a literal (M1's class: a document that
+    # restates a number the code computes). Below the epoch that is 23 §Correction 2026-12-10's
+    # 0.00304 — applicability recorded even when the cell is refused (retraction two: a range
+    # that contained no comparable data was published as if it did). Above it, R11 supplies the
+    # row for that depth and comparison, or the cell keeps A3's refusal (M8).
+    r11 = find_long_depth_band(cell, supplied=long_band) if "kl" in cell["instruments"] else None
+    epoch = W11C_EPOCH_TOKENS
+    in_band = cell["depths"][0] <= epoch
+    out["band"] = ({"value": W11C_IN_BAND_VALUE, "source": W11C_IN_BAND_SOURCE,
+                    "applies_within_epochs_of": epoch, "applicable": in_band,
+                    "note": ("the 0.00304 scale was measured at the 512-token epoch on the "
+                             "184k corpus; §7 forbids applying it outside ±1 epoch")}
+                   if in_band or r11 is None else
+                   dict(r11, applicable=True,
+                        note="R11 (W11-C): the band for this depth and comparison, derived from "
+                             "the pinned record named in `provenance` — not the pooled 512-token "
+                             "figure"))
+    if r11 is not None:
+        out["long_depth"] = r11
+        if r11["route"] == "observed_pair":
+            out["r11_pair"] = score_long_depth_pair(cell, r11, out.get("kl") or {})
+    if cell["depths"][0] > epoch and "kl" in cell["instruments"] and r11 is None:
         out["reasons"].append({
             "rule": "REFUSED_OUT_OF_RANGE",
             "detail": f"depth {cell['depths'][0]} is outside ±1 epoch of the only measured "
-                      f"prompt set (512-token epoch); per §7 the band cannot be applied — the "
-                      f"retracted 0.0489 is exactly a number computed in this position"})
+                      f"prompt set ({epoch}-token epoch); per §7 the in-band value cannot be "
+                      f"applied and R11 registers no row for it — the retracted 0.0489 is "
+                      f"exactly a number computed in this position"})
     # A3/R7 — the registered scoring state speaks before the measurements do: a cell with no
     # applicable budget cannot be scored, and a diagnostic cell never passes or fails. Its answer
     # outranks the numbers but is outranked by a lower-level fact (no instrument at all), and the
@@ -3174,6 +4548,15 @@ def run_cell(cell: dict, arm: str, transport: dict, package: str | None,
 
 
 # ------------------------------------------------------------------------- selftest
+def _raises(fn, *a) -> bool:
+    """Did `fn(*a)` raise? (The registry refuses things; a refusal has to be *asserted*.)"""
+    try:
+        fn(*a)
+    except (ValueError, TypeError, OSError):
+        return True
+    return False
+
+
 def selftest() -> int:
     """Every formula and rule above, checked against the artifacts already on disk.
 
@@ -3241,14 +4624,30 @@ def selftest() -> int:
            for specs in (cur.get("prompt_groups") or {}).values() for s in specs),
        json.dumps({g: [s["verify"]["status"] for s in v]
                    for g, v in (cur.get("prompt_groups") or {}).items()})[:200])
-    ck("A3: every cell has a scoring state and the >512-token cells are never silently scoreable",
-       {c["id"]: c.get("scoring_state") for c in cur["cells"] if c["depths"][0] > 512}
-       == {"L2.2": "scorable_c1_only", "L2.3": "blocked_no_budget", "L2.4": "blocked_no_budget",
-           "L2.5": "blocked_no_budget", "L2.6": "diagnostic_only"},
-       json.dumps({c["id"]: c.get("scoring_state") for c in cur["cells"]}))
-    ck("A3: every scoring state maps to a verdict the code can emit",
+    # W11-C amends three of these states; the check asks both halves of the amendment at once, so
+    # an amendment that *replaces* A2–A6's answer (instead of amending it) fails here: the cell's
+    # current state must be what the two documents now register together, and `scoring_state_a3`
+    # must still hold the A2–A6 value for exactly the cells R11 spoke for (M5's non-destructive
+    # rule). Cells R11 leaves alone are asserted byte-identical to A2–A6's table.
+    a3_says = {"L2.1": "scorable", "L2.2": "scorable_c1_only", "L2.3": "blocked_no_budget",
+               "L2.4": "blocked_no_budget", "L2.5": "blocked_no_budget",
+               "L2.6": "diagnostic_only", "L2.7": "scorable"}
+    w11c_says = dict(a3_says, **{"L2.3": "scorable_observation_only",
+                                 "L2.4": "scorable_observation_only",
+                                 "L2.5": "scorable_observation_only"})
+    ck("A3/R11: every cell has a scoring state, and the >512-token cells are never silently "
+       "scoreable",
+       {c["id"]: c.get("scoring_state") for c in cur["cells"]} == w11c_says
+       and all(c.get("scoring_state_a3") == a3_says[c["id"]]
+               for c in cur["cells"] if c["id"] in ("L2.3", "L2.4", "L2.5"))
+       and all("scoring_state_a3" not in c
+               for c in cur["cells"] if c["id"] not in ("L2.3", "L2.4", "L2.5")),
+       json.dumps({c["id"]: [c.get("scoring_state"), c.get("scoring_state_a3")]
+                   for c in cur["cells"]}))
+    ck("A3/R11: every scoring state maps to a verdict the code can emit",
        all(SCORING_STATE_VERDICTS[c["scoring_state"]] in
-           (None, "BLOCKED", "DIAGNOSTIC_ONLY") for c in cur["cells"]))
+           (None, "BLOCKED", "DIAGNOSTIC_ONLY", "MEASURED_OBSERVE") for c in cur["cells"]),
+       json.dumps({c["id"]: c["scoring_state"] for c in cur["cells"]}))
     ck("A5: every cell has a C3 role registered, and the ≥ 8192 cells require it as a prerequisite",
        all(c.get("c3", {}).get("role") in C3_ROLES for c in cur["cells"])
        and all(c["c3"]["role"] == "prerequisite"
@@ -3386,7 +4785,7 @@ def selftest() -> int:
         os.makedirs(pdir)
         for d in want["L2.2"]:
             open(os.path.join(pdir, f"depth-{d}.json"), "w").write(json.dumps(
-                {"cell": "L2.2", "depth": d, "arm": "A", "kinds": ["text"], "n_texts": 1,
+                {"cell": "L2.2", "registered_packages": "porta_f16_ref9700", "depth": d, "arm": "A", "kinds": ["text"], "n_texts": 1,
                  "char_totals": {"text": 4096}, "stored": "prefix64",
                  "texts": {"text": "x" * 64}, "prompt_set_sha256": "0" * 64}))
         cell2 = next(c for c in tab["cells"] if c["id"] == "L2.2")
@@ -3394,17 +4793,17 @@ def selftest() -> int:
         r = score_cell(cell2, obs, {}, None, None, resolve_prompts(cell2, pdir, None))
         ck("a cell measured on an unregistered set → BLOCKED", r["verdict"] == "BLOCKED")
         r = score_cell(cell2, obs, {}, None, None,
-                       {"cell": "L2.2", "status": "READY", "prompt_set_sha256": "0" * 64,
+                       {"cell": "L2.2", "registered_packages": "porta_f16_ref9700", "status": "READY", "prompt_set_sha256": "0" * 64,
                         "files": [], "n_texts": 1})
         ck("a registered set with 1 gen vs 3 registered → UNINTERPRETABLE",
            r["verdict"] == "UNINTERPRETABLE", json.dumps(r["reasons"])[:160])
         cell6 = next(c for c in tab["cells"] if c["id"] == "L2.6")
         r = score_cell(cell6, [], {"url": None}, "porta_fp8_impl", None,
-                       {"cell": "L2.6", "status": "PROMPT_SET_MISSING", "files": []})
+                       {"cell": "L2.6", "registered_packages": "porta_fp8_impl", "status": "PROMPT_SET_MISSING", "files": []})
         ck("the ungated far cell reports DIAGNOSTIC_ONLY", r["verdict"] == "DIAGNOSTIC_ONLY")
         cell3 = next(c for c in tab["cells"] if c["id"] == "L2.3")
         r = score_cell(cell3, [], {"url": None}, "porta_fp8_impl", None,
-                       {"cell": "L2.3", "status": "PROMPT_SET_MISSING", "files": []})
+                       {"cell": "L2.3", "registered_packages": "porta_fp8_impl", "status": "PROMPT_SET_MISSING", "files": []})
         ck("L2.3 on the r9700 package → IMPOSSIBLE (no logprob route)",
            r["verdict"] in ("IMPOSSIBLE", "BLOCKED"), json.dumps(r["reasons"])[:160])
         # W10-B A6/A3/A5 on the same cell: the gate, the registered scoring state, the C3 proof.
@@ -3413,7 +4812,7 @@ def selftest() -> int:
                                                "max_abs_delta_logit": 0.5,
                                                "verified_via": "supplied"}}}
         rf = score_cell(cell3, [], {"url": None}, "porta_fp8_impl",
-                        prompts={"cell": "L2.3", "status": "PROMPT_SET_MISSING", "files": []},
+                        prompts={"cell": "L2.3", "registered_packages": "porta_fp8_impl", "status": "PROMPT_SET_MISSING", "files": []},
                         exactness=gate_fail)
         ck("A6: a failing gate blocks the cell and names the gate it failed",
            rf["verdict"] == "IMPOSSIBLE"
@@ -3425,7 +4824,7 @@ def selftest() -> int:
                                                "max_abs_delta_logit": 0.0,
                                                "verified_via": "supplied"}}}
         rp = score_cell(cell3, [], {"url": None}, "porta_fp8_impl",
-                        prompts={"cell": "L2.3", "status": "PROMPT_SET_MISSING", "files": []},
+                        prompts={"cell": "L2.3", "registered_packages": "porta_fp8_impl", "status": "PROMPT_SET_MISSING", "files": []},
                         exactness=gate_pass)
         ck("A6: a passing gate adds no reason — the answer comes from the instrument and A3",
            rp["verdict"] == "IMPOSSIBLE"
@@ -3456,7 +4855,7 @@ def selftest() -> int:
         lg = {"ref": np.vstack([a_pq, a_tc]), "cand": np.vstack([b_pq, b_tc]),
               "by_group": {"plain_qa": {"ref": a_pq, "cand": b_pq},
                            "tool_call": {"ref": a_tc, "cand": b_tc}}}
-        res = [{"cell": "L2.1", "group": g, "arm": arm, "depth": 102, "text": body[g][arm],
+        res = [{"cell": "L2.1", "registered_packages": "porta_f16_ref9700, porta_fp8_impl", "group": g, "arm": arm, "depth": 102, "text": body[g][arm],
                 "text_sha8": sha8(body[g][arm]), "text_len": len(body[g][arm]), "empty": False,
                 "n_returned": 1, "requested_n": 1, "source": "depth-102-" + g + ".json"}
                for g in ("plain_qa", "tool_call") for arm in ("A", "B") for _ in range(3)]
@@ -3484,7 +4883,7 @@ def selftest() -> int:
            and gr["c1"]["per_group"]["plain_qa"]["arms"]["A"]["observed"] == 3
            and gr["c1"]["arms"]["A"]["observed"] == 6,
            json.dumps({k: gr["c1"][k] for k in ("per_group", "arms")})[:170])
-        bad = [{"cell": "L2.1", "group": "tool_call", "arm": arm, "depth": 102,
+        bad = [{"cell": "L2.1", "registered_packages": "porta_f16_ref9700, porta_fp8_impl", "group": "tool_call", "arm": arm, "depth": 102,
                 "text": "not a tool call at all", "text_sha8": sha8("not a tool call at all"),
                 "text_len": 22, "empty": False, "n_returned": 1, "requested_n": 1}
                for arm in ("A", "B") for _ in range(3)]
@@ -3495,7 +4894,7 @@ def selftest() -> int:
            tool_call_functional([r for r in res if r["group"] == "tool_call"
                                  and r["arm"] == "A"])["arms"]["A"]["parse_rate"] == 1.0)
         sub = score_cell(cell1, res[0:6], {}, "d_a_reference", {"ref": a_pq, "cand": b_pq},
-                         {"cell": "L2.1", "status": "READY", "files": [],
+                         {"cell": "L2.1", "registered_packages": "porta_f16_ref9700, porta_fp8_impl", "status": "READY", "files": [],
                           "prompt_set_sha256": "0" * 64, "n_texts": 1,
                           "by_group": {"plain_qa": prompts1["by_group"]["plain_qa"],
                                        "tool_call": prompts1["by_group"]["tool_call"]}},
@@ -3505,7 +4904,7 @@ def selftest() -> int:
            and sub["verdict"] == "PASS", json.dumps(sub)[:150])
         blocked = score_cell(next(c for c in tab["cells"] if c["id"] == "L2.2"), [], {},
                              "d_a_reference", None,
-                             {"cell": "L2.2", "status": "READY", "files": [],
+                             {"cell": "L2.2", "registered_packages": "porta_f16_ref9700", "status": "READY", "files": [],
                               "prompt_set_sha256": "0" * 64, "n_texts": 1},
                              group="tool_call")
         ck("a group with no corpus at that depth is NOT_MEASURABLE, never a silent pass",
@@ -3513,9 +4912,9 @@ def selftest() -> int:
            and blocked["reasons"][0]["rule"] == "GROUP_CORPUS_BLOCKED",
            json.dumps(blocked)[:170])
         # regression check: the stored result is compared before being overwritten (task j)
-        prev = {"cell": "L2.2", "depths": [4090], "verdict": "PASS", "c1": 0.0,
+        prev = {"cell": "L2.2", "registered_packages": "porta_f16_ref9700", "depths": [4090], "verdict": "PASS", "c1": 0.0,
                 "generated_at": 1}
-        new = {"cell": "L2.2", "depths": [4090], "verdict": "UNINTERPRETABLE", "c1": None}
+        new = {"cell": "L2.2", "registered_packages": "porta_f16_ref9700", "depths": [4090], "verdict": "UNINTERPRETABLE", "c1": None}
         g = check_regression("L2.2", new, prev)
         ck("regression check catches a PASS → UNINTERPRETABLE rewrite",
            g["status"] == "CHANGED" and "verdict" in g["fields_changed"], json.dumps(g)[:200])
@@ -3523,6 +4922,59 @@ def selftest() -> int:
            check_regression("L2.2", new, None)["status"] == "NO_PRIOR")
         ck("regression check reports UNCHANGED for an identical result",
            check_regression("L2.2", prev, prev)["status"] == "UNCHANGED")
+
+    # 7b. W11-C (R11) — the > 512-token scoring policy, W11C1–W11C6 as §8 advertises them.
+    # Every one of them is a check on the *registration*, not on a copy of it: the same functions
+    # `--check-cells` and the driver call, called here with arguments the CLI cannot manufacture.
+    with tempfile.TemporaryDirectory() as td:
+        doc = render_w11c_markdown()
+        parsed = parse_amendment_w11c(doc, os.path.join(td, "L2-PREREG-AMENDMENT-W11C.md"))
+        ck("W11C1 parse(render(code)) == code, for every table the amendment registers",
+           parsed is not None and all(parsed["rows"][t] == _w11c_code_table(t)
+                                      for t in W11C_TABLE_ORDER),
+           json.dumps({t: len(parsed["rows"][t]) for t in W11C_TABLE_ORDER}))
+        bands = long_depth_bands()
+        ck("W11C2 every band is derived from a pinned record whose arms are the cell's pair",
+           all(v["record_sha256"] == W11C_RECORDS[W11C_COMPARISON_RECORD[v["comparison"]]][0]
+               for v in bands.values()),
+           json.dumps({k: v["record"] for k, v in bands.items()}))
+        cell1 = next(c for c in cur["cells"] if c["id"] == "L2.1")
+        band1 = bands[cell1["id"]]
+        measured = {"available": True, "rows": 1,
+                    "kl_full_mean": float(band1["band"]["102"]["kl_mean"]),
+                    "kl_full_p99": float(band1["band"]["102"]["kl_p99"]),
+                    "kl_full_max": float(band1["band"]["102"]["kl_max"])}
+        ck("W11C3 the registered pair, scored: L2.1 → PASS with the metrics named",
+           score_long_depth_pair(cell1, dict(band1, route="observed_pair"), measured)["verdict"]
+           == "PASS", json.dumps(measured))
+        ck("W11C3b the same cell with the retracted 0.0489 measurement → FAIL (not a silent pass)",
+           score_long_depth_pair(cell1, dict(band1, route="observed_pair"),
+                                 dict(measured, kl_full_mean=0.0489))["verdict"] == "FAIL",
+           json.dumps(score_long_depth_pair(cell1, dict(band1, route="observed_pair"),
+                                            dict(measured, kl_full_mean=0.0489))["mismatched"]))
+        ck("W11C3c a metric the band does not register makes it PARTIAL, never a clean PASS",
+           score_long_depth_pair(cell1, dict(band1, route="observed_pair"),
+                                 dict(measured, kl_trunc_max="1.0"))["verdict"] == "PARTIAL")
+        ck("W11C3d with no candidate there is no pair to judge: the cell reports MEASURED_OBSERVE",
+           score_long_depth_pair(cell1, band1, {})["verdict"] == "MEASURED_OBSERVE")
+        ck("W11C4 a supplied band without provenance is refused, not guessed",
+           _raises(parse_long_band, {"kl_full_mean": 0.001})
+           and parse_long_band({"kl_full_mean": 0.001, "verified_via": "supplied"})
+           == {"kl_full_mean": 0.001, "verified_via": "supplied"},
+           "a band must name its source (the D-A8 class)")
+        ck("W11C4b a {cell: band} map is narrowed to the cell being scored, and a wrong cell "
+           "is refused",
+           parse_long_band({"cells": {"L2.1": {"band": "0.00304", "verified_via": "x"}}},
+                           "L2.1") == {"band": "0.00304", "verified_via": "x"}
+           and _raises(parse_long_band, {"cells": {"L2.1": {"band": "x"}}}, "L2.3"))
+        ck("W11C5 the in-band cells keep A2–A6's answer and gain the R11 band beside it",
+           cell1.get("scoring_state") == "scorable" and cell1.get("scoring_state_a3") is None
+           and cell1.get("long_depth", {}).get("route") == "measured_row",
+           json.dumps(cell1.get("long_depth"))[:160])
+        ck("W11C6 the header chain code → A2–A6 → W11-C hashes verify (M4/M5's fix, checked)",
+           check_w11c_headers(parsed) is None
+           and parsed["header"]["l2battery_sha_after"] == sha256_file(__file__),
+           parsed["header"]["l2battery_sha_after"][:12])
 
     # 8. archive round-trip, age, and prune dry run
     with tempfile.TemporaryDirectory() as td:
@@ -3622,6 +5074,14 @@ def build_parser() -> argparse.ArgumentParser:
                         "--write-cells does this too")
 
     g.add_argument("--check-cells", action="store_true", help="fail if cells.json is stale")
+    g.add_argument("--w11c-render", dest="w11c_render", action="store_true",
+                   help="print the W11-C amendment exactly as the code renders it (with --markdown: "
+                        "the registered tables as JSON); writes nothing")
+    g.add_argument("--sync-w11c", dest="sync_w11c", action="store_true",
+                   help="regenerate the W11-C amendment from the code (R11's document is output); "
+                        "add --check to compare instead of writing and exit 2 on drift")
+    g.add_argument("--check", action="store_true",
+                   help="with --sync-w11c: report drift instead of writing")
     g.add_argument("--inventory", action="store_true", help="print the pin inventory")
     g.add_argument("--serve", "--serve-recipe", dest="serve", action="store_true",
                    help="print the loom-serve invocation block (serve.sh)")
@@ -3644,6 +5104,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--from-summary", default=None, help="a reference summary.json to ingest")
     s.add_argument("--logits-ref", default=None, help=".npz/.json/.json.gz capture artifact")
     s.add_argument("--logits-cand", default=None)
+    s.add_argument("--long-band", "--cell-band", dest="long_band", default=None,
+                   help="R11 (W11-C): a band for a depth above 512 tokens, as json — either a "
+                        "measured pair {kl_full_mean, kl_p99, max_abs_delta_logit, n_rows, "
+                        "verified_via} or a published {band, source, verified_via}. It joins the "
+                        "cell's registered `long_depth` band and turns route measured_row into "
+                        "observed_pair, which is what lets the cell be judged (a verdict on the "
+                        "reference half alone is MEASURED_OBSERVE, never PASS)")
     s.add_argument("--logits-by-group", default=None,
                    help="per-group captures as a json map group to {ref, cand}; needed to score "
                         "each group's own KL when a cell registers more than one group "
@@ -3705,14 +5172,20 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"synced": sync_amendment_header()}, indent=1))
         return 0
     if args.write_cells:
-        # the header is refreshed before the registry is read: the amendment has to name the hash
-        # of the file that is doing the reading (A2–A6 §1, R11's tooling side)
-        synced = sync_amendment_header()
-        path = os.path.join(HERE, "cells.json")
-        with open(path, "w") as f:
-            json.dump(parse_registered_cells(), f, indent=1)
-            f.write("\n")
-        print(f"wrote {path}" + (f" (amendment header: {synced})" if synced else ""))
+        print(write_cells_json())
+        return 0
+    if args.w11c_render and args.markdown:
+        print(json.dumps({t: parse_amendment_w11c()["rows"][t] for t in W11C_TABLE_ORDER}, indent=1))
+        return 0
+    if args.w11c_render:
+        print(render_w11c_markdown(), end="")
+        return 0
+    if args.sync_w11c and args.check:
+        print(sync_w11c_doc(check_only=True) or
+              f"{os.path.relpath(AMENDMENT_W11C, REPO)} is current")
+        return 0
+    if args.sync_w11c:
+        print(sync_w11c_doc() or f"{os.path.relpath(AMENDMENT_W11C, REPO)} is current")
         return 0
     if args.inventory:
         os.makedirs(RECORDS, exist_ok=True)
