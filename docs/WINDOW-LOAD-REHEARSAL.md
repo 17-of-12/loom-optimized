@@ -71,11 +71,28 @@ install over ssh on casper) and each driver's restore trap is pre-registered —
 is one code path. A driver whose poller is missing aborts by design (fail closed); the stage scripts copy
 the canonical `tools/serve_deck.sh` + `tools/c2/windowlib/` fresh at every stage.
 
+**C4. Warm-probe before you measure, and record which state you measured (2026-12-17, W20-C).** C1 and C2
+prove the service answers; neither says whether the model's parameters are resident. `registration ==
+"ready"` only means the model is bound — the primary parameter set is activated by the first admitted
+request, and W19-C measured that one-time activation at 5.95 s (TTFT 37.209 s cold vs 30.77–31.24 s warm on
+the same 4x33,390 prompts; the decomposition is `loom-optimized:tools/c2/windowlib/WARM-PROBE.md` §1 and
+lean-kernel docs/50 rows 282/284). So a timing window's preflight calls `tools/c2/windowlib/warm_probe.py`
+after the C1 poller says `ready`: it sends one deterministic minimal completion (`"Reply with exactly:
+READY"`, `max_tokens 8`, `temperature 0`), captures `/v1/status` on both sides of it, and the window's
+records carry `warm: true|false` (plus `activation_forced` and the receipt path). A number whose window has
+no `warm` field is **unqualified** — a cold TTFT is not comparable to a warm TTFT, so it may not be pooled
+with warm numbers, averaged into a headline, or compared to a published warm reference. Measured rounds
+start after the probe, and the probe's own latency is recorded separately (`probe.elapsed_s`). The rule
+text, the field table and the receipt schema (`warm-probe/1`) are `tools/c2/windowlib/WARM-PROBE.md`; the
+helper delegates the readiness verdict to the C1 poller rather than re-implementing it, so C3 still holds.
+The first window that adopts C4 supplies the live receipt W20-C could not produce (no card, no service).
+
 ## 3. Where the contract is wired (2026-12-12)
 
 | driver | family | fail-fast | probe-only phase |
 |---|---|---|---|
 | `tools/c2/windowlib/verify_pre_registration.py` (C0 gate, repo-side) | pre-registration auditor | — (audits records, serves nothing) | requires a PASSING `serve-correctness` record for the pinned treatment sha before any handoff spends card time; `--selftest` 10/10 |
+| `tools/c2/windowlib/warm_probe.py` (C4 probe, repo-side; 2026-12-17) | every family's preflight | delegates — live mode runs the C1 poller and inherits its rc and its verbatim error block; `--mode status-json` replays a saved body through the poller's own `--status-file` path | one 8-token completion after `ready`, `/v1/status` captured on both sides, receipt schema `warm-probe/1` with `warm`/`activation_forced`; `--selftest` 17 CLI cases + 22 field checks |
 | `tools/serve_deck.sh` (canonical shared) | deck swap, strix-play | poller replaces the inline ready-only loop; rc 10 pastes the error block | `--probe-only`: serve, poll, completion, restore, verify production healthy, `OK-PROBE:` / exit 5 if the restore did not come back |
 | `spanwin_c1.py` + `run_window_c1.sh` | deck swap via serve_deck.sh | via serve_deck.sh | `--phase probe --what B`, run after snapshot, before serve A; records `rec=probe` |
 | `spanwin_c2.py` + `run_window_c2.sh` | deck swap via serve_deck.sh | via serve_deck.sh | same |
