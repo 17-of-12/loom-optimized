@@ -1,0 +1,45 @@
+{
+ "record": "w21a-depth-verdict",
+ "lane": "W21-A (implement-qwen4) window 2 — T=0 determinism depth bisect",
+ "pre_registration": "tools/c2/refbase-20261215/w21a-depth-bisect/PLAN.md (frozen before any round; deviations recorded below, none consumed a pre-registered rule)",
+ "question": "at what prompt depth does T=0 nondeterminism begin? Hypothesis H (dispatch): deterministic at depth <= 1024, nondeterministic at > 1024 (single-epoch/multi-epoch prefill boundary, W19-C packing.c:15: 4 rows x 1,024 tokens per epoch).",
+ "window": {
+  "host": "casper GPU 1 (loom-serve-gfx12, :8402), production config as-is — no drop-in, no file swap, no deck change",
+  "work_dir": "/home/austinsr/w21a-20261216T220536Z",
+  "elapsed_card_time": "1008 s = 16.8 min (budget <= 30 min); guards (900 s / 1320 s) never fired — both droppable blocks ran",
+  "rounds": "30/30 valid, 0 refusals (4 sessions x 256 tok, T=0, seed 7, fresh cold restart + registration poll per round, cached_tokens == 0 gated)",
+  "attempts": "attempt 1 (w21a-20261216T220335Z) died PROBE_SEARCH_FAILED before any round: the never-executed w20a-scan.sh probe parser reads `data:` lines, but this service's NON-streaming /v1/chat/completions response is a single JSON object with no data: lines (measured 2026-12-16T22:0xZ on the live service; W20-A's canary.py shares the defect but is one-sided, so None-usage masquerades as 0). Fixed: probes stream with stream_options.include_usage (the w6a_workload.py-proven shape). Records: records/attempt1-probe-defect/. A second launch died STAGED_PIN_MISMATCH (fresh work dir staged without the tool tree — my staging error, fail-closed, no rounds ran); logs in the casper dir, pulled with the window records."
+ },
+ "design_deviation_recorded": "Top depth is 33,390 (pinned prompts_base.json 9beebe04 as-is) not 33,000 — token-exact by construction and directly comparable to the 32-round W15-A / W20-A baselines (PLAN §2, frozen pre-run).",
+ "results_per_depth": {
+  "512":   {"target": 512,   "achieved_prompt_tokens": 510,   "N": 4, "valid": 4, "distinct_FP": 1, "repertoire": [4], "pairwise_agreement": "6/6 = 100%", "verdict": "none-observed", "per_session": "each of the 4 sessions produced exactly ONE text across all 4 rounds, session-index-identical across rounds (per-session determinism, not just set identity)"},
+  "1024":  {"target": 1024,  "achieved_prompt_tokens": 1026,  "N": 4, "valid": 4, "distinct_FP": 4, "repertoire": [1,1,1,1], "pairwise_agreement": "0/6 = 0%",   "verdict": "nondeterministic-observed", "per_session": "all 4 sessions diverge, 3+1 split each"},
+  "1025":  {"target": 1025,  "achieved_prompt_tokens": 1027,  "N": 4, "valid": 4, "distinct_FP": 3, "repertoire": [2,1,1], "pairwise_agreement": "1/6 = 16.7%", "verdict": "nondeterministic-observed", "per_session": "session 0 identical 4/4; sessions 1-3 diverge"},
+  "2048":  {"target": 2048,  "achieved_prompt_tokens": 2050,  "N": 4, "valid": 4, "distinct_FP": 4, "repertoire": [1,1,1,1], "pairwise_agreement": "0/6 = 0%",   "verdict": "nondeterministic-observed", "per_session": "session 0 identical 4/4; sessions 1-3 diverge (2-3 texts)"},
+  "4096":  {"target": 4096,  "achieved_prompt_tokens": 4097,  "N": 4, "valid": 4, "distinct_FP": 4, "repertoire": [1,1,1,1], "pairwise_agreement": "0/6 = 0%",   "verdict": "nondeterministic-observed", "per_session": "all sessions diverge (2-4 texts)"},
+  "8192":  {"target": 8192,  "achieved_prompt_tokens": 8193,  "N": 4, "valid": 4, "distinct_FP": 3, "repertoire": [2,1,1], "pairwise_agreement": "1/6 = 16.7%", "verdict": "nondeterministic-observed", "per_session": "all sessions diverge (2-3 texts)"},
+  "33390": {"target": 33390, "achieved_prompt_tokens": 33390, "N": 6, "valid": 6, "distinct_FP": 5, "repertoire": [2,1,1,1,1], "pairwise_agreement": "1/15 = 6.7%", "verdict": "nondeterministic-observed", "positive_control": "session-0 texts are exactly 3 of the 4 W15-A/W20-A attractor families (6cf3969e1585, 861089a4cfa9, 97381798abdd; dddf3b53 absent in 6 rounds); fingerprint_gate.py exit 1 FAIL (defect persists) — shape-legal for this depth only"}
+ },
+ "prompt_cut_method": "probe search on the live service: per prompt, 1 full-prompt probe + <= 18-probe binary search over character offsets of prompts_base.json (197,430 chars, 33,390 tok, salted at front), seeded +/-12% of the linear guess, accept first offset with |prompt_tokens - target| <= 2; every probe logged (log/scan-probe-<D>.log); cut files sha-pinned before rounds (records/casper-records/scan-prompt-shas.txt); achieved depths above are the workload-gated values (all rounds at one achieved depth per block). The tolerance edge explains the landings: target+2/-2 at every cut depth (510, 1026, 1027, 2050, 4097, 8193) — exact 1024/1025 were never probed (e.g. target 1024: probes gave 1010 @ off 5872 then 1026 @ off 5963, |1026-1024|=2 accepted; the region between was not probed).",
+ "boundary_verdict": {
+  "finding": "nondeterminism observed at every achieved depth >= 1026; determinism observed at 510 (and W15-A's depth-102 determinism + this lane's window-1 C1==C2 at depth 102 are consistent). The boundary is bracketed in (510, 1026].",
+  "hypothesis_H": "NOT CONFIRMED, NOT REFUTED at the exact pair. H's boundary (1024 vs 1025) was not hit: the nominal 1024/1025 blocks ran at 1026/1027, both > 1024, where nondeterminism is exactly what H predicts. The pre-registered rule branches ('1024 nondeterministic -> refuted' / '1024 none + 1025 nondeterministic -> supported') were written for blocks landing on the nominal depths and do not fire on tolerance-edge landings; mapping them literally onto 1026/1027 would state something the measurement does not support, so the honest verdict is: bracket (510, 1026], H consistent but untested at the pair.",
+  "follow_up_pre_registered_recommendation": "bisect (510, 1026] with exact-depth acceptance (|prompt_tokens - D| == 0, or continue bisection until the char bracket < 4): candidate depths 640, 768, 896, 1020, 1024. If the boundary is not 1024/1025, the 4x1024-epoch locus is wrong and the mechanism search moves to whatever structure the true boundary crosses."
+ },
+ "power_note": "none-observed at 512 carries the pre-registered N=4 power (P(miss | W20-A arm-A empirical distribution) ~ 0.15%); it is an observation statement at n=4, not a proof of determinism. Per-session identity at 512 (4/4 rounds, per session index) is stronger than the round-level rule requires.",
+ "claim": {
+  "class": "tested",
+  "scope": "one window, one sampler config (T=0, seed 7), 4 sessions x 256 tok per round, cold-restart rounds, achieved depths as listed; depths below 512 and within (510, 1026] untested; no claim about any other deck/program (production 534f6e73 + live deck 7581042b draft0 throughout, pins re-verified before the last block and at window end).",
+  "records": [
+   "records/casper-scan/<depth>/bd_*.json (30 round summaries, full texts)",
+   "records/casper-scan/pin-<depth>/{prompts.json,offsets.json} + records/casper-records/scan-prompt-shas.txt",
+   "records/casper-records/scan-<depth>.{json,txt} (scan_score.py, pinned 6c977b12)",
+   "records/w21a-depth-fingerprints.json + w21a-depth-table.md (companion w21a_fp_table.py 6716e697, text_sha cross-check + scan_score crosscheck agree at every depth)",
+   "records/casper-records/fp-gate-33390.txt (fingerprint_gate.py d433e6f7, exit 1)",
+   "records/casper-log/ (driver.log, scan-probe-*.log, bd_*.log, poll-*.log)",
+   "records/casper-records/{preflight.json,pins-after.txt,restore-verify.txt}",
+   "records/attempt1-probe-defect/ (attempt-1 receipts)"
+  ]
+ },
+ "restore": "no files swapped, no drop-in installed — verify-only end state: pins-after.txt all == production pins; w20d-restore-verify.sh (b8a4e2a2) VERIFY_FAILS=0 (six pins + live deck 7581042b + ddir exactly 10-variant/20-stop-timeout + no stray .new + unit active + registration ready + needle 17x23 -> '391'); qwen35 untouched (inactive/disabled throughout)."
+}

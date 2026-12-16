@@ -1,0 +1,77 @@
+{
+ "record": "w20d-kl-verdict",
+ "lane": "W21-A (implement-qwen4) executing the W20-D staged runner; window pre-registered in ../w18c-fp8-twin/PLAN.md (frozen 2026-12-17), run-sheet ../w20d-twin-kl-window/RUN-SHEET.md (e871ca1e...)",
+ "question": "KL(fp8 534f6e73 || built f16 twin a9a9bd03) at depth 102, prompt l2-ids-103 (plain_qa), chunk 102, n=1 position — the docs/34 row-20 'L2 KL NOT run' closure",
+ "window": {
+  "host": "casper GPU 1 (loom-serve-gfx12, :8402)",
+  "work_dir": "/home/austinsr/w20d-20261216T215756Z",
+  "started_utc": "2026-12-16T21:57:56Z (staging) / 21:58:03Z (preflight)",
+  "card_occupancy": "21:58:05Z (prod stop, arm-b) -> 21:59:01Z (restore verified) = 56 s; budget was <= 90 min",
+  "phases": "preflight PASS; arm-b PASS (probe B ok, B1 captured); arm-c PASS (probe C ok, C1, cold restart, C2); restore PASS (RESTORE VERIFIED: pins, drop-ins, registration, completion)"
+ },
+ "verdict": "FAIL",
+ "verdict_rule": "w18c-fp8-twin/PLAN.md §4 via RUN-SHEET §5: rule 1 (C1 floor) not triggered — floor byte-identical; rule 2 (KL=0 + identical rows) not triggered; rule 3 (PASS) not met; rule 4 (FAIL) triggered TWICE: (a) KL mean 0.004956 > 0.00304 registered band; (b) top-1 agreement 0.000% (0/1) < 99.000%.",
+ "direction_note": "RUN-SHEET §5: verdict quantity = KL(B-fp8 || C-f16) = kl-stats.py B1.npz C1.npz (November band scorer metadata: kl_direction 'KL(ref||cand)', ref = fp8 arm). The w18c PLAN §4 comma notation is ambiguous against its own title; BOTH directions scored and BOTH exceed 0.00304, so the verdict is direction-robust.",
+ "rows": {
+  "B1_fp8": {
+   "path_casper": "/home/austinsr/w20d-20261216T215756Z/kl/B1.bin",
+   "path_venus": "tools/c2/refbase-20261215/w20d-twin-kl-window/work/B1.bin",
+   "row_sha256": "588ca82f5cd7a9e5a47bd71b07fe570f0d16b0301d72b6ad23e6f9fdb2eaa858",
+   "cross_window_expectation": "588ca82f5cd7a9e5a47bd71b07fe570f0d16b0301d72b6ad23e6f9fdb2eaa858 (W19-A measured 3x for this exact package)",
+   "cross_window_check": "MATCH — environment did not move"
+  },
+  "C1_f16_twin": {
+   "path_venus": "tools/c2/refbase-20261215/w20d-twin-kl-window/work/C1.bin",
+   "row_sha256": "7f81b1b96680495e9220789634d99bfdafc0b1f3ea211f0ae6393d3911ab223f"
+  },
+  "C2_f16_twin_cold_restart": {
+   "path_venus": "tools/c2/refbase-20261215/w20d-twin-kl-window/work/C2.bin",
+   "row_sha256": "7f81b1b96680495e9220789634d99bfdafc0b1f3ea211f0ae6393d3911ab223f"
+  },
+  "floor": "C1.bin == C2.bin byte-identical (cmp) AND kl-stats C1 vs C2 = 0.000000 / top-1 100% — instrument floor PASS (w18c PLAN §4.1)"
+ },
+ "scorer_outputs_verbatim": {
+  "kl-stats-Bfp8-vs-Cf16.txt": "positions 1  depth 102..102\n  full-vocab KL      mean 0.004956  p95 0.004956  max 0.004956\n  trunc KL (llama.cpp rule) mean 0.005436  p95 0.005436  min 0.005436\n  same top token     0.000%   (0/1)\n  RMS delta p        2.790%   med -2.7902%  99.9pct -2.790%\n  full / trunc       0.9x",
+  "kl-stats-Cf16-vs-Bfp8-rev.txt": "positions 1  depth 102..102\n  full-vocab KL      mean 0.005522  p95 0.005522  max 0.005522\n  trunc KL (llama.cpp rule) mean 0.004848  p95 0.004848  min 0.004848\n  same top token     0.000%   (0/1)\n  RMS delta p        2.790%   med 2.7902%  99.9pct 2.790%\n  full / trunc       1.1x",
+  "kl-stats-C1-vs-C2-floor.txt": "positions 1  depth 102..102\n  full-vocab KL      mean 0.000000  p95 0.000000  max 0.000000\n  trunc KL (llama.cpp rule) mean 0.000000  p95 0.000000  min 0.000000\n  same top token     100.000%   (1/1)\n  RMS delta p        0.000%   med 0.0000%  99.9pct 0.000%\n  full / trunc: n/a"
+ },
+ "non_finite": {
+  "probe_B": "body NaN 0, inf 0, finite 200058/200058 (pad 0x80644000 x6)",
+  "probe_C": "body NaN 0, inf 0, finite 200058/200058 (pad 0x80644000 x6)",
+  "scored_rows": "all three kl-stats outputs finite; no non-finite in-vocab logit indicator fired"
+ },
+ "instrument_identity": {
+  "kl_patcher": "2a7fba05039e3c5178b46a23e2d3c4c638eb5d97fef4e7ed295d28685ea83986",
+  "capture_kernel_hsaco": "21fb8573677068db316bcad06910429da20f2844e20e7f7fcd2183656f145409 (identical for both arms: text-identical AND codegen-identical instrument, w18c PLAN §1)",
+  "driver": "93bef40ed598050ff587d313d7609de80a0421911c9140c0356b755aaf293e69 (window_w20d-twin.sh, same sha on venus and casper)",
+  "deck": "5a2d7b11b4a063a13e246daadfde59e778103ed7a0c38b891575cf5ec8c0b871 (name w18d-kl-seq; staged as deploy-w20d-kl.json, content pin)",
+  "scorer": "60448f596fe32efa9271106877391cf7976a3bb261e53858975ed3fe64052d83 (/home/user/projects/inkling/tools/kl-stats.py, re-verified on venus before scoring)",
+  "support_shared_both_arms": {
+   "prepare": "aa8d5185fca6a0e05e67c29f482282ab16f4b9ac0881daf97fbc1ad2ec34b946",
+   "control": "3d9ac16a7ddc308f792a976df86b7ae89d38fd1353b1bf7f696d43525aca3af9",
+   "service": "b1c75c8e73e247da31266c75129bcfdb54f79f34e1766527727fd501185815f7",
+   "model.json": "ea19784b8eef95dc51fec8863ebc96aaa962bb6eb9de4093447e63ec203458d5"
+  },
+  "arm_B_pkg": {"llm": "9e5c760f9e3fee2a1b018844f11956528fa428823442a2e1b69c2c239792b159", "storage": "5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793"},
+  "arm_C_pkg": {"llm": "75ed0d64f74d75786434b7c7c0b06960fa70669d396f7f297dffa27dd8c1b357", "storage": "798d36cab5ed1b23e1224d6575bb4df2ee1e438815031f648b4109a3543da0f3"},
+  "prompt_ids": "b43011dc4a8f1f28da340b65e2fdbefcd8cc9de3eb5f0329565abc925aaf3d52 (l2-ids-103.json, 103 ids, plain_qa)"
+ },
+ "restore_verification": {
+  "driver_restore": "RESTORE VERIFIED: pins, drop-ins, registration, completion (restore completion ok: 8 tokens)",
+  "independent_script": "bin/w20d-restore-verify.sh on casper: VERIFY_FAILS=0 EXIT=0 — six package pins (534f6e73/3a111c8a/ebe653e0/a390abcf/5133094f/00c66e64), live deck 7581042b, drop-ins 7c5804bf+4aa49897, ddir exactly the two production files, no stray .new, unit active (ExecMainPID 2727819, NRestarts 0), qwen35 inactive/disabled, /v1/models inkling-4x192k-agent registration ready, needle 17x23 -> '391' (completion tokens 50, finish stop)"
+ },
+ "claim": {
+  "class": "tested",
+  "scope": "depth 102, one position, one prompt (plain_qa, 103 ids, chunk 102), n=1, one window, one instrument pair. The FAIL is a content-level observation on this pair at this scope; it does NOT generalize to other depths (docs/23 sample-size honesty, PLAN §4.5).",
+  "closes": "nothing — the docs/34 row-20 deviation ('L2 KL NOT run') stays OPEN at this scope; no closure row was added to the ledger (task rule: no row on FAIL/SUSPICIOUS).",
+  "next_step_pre_registered": "PLAN §4 FAIL path: bisect the two no-oracle post-fork defs (g_ink_sconvt_dyn_kv_prep_store, g_ink_attn_split_span_l1) first — writer-only twin vs reader-only twin — before any kernel-level debugging. Note the band-transfer caveat (w18c PLAN §1): the 0.00304 band was measured against the older C=64 f16 arm 6ed9429d; the twin carries C=256-era span constants, so part of the 0.004956-vs-0.00304 excess may be program drift rather than the two suspect defs — the bisect is what separates them."
+ },
+ "records": [
+  "records/kl-stats-C1-vs-C2-floor.txt",
+  "records/kl-stats-Bfp8-vs-Cf16.txt",
+  "records/kl-stats-Cf16-vs-Bfp8-rev.txt",
+  "records/kl-rep-shas-venus.txt",
+  "records/casper-window/ (driver.log, preflight.json, restore-completion.json, poll-*.log, kl-*.log, kl-rep-shas.txt, ddir-before/after.txt)",
+  "work/B1.bin work/C1.bin work/C2.bin + *.meta.json (800256 B rows, position 102)"
+ ]
+}
