@@ -1,0 +1,124 @@
+{
+  "lane": "W11-A (implement-qwen4)",
+  "date": "2026-12-15",
+  "host": "venus",
+  "scope": "no card, no service, no casper writes; all artifacts on venus; no commit (task instruction)",
+  "task": "determinism fix (a): records[2] coverage contract, integrated with (b)+(c) on the DEPLOYED program 534f6e73",
+  "input": {
+    "path": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w8a-combined/build/casper-deployed.w8a-combined.loom",
+    "sha256": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb",
+    "md5": "d1a94ca30af8f9236f15ff69533e3b39",
+    "lines": 84701,
+    "note": "READ ONLY; the program deployed to casper 2026-12-15T20:47Z per w10a-deploy (w8a combined: gemv fusion + FK1-lite + FK3-sound on monolith 113c95b7)"
+  },
+  "outputs": {
+    "patched_monolith": {
+      "path": "tools/c2/refbase-20261215/w11a-determinism-a/casper-deployed.w11a-det.loom",
+      "sha256": "ff1433eae82e466405e04db4754087bdd841a72b1bc710b2b58052d7010d9a9b",
+      "md5": "b604ccb3ef1e8ea4ee41cab0bb6367d7",
+      "lines": 84787,
+      "status": "deploy candidate, NOT a card claim"
+    },
+    "patch": {
+      "path": "tools/c2/refbase-20261215/w11a-determinism-a/w11a-det.patch",
+      "sha256": "883052d47774bba0b9fbaee62632707dc5b6e5e4495c3c9e4ec69e8f2198fb4d",
+      "lines": 1438,
+      "hunks": 111
+    },
+    "generator": {
+      "path": "tools/c2/refbase-20261215/w11a-determinism-a/mkw11a.py",
+      "sha256": "1469f1f87cde4a38fdb5fbe76a23333dd44c2d00f91642a853f3db99b771fee1",
+      "policy": "sha256+md5 pin; every anchor exact-once inside its brace-matched kernel range; substitutions count-asserted; new SSA names asserted unused; post-rewrite census asserted; fail closed on any mismatch"
+    }
+  },
+  "fixes": {
+    "a_records2_contract": {
+      "field": "records[2] = cov, i64, 40-byte row stride in the origins buffer; host-written (loom-serve row bookkeeping); program read-only",
+      "predicate": "covers = (cov == start) & (start != 0); use_parent = (read != write) & (at_fork | covers)",
+      "site_1": {
+        "kernel": "@g_gdn_slots (inline, 34 call sites)",
+        "base_lines": "18016-18035",
+        "patched_lines": "18066-18096",
+        "old": "reader = (start == fork) ? read : write",
+        "new": "reader = use_parent ? read : write with the coverage predicate above",
+        "default_behaviour": "unmaintained buffer (cov = 0) never fires for start > 0: legacy fork-name rule preserved bit-for-bit (fail-safe no-op, never a regression)"
+      },
+      "site_2": {
+        "kernel": "g_ink_swa_fork_copy_all",
+        "base_lines": "21688+ (gate block)",
+        "old_gate": "need = nz_start & at_fork & diff_slot & short_span(length<1024)",
+        "new_gate": "need = nz_start & (at_fork | covers) & diff_slot & short_span(length<1024)"
+      },
+      "contract_document": "CONTRACT-RECORDS2.md (host obligations H1-H4, receipts R1-R3, mismatch policy)"
+    },
+    "b_prime_fork_gate": {
+      "note": "(b) integrated with (a) rather than W8-B's un-gated form: W8-B SOUNDNESS 3 showed an ungated transfer re-copies the parent ring over the writer's accumulated positions on every step whose slots differ; (b') keeps the legacy gate's firings verbatim (monotone superset) and adds exactly the marker steps",
+      "deviation_from_w8b": "W8-B shipped need = nz_start & diff_slot (dropped at_fork AND short_span); W11-A ships need = nz_start & (at_fork | covers) & diff_slot & short_span"
+    },
+    "c_dense_list": {
+      "note": "ported VERBATIM from w8b-det-fix-impl/mkw8b.py (same anchors, same count-asserts, same construction argument); only the input pin moved to 534f6e73",
+      "builder": "g_attention_fallback_list (base 17876-18011): both relaxed-atomic stealings (base 17979, 17991) deleted; fallback list dense (list[t] = t+1 when listed else 0); partial list compacted by per-lane counts + exclusive prefix-sum in token order; count[0] and tiles[tokens/2] keep their meaning; scratch 1040B -> 2080B (view<260xi32> -> view<520xi32>)",
+      "consumers": {
+        "g16_ink_attn_split_listed": {"launch_sites": 16, "grid": "[%fallback_count] -> [%t]", "def": "(%count_buffer: buffer) -> (%tokens: index)", "body": "listed = entry != 0; token = entry - 1; live &= listed"},
+        "g16_ink_attn_split_listed_swa": {"launch_sites": 80, "same_shape": true},
+        "g16_ink_attn_combine_listed": {"launch_sites": 96, "extra": "dead-token zeroing else-branch gated on listed & !live (sentinel workgroups write nothing)"}
+      },
+      "annotation": "all 192 sites: ' : [buffer](' -> ' : [index]('"
+    }
+  },
+  "ledger": {
+    "atomic_rmw_census": {"base": 4, "patched": 2, "removed": "builder 17979/17991", "remaining_out_of_scope": "workgroup-local scatter/compaction kernel base 43462/43525 (not this lane)"},
+    "fallback_count_grid_census": {"base": 192, "patched": 0},
+    "buffer_annotation_census": {"base": 192, "patched": 0},
+    "workgroups_count_census": {"base": 3, "patched": 0},
+    "kernel_def_count": {"base": 136, "patched": 136, "note": "w8a base has 136 exported roots (w8b's 113c95b7 base had 134; +2 from the w8a kernels)"},
+    "kernel_launch_count": "unchanged (asserted)",
+    "records2_readers": {"base": 0, "patched": 2, "sites": "g_gdn_slots (view.load %records[2]) + g_ink_swa_fork_copy_all (view.load %recs[2]); stores still 0 (host writes CPU-side)"},
+    "legacy_selects": "scf.select %at_fork, %read64, %write64 : 1 -> 0 (asserted)"
+  },
+  "compile_gates": {
+    "tool": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile 0.3.0, --target=amdgpu:gfx1201 --format=amdgpu-hsaco --compile-report=details",
+    "protocol": "WHOLE monolith: all 136 exported roots compiled from BOTH base and patched (272 compiles, build/sweep.log); parity rule in bin/parity.py",
+    "result": {
+      "clean_both_sides": 122,
+      "pre_existing_identical_fail_both_sides": 14,
+      "pre_existing_error": "FAILED_PRECONDITION / SUBRANGE/009 (vector.load footprint origin lower bound not proven) on g_ink_concat_rms{,_lv}, g_ink_rms_norm_plane{,_lv}, g_ink_rms_norm_q8, g_ink_sconv1_stat*, g_ink_sconv_commit*, g_ink_sconv_commit_cap*, g_ink_sconv_dyn_c1024, g_ink_sconv_stat* - fail identically on the DEPLOYED base, not patch-induced",
+      "patch_induced_failures": 0,
+      "missing": 0,
+      "parity": "OK"
+    },
+    "changed_roots_all_exit0_both_sides": ["g_attention_fallback_list", "g_ink_swa_fork_copy_all", "g16_ink_attn_split_listed", "g16_ink_attn_split_listed_swa", "g16_ink_attn_combine_listed"]
+  },
+  "metrics_gfx1201": {
+    "source": "build/metrics_out.txt (base/*.report.json vs patched/*.report.json; target_resources + emission + allocation + static_instruction_mix)",
+    "g_attention_fallback_list": {"base": {"VGPR": 13, "SGPR": 32, "occ": 100, "LDS": 1040, "spill": 0, "icount": 526, "atomic": 2}, "w11a": {"VGPR": 16, "SGPR": 34, "occ": 100, "LDS": 2080, "spill": 0, "icount": 803, "atomic": 0}},
+    "g_ink_swa_fork_copy_all": {"base": {"VGPR": 4, "SGPR": 20, "occ": 100, "LDS": 0, "spill": 0, "icount": 109}, "w11a": {"VGPR": 4, "SGPR": 22, "occ": 100, "LDS": 0, "spill": 0, "icount": 121, "note": "icount +12 vs base (cov load + ori gate); w8b's -18 was the un-gated variant, not this design"}},
+    "g16_ink_attn_split_listed": {"base": {"VGPR": 56, "SGPR": 34, "occ": 100, "LDS": 0, "spill": 0, "icount": 324}, "w11a": {"VGPR": 56, "SGPR": 34, "occ": 100, "LDS": 0, "spill": 0, "icount": 338}},
+    "g16_ink_attn_split_listed_swa": {"base": {"VGPR": 56, "SGPR": 44, "occ": 100, "LDS": 0, "spill": 0, "icount": 305}, "w11a": {"VGPR": 56, "SGPR": 46, "occ": 100, "LDS": 0, "spill": 0, "icount": 346}},
+    "g16_ink_attn_combine_listed": {"base": {"VGPR": 16, "SGPR": 20, "occ": 100, "LDS": 0, "spill": 0, "icount": 203}, "w11a": {"VGPR": 16, "SGPR": 24, "occ": 100, "LDS": 0, "spill": 0, "icount": 223}},
+    "cross_check": "base metrics identical to w8b's base table for all five kernels (the fallback path is unchanged between 113c95b7 and 534f6e73) - consistency receipt for both lanes"
+  },
+  "empirical_sensitivity": {
+    "source": "evidence/w8a-primary-fingerprint-analysis.txt; W8-A primary prompt set 9beebe042a47... (33,390 tokens, 4 sessions), BASE program, 34 fresh-restart rounds, all cold (cached_tokens_all_zero true on all 50 W8-A summaries)",
+    "per_session_distinct_texts": {"0": 4, "1": 3, "2": 3, "3": 4},
+    "pairwise_full_fingerprint_agreement": "33/561 = 5.9% (W6-B measured 4.8% on another window - consistent)",
+    "fingerprint_gate_verdict_on_base_data": "FAIL, 17 distinct fingerprints, exit 1 (expected: the defect is present in the base program)",
+    "sensitivity_bound": "P(all 16 rounds identical | defect) <= 0.059^15 = 3.7e-19 (measured-rate model); conservative uniform-4-variant bound 0.25^15 = 9.3e-10"
+  },
+  "verification_plan": {
+    "document": "VERIFY-PLAN.md (pre-registered 2026-12-15, before any card window)",
+    "scorer": "bin/fingerprint_gate.py (exit 0 PASS / 1 FAIL / 2 INCONCLUSIVE; validated on synthetic fixtures AND on the 34 W8-A base rounds)",
+    "prerequisite_receipts": "R1 zero-fill, R2 cov-write log <-> rotation log one-to-one, R3 record dump across a rotation (host-side instruments; the service API exposes neither the origins buffer nor the row bookkeeping)",
+    "card_window_estimate": "1-1.5 h serialized (16 rounds + positive control + S1 no-regression + S2 depth scan)"
+  },
+  "equivalence": {
+    "claim": "compile-level tested (gfx1201, whole-monolith parity, 0 patch-induced failures); construction-level (c) preserved verbatim from W8-B; (a)+(b') new this lane - no runtime execution (no card, no service)",
+    "runtime_determinism": "not_attempted (card window required; plan pre-registered)"
+  },
+  "not_attempted": [
+    "runtime bit-comparison / determinism runs (needs a card window + a contract-maintaining host)",
+    "host-side implementation of CONTRACT-RECORDS2.md (loom-serve change, separate window)",
+    "L1 emulator execution of the fallback path (no emulator harness exists in this tree; W8-B's 192->0 was a static census, not an emulator run)",
+    "L2 content-level instrumentation (depth >= 8k reasoning text not reproducible on this service by measurement)"
+  ]
+}
