@@ -1,0 +1,112 @@
+{
+  "record": "w18d-inputs",
+  "lane": "W18-D (implement-qwen4) — docs/23 L1/L2 closure for deployed 534f6e73: two-arm KL capture pre-registration",
+  "date": "2026-12-16/17 (venus; no card, no service mutation; one read-only ssh to casper)",
+  "claim_class": "tested (anchor check + identity rule + compile gate, all on venus) + pre-registered (PLAN.md verdict rule); NOT run on card",
+  "patcher": {
+    "path": "/home/user/projects/inkling/bin/kl-patch-seq.py",
+    "commit": "d2edf75",
+    "sha256": "2a7fba05039e3c5178b46a23e2d3c4c638eb5d97fef4e7ed295d28685ea83986",
+    "selftest": "PASS (evidence/selftest-kl-patch-seq-20261217.log)",
+    "note": "comment-only delta vs the 123f69e text W15-A used; emitted capture kernel byte-identical (see compile block)"
+  },
+  "arms": {
+    "A_reference": {
+      "program": "113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224",
+      "casper_backup": "/home/austinsr/deploy/llm.loom.pre-w10acombined.20261215T204719Z (re-verified read-only 2026-12-17, evidence/casper-readonly-check-20261217.log)",
+      "local_copies": [
+        "tools/c2/refbase-20261215/w8a-combined/build/step0-pristine.loom",
+        "inkling:tmp/reproduce/live/llm.loom (sha-checked campaign input; READ ONLY, not modified)"
+      ]
+    },
+    "B_candidate": {
+      "program": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb",
+      "live": "casper /opt/loom/Inkling-2-Mini-fp8kv/program/llm.loom (re-verified read-only 2026-12-17)",
+      "local_copies": [
+        "tools/c2/refbase-20261215/w8a-combined/build/casper-deployed.w8a-combined.loom",
+        "tmp/w15a/pkg-base/program/llm.loom"
+      ]
+    }
+  },
+  "base_package_pins_tmp_w15a_pkg_base": {
+    "program/llm.loom": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb",
+    "program/prepare.loom": "3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54",
+    "program/control.loom": "ebe653e0ea884177987fd98058b2b06d8adfd22580d4d88effd8f0091b01a633",
+    "program/service.loom": "a390abcfc00a5cd0a2969751194f79bf064f8174d1ed045e985006a2cfd8832b",
+    "program/storage.loom": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+    "model.json": "00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607"
+  },
+  "support_file_provenance": {
+    "prepare.loom": "W15-A pin; W10-A pre-deploy read-back; ledger rows 0-20 unchanged",
+    "control.loom": "ledger row 11 pin (2026-11-30); W10-A pre-deploy read-back w10a-deploy/evidence/preflight-inputs/control.loom (sha re-verified locally)",
+    "service.loom": "ledger row 11 pin",
+    "storage.loom": "W10-A pre-deploy read-back w10a-deploy/evidence/preflight-inputs/storage.loom (sha re-verified locally = 5133094f…)",
+    "model.json": "live host read-back 2026-12-17; no ledger row records a casper model.json change"
+  },
+  "anchor_check": {
+    "result": "all 16 anchors (llm 3, storage 2, prepare 5, control 5, service 1) hit exactly once on BOTH programs; patcher fail-closed per anchor; no adaptation needed",
+    "evidence": "evidence/build-arms-20261217.log"
+  },
+  "identity_rule": {
+    "support_files_identical_between_arms": {
+      "program/storage.loom": "5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793",
+      "program/prepare.loom": "aa8d5185fca6a0e05e67c29f482282ab16f4b9ac0881daf97fbc1ad2ec34b946",
+      "program/control.loom": "3d9ac16a7ddc308f792a976df86b7ae89d38fd1353b1bf7f696d43525aca3af9",
+      "program/service.loom": "b1c75c8e73e247da31266c74129bcfdb54f79f34e1766527727fd501185815f7",
+      "model.json": "ea19784b8eef95dc51fec8863ebc96aaa962bb6eb9de4093447e63ec203458d5"
+    },
+    "llm_diff_source_pair_lines": 2287,
+    "llm_diff_capture_pair_lines": 2287,
+    "armB_vs_w15a_served_pkg": "llm.loom only, 6 +/- lines = the d2edf75 comment change (evidence/armB-vs-w15a-diff.txt); all five support files identical to the W15-A served package"
+  },
+  "capture_packages": {
+    "pkg-kl-A": {
+      "program/llm.loom": "8a0dc174f5a2ef3c430755d4084e238b80f6d1887bbcfa13ed151436b08949ef",
+      "location": "/home/user/projects/loom-optimized/tmp/w18d-20261217/pkg-kl-A"
+    },
+    "pkg-kl-B": {
+      "program/llm.loom": "9e5c760f9e3fee2a1b018844f11956528fa428823442a2e1b69c2c239792b159",
+      "location": "/home/user/projects/loom-optimized/tmp/w18d-20261217/pkg-kl-B"
+    }
+  },
+  "compile_gate": {
+    "evidence": "evidence/compile-arms-20261217.log",
+    "capture_kernel_hsaco_both_arms": "21fb8573677068db316bcad06910429da20f2844e20e7f7fcd2183656f145409",
+    "capture_kernel_equals_w15a_served": true,
+    "g_ink_swa_fork_copy_all_pristine_eq_patched_both_arms": "f13df3fd4f0c92c79a3fe64f169af79caf7998eabab8f80b2feb9d0eec067486",
+    "g_ink_sconvt_stat_add_c2304_pristine_eq_patched_both_arms": "10e2ef113bdb18affcf9cb50cf037f4bc1caba619449ecc727679e659dd056a2",
+    "unrooted_arm_a": "exit 1, 1 error (documented mixed-entry-category class), 0 STRUCTURE"
+  },
+  "prompt": {
+    "ids": "tools/c2/refbase-20261215/w15a-gates-window/bin/l2-ids-103.json",
+    "ids_sha256": "b43011dc4a8f1f28da340b65e2fdbefcd8cc9de3eb5f0329565abc925aaf3d52",
+    "n_ids": 103,
+    "text": "tools/c2/refbase-20261215/w15a-gates-window/bin/l2-text-103.txt",
+    "text_sha256": "1fa7cc84eedb723120313e5e35345ae28e32c61b76264b1fad8254b2c186bdd7",
+    "depth": 102,
+    "chunk": 102,
+    "captured_positions": [102]
+  },
+  "scorer": {
+    "path": "/home/user/projects/inkling/tools/kl-stats.py",
+    "sha256": "60448f596fe32efa9271106877391cf7976a3bb261e53858975ed3fe64052d83",
+    "note": "same reference implementation l2battery loads + selftests (D5); l2battery registered-cell route refused for this pair by design (R11, unregistered comparison)"
+  },
+  "deck": {
+    "path": "bin/deploy-w18d-kl.json",
+    "sha256": "5a2d7b11b4a063a13e246daadfde59e778103ed7a0c38b891575cf5ec8c0b871",
+    "model_id": "w18d-kl-seq",
+    "note": "sequence deck: kind sequence, rows 4, context_capacity 8192, prefill_capacity 512; no draft_depth key exists (independent of any W18-A production-deck change)"
+  },
+  "casper_state_readonly_20261217": {
+    "evidence": "evidence/casper-readonly-check-20261217.log",
+    "production": "all six package files at pins; loom-serve-gfx12 active; :8402 serving inkling-4x192k-agent",
+    "backup": "/home/austinsr/deploy/llm.loom.pre-w10acombined.20261215T204719Z = 113c95b7… (sidecar intact)"
+  },
+  "lane_bin_shas": {
+    "bin/build_arms.py": "e5a3cc9c83c5a633ec20e540301f4a1a203b862c1c2e26d3f87399bbbf149ef2",
+    "bin/compile_arms.sh": "184196ddc40d4ccbe71b2205a4c0e217258d3092e30578c543fecb29bef1a4d8",
+    "bin/window_w18d.sh": "f3c18603599a04463903313af10e74291fa385db508ccb4af35498c3bf39ffc5",
+    "bin/deploy-w18d-kl.json": "5a2d7b11b4a063a13e246daadfde59e778103ed7a0c38b891575cf5ec8c0b871"
+  }
+}
