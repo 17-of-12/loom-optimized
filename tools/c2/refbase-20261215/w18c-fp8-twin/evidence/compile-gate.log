@@ -1,0 +1,43 @@
+=== 1) harness validation: fp8 sconvt_dyn from 534f6e73 == recorded w7b-d ===
+[c-harness-sconvt-fp8] exit=0 hsaco=e56f9c34b8dbb655824e9e20b0766c9203e56c9599d0ba7aef58880dcb54a14e log=
+=== 2) the 12 reverted kernels, f16 form, from the twin ===
+[c-twin-sconv1-w] exit=0 hsaco=742d6db95fb78b4778d16e44c70bb56d6c8899f3f4315bcc8fc24019cfc03920 log=
+[c-twin-sconvt-w] exit=0 hsaco=d9262ae32ff92916bfee05f4390e51084216a6c676126f0664eb70eae7df4628 log=
+[c-twin-kvprep-w] exit=0 hsaco=a3e49e9b6bb3697f763714546bd71fda6a6ba265590751c881c60d50fcb2ed93 log=
+[c-twin-kvprep-lv-w] exit=0 hsaco=57156409e8fac42d9694334b18cc7cf15306eb23539da11333b4235d7f4b268f log=
+[c-twin-attn-split] exit=0 hsaco=7b048098e8ad12f28882e47ca47e778612df1ac11223bfb82bde3a9aee622202 log=
+[c-twin-attn-span] exit=0 hsaco=a9057a6443106d38950c0a78100bc333859116480a27f840e860e81306aecdc0 log=
+[c-twin-attn-span-l1] exit=0 hsaco=1f52c96ba31ba8fbcec333f85668b12f466da1df210326211f50c271b267a44a log=
+[c-twin-g16-listed] exit=0 hsaco=622603b22ad2b6cf0d81cfd470b299d11bb12fbdfecbaa292fd2b0f53f8db5c5 log=
+[c-twin-flash-ts2] exit=1 hsaco=none log=/home/user/projects/loom-optimized/tmp/w18c-fp8-twin/build/twin-f16-llm.loom:25722:1: error [TARGET/052]: func
+[c-twin-flash-ts2r4] exit=0 hsaco=16fce9567dffcaa02d451fa4a6a1ab102b6f21bb23d39f821cd2b116cc01a81a log=
+[c-twin-flash-part] exit=1 hsaco=none log=/home/user/projects/loom-optimized/tmp/w18c-fp8-twin/build/twin-f16-llm.loom:27771:1: error [TARGET/052]: func
+[c-twin-flash-partr4] exit=0 hsaco=085ef461d16ad4a6c2f58bcadf9c3317c3d5f16ef3bd12979f3083b4aec0afaf log=
+=== 3) untouched-kernel stability: 534f6e73 vs twin ===
+[c-stab-base] exit=0 hsaco=10e2ef113bdb18affcf9cb50cf037f4bc1caba619449ecc727679e659dd056a2 log=
+[c-stab-twin] exit=0 hsaco=10e2ef113bdb18affcf9cb50cf037f4bc1caba619449ecc727679e659dd056a2 log=
+=== 4) kl-patch capture kernel from the patched twin ===
+[c-klcapture-twin] exit=0 hsaco=21fb8573677068db316bcad06910429da20f2844e20e7f7fcd2183656f145409 log=
+=== 5) unrooted twin (expect documented mixed-entry-category rejection only) ===
+[c-unrooted] exit=1 hsaco=none log=error [COMPILE/REQUEST]: unrooted module has mixed default entry categories; select roots explicitly
+=== comparisons ===
+harness vs recorded w7b-d e56f9c34...:
+e56f9c34b8dbb655824e9e20b0766c9203e56c9599d0ba7aef58880dcb54a14e
+c-stab-base vs c-stab-twin: DIFFER
+stab vs recorded W18-D 10e2ef11...:
+10e2ef113bdb18affcf9cb50cf037f4bc1caba619449ecc727679e659dd056a2
+klcapture vs W18-D b-klcapture 21fb8573...:
+21fb8573677068db316bcad06910429da20f2844e20e7f7fcd2183656f145409
+klcapture-twin == W18-D b-klcapture: IDENTICAL
+unrooted errors: 1; STRUCTURE: 0
+0
+error [COMPILE/REQUEST]: unrooted module has mixed default entry categories; select roots explicitly
+=== DONE 2026-12-16T19:48:54Z ===
+=== addenda (post-gate verification runs) ===
+rerun cmp c-stab-base vs c-stab-twin: rc=0 IDENTICAL (the in-gate "DIFFER" line was a script artifact; both shas 10e2ef113bdb...)
+gfx1151 (APU target) root compiles, fp8 baseline vs f16 twin:
+  ts2:     fp8 c0c8df7157e9c167499ccc1d6e2d8d91659e36f038d3d47dff6d2fe42bc4b320 | twin f16 66f4a9d7208ae9b4a8e48c8b2e4c0cccc0ec630057a0f04975299239585dcef9
+  partial: fp8 6654241306ecb63a38c2f12d2263e2f509280e02cbe23c0624d70e2e9917518e | twin f16 01f5b5f061162efe7bf8248a83906fccf7f14f1a283acde4f67287330a10d148
+TARGET/052 revert-neutrality: fp8-form ts2/partial vs gfx1201 fail with the identical
+  "target record '@rdna3' is incompatible with specialization target 'gfx1201'" at the same line 25722
+  (card runs the _rdna4 variants: twin hsaco 16fce956..., 085ef461...)

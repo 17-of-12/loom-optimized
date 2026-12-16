@@ -1,0 +1,124 @@
+{
+  "lane": "W18-C",
+  "date": "2026-12-17",
+  "question": "can we build an f16 twin of 534f6e73 and measure KL(fp8||f16) against it?",
+  "host": "venus (no card, no service mutation this dispatch)",
+  "inputs": {
+    "program_534f6e73": {
+      "path": "/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w8a-combined/build/casper-deployed.w8a-combined.loom",
+      "sha256": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb"
+    },
+    "program_113c95b7": {
+      "path": "/home/user/projects/loom-optimized/tmp/from-tmp-20261210/feat/casper-deployed.loom",
+      "sha256": "113c95b7adade76d30b68366caa995cc6cb3f1c80c0caeb0553ffc9cc4238224"
+    },
+    "storage_deployed_fp8": {
+      "path": "/home/user/projects/loom-optimized/tmp/w15a/pkg-base/program/storage.loom",
+      "sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f"
+    },
+    "storage_f16_source": {
+      "path": "/home/user/projects/inkling/tmp/program/storage.loom",
+      "sha256": "d1b75d6420b892c6b297ed3f73331faa349f0f0f4f514e7a450d8f9327ebc666"
+    },
+    "f16_ancestor_program": {
+      "path": "/home/user/projects/inkling/work/llm.spliced.loom",
+      "role": "oracle for the revert dry run (pre-fp8 f16 forms of the 10 defs that existed at the Nov-21 fork)"
+    },
+    "recorded_kl_arm_fp8": {
+      "path": "/home/austinsr/kl-arm/pull/seqfp8-prog/llm.loom",
+      "sha256": "69fe2cdb53bb326bf192caa9e6d9558499c9ce6d550ba98722c408cef8c70263",
+      "role": "the fp8 arm of the recorded KL 0.00304 run (docs/23 correction table; inkling:STATUS.md:141)"
+    },
+    "recorded_kl_arm_f16": {
+      "path": "/home/austinsr/kl-arm/pull/seqf16-prog/llm.loom",
+      "sha256": "6ed9429ddbd4eca1c88038ff4b352d0e1f6d576488026962c2a7b1bed8b1a836",
+      "role": "the f16 arm of the recorded KL 0.00304 run"
+    },
+    "canonical_3037bff8": {
+      "path": "/home/user/projects/inkling/tmp/reproduce/guarded-3037bff8.loom",
+      "sha256": "3037bff8d13c88a22bb882b91592175bb2f7818f0b3ed5f2efdeb0ff38cf66d2"
+    },
+    "patcher": {
+      "path": "/home/user/projects/inkling/bin/kl-patch-seq.py",
+      "sha256": "2a7fba05039e3c5178b46a23e2d3c4c638eb5d97fef4e7ed295d28685ea83986",
+      "commit": "d2edf75"
+    },
+    "w18d_arm_B_pkg": "/home/user/projects/loom-optimized/tmp/w18d-20261217/pkg-kl-B (534f6e73 + kl patch; llm.loom 9e5c760f9e3fee2a..., storage 5ca4b9c6...)"
+  },
+  "artifacts_built": {
+    "twin_llm_unpatched": {
+      "path": "/home/user/projects/loom-optimized/tmp/w18c-fp8-twin/build/twin-f16-llm.loom",
+      "sha256": "a9a9bd032efe0146b46e438dc45726e478cba4aa9b0697522c4dfecebd2bbf48",
+      "bytes": 5901368
+    },
+    "twin_storage": {
+      "path": "/home/user/projects/loom-optimized/tmp/w18c-fp8-twin/build/twin-f16-storage.loom",
+      "sha256": "d1b75d6420b892c6b297ed3f73331faa349f0f0f4f514e7a450d8f9327ebc666",
+      "note": "byte-equal to the f16 source doc (inverse of gen_fp8's 3 substitutions asserted fail-closed)"
+    },
+    "capture_arm_C": {
+      "path": "/home/user/projects/loom-optimized/tmp/w18c-fp8-twin/build/pkg-kl-C",
+      "program/llm.loom": "75ed0d64f74d75786434b7c7c0b06960fa70669d396f7f297dffa27dd8c1b357",
+      "program/storage.loom": "798d36cab5ed1b23e1224d6575bb4df2ee1e438815031f648b4109a3543da0f3",
+      "program/prepare.loom": "aa8d5185fca6a0e0 (== W18-D identity pin)",
+      "program/control.loom": "3d9ac16a7ddc308f (== W18-D identity pin)",
+      "program/service.loom": "b1c75c8e73e247da (== W18-D identity pin)",
+      "model.json": "ea19784b8eef95dc (== W18-D identity pin)"
+    },
+    "scripts": {
+      "revert_dryrun.py": "4d1fddcf8ff9fa9801e0b2f3ce73df77a0f1e2e313d99f62fae7b9110ba5fc73",
+      "build_twin.py": "16d942f7c616bbe3ef12bbd17822486af4ba6bd783fda1d0e33830ca6cbda512",
+      "compile_gate.sh": "e1ce3f8f5008f02cb032ce9fd21015194ae6a44adaeeec2dde3b39c30c2050dd",
+      "extract_defs.py": "f6c77c4e496694981d253ff1e0c9639ebeb771e37371f988dffc73342c3f244f"
+    }
+  },
+  "claims": [
+    {
+      "id": "revert_oracle_10of12",
+      "class": "tested",
+      "scope": "content-level, 534f6e73 vs llm.spliced.loom f16 forms; 8 of 12 defs byte-identical after the mechanical revert (3 writers incl. the layer-assume fix, g16_ink_attn_split_listed, 4 flash kernels); 2 of 12 (attn_split, attn_split_span) differ from the C=64 ancestor only in span-constant lines (20 and 78 changed lines, 0 fp8-related)",
+      "artifact": "evidence/revert-dryrun-output.txt"
+    },
+    {
+      "id": "postfork_mechanical",
+      "class": "tested",
+      "scope": "g_ink_sconvt_dyn_kv_prep_store and g_ink_attn_split_span_l1 have NO f16 ancestor anywhere on disk; reverted by the same mechanical class with exact counts (off8->off 1 each; f8E4M3 swapped 8 and 48 == census; 1024->2048 1 each; zero residue). Equivalence beyond the mechanical class is unproven.",
+      "artifact": "evidence/revert-dryrun-output.txt"
+    },
+    {
+      "id": "twin_build_and_anchors",
+      "class": "tested",
+      "scope": "twin llm a9a9bd03 built; kl-patch-seq d2edf75 16 anchors (llm 3, storage 2, prepare 5, control 5, service 1) each hit exactly once on the twin documents via the patcher's own fail-closed patch(); arm C package built",
+      "artifact": "build_twin.py stdout (lane REPORT.md §2)"
+    },
+    {
+      "id": "intervention_manifest",
+      "class": "tested",
+      "scope": "arm B (fp8) vs arm C (twin): storage diff == exactly the 3 gen_fp8 geometry substitutions reversed; llm diff 414 changed lines, all 12 hunk anchors inside the reverted defs + 1 alignment artifact (g_ink_slot_to_slot_lv body byte-identical); g_logits_capture body identical; kl config.def lines 1x each arm; arm C residue f8E4M3=0, off8=0",
+      "artifact": "evidence/intervention-manifest.txt"
+    },
+    {
+      "id": "compile_gate_L0",
+      "class": "tested",
+      "scope": "venus, SDK 0.3.0 (/home/austinsr/loom-0.3.0/.venv/bin/loom-compile), gfx1201 + gfx1151. Harness validation: fp8 sconvt_dyn from 534f6e73 reproduces recorded w7b-d hsaco e56f9c34b8db... exactly. 12 f16 kernels: gfx1201 compiles 10/12; the 2 @rdna3-annotated flash kernels are rejected TARGET/052 on gfx1201 IDENTICALLY in fp8 form (same line 25722) -> revert target-neutral; they compile on gfx1151 (fp8 c0c8df71/66542413, f16 twin 66f4a9d7/01f5b5f0). Stability: g_ink_sconvt_stat_add_c2304 byte-identical 534f6e73 vs twin (10e2ef113bdb == recorded W18-D value). Capture kernel from patched twin == W18-D b-klcapture (21fb8573). Unrooted twin: documented mixed-entry-category rejection only, STRUCTURE 0.",
+      "artifact": "evidence/compile-gate.log"
+    },
+    {
+      "id": "transferability_filelevel",
+      "class": "tested",
+      "scope": "fp8 def bodies across 534f6e73 / 113c95b7 / recorded-0.00304-fp8-arm: 10 shared defs byte-identical; attn_split + attn_split_span differ only in span constants (0 fp8-related lines); sconvt_dyn + span_l1 absent from the recorded arm (post-fork). The recorded 0.00304 f16 arm is the C=64 program, NOT an f16 twin of 534f6e73.",
+      "artifact": "evidence/transfer-comparison.txt"
+    },
+    {
+      "id": "kl_measurement",
+      "class": "not_attempted",
+      "scope": "no card in this dispatch; the capture plan (lane PLAN.md) is pre-registered for a casper GPU 1 window"
+    }
+  ],
+  "anomalies_chased": [
+    "TARGET/052 on gfx1201 for @rdna3-annotated flash kernels: fp8 form fails identically (revert-neutral); card runs the _rdna4 variants (compile clean from twin: 16fce956, 085ef461)",
+    "compile_gate.sh cmp3 printed DIFFER for the stability pair while both shas were 10e2ef11; re-run cmp rc=0 IDENTICAL — script artifact, sha receipts authoritative",
+    "first revert draft renamed SSA names with \\b%k8\\b (never matches: % is a non-word char) — killed by oracle diff (18/23 lines); fixed by stripping the % prefix",
+    "flash revert initially expected 1 off8 call per def; census says 2 (ts2) / 6 (partial) pool sites — killed by count check, fixed per-def"
+  ]
+}

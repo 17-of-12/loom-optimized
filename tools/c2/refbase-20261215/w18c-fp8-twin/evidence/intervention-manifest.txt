@@ -1,0 +1,24 @@
+== storage diff (must be exactly the 3 gen_fp8 geometry substitutions, reversed) ==
+1c1
+< // KV geometry: 16 planes (K and V per attention layer) of pool x 1024 bytes (fp8 E4M3 KV heads x head_dim).
+---
+> // KV geometry: 16 planes (K and V per attention layer) of pool x 2048 bytes (F16 KV heads x head_dim).
+54c54
+<   %kv_position_bytes = scalar.constant 1024 : i64
+---
+>   %kv_position_bytes = scalar.constant 2048 : i64
+209c209
+<   %block_bytes = scalar.constant 16384 : i64
+---
+>   %block_bytes = scalar.constant 32768 : i64
+
+== llm diff summary ==
+changed lines: 414
+g_logits_capture body identical: True
+config.def @llm.logit_slots          armB:1 armC:1
+config.def @llm.capture_logits       armB:1 armC:1
+config.def @llm.capture_tail         armB:1 armC:1
+hunk anchors inside the 12 reverted defs: 12
+hunk anchors outside: ['g_ink_slot_to_slot_lv']
+  outside-def g_ink_slot_to_slot_lv body identical between arms: True
+residue check: arm C f8E4M3 occurrences: 0 | off8 calls: 0
