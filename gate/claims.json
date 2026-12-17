@@ -1,7 +1,8 @@
 {
  "schema": "research-gate/claims/1",
  "_doc": [
-  "Each claim is a verbatim sentence of the rendering, bound to the measurements behind it, with the context it holds under."
+  "Each claim is a verbatim sentence of the rendering, bound to the measurements behind it, with the context it holds under.",
+  "adjudications records the project's answer to every identical-value REVIEW_REQUIRED the claims layer raises on this registry (see gate/derive.py, section 'adjudications'); it is generated here so the judgement cannot drift from the records it cites."
  ],
  "claims": [
   {
@@ -83,6 +84,67 @@
    "context": "strix-play loom-serve-apu, served program switched from the deployment to the published reference package inkling-2-mini-swift-loom, llm.loom sha256 a0c2d09a893c3bb5bed02db9b563b66098c53b16eddf5a8589b29c195adc1fc5, with the lane's committed single-pool deck (8771e0b6\u2026, memory_bytes 64gib, prefix_cache_capacity 8, draft_depth 3, pool_backing static), served under a time-bounded flock and restored to arm B afterwards; committed 32k prompt sha256 87a94251db5946e4b67c0dbec7a3fe5ab8cf681eaad8918ca147a418bcf16569 and committed 2k prompt sha256 d7c97225568016e2d4a9f1672c0752b919eef7b583db511f7370867c13970d00, max_tokens 256, temperature 0, run 20261207T123516Z on 2026-12-07, pre-registration DAB-PREREG-20261207.md commit 6f206ef, amended 8db154f",
    "where": [
     "record"
+   ]
+  }
+ ],
+ "adjudications": [
+  {
+   "pair": [
+    "m.dab.a32_distinct",
+    "m.dab.r32_reps"
+   ],
+   "reason": "different quantities that happen to read the same number: m.dab.a32_distinct = 3 is the count of *distinct output hashes* arm A (4632583b\u2026, apu-determinism-20261203) produced at its 32k cell -- the D-A record carries the three hashes verbatim under committed_comparison.A32 -- while m.dab.r32_reps = 3 is the number of *times the reference arm's 32k cell was run*, not a hash count. Arm A produced three different outputs in three runs (the non-determinism the lane was opened for); the reference arm produced one output in 3 runs. The equality is arithmetic coincidence, not a shared measurement",
+   "evidence": [
+    "r.dab_summary",
+    "tools/c2/apu-determinism-defect-20261206/results/20261207T123516Z/summary.json",
+    "tools/c2/apu-determinism-20261203/results/matrix.json"
+   ]
+  },
+  {
+   "pair": [
+    "m.dab.r2_distinct",
+    "m.dab.a2_distinct"
+   ],
+   "reason": "both measure 'how many distinct outputs did one 2,011-token cell produce', one for the reference program a0c2d09a\u2026 (1 distinct across 2 reps) and one for arm A 4632583b\u2026 (1 distinct, from the committed apu-determinism-20261203 matrix the D-A record quotes). Every repeated cell that is deterministic has a distinct-output count of 1 -- it is the floor of the quantity, and both arms are deterministic at 2k. The D-A verdict depends on this equality (R2 = A2 = 1) and on the 32k cell disagreeing (R32 = 1 vs A32 = 3); the equality is the determinism result, not two arms sharing one configuration",
+   "evidence": [
+    "r.dab_summary",
+    "tools/c2/apu-determinism-defect-20261206/results/20261207T123516Z/summary.json",
+    "tools/c2/apu-determinism-20261203/results/matrix.json"
+   ]
+  },
+  {
+   "pair": [
+    "m.dab.r32_distinct",
+    "m.dab.a2_distinct"
+   ],
+   "reason": "the reference arm's distinct-output count at its 32k cell (m.dab.r32_distinct = 1, one output over 3 reps) and arm A's at its 2k control (m.dab.a2_distinct = 1) -- different arms, different prompts, and both at the floor a deterministic cell can have (one output). No measurement is being read twice: the registry derives each from its own cell, and the D-A claim cites them as the two arms they are",
+   "evidence": [
+    "r.dab_summary",
+    "tools/c2/apu-determinism-defect-20261206/results/20261207T123516Z/summary.json",
+    "tools/c2/apu-determinism-20261203/results/matrix.json"
+   ]
+  },
+  {
+   "pair": [
+    "m.dab.r32_distinct",
+    "m.dab.r2_distinct"
+   ],
+   "reason": "the same program's distinct-output count at two prompt sizes: 1 at 32,011 tokens (3 reps, every rep producing one output) and 1 at 2,011 tokens (2 reps, likewise one output), at max_tokens 256 in both cells. A determinism measurement is *supposed* to give one hash per cell -- the record's verdict is D-A, the reference program a0c2d09a\u2026 is bit-stable while arm A is not -- so the two counts are equal by construction and the equality is the finding itself",
+   "evidence": [
+    "r.dab_summary",
+    "tools/c2/apu-determinism-defect-20261206/results/20261207T123516Z/summary.json"
+   ]
+  },
+  {
+   "pair": [
+    "m3.distinct_pre",
+    "m3.distinct_post"
+   ],
+   "reason": "the equality IS the refutation. The M3 dirty-arena control's decision rule is recorded in the summary as 'M3-B  (Q == P -> M3 REFUTED)': the defect stands only if the graded output set after the intervening pool writes (Q_post) differs from the set before them (P_pre). Q == P, so M3 is REFUTED. All 6 hashes (4450653d2cc7d33fbe27e52c17d7142b3bcccf999d4e24a1b075dde0e9a86960) are one value, distinct_pre = 1 and distinct_post = 1",
+   "evidence": [
+    "r.m3_summary",
+    "tools/c2/apu-determinism-defect-20261206/results/20261207T113201Z/summary.json",
+    "sha256:4450653d2cc7d33fbe27e52c17d7142b3bcccf999d4e24a1b075dde0e9a86960"
    ]
   }
  ]

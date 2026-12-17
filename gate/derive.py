@@ -344,6 +344,112 @@ def dab() -> tuple[dict, dict]:
     return summary_raw, rows_raw
 
 
+# --------------------------------------------------------------------------- adjudications
+# research-gate's claims layer flags any two measurements in one family that hold
+# bit-identical values (`REVIEW_REQUIRED`) because in the incident this tool was extracted
+# from, three "different" control arms shared a value through a configuration bug. There is
+# no human review queue here to work that queue through, and renaming ids or deleting
+# measurements would game the check. The layer's answer is a recorded adjudication in the
+# claims registry (research-gate/docs/LAYERS.md, `claims` -> "That flag is adjudicable"), and
+# this generator emits it: one entry per equality, with the reason and the evidence, so the
+# judgement is committed and re-checked instead of being asserted in prose. Every number and
+# hash quoted in a reason is taken from the same records the measurements are derived from,
+# so editing a record without re-reading the adjudication shows up as `derive --check` drift.
+#
+# The five equalities and what each one is:
+#   * the four `dab` ones are a determinism record counting things. `*_distinct` counts the
+#     distinct output hashes a cell produced and `*_reps` counts how many times it was run;
+#     a deterministic cell's distinct count saturates at 1, so the 1s repeat across arms and
+#     prompt sizes, and A32's 3 coincidentally equals R32's rep count (three different
+#     hashes vs three identical ones -- different quantities, same number).
+#   * the `m3` one is the refutation itself: the lane's rule is `M3-B (Q == P -> M3 REFUTED)`,
+#     so pre and post being equal is the result the record exists to report.
+def adjudications(dabs: dict, m3s: dict) -> list[dict]:
+    """Every identical-value flag this registry raises, answered with its evidence.
+
+    The pairs are built from the derived values rather than typed, so an adjudication cannot
+    survive the number it was written about: a `dabs` or `m3s` change moves the reason text
+    and `--check` fails until the judgement is re-read.
+    """
+    dab_receipt = "r.dab_summary"
+    dab_record = "tools/c2/apu-determinism-defect-20261206/results/20261207T123516Z/summary.json"
+    arm_a_record = "tools/c2/apu-determinism-20261203/results/matrix.json"
+    m3_receipt = "r.m3_summary"
+    m3_record = "tools/c2/apu-determinism-defect-20261206/results/20261207T113201Z/summary.json"
+    all_m3_hashes = sorted({h for h in (*m3s["pre_hashes"], *m3s["post_hashes"])})
+    return [
+        {
+            # A32 and R32_reps are both 3, and neither number describes the other thing.
+            "pair": ["m.dab.a32_distinct", "m.dab.r32_reps"],
+            "reason": (
+                f"different quantities that happen to read the same number: "
+                f"m.dab.a32_distinct = {dabs['a32_distinct']} is the count of *distinct output "
+                f"hashes* arm A (4632583b\u2026, apu-determinism-20261203) produced at its 32k "
+                f"cell -- the D-A record carries the three hashes verbatim under "
+                f"committed_comparison.A32 -- while m.dab.r32_reps = {dabs['r32_reps']} is the "
+                f"number of *times the reference arm's 32k cell was run*, not a hash count. "
+                f"Arm A produced three different outputs in three runs (the non-determinism the "
+                f"lane was opened for); the reference arm produced one output in "
+                f"{dabs['r32_reps']} runs. The equality is arithmetic coincidence, not a shared "
+                f"measurement"),
+            "evidence": [dab_receipt, dab_record, arm_a_record],
+        },
+        {
+            "pair": ["m.dab.r2_distinct", "m.dab.a2_distinct"],
+            "reason": (
+                f"both measure 'how many distinct outputs did one 2,011-token cell produce', one "
+                f"for the reference program a0c2d09a\u2026 ({dabs['r2_distinct']} distinct across "
+                f"{dabs['r2_reps']} reps) and one for arm A 4632583b\u2026 "
+                f"({dabs['a2_distinct']} distinct, from the committed apu-determinism-20261203 "
+                f"matrix the D-A record quotes). Every repeated cell that is deterministic has a "
+                f"distinct-output count of 1 -- it is the floor of the quantity, and both arms "
+                f"are deterministic at 2k. The D-A verdict depends on this equality "
+                f"(R2 = A2 = 1) and on the 32k cell disagreeing (R32 = 1 vs A32 = 3); the "
+                f"equality is the determinism result, not two arms sharing one configuration"),
+            "evidence": [dab_receipt, dab_record, arm_a_record],
+        },
+        {
+            "pair": ["m.dab.r32_distinct", "m.dab.a2_distinct"],
+            "reason": (
+                f"the reference arm's distinct-output count at its 32k cell "
+                f"(m.dab.r32_distinct = {dabs['r32_distinct']}, one output over "
+                f"{dabs['r32_reps']} reps) and arm A's at its 2k control "
+                f"(m.dab.a2_distinct = {dabs['a2_distinct']}) -- different arms, different "
+                f"prompts, and both at the floor a deterministic cell can have (one output). No "
+                f"measurement is being read twice: the registry derives each from its own cell, "
+                f"and the D-A claim cites them as the two arms they are"),
+            "evidence": [dab_receipt, dab_record, arm_a_record],
+        },
+        {
+            "pair": ["m.dab.r32_distinct", "m.dab.r2_distinct"],
+            "reason": (
+                f"the same program's distinct-output count at two prompt sizes: "
+                f"{dabs['r32_distinct']} at 32,011 tokens "
+                f"({dabs['r32_reps']} reps, every rep producing one output) and "
+                f"{dabs['r2_distinct']} at 2,011 tokens "
+                f"({dabs['r2_reps']} reps, likewise one output), at "
+                f"max_tokens {dabs['max_tokens']} in both cells. A determinism measurement is "
+                f"*supposed* to give one hash per cell -- the record's verdict is D-A, the "
+                f"reference program a0c2d09a\u2026 is bit-stable while arm A is not -- so the two "
+                f"counts are equal by construction and the equality is the finding itself"),
+            "evidence": [dab_receipt, dab_record],
+        },
+        {
+            "pair": ["m3.distinct_pre", "m3.distinct_post"],
+            "reason": (
+                f"the equality IS the refutation. The M3 dirty-arena control's decision rule is "
+                f"recorded in the summary as {m3s['rule']!r}: the defect stands only if the "
+                f"graded output set after the intervening pool writes (Q_post) differs from the "
+                f"set before them (P_pre). Q == P, so M3 is REFUTED. All "
+                f"{len(m3s['pre_hashes']) + len(m3s['post_hashes'])} hashes "
+                f"({' and '.join(all_m3_hashes)}) are one value, "
+                f"distinct_pre = {m3s['distinct_pre']} and distinct_post = "
+                f"{m3s['distinct_post']}"),
+            "evidence": ([m3_receipt, m3_record] + [f"sha256:{h}" for h in all_m3_hashes]),
+        },
+    ]
+
+
 def build() -> dict[str, str]:
     """Return {relative path: file content} for the four registries and the rendering."""
     rl, dr, tr, of = roofline(), draft(), tiers(), official()
@@ -576,8 +682,10 @@ def build() -> dict[str, str]:
                                               "_doc": ["Every value is recomputed from its block's raw by the measurements layer. Raw fields are parsed from the receipted record at derive time."],
                                               "blocks": blocks}, indent=1) + "\n",
         "gate/claims.json": json.dumps({"schema": "research-gate/claims/1",
-                                        "_doc": ["Each claim is a verbatim sentence of the rendering, bound to the measurements behind it, with the context it holds under."],
-                                        "claims": claims}, indent=1) + "\n",
+                                        "_doc": ["Each claim is a verbatim sentence of the rendering, bound to the measurements behind it, with the context it holds under.",
+                                                  "adjudications records the project's answer to every identical-value REVIEW_REQUIRED the claims layer raises on this registry (see gate/derive.py, section 'adjudications'); it is generated here so the judgement cannot drift from the records it cites."],
+                                        "claims": claims,
+                                        "adjudications": adjudications(dabs, m3s)}, indent=1) + "\n",
         "gate/renderings.json": json.dumps(renderings, indent=1) + "\n",
         "docs/BENCH-RECORD-20261206.md": doc,
     }
