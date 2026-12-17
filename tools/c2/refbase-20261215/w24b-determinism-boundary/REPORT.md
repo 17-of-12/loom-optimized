@@ -395,3 +395,31 @@ valid: the refined rule flips at 1366 (3 × 1366 = 4098 > 4096), the alignment a
 Pre-existing finding 1 is confirmed and closed at source: the 1023/1024/1025 epoch numbers trace
 to W19-C's own report (`w19c-prefill-gap/REPORT.md` headline bullet 5 — correction block added
 2026-12-17), not to W22-A/W23-A measurement.
+
+## Correction, 2026-12-17 (pi-dispatch investigation b65ba123-d653-44c5-86a5-81fef6aac0b7; the text above is unchanged)
+
+**Two stale path/source claims in this sheet, and the W25-B card fact block derived from it.
+Cards for future lanes should cite the campaign index, not re-derive these paths.**
+
+- The two `serve/text/model.h` mentions in the Version caveat above are missing the `service/`
+  directory level: the real paths are `loom/src/loom/serve/service/text/model.h` and
+  `serve/service/text/model.c`, both present in the reference checkout
+  `54b42d1d0c4c91a4cfd29b554152ca173a02ce39` (re-checked 2026-12-17; same commit as
+  `casper:/home/austinsr/build/hrx-system`).
+- The Version caveat's claim that `loom/runtime/program/variant_pool.h` "does not exist in this
+  snapshot" is stale: the header is present in `54b42d1d` at
+  `loom/src/loom/runtime/program/variant_pool.h`. The caveat's deeper point — the reference tree
+  is not provably the code running on casper for the deck's hrx-loom 0.3.0 pin — stands (see
+  `w25c-abi-v1-surface/sources/PINS.md` provenance notes).
+- The W25-B card fact block (dispatch prompt; transient, not recoverable) cited
+  `loom/src/loom/serve/text/packing.c` and `loom/src/loom/serve/text/targets.c`: neither path
+  exists. The host-side span packer is `serve/service/text/packing.c`
+  (`75f0f1dd65d809b945f5ec5221789bd7ad26c1564511a4a301b7a099b4de525b`,
+  `loom_serve_pack_spans`) + `packing.h`
+  (`bb8a45463a048c60bbd1f8ada3c847b0540e67352c8c022f1e7b5a76fbe7ac09`). There is **no
+  `targets.c`** anywhere in the checkout (bounded find 2026-12-17); the target/SDK facts are the
+  deployed generated artefacts `control.loom` (`ebe653e0...`) / `prepare.loom` (`3a111c8a...`)
+  plus the `kernel.def target(@rdna3|@rdna4)` records inside the program (`534f6e73...`).
+  Likewise `serve/service/pack/pack_control.py` (the "generator of control.loom") does not exist
+  anywhere — see the dated entry in `records/pins-index-20261216.json:corrections` (this fix),
+  which is now the source-of-truth mapping for all future lane cards in this campaign.
