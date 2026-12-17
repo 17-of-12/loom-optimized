@@ -130,3 +130,28 @@ Missing tooling: none blocking. The only absent piece is the card window itself,
 5. W4-B's executed L1 buffer oracle (the declared tolerance-0 gate for the fused kernel) has no
    owner since W4-B closed without a card boundary; this lane registers it as optional hardening
    (PLAN §6) rather than leaving it implicit.
+
+## Dated corrections
+
+**2026-12-17 — `records/w18d-inputs-20261217.json` and `bin/window_w18d.sh`: `service.loom` pin
+corrected (one character).** Both files quoted `program/service.loom`
+`b1c75c8e73e247da31266c7**4**129bcfdb54f79f34e1766527727fd501185815f7` while the bytes of
+`tmp/w18d-20261217/pkg-kl-B/program/service.loom` hash to
+`b1c75c8e73e247da31266c7**5**129bcfdb54f79f34e1766527727fd501185815f7` — the same value W23-B's
+`PINS`, W12-A, W15-A, W19-A's corrected copy, W20-D's records and W23-B's staged tree carry. W19-A
+found it in its own copy and fixed it there (`../w19a-kl-window/bin/w19a-fix-driver-pin.py`, with
+`WRONG`/`RIGHT` named in the source) but never corrected this lane's record or the campaign index,
+so the typo stood for four waves.
+
+Fix: `loom-optimized:8a4df38` (2026-12-16) replaced the literal in the record and in the driver and
+regenerated `SHA256SUMS` (17,119 entries, verification and coverage clean); after it,
+`w24c-exp2-audit/bin/w24c-audit-pins.py` reports `AUDIT PASSED: 178 checks, 0 failure(s)` where it
+had reported one failure (`evidence/w24c-audit-pins.txt`, the pre-fix receipt, kept unchanged, and
+`evidence/w24c-audit-pins-postfix-20261217.txt`, the post-fix rerun). Filed as pi-dispatch
+`e4f5e802-556f-4bd6-b291-26c9c4a8578c` and now recorded in project records
+(`lean-kernel:docs/50-OPEN-ITEMS.md`).
+
+Nothing measured by W18-D changes: the arm packages, anchors and KL results were computed from the
+bytes, and the corrected driver now hashes to `3f284b656c558498…`, the file W19-A ran with the pin
+already fixed. The pre-registered values that were *not* wrong are untouched — this block is the
+record of the one that was, in place of a silent rewrite.

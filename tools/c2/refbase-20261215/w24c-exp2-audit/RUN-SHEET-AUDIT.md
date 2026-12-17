@@ -144,6 +144,15 @@ via `POST /api/v1/investigations` so it survives this session.
 Full audit line: `[FAIL] index packages.pkg-kl-B_capture_live_arm.pins.program/service.loom — got
 …6c74129… want …6c75129…` (the audit's only failure: `AUDIT FAILED: 177 checks, 1 failure(s)`).
 
+> **Dated correction, 2026-12-17 (W25-C).** F1 has since been **fixed**: `loom-optimized:8a4df38`
+> corrected the literal in the campaign index and in the two W18-D files, and the audit re-run now
+> reports `AUDIT PASSED: 178 checks, 0 failure(s)`
+> (`evidence/w24c-audit-pins-postfix-20261217.txt`; the original 177-check FAILING receipt is kept
+> unchanged at `evidence/w24c-audit-pins.txt`, sha `4f1f8f34c9357e9c…`, and is what this section
+> quotes). The index now carries a `corrections` entry naming the old value, the new value and the
+> commit, so the fix is recorded in the file rather than only in git history. "filed as an
+> investigation" in the heading is still true; "filed, not patched" (§7) no longer is.
+
 ---
 
 ## 3. Fixed artefacts shipped by W24-C
@@ -231,6 +240,8 @@ optional; records per W23-B §6 before any document cites a number. Nothing to c
   audits artefacts and runnability, not the EXP-2 science.
 * F1 is filed, not patched in place: correcting `records/pins-index-20261216.json` rewrites
   another lane's record, which W23-D's precedent handles as an investigation rather than an edit.
+  *(Dated correction, 2026-12-17: it has since been patched — `loom-optimized:8a4df38`, with a
+  `corrections` entry in the index and a dated block in `w18d-kl-twoarm/REPORT.md`; see §2 F1.)*
 * Whether `arm_a`'s engine really chunks a 1025-id submission on the p512 deck (W23-B's named
   fallback) is untestable without the card.
 

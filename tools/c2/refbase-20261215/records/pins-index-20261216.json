@@ -4,6 +4,20 @@
   "created": "2026-12-16T23:55:00Z",
   "purpose": "Single index of packages, decks, cards and llm.loom sha -> served artifact for the refbase-20261215 campaign. Created after the W22-B investigation ('documented deck pins do not resolve to files'): the identifiers 416dcf13 / 69e53f87 / 4608e5a8 resolved to no committed file, and inkling/reference/inkling-package looked indistinguishable from the live program. Greppable by sha prefix: grep -rl <prefix> this directory first.",
   "source_of_truth": "This index cites per-lane records (w18d-kl-twoarm/records/w18d-inputs-20261217.json, w22d-kl-followup/records/w22d-inputs-20261217.json, w17a-draft-ab/records/pins.json) and the lean-kernel docs/34-DEPLOYMENT-LEDGER.md; it does not replace them. Live entries were re-hashed read-only on casper (192.168.4.15) on 2026-12-16 (this record's creation).",
+  "corrections": [
+    {
+      "date": "2026-12-17",
+      "by": "W25-C (implement-halogen), filing W24-C finding F1 into project records",
+      "field": "packages.pkg-kl-B_capture_live_arm.pins.program/service.loom",
+      "was": "b1c75c8e73e247da31266c74129bcfdb54f79f34e1766527727fd501185815f7",
+      "now": "b1c75c8e73e247da31266c75129bcfdb54f79f34e1766527727fd501185815f7",
+      "defect": "one-character transcription error at offset 23 (6c74 vs 6c75). The bytes of tmp/w18d-20261217/pkg-kl-B/program/service.loom - and W23-B's PINS, its staged tree, the W12-A/W15-A/W19-A corrected values and W20-D's records - hash to the ...6c75... literal",
+      "found_by": "w24c-exp2-audit RUN-SHEET-AUDIT.md \u00a72 F1, the audit's only failure ('AUDIT FAILED: 177 checks, 1 failure(s)', evidence/w24c-audit-pins.txt sha 4f1f8f34c9357e9c35cb30835924b343720416603ca5325032b3b794a7e8602b); pi-dispatch investigation e4f5e802-556f-4bd6-b291-26c9c4a8578c (category data-integrity, status resolved)",
+      "applied_by": "loom-optimized:8a4df38 rewrote the literal in this index and in w18d-kl-twoarm/records/w18d-inputs-20261217.json and w18d-kl-twoarm/bin/window_w18d.sh. That commit changed the value without recording it, so this entry is the in-file correction record; w18d-kl-twoarm/REPORT.md now carries the matching dated correction block (a pre-registered record must not be edited without one)",
+      "recheck": "python3 w24c-exp2-audit/bin/w24c-audit-pins.py, run 2026-12-17 -> 'AUDIT PASSED: 178 checks, 0 failure(s)', captured in w24c-exp2-audit/evidence/w24c-audit-pins-postfix-20261217.txt (the original 177-check FAILING receipt is kept unchanged beside it)",
+      "left_unmodified": "w19a-kl-window/records/preflight-venus-20261216.json:13 and w19a-kl-window/bin/w19a-debug-installarm.sh:8 still quote the typo'd ...6c74... literal. They are W19-A's own pre-fix artifacts and w19a-kl-window/bin/w19a-fix-driver-pin.py names WRONG and RIGHT explicitly, so that lane's provenance is intact; rewriting frozen evidence a second time, 4 waves late and by a different lane, would cost a re-pin and buy nothing"
+    }
+  ],
   "llm_loom_sha_map": {
     "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb": {
       "artifact": "LIVE deployed program (served)",
