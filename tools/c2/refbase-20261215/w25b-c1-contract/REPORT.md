@@ -236,7 +236,7 @@ can and cannot prove.
 Impossible for exactly the values W24-B cares about: 4092, 4094 and 4100 are not in the
 `@search` domain; `@packet` refuses to pad past `limit=4096`. Padding to 4104 needs
 `@llm.tokens=4104`, and `@catalog_size(4104)` would be 100 entries with `t=4104` itself — i.e. it
-changes the whole registry, all 10 decks and all 1315 kernel defs (the W24-B "4096→4104" proposal).
+changes the whole registry, all 10 decks and all 166 kernel defs (the W24-B "4096→4104" proposal; the 1315 originally printed here was a miscount — see the correction block at the end of this file).
 Correct but expensive, and it is a *different deck*, not a fix to this one.
 
 **(c) A host compile-time check (the four-line patch W24-B designed).**
@@ -339,8 +339,11 @@ one-line matcher fix in `patch_assume.py` (see Friction). So the claim this lane
 (`w8a-combined/bin/compile_all.sh`, `i2-ourcompile/variants.json`) enumerates **4 roots**
 (`@g_ink_attngrp8_t4_q8_r1_all`, `@g_fk1lite_f16_add4`, `@g_w7b_a`, `@g_w7b_d`), and its log
 (`build/compile-all.log`) has 4 `OK` lines — that is also what W25-A's own `all-roots` variant set
-is. The `166` figure and the `f16→fp8 e4m3` row count are not reproducible from the campaign: the
-deployed program has **1315** `kernel.def`s and W8-A's four roots contain **0** fp8 cvt
+is. The 166-root *parity run* and the `f16→fp8 e4m3` row count are not reproducible from the
+campaign: the deployed program has **166** `kernel.def`s (the **1315** originally printed here was
+a miscount — `grep -c '^kernel.def'` on `casper-deployed.w8a-combined.loom` returns 166 and this
+lane's own audit output `llm.json` records `kernel_count: 166`; see the correction block at the
+end of this file) and W8-A's four roots contain **0** fp8 cvt
 instructions. So the task's "six C1 candidates" is not a findable list here; what exists is
 `i2-ourcompile/variants.json` (6 variants — 318 lines, all `@g_head_mv_t*_q8_p*`) and the W8-A
 4-root set. If a full 166-root parity is required, the harness exists but the number does not;
@@ -569,3 +572,39 @@ this run against `casper-deployed.w8a-combined.loom` (sha256
   `replace-all --facts "range(%k_arg, 1152, 1152), multiple_of(%k_arg, 1)"` compiles the
   exact-value variant — each touching exactly that one line; the old tool on the same
 target still exits 1 with `line 43545 unchanged by strip-multiple-of — refusing`.
+
+---
+
+## Correction (2026-12-17) — "1315 kernel.defs" was a miscount; the deployed program has 166
+
+The §5(b) registry sentence and the "compile parity 166-root" paragraph printed that the deployed
+program — llm.loom, sha256 `534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb`,
+repo copy `w8a-combined/build/casper-deployed.w8a-combined.loom` (byte-identical on casper
+192.168.4.15 at `/opt/loom/Inkling-2-Mini-fp8kv/program/llm.loom` per the 2026-12-17 census) —
+contains **1315** `kernel.def`s. That figure is not reproducible from anything in this campaign and
+was corrected in place to **166** on 2026-12-17:
+
+- `grep -c '^kernel.def' w8a-combined/build/casper-deployed.w8a-combined.loom` → **166**
+- those 166 lines (136 untargeted, 15 `target(@rdna3)`, 15 `target(@rdna4)`) carry **166**
+  distinct `@`-names and **166** distinct `export(...)` strings with **0** duplicate names, so
+  `@name` resolution among the program's kernels is unambiguous
+- this lane's own audit output `llm.json` (same directory) records `kernel_count: 166`
+- the 8-file build tree (`step0-pristine`, `step1-w4b`, `step2-w4b-w6d`, `routeB`, `routeB-s2`,
+  `sanity-w6d-alone`, `sanity-w7b-alone`, `casper-deployed`) totals **1321** `kernel.def` lines
+  across the same 166 names — no single file and no whole-tree count yields 1315, so the figure
+  is a miscount, not a counting convention
+
+(Note: the file also references `@g_*` helper *functions* such as `@g_block_starts` and
+`@sel*`/`@llm_*` selector wrappers that are not kernel defs; only the 166 `kernel.def` lines
+define kernels.)
+
+Downstream effect: the consumer of this report's figure filed investigation
+`752f2fe1-63bc-4c48-ad73-f917e5650115` ("113 duplicate kernel.def names in llm 534f6e73 make
+@name resolution ambiguous"), dismissed 2026-12-17 on the file-level evidence above; the sibling
+row `f123b247-181f-4992-9db1-1bb61448ace7` ("6 call sites reference
+`@g_ink_attn_g8_s_all_flash2_ts` which has no kernel.def") is likewise unfounded (0 occurrences
+of the name in the deployed file).
+
+House rule for future lanes: print the reproducible command (`grep -c '^kernel.def'` on the named
+file, or the audit `kernel_count`) in the same paragraph as any kernel count, so downstream
+consumers can re-derive the number instead of trusting the prose.
