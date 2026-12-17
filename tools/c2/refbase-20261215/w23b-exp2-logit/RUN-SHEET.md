@@ -1,5 +1,29 @@
 # RUN-SHEET — Lane W23-B: EXP-2 logit-hash window (arms A/B/C on one pkg-kl-B)
 
+> **SUPERSEDED 2026-12-17 — W24-C audit (`../w24c-exp2-audit/RUN-SHEET-AUDIT.md`).**
+> **§2 (staging) and §3 (window commands) are not runnable as written; the per-phase
+> timeouts in §7 are undersized.** Run this window from the audit's **§4 (fixed command
+> set)** instead: it stages the **fixed driver** (`../w24c-exp2-audit/bin/window_w23b.sh`,
+> sha `ee134407…`; staged form `2b8a2357…` from `../w24c-exp2-audit/work/stage-mirror-fixed`)
+> and sizes each phase's timeout from the driver's own bounds.
+> Defects (audit §2, all reproduced in `../w24c-exp2-audit/evidence/`):
+> - **D1 (blocker):** the shipped driver declares `PHASES="… arm-a arm-b arm-c …"` but defines
+>   `arm_a/arm_b/arm_c`; `do_phase` invokes the phase name, so `--stop-after arm-a|arm-b|arm-c`
+>   are silent no-ops (rc 127 swallowed under `set -u`, no `set -e`) — the window would end
+>   "WINDOW COMPLETE" with **zero captures** (`evidence/w24c-d1-repro.txt`).
+> - **D2a:** §2's `mv /home/austinsr/w23b-$TS/stage-tree /home/austinsr/w23b-$TS` renames the
+>   source onto itself (rc 1); **D2b:** §2's `cd $TS && sha256sum -c stage/PINS` resolves the
+>   stage-relative paths from the wrong cwd (17 × No such file or directory).
+> - **D3:** the shipped driver has no free-space probe (`df` appears nowhere) — the W22-D/W23-D
+>   4 GiB `df -k` gate never propagated; **D4:** §7's uniform 2400 s/phase is below arm B's
+>   (≤4800 s) and arm C's (≤9600 s) own capture budgets.
+> The fix is behaviour-only: both drivers carry the same 25 pin literals (set-hash
+> `674b2b7420015210`; `evidence/w24c-fix-parity.txt`). **This lane's own files stay as shipped**
+> (the audit lane does not rewrite the audited lane; W24-C's checks re-verify this lane
+> byte-for-byte, including `w24c-audit-pins.py`'s source-driver sha against this lane's committed
+> stage-check receipt). The original §2/§3/§7 text below is preserved unchanged as the audited
+> record.
+
 For a card lane on **casper GPU 1** (`loom-serve-gfx12`, :8402). Design pre-registered in
 `../w22b-logit-export/REPORT.md` §4 (frozen; verdict rules §4.5 are the scorer's, not this
 sheet's — **not re-registered here**). This sheet is the execution: stage, serve, capture,
@@ -60,6 +84,11 @@ byte-equal to `ids1-1025[:1010]` — the EXP-2 ids are tied to the W22-A corpus 
 
 ## 2. Venus → casper staging
 
+> **Superseded 2026-12-17 (W24-C, D2a/D2b).** The block below fails as written (`mv` onto
+> itself; pin check from the wrong cwd). Use `../w24c-exp2-audit/RUN-SHEET-AUDIT.md` §4 step 1:
+> one `scp -r` of `w24c-exp2-audit/work/stage-mirror-fixed` (which carries the fixed driver),
+> then `cd /home/austinsr/w23b-$TS/stage && sha256sum -c PINS --quiet`.
+
 ```bash
 TS=$(date -u +%Y%m%dT%H%M%SZ); echo $TS   # remember it; the window and any retry share it
 W23=/home/user/projects/loom-optimized/tools/c2/refbase-20261215/w23b-exp2-logit
@@ -85,6 +114,13 @@ timeout 300 bash "$W23/bin/w23b-stage-check.sh"   # PASS required; receipt in re
 ```
 
 ## 3. Casper: the window
+
+> **Superseded 2026-12-17 (W24-C, D1/D4).** In the shipped driver the `--stop-after arm-a|arm-b|
+> arm-c` runs below are silent no-ops (D1), and the 2400 s ceilings are below arms B/C's own
+> capture budgets (D4). Use `../w24c-exp2-audit/RUN-SHEET-AUDIT.md` §4 step 2: the fixed driver
+> (staged from `w24c-exp2-audit/work/stage-mirror-fixed`) with per-phase timeouts 600 / 1800 /
+> 6600 / 6600 / 11400 / 1800 s. The arm mechanics and stop reasons in the prose below stand
+> unchanged.
 
 ```bash
 timeout 60 ssh austinsr@192.168.4.15   # connectivity; then, on casper:
@@ -216,6 +252,11 @@ scope, and the rule-4 correction note from §9.1.
 | venus scoring | ≈ 10 min, no card |
 
 (A = 6 rows/rep × 4 = 24; B = 8 rows/rep × 4 = 32; C = 4 rows/rep × 4 = 16; total 72.)
+
+> The "host-driver timeout per phase = 2400 s" row is **superseded 2026-12-17 (W24-C, D4)**:
+> arm B's 8 captures and arm C's 16 captures exceed 2400 s inside their own 600 s/capture
+> budgets. The audit's §4 sizes each phase from the driver's own bounds: preflight 600 s,
+> install 1800 s, arm-a 6600 s, arm-b 6600 s, arm-c 11400 s, restore 1800 s.
 
 ## 8. Restore plan (mandatory)
 
