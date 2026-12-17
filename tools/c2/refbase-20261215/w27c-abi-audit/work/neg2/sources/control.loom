@@ -1,0 +1,101 @@
+func.decl import("input") @require(%condition: i32, %diagnostic: buffer)
+
+func.decl import("input") @encode(%text: buffer, %flags: i32, %capacity: i64) -> (buffer, i64)
+
+func.decl import("json") @members(%json: buffer) -> (buffer, i32, i64)
+
+func.decl import("json") @members_range(%json: buffer, %offset: i64, %length: i64) -> (buffer, i32, i64)
+
+func.decl import("json") @compact(%text: buffer) -> (buffer)
+
+func.decl import("json") @unescape(%source: buffer, %offset: i64, %length: i64, %target: buffer, %target_offset: i64) -> (i64)
+
+func.decl import("tools") @parse_xml(%schemas: buffer, %response: buffer, %truncated: i64) -> (buffer)
+
+func.decl import("runner") @execute_5(%stage: i32, %b0: hal.buffer, %b1: hal.buffer, %b2: hal.buffer, %b3: hal.buffer, %b4: hal.buffer) -> (i64)
+
+func.decl import("runner") @execute_7(%stage: i32, %b0: hal.buffer, %b1: hal.buffer, %b2: hal.buffer, %b3: hal.buffer, %b4: hal.buffer, %b5: hal.buffer, %b6: hal.buffer) -> (i64)
+
+func.decl import("runner") @execute_4(%stage: i32, %b0: hal.buffer, %b1: hal.buffer, %b2: hal.buffer, %b3: hal.buffer) -> (i64)
+
+func.decl import("runner") @execute_6(%stage: i32, %b0: hal.buffer, %b1: hal.buffer, %b2: hal.buffer, %b3: hal.buffer, %b4: hal.buffer, %b5: hal.buffer) -> (i64)
+
+func.decl import("runner") @feedback(%slot: i32, %source: hal.buffer, %offset: i64, %length: i64) -> (i64)
+
+global.rodata.def @name = bytes("496e6b6c696e672d322d4d696e69")
+
+global.rodata.def @empty = bytes("")
+
+global.rodata.def @no_tools = bytes("5b5d")
+
+global.rodata.def @assistant = bytes("617373697374616e74")
+
+global.rodata.def @user = bytes("75736572")
+
+global.rodata.def @system = bytes("73797374656d")
+
+global.rodata.def @tool_role = bytes("746f6f6c")
+
+// "role", "content", "messages", "enable_thinking", "chat_template_kwargs", "reasoning_effort", "none"
+global.rodata.def @role_key = bytes("726f6c65")
+
+global.rodata.def @content_key = bytes("636f6e74656e74")
+
+global.rodata.def @messages_key = bytes("6d65737361676573")
+
+global.rodata.def @thinking_key = bytes("656e61626c655f7468696e6b696e67")
+
+global.rodata.def @kwargs_key = bytes("636861745f74656d706c6174655f6b7761726773")
+
+global.rodata.def @effort_key = bytes("726561736f6e696e675f6566666f7274")
+
+global.rodata.def @effort_none = bytes("6e6f6e65")
+
+global.rodata.def @newline = bytes("0a")
+
+// "unsupported message: roles are system/user/assistant/tool, content is text (no images)"
+global.rodata.def @invalid = bytes("756e737570706f72746564206d6573736167653a20726f6c6573206172652073797374656d2f757365722f617373697374616e742f746f6f6c2c20636f6e74656e74206973207465787420286e6f20696d6167657329")
+
+// "llm requires pooled epochs without MTP"
+global.rodata.def @unsupported = bytes("6c6c6d20726571756972657320706f6f6c65642065706f63687320776974686f7574204d5450")
+
+// "input exceeds the available context size"
+global.rodata.def @overflow = bytes("696e70757420657863656564732074686520617661696c61626c6520636f6e746578742073697a65")
+
+func.def @check(%condition: i1) {
+  %value = scalar.extui %condition : i1 to i32
+  %error = global.load @invalid : buffer
+  func.call @require(%value, %error) : (i32, buffer)
+  func.return
+}
+
+func.def @equal(%a: buffer, %b: buffer) -> (i1) {
+  %a_length = buffer.length %a
+  %b_length = buffer.length %b
+  %same_length = index.cmp eq, %a_length, %b_length : offset
+  %same = scf.if %same_length -> (i1) {
+    %c0 = index.constant 0 : offset
+    %compared = buffer.compare %a[%c0], %b[%c0], %a_length
+    %c0_i32 = scalar.constant 0 : i32
+    %matches = scalar.cmpi eq, %compared, %c0_i32 : i32
+    scf.yield %matches : i1
+  } else {
+    %false = scalar.constant false : i1
+    scf.yield %false : i1
+  }
+  func.return %same : i1
+}
+
+func.def @join(%a: buffer, %b: buffer) -> (buffer) {
+  %c0 = index.constant 0 : offset
+  %a_length = buffer.length %a
+  %b_length = buffer.length %b
+  %length = index.add %a_length, %b_length : offset
+  %output = buffer.alloca<private> align(1) %length : buffer
+  buffer.copy %a[%c0], %output[%c0], %a_length
+  buffer.copy %b[%c0], %output[%a_length], %b_length
+  func.return %output : buffer
+}
+
+func.def @join4(%a: buffer, %b: buffer, %c: buffer, %d: buffer) -> (buffer) {
+// tampered

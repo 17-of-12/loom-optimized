@@ -1,0 +1,33 @@
+== /healthz ==
+{"status":"ready"}
+== /metrics (first 20 lines) ==
+# HELP loom_serve_model_queued_requests Requests outside the active invocation or cohort.
+# TYPE loom_serve_model_queued_requests gauge
+loom_serve_model_queued_requests{model="inkling-4x192k-agent",kind="text",incarnation="1"} 4
+# HELP loom_serve_model_active_requests Requests owned by the active invocation or cohort, not hardware utilization.
+# TYPE loom_serve_model_active_requests gauge
+loom_serve_model_active_requests{model="inkling-4x192k-agent",kind="text",incarnation="1"} 0
+# HELP loom_serve_model_phase Current scheduler ownership phase.
+# TYPE loom_serve_model_phase gauge
+loom_serve_model_phase{model="inkling-4x192k-agent",kind="text",incarnation="1",phase="admit"} 1
+# HELP loom_serve_model_oldest_queued_age_seconds Time since the oldest queued request was accepted, or zero if empty.
+# TYPE loom_serve_model_oldest_queued_age_seconds gauge
+loom_serve_model_oldest_queued_age_seconds{model="inkling-4x192k-agent",kind="text",incarnation="1"} 5.62627729
+# HELP loom_serve_model_oldest_active_age_seconds Time since the oldest active request was accepted, including prior queue residence, or zero if empty.
+# TYPE loom_serve_model_oldest_active_age_seconds gauge
+loom_serve_model_oldest_active_age_seconds{model="inkling-4x192k-agent",kind="text",incarnation="1"} 0
+# HELP loom_serve_model_held_requests Requests held outside model admission.
+# TYPE loom_serve_model_held_requests gauge
+# HELP loom_serve_model_admission_open Whether new requests may enter the model.
+# TYPE loom_serve_model_admission_open gauge
+loom_serve_model_held_requests{model="inkling-4x192k-agent",kind="text",incarnation="1"} 0
+== /logz (status + first 800 bytes) ==
+{"event":"stream","scope":"server","counters_available":true,"identity":"5049515820244311:2","oldest":0,"head":1,"capacity":128,"partial":false}
+{"event":"stream_begin","sequence":0,"time_ns":5049515820244702,"request":0}
+{"event":"counters","time_ns":5049527514114908,"values":{"requests":4,"completed":0,"rejected":0,"cancelled":0,"failed":0,"input_tokens":0,"output_tokens":0,"batches":0}}
+{"event":"cursor","value":"5049515820244311:2:1","next":1}
+
+HTTP_CODE=200
+== /v1/observe ==
+{"error":{"message":"WebSocket requires Upgrade and Connection tokens","type":"loom_route_error"}}
+HTTP_CODE=400

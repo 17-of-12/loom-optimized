@@ -1,0 +1,78 @@
+{
+ "lane": "W27-B ordered-submit",
+ "date": "2026-12-17",
+ "window": "w27b-20261217T044924Z (casper, 612 s wall)",
+ "claim_class": "tested",
+ "scope": "chat/production-program text path on casper GPU 1 (loom-serve-gfx12, :8402); production program 534f6e73 + live deck 7581042b (arms A/B1/B2/B3) and prefill8192 deck 46d72f31 (arm C); NOT the sequences API",
+ "texts": {
+  "depth_1025": {"prompts_sha": "f76e7bf6b2000ca4b874a0f364d361d5f077d9edfab4fb94990a34cecb7b9332", "cut_verify": "exact 4/4 on this instance (usage.prompt_tokens == 1025)"},
+  "depth_2049": {"prompts_sha": "5aba17b1e65ec21fba49b6269b8c08149d53e47a77a613be696dbe2ec1886f31", "cut_verify": "exact 4/4 on this instance (usage.prompt_tokens == 2049)"}
+ },
+ "arms": {
+  "A_control_concurrent": {
+   "N": 6, "valid": 6, "distinct_fps": 3, "repertoire": [2, 2, 2],
+   "verdict": "nondeterministic-observed",
+   "truncation_rotation": {"a1025_1025_1": [0], "a1025_1025_2": [1], "a1025_1025_3": [3], "a1025_1025_4": [1], "a1025_1025_5": [3], "a1025_1025_6": [0]},
+   "note": "s2 never truncated in this window's 6 restarts (W22-A's 6 rounds gave 4 distinct fps; repertoire varies across restarts, consistent with an arrival race at engine start)"
+  },
+  "B1_stagger_250ms": {
+   "N": 6, "valid": 6, "distinct_fps": 1, "repertoire": [6],
+   "verdict": "none-observed",
+   "truncated_session_every_round": 3,
+   "receipts": {
+    "t_send_rel_round1": [0.0002, 0.2515, 0.5025, 0.7539],
+    "t_first_event_rel_round1": [6.1065, 6.1068, 6.1072, 6.107],
+    "s3_sha": "626ab98305e1...", "s3_sha_equals_control_s3_truncated_family": true,
+    "s0_s1_s2_equal_control_full_span_families": true
+   }
+  },
+  "B2_stagger_1000ms": {
+   "N": 6, "valid": 6, "distinct_fps": 1, "repertoire": [6],
+   "verdict": "none-observed",
+   "truncated_session_every_round": 3,
+   "receipts": {
+    "t_send_rel_round1": [0.0004, 1.0019, 2.0027, 3.0038],
+    "t_first_event_rel_round1": [6.1107, 6.1111, 6.1115, 6.1113],
+    "s3_sha_equals_control_s3_truncated_family": true,
+    "s0_s1_s2_equal_control_full_span_families": true,
+    "note": "3 s arrival spread still batches all 4 into one prefill epoch; truncation = last admission"
+   }
+  },
+  "B3_event_gated": {
+   "N": 4, "valid": 4, "distinct_fps": 1, "repertoire": [4],
+   "verdict": "none-observed (deterministic, DIFFERENT factorisation)",
+   "tool_defect": "the gate waits on the first SSE data line, which receipts show precedes the first generated token by 0.25-0.8 s (s1: first event +0.249 s after send vs first token +1.004 s) — the arm achieved ~250 ms admission spacing, not first-token spacing",
+   "family_pattern": {"s0": "third family (in no control family)", "s1": "third family", "s2": "third family", "s3": "== control s3 full-span 212782b97974"},
+   "receipts": {"t_send_rel_round1": [0.0006, 6.0892, 6.339, 6.5908], "t_first_event_rel_round1": [6.0887, 6.3385, 6.5904, 6.8446], "ttft_s_round1": [6.844, 1.004, 0.774, 0.54]}
+  },
+  "C1_prefill8192_4x1025": {
+   "N": 6, "valid": 6, "distinct_fps": 1, "repertoire": [6],
+   "verdict": "none-observed",
+   "registration": "prefill_capacity 8192 ACCEPTED at registration; needle 391 ok",
+   "family_pattern": "all 4 sessions == control full-span families (no truncation: 4100 <= 8192)"
+  },
+  "C2_prefill8192_4x2049": {
+   "N": 4, "valid": 4, "distinct_fps": 4, "repertoire": [1, 1, 1, 1],
+   "verdict": "nondeterministic-observed",
+   "truncation_rotation": {"c8192_2049_1": [3], "c8192_2049_2": [0], "c8192_2049_3": [1], "c8192_2049_4": [2]},
+   "note": "8196 > 8192 overrun; each session 3 full-span rounds + 1 truncated round"
+  }
+ },
+ "verdict": {
+  "H_arrival_truncation_choice_is_arrival_order_race": "SUPPORTED (tested): fixed-order submission (stagger 250 ms or 1000 ms) pins the truncation to the LAST-ARRIVING session (s3) with numerics bit-identical to the control's truncated rounds; concurrent control stays nondeterministic (3 fps / 6 rounds)",
+  "H_notarrival_plan_order_or_engine_internal": "REFUTED for the 250 ms / 1000 ms regimes: ordered arrival changes the outcome, so the truncation choice is not fixed by plan/index order",
+  "threshold": "250 ms already suffices; 1000 ms changes nothing further (server batches staggered admissions into one epoch; first events all ~6.1 s in both arms)",
+  "boundary_moves_with_prefill_capacity": "CONFIRMED (tested): prefill_capacity 8192 deck → 4x1025 deterministic (no overrun), 4x2049 nondeterministic (overrun 8196 > 8192), extending W25-A's boundary=4096 finding from 4096 to 8192"
+ },
+ "restore": {
+  "on_card": "w20d-restore-verify.sh b8a4e2a2 → VERIFY_FAILS=0; pins-after 9/9 == production; ddir exactly 2 files; needle 391",
+  "venus_readback": "records/venus-readback.txt: 9/9 pins == production, unit active, one loom-serve PID 2825171 == ExecMainPID, /v1/models ready, qwen35 inactive/disabled, no w27b deck referenced"
+ },
+ "artifacts": {
+  "fp_tables": ["records/w27b-fp-table-A.json", "records/w27b-fp-table-B250.json", "records/w27b-fp-table-B1000.json", "records/w27b-fp-table-BEG.json", "records/w27b-fp-table-C8192.json"],
+  "family_map": "records/w27b-family-map.json",
+  "rounds": "records/casper-rounds/ (32 round JSONs)",
+  "driver_log": "records/casper-driver.log",
+  "tools": {"w27b_stagger.py": "a99c0527c239da0944f2088c2c25ca73d81894c68660349d32b1cd0bc1bf7871", "w27b-driver.sh": "242b931685322327131316aa37a32dc5b41b4f712b8d56880929c94e5336e2fe", "w27b-map-families.py": "9510e5f272864d9467857d5965e1a4184b2f6c1d0dca0d78782f68bedca91a8d"}
+ }
+}

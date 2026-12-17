@@ -1,0 +1,43 @@
+{
+  "lane": "w27c-abi-audit",
+  "generated_utc": "20261217T045846Z",
+  "question": "Does a readback channel exist for the W25-C epoch-ABI 5xi32 fields at control_state[1680,1700), and what CAN a window measure on the deployed service?",
+  "verdict": {
+    "w25c_patch_readback": "unsupported",
+    "w25c_patch_readback_scope": "No mechanism in the deployed loom-serve exposes control_state (host memory) to an external observer: no SDK debug/export API (grep of hrx-system serve tree for control_state dump/debug/export: 0 hits), no HTTP route, no capture channel. The 'hal.buffer readback' cited by w25c REPORT section 6 originates from w16c-draft-forensics REPORT section 6, which is an unexecuted proposal (no window record exists for it). The patch itself adds stores only; it adds no readback.",
+    "deploy_window_step3": "refuted-as-written: 'read back [1680,1700) and confirm first_granted == 4096' is not executable without a new mechanism (gdb-attach class, operator-grade, not window-grade).",
+    "logz_server_stream": "tested: HTTP 200, emits stream/stream_begin/counters/cursor only (evidence/casper-endpoints-1.txt, casper-logz-sse-1.txt).",
+    "logz_model_stream": "tested: X-Loom-Model: inkling-4x192k-agent selects scope=model stream (evidence/casper-logz-modelheader-1.txt). Record vocabulary observed live during W27-B rounds: snapshot, prepared, request_begin, text_activity, text_work, text_memory, text_backing, parameter_activity, shared_pool_memory, stream, stream_begin, counters, cursor.",
+    "logz_span_epoch_records": "refuted-on-deployed-build: LOOM_SERVICE_TEXT_SPAN and LOOM_SERVICE_TEXT_EPOCH record types EXIST in the casper 0.3.1 checkout (service/text/telemetry.c:260-263, span_record_t carries tokens='Planned input count including speculative candidates') but have ZERO call sites outside telemetry.c (grep -rn LOOM_SERVICE_TEXT_SPAN\\b --include=*.c | grep -v telemetry.c: 0 hits; same for EPOCH). Live capture during 83 batches / 4 active requests showed head=1 (ring never written past stream_begin) on the server stream and no span/epoch events on the model stream. The deployed binary's strings contain the 'span'/'epoch' names (type tables) but emission is not wired.",
+    "per_span_plan_via_telemetry": "unsupported: model-stream text_activity carries only epoch-level aggregates (epoch_spans, epoch_tokens, prefill_rows, decode_rows, backpressured_rows); text_work carries issued/completed epochs, traversals, prefill/decode token totals, draft counters. No per-span token_count, no packing_mode, no granted/padding. Cannot answer E3 (which span shorted) directly.",
+    "residual_capture_channel": "unsupported-as-plan-channel: capture.c copies device residual ranges ([span index, residual offset, length] triples) device->host; payload is residual bytes, not the host-side packing plan.",
+    "v1_observe": "not-a-channel: WebSocket live observation of request completion; no epoch/span/plan payload found in live.c/response.c."
+  },
+  "deployed_service_state_20261217T0455Z": {
+    "unit": "loom-serve-gfx12 active, :8402 listening (pid 2816730 at probe time; W27-B restarts per round)",
+    "production_pins_match_task_facts": {
+      "llm": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb",
+      "control": "ebe653e0ea884177987fd98058b2b06d8adfd22580d4d88effd8f0091b01a633",
+      "prepare": "3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54",
+      "service": "a390abcfc00a5cd0a2969751194f79bf064f8174d1ed045e985006a2cfd8832b",
+      "storage": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+      "model_json": "00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607",
+      "dropins": ["7c5804bf71b47ffae61ea261207eb6ea41af7a128eaf6a99b898ee4077e0f302", "4aa498974491523557b84c12c82dd6ab6eacd6c771c2b08eb204ca8386d1514e"],
+      "live_deck": "7581042bd1cfc139c03dc9b773ee98dfe8985bfe3833eb2d7cfc94d46987d49e"
+    },
+    "evidence": "evidence/casper-readonly-1.txt (sha de01d50fd352f936)",
+    "binary": "/opt/loom/venv03/bin/loom-serve, hrx_loom-0.3.0.dist-info, dated Nov 21; strings show routes /logz,/logz/stream,/metrics,/healthz,/v1/observe and telemetry names span/epoch/session_end/admit/trim/counters (evidence/casper-binary-strings-2.txt sha 6940d04895e01015)",
+    "parallel_window": "W27-B w27b-20261217T044924Z RUNNING at probe time (ARM C, deck swap + rounds); any W27-C window must serialize behind it (evidence/casper-active-windows-1.txt sha 8cfdeb97cc31ee76)"
+  },
+  "w25c_patch_mechanics_verified": {
+    "fields": "control_state[1680..1699] = 5xi32: [0]=first cohort requested total, [1]=first packet capacity (granted), [2]=first padding (capacity - requested; negative signals requested > granted), [3]=next cohort requested total, [4]=next packet capacity",
+    "anchor": "6-line block at the 1676 gate-flag store in @encode_epoch; marker 'W25-C v1 epoch-ABI triple' guards double-apply",
+    "patcher_weakness": "PINS dict is keyed by the literal default path 'sources/control.loom'; invoking with any other SRC path silently skips the content pin (anchor+marker guards still apply). Window must invoke with the default path or re-verify sha separately.",
+    "reproduction": "patcher rerun reproduces patch/control.loom.patched byte-identically (56c8c7bad34fa527); negative controls A (corrupted golden) and B (corrupted C source) fail rc=1 as required"
+  },
+  "recommendation": [
+    "Window design A (no patch, no SDK change, executable now): mechanism window on production control ebe653e0 reading /logz model telemetry (X-Loom-Model header) + existing indirect per-span methods (W26-A logit-row split, W27-B fingerprints). Measures: epoch_tokens vs requested totals, epoch counts, order-dependence. Does NOT measure: per-span shorting distribution (direct), granted/padding triple.",
+    "Window design B (prerequisite SDK work): wire the already-defined LOOM_SERVICE_TEXT_SPAN record into the text-service epoch publish path (one call site; the 0.3.1 type carries per-span tokens). Needs an SDK build/release; then the same window reads per-span plans over /logz with no program swap.",
+    "Deploying the W25-C patch as-is buys a verifier-risked program swap whose payload cannot be read by any window-grade channel. Not recommended until design B lands or an operator-grade debug facility is accepted."
+  ]
+}

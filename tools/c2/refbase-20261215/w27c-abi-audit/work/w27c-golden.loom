@@ -1,0 +1,439 @@
+// The released text and sequence programs number their token/span pairs by
+// increasing token capacity, then increasing span capacity within that row.
+func.def @level(%count: i32) -> (i32) {
+  %c1 = scalar.constant 1 : i32
+  %width = scalar.constant 32 : i32
+  %last = scalar.subi %count, %c1 : i32
+  %leading = scalar.ctlzi %last : i32
+  %level = scalar.subi %width, %leading : i32
+  func.return %level : i32
+}
+
+func.def @row_begin(%level: i32) -> (i32) {
+  %c1 = scalar.constant 1 : i32
+  %next = scalar.addi %level, %c1 : i32
+  %product = scalar.muli %level, %next : i32
+  %begin = scalar.shrui %product, %c1 : i32
+  func.return %begin : i32
+}
+
+func.def @capacity(%level: i32, %limit: i32) -> (i32) {
+  %c1 = scalar.constant 1 : i32
+  %power = scalar.shli %c1, %level : i32
+  %capacity = scalar.minui %power, %limit : i32
+  func.return %capacity : i32
+}
+
+func.def public @catalog(%limit: i32) -> (buffer, i64) {
+  %last = func.call @level(%limit) : (i32) -> (i32)
+  %c1 = scalar.constant 1 : i32
+  %levels = scalar.addi %last, %c1 : i32
+  %count = func.call @row_begin(%levels) : (i32) -> (i32)
+  %extent = index.cast %count : i32 to index
+  %count64 = scalar.extui %count : i32 to i64
+  %stride = scalar.constant 16 : i64
+  %bytes64 = scalar.muli %count64, %stride : i64
+  %bytes = index.cast %bytes64 : i64 to offset
+  %pairs = buffer.alloca<private> align(8) %bytes : buffer
+  %origin = index.constant 0 : offset
+  %table = buffer.view %pairs[%origin] : buffer -> view<[%extent]x2xi64>
+  %begin = index.constant 0 : index
+  %step = index.constant 1 : index
+  %end = index.cast %levels : i32 to index
+  scf.for %k = [%begin to %end step %step] {
+    %level = index.cast %k : index to i32
+    %tokens = func.call @capacity(%level, %limit) : (i32, i32) -> (i32)
+    %tokens64 = scalar.extui %tokens : i32 to i64
+    %first = func.call @row_begin(%level) : (i32) -> (i32)
+    %base = index.cast %first : i32 to index
+    %columns = index.add %k, %step : index
+    scf.for %j = [%begin to %columns step %step] {
+      %column = index.cast %j : index to i32
+      %spans = func.call @capacity(%column, %tokens) : (i32, i32) -> (i32)
+      %spans64 = scalar.extui %spans : i32 to i64
+      %row = index.add %base, %j : index
+      %ordinal = index.assume %row [lt(%row, %extent)] : index
+      view.store %tokens64, %table[%ordinal, 0] : i64, view<[%extent]x2xi64>
+      view.store %spans64, %table[%ordinal, 1] : i64, view<[%extent]x2xi64>
+    }
+  }
+  func.return %pairs, %count64 : buffer, i64
+}
+
+func.def @packet(%limit: i32, %tokens: i32, %spans: i32) -> (i32, i32) {
+  %k = func.call @level(%tokens) : (i32) -> (i32)
+  %j = func.call @level(%spans) : (i32) -> (i32)
+  %first = func.call @row_begin(%k) : (i32) -> (i32)
+  %ordinal = scalar.addi %first, %j : i32
+  %records = func.call @capacity(%k, %limit) : (i32, i32) -> (i32)
+  func.return %ordinal, %records : i32, i32
+}
+
+func.def public @packets(%limit: i32, %tokens: i32, %spans: i32, %next_tokens: i32, %next_spans: i32) -> (i32, i32, i32, i32) {
+  %ordinal, %records = func.call @packet(%limit, %tokens, %spans) : (i32, i32, i32) -> (i32, i32)
+  %c0 = scalar.constant 0 : i32
+  %continues = scalar.cmpi ne, %next_tokens, %c0 : i32
+  %next_ordinal, %next_records = scf.if %continues -> (i32, i32) {
+    %slot, %size = func.call @packet(%limit, %next_tokens, %next_spans) : (i32, i32, i32) -> (i32, i32)
+    scf.yield %slot, %size : i32, i32
+  } else {
+    scf.yield %c0, %c0 : i32, i32
+  }
+  func.return %ordinal, %records, %next_ordinal, %next_records : i32, i32, i32, i32
+}
+// W25-C: golden cases for the v1 epoch-ABI catalog/packet program.
+//
+// This module is concatenated after sources/abi_v1.loom by tests/run_all.sh
+// (the two func.decl imports of the SDK's abi_v1_test.loom are omitted here
+// because the definitions are present in the concatenated module).
+//
+// Expected values are hand-derived from the abi_v1.loom definitions:
+//   level(count)   = bit_width(count-1)   (level(1) = 0)
+//   row_begin(L)   = L*(L+1)/2
+//   capacity(L,M)  = min(2^L, M)
+//   catalog(M)     = rows k=0..level(M), columns j=0..k, entry (capacity(k,M), capacity(j,capacity(k,M)))
+//   packet(M,t,s)  = (row_begin(level(t)) + level(s), capacity(level(t), M))
+//
+// The production deployment uses M = prefill_capacity = 4096.
+
+// Read one (tokens, spans) pair out of a catalog table buffer.
+func.def @pair(%table: buffer, %ordinal: i32) -> (i64, i64) {
+  %stride = scalar.constant 16 : i64
+  %slot = scalar.extui %ordinal : i32 to i64
+  %position = scalar.muli %slot, %stride : i64
+  %origin = index.cast %position : i64 to offset
+  %pair = buffer.view %table[%origin] : buffer -> view<2xi64>
+  %tokens = view.load %pair[0] : view<2xi64> -> i64
+  %spans = view.load %pair[1] : view<2xi64> -> i64
+  func.return %tokens, %spans : i64, i64
+}
+
+// ---------------------------------------------------------------- the 12-limit golden table
+// (12 limits x the emitted table count) — the seed the W25-B lane called for.
+
+check.case @limit_1_catalog {
+  %limit = check.literal value(1) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(1) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  %zero = check.literal value(0) : i32
+  %t, %s = func.call @pair(%table, %zero) : (buffer, i32) -> (i64, i64)
+  %one = check.literal value(1) : i64
+  check.expect.equal actual(%t) expected(%one) : i64
+  check.expect.equal actual(%s) expected(%one) : i64
+  check.return
+}
+
+check.case @limit_2_catalog {
+  %limit = check.literal value(2) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(3) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  check.return
+}
+
+check.case @limit_3_catalog {
+  %limit = check.literal value(3) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(6) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  check.return
+}
+
+check.case @limit_4_catalog {
+  %limit = check.literal value(4) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(6) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  %ord5 = check.literal value(5) : i32
+  %t, %s = func.call @pair(%table, %ord5) : (buffer, i32) -> (i64, i64)
+  %four = check.literal value(4) : i64
+  check.expect.equal actual(%t) expected(%four) : i64
+  check.expect.equal actual(%s) expected(%four) : i64
+  check.return
+}
+
+check.case @limit_5_catalog {
+  %limit = check.literal value(5) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(10) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  %ord6 = check.literal value(6) : i32
+  %t, %s = func.call @pair(%table, %ord6) : (buffer, i32) -> (i64, i64)
+  %five = check.literal value(5) : i64
+  %one = check.literal value(1) : i64
+  check.expect.equal actual(%t) expected(%five) : i64
+  check.expect.equal actual(%s) expected(%one) : i64
+  %ord9 = check.literal value(9) : i32
+  %t2, %s2 = func.call @pair(%table, %ord9) : (buffer, i32) -> (i64, i64)
+  check.expect.equal actual(%t2) expected(%five) : i64
+  check.expect.equal actual(%s2) expected(%five) : i64
+  check.return
+}
+
+check.case @limit_7_catalog {
+  %limit = check.literal value(7) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(10) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  check.return
+}
+
+check.case @limit_13_catalog {
+  %limit = check.literal value(13) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(15) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  check.return
+}
+
+check.case @limit_16_catalog {
+  %limit = check.literal value(16) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(15) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  check.return
+}
+
+check.case @limit_17_catalog {
+  %limit = check.literal value(17) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(21) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  %ord15 = check.literal value(15) : i32
+  %t, %s = func.call @pair(%table, %ord15) : (buffer, i32) -> (i64, i64)
+  %seventeen = check.literal value(17) : i64
+  %one = check.literal value(1) : i64
+  check.expect.equal actual(%t) expected(%seventeen) : i64
+  check.expect.equal actual(%s) expected(%one) : i64
+  %ord19 = check.literal value(19) : i32
+  %t2, %s2 = func.call @pair(%table, %ord19) : (buffer, i32) -> (i64, i64)
+  %sixteen = check.literal value(16) : i64
+  check.expect.equal actual(%t2) expected(%seventeen) : i64
+  check.expect.equal actual(%s2) expected(%sixteen) : i64
+  check.return
+}
+
+check.case @limit_100_catalog {
+  %limit = check.literal value(100) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(36) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  check.return
+}
+
+check.case @limit_1024_catalog {
+  %limit = check.literal value(1024) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(66) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  check.return
+}
+
+check.case @limit_4096_catalog {
+  %limit = check.literal value(4096) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %expected = check.literal value(91) : i64
+  check.expect.equal actual(%count) expected(%expected) : i64
+  %zero = check.literal value(0) : i32
+  %t, %s = func.call @pair(%table, %zero) : (buffer, i32) -> (i64, i64)
+  %one = check.literal value(1) : i64
+  check.expect.equal actual(%t) expected(%one) : i64
+  check.expect.equal actual(%s) expected(%one) : i64
+  %ord57 = check.literal value(57) : i32
+  %t2, %s2 = func.call @pair(%table, %ord57) : (buffer, i32) -> (i64, i64)
+  %ten24 = check.literal value(1024) : i64
+  %four = check.literal value(4) : i64
+  check.expect.equal actual(%t2) expected(%ten24) : i64
+  check.expect.equal actual(%s2) expected(%four) : i64
+  %ord80 = check.literal value(80) : i32
+  %t3, %s3 = func.call @pair(%table, %ord80) : (buffer, i32) -> (i64, i64)
+  %four096 = check.literal value(4096) : i64
+  check.expect.equal actual(%t3) expected(%four096) : i64
+  check.expect.equal actual(%s3) expected(%four) : i64
+  check.return
+}
+
+// ------------------------------------------------ production limit, exact powers (padding 0)
+
+check.case @prod_exact_powers {
+  %limit = check.literal value(4096) : i32
+  %c1 = check.literal value(1) : i32
+  %c4 = check.literal value(4) : i32
+  %c16 = check.literal value(16) : i32
+  %c1024 = check.literal value(1024) : i32
+  %c4096 = check.literal value(4096) : i32
+  %zero = check.literal value(0) : i32
+  // (1,1) -> stage 0, 1 record
+  %a, %ar, %b, %br = func.call @packets(%limit, %c1, %c1, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  check.expect.equal actual(%a) expected(%zero) : i32
+  check.expect.equal actual(%ar) expected(%c1) : i32
+  // (16,1) -> stage 10, 16 records (the A4 continuation shape)
+  %a2, %ar2, %b2, %br2 = func.call @packets(%limit, %c16, %c1, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %ten = check.literal value(10) : i32
+  check.expect.equal actual(%a2) expected(%ten) : i32
+  check.expect.equal actual(%ar2) expected(%c16) : i32
+  // (1024,4) -> stage 57, 1024 records
+  %a3, %ar3, %b3, %br3 = func.call @packets(%limit, %c1024, %c4, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %fifty7 = check.literal value(57) : i32
+  check.expect.equal actual(%a3) expected(%fifty7) : i32
+  check.expect.equal actual(%ar3) expected(%c1024) : i32
+  // (4096,4) -> stage 80, 4096 records (padding 0)
+  %a4, %ar4, %b4, %br4 = func.call @packets(%limit, %c4096, %c4, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %eighty = check.literal value(80) : i32
+  check.expect.equal actual(%a4) expected(%eighty) : i32
+  check.expect.equal actual(%ar4) expected(%c4096) : i32
+  check.return
+}
+
+// ------------------------------------------- production limit, non-power totals (implicit padding)
+
+check.case @prod_non_power_padding {
+  %limit = check.literal value(4096) : i32
+  %c1 = check.literal value(1) : i32
+  %c3 = check.literal value(3) : i32
+  %c5 = check.literal value(5) : i32
+  %c2 = check.literal value(2) : i32
+  %c4 = check.literal value(4) : i32
+  %c1025 = check.literal value(1025) : i32
+  %c3000 = check.literal value(3000) : i32
+  %c4092 = check.literal value(4092) : i32
+  %c4094 = check.literal value(4094) : i32
+  %c4095 = check.literal value(4095) : i32
+  %c4098 = check.literal value(4098) : i32
+  %zero = check.literal value(0) : i32
+  %four = check.literal value(4) : i32
+  %eight = check.literal value(8) : i32
+  %two048 = check.literal value(2048) : i32
+  %four096 = check.literal value(4096) : i32
+  // (3,1) -> stage 3, 4 records (padding 1)
+  %a, %ar, %b, %br = func.call @packets(%limit, %c3, %c1, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %three = check.literal value(3) : i32
+  check.expect.equal actual(%a) expected(%three) : i32
+  check.expect.equal actual(%ar) expected(%four) : i32
+  // (5,2) -> stage 7, 8 records (padding 3)
+  %a2, %ar2, %b2, %br2 = func.call @packets(%limit, %c5, %c2, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %seven = check.literal value(7) : i32
+  check.expect.equal actual(%a2) expected(%seven) : i32
+  check.expect.equal actual(%ar2) expected(%eight) : i32
+  // (1025,4) -> stage 68, 2048 records (padding 1023)
+  %a3, %ar3, %b3, %br3 = func.call @packets(%limit, %c1025, %c4, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %sixty8 = check.literal value(68) : i32
+  check.expect.equal actual(%a3) expected(%sixty8) : i32
+  check.expect.equal actual(%ar3) expected(%two048) : i32
+  // (3000,4) -> stage 80, 4096 records (padding 1096)
+  %a4, %ar4, %b4, %br4 = func.call @packets(%limit, %c3000, %c4, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %eighty = check.literal value(80) : i32
+  check.expect.equal actual(%a4) expected(%eighty) : i32
+  check.expect.equal actual(%ar4) expected(%four096) : i32
+  // (4092,4) / (4094,4) / (4095,4) -> stage 80, 4096 records (padding 4 / 2 / 1)
+  %a5, %ar5, %b5, %br5 = func.call @packets(%limit, %c4092, %c4, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  check.expect.equal actual(%a5) expected(%eighty) : i32
+  check.expect.equal actual(%ar5) expected(%four096) : i32
+  %a6, %ar6, %b6, %br6 = func.call @packets(%limit, %c4094, %c4, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  check.expect.equal actual(%a6) expected(%eighty) : i32
+  check.expect.equal actual(%ar6) expected(%four096) : i32
+  %a7, %ar7, %b7, %br7 = func.call @packets(%limit, %c4095, %c4, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  check.expect.equal actual(%a7) expected(%eighty) : i32
+  check.expect.equal actual(%ar7) expected(%four096) : i32
+  // (4098,2) -> stage 92, 4096 records (padding 2). level(4098) = bit_width(4097) = 13,
+  // the limit-capped row k=13: tokens = capacity(13,4096) = 4096, spans = 2.
+  %a8, %ar8, %b8, %br8 = func.call @packets(%limit, %c4098, %c2, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %ninety2 = check.literal value(92) : i32
+  check.expect.equal actual(%a8) expected(%ninety2) : i32
+  check.expect.equal actual(%ar8) expected(%four096) : i32
+  check.return
+}
+
+// --------------------------------------------- the campaign arms as @packets submissions (first + continuation)
+
+check.case @prod_4100_split {
+  %limit = check.literal value(4096) : i32
+  %c4 = check.literal value(4) : i32
+  %c4096 = check.literal value(4096) : i32
+  %one = check.literal value(1) : i32
+  // 4 x 1025 tokens, deployed packer: first epoch (4096,4), continuation (4,1)
+  %a, %ar, %b, %br = func.call @packets(%limit, %c4096, %c4, %c4, %one) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %eighty = check.literal value(80) : i32
+  %three = check.literal value(3) : i32
+  %four = check.literal value(4) : i32
+  check.expect.equal actual(%a) expected(%eighty) : i32
+  check.expect.equal actual(%ar) expected(%c4096) : i32
+  check.expect.equal actual(%b) expected(%three) : i32
+  check.expect.equal actual(%br) expected(%four) : i32
+  check.return
+}
+
+check.case @prod_4112_split {
+  %limit = check.literal value(4096) : i32
+  %c4 = check.literal value(4) : i32
+  %c16 = check.literal value(16) : i32
+  %c4096 = check.literal value(4096) : i32
+  // W24-B arm A4: 4112 tokens -> first epoch (4096,4), continuation (16,4)
+  %a, %ar, %b, %br = func.call @packets(%limit, %c4096, %c4, %c16, %c4) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %eighty = check.literal value(80) : i32
+  %twelve = check.literal value(12) : i32
+  check.expect.equal actual(%a) expected(%eighty) : i32
+  check.expect.equal actual(%ar) expected(%c4096) : i32
+  check.expect.equal actual(%b) expected(%twelve) : i32
+  check.expect.equal actual(%br) expected(%c16) : i32
+  check.return
+}
+
+check.case @prod_4098_split {
+  %limit = check.literal value(4096) : i32
+  %c2 = check.literal value(2) : i32
+  %c4 = check.literal value(4) : i32
+  %c4096 = check.literal value(4096) : i32
+  %one = check.literal value(1) : i32
+  // W24-B arm N2: 4098 tokens -> first epoch (4096,4), continuation (2,1)
+  %a, %ar, %b, %br = func.call @packets(%limit, %c4096, %c4, %c2, %one) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %eighty = check.literal value(80) : i32
+  check.expect.equal actual(%a) expected(%eighty) : i32
+  check.expect.equal actual(%ar) expected(%c4096) : i32
+  check.expect.equal actual(%b) expected(%one) : i32
+  check.expect.equal actual(%br) expected(%c2) : i32
+  check.return
+}
+
+check.case @prod_no_continuation {
+  %limit = check.literal value(4096) : i32
+  %c4 = check.literal value(4) : i32
+  %c4096 = check.literal value(4096) : i32
+  %zero = check.literal value(0) : i32
+  %a, %ar, %b, %br = func.call @packets(%limit, %c4096, %c4, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %eighty = check.literal value(80) : i32
+  check.expect.equal actual(%a) expected(%eighty) : i32
+  check.expect.equal actual(%ar) expected(%c4096) : i32
+  check.expect.equal actual(%b) expected(%zero) : i32
+  check.expect.equal actual(%br) expected(%zero) : i32
+  check.return
+}
+
+// ------------------------------------------------------------------ documented quirk (not a defect fix; ABI 1 is frozen)
+
+check.case @spans_exceed_tokens_remapped {
+  %limit = check.literal value(4096) : i32
+  %c7 = check.literal value(7) : i32
+  %c16 = check.literal value(16) : i32
+  %zero = check.literal value(0) : i32
+  %c1 = check.literal value(1) : i32
+  // (7,16): level(7)=3 but level(16)=4, so the ordinal lands in row k=4 (tokens=16),
+  // column 0 = (16,1), while the record count comes from the TOKEN level: capacity(3,4096)=8.
+  // Sixteen requested spans silently run a one-span stage with a 16-token stage table
+  // but only 8 reserved records. Unreachable from the packer (each span holds >= 1
+  // token, so spans <= tokens), but a reader of the surfaced triple must be able to
+  // see the mismatch. (Note: (7,8) does NOT overflow: level(8)=3, ordinal 9 = (8,8).)
+  %a, %ar, %b, %br = func.call @packets(%limit, %c7, %c16, %zero, %zero) : (i32, i32, i32, i32, i32) -> (i32, i32, i32, i32)
+  %ten = check.literal value(10) : i32
+  %c8 = check.literal value(8) : i32
+  check.expect.equal actual(%a) expected(%ten) : i32
+  check.expect.equal actual(%ar) expected(%c8) : i32
+  %table, %count = func.call @catalog(%limit) : (i32) -> (buffer, i64)
+  %t, %s = func.call @pair(%table, %a) : (buffer, i32) -> (i64, i64)
+  %t16 = check.literal value(16) : i64
+  %s1 = check.literal value(1) : i64
+  check.expect.equal actual(%t) expected(%t16) : i64
+  check.expect.equal actual(%s) expected(%s1) : i64
+  check.return
+}
