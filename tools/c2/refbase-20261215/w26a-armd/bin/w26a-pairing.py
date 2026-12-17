@@ -92,24 +92,43 @@ def main():
                 d = rd.get(rdkey)
                 if d is None:
                     sys.exit("FAIL-CLOSED: no rowdiff for %s" % rdkey)
-                for p in d["positions"]:
-                    if p["row_sha256_a"] != p["row_sha256_b"]:
-                        differing.append({
-                            "arm": arm, "session": int(s), "position": p["position"],
-                            "rowdiff": rdkey,
-                            "max_abs_dv_capped": p["capped"]["max_abs_dv"],
-                            "max_abs_dx_raw": p["raw"]["max_abs_dx"],
-                            "ulp_gt256": p["ulp"]["hist"].get(">256", 0),
-                            "n_comparable": p["raw"]["n_comparable"],
-                            "margin_capped_a": p["capped"]["margin_a"],
-                            "margin_capped_b": p["capped"]["margin_b"],
-                            "dv_exceeds_margin": p["capped"]["max_abs_dv"] > max(p["capped"]["margin_a"], p["capped"]["margin_b"]),
-                            "dv_exceeds_half_margin_sound_flip_bound": p["capped"]["max_abs_dv"] > 0.5 * max(p["capped"]["margin_a"], p["capped"]["margin_b"]),
-                            "argmax_changed": p["capped"]["argmax_changed"],
-                            "argmax_idx": p["capped"]["argmax_a"]["idx"],
-                            "rule4": d["rule4"],
-                            "factorisations": {str(r): v["factorisation"] for r, v in sorted(cell["reps"].items())},
-                        })
+                # The rowdiff JSON holds one entry per (replica pair, position):
+                # w22b-rowdiff.py bases on rep r1 and emits each of r2-r4 at every
+                # shared position. When two replicas each differ from the base at
+                # the same position (W26-A arm D2: r3 and r4 both single-vs-split
+                # against the r1/r2 pair, their rows byte-identical), the position
+                # appears once per pair and a naive append double-counts the cell.
+                # The summary is per-cell (pre-registered R2: "first/only
+                # differing position"), so emit exactly one entry per
+                # (arm, session, position) and fail closed if the differing
+                # pairs are not all the same row pair.
+                entries = [p for p in d["positions"]
+                           if p["position"] == int(pos)
+                           and p["row_sha256_a"] != p["row_sha256_b"]]
+                if not entries:
+                    sys.exit("FAIL-CLOSED: cell %s s%s@%s verdict=differ but rowdiff %s has no differing position %s"
+                             % (arm, s, pos, rdkey, pos))
+                pairs = {(p["row_sha256_a"], p["row_sha256_b"]) for p in entries}
+                if len(pairs) != 1:
+                    sys.exit("FAIL-CLOSED: cell %s s%s@%s has %d distinct differing row pairs in %s (per-cell summary cannot express this): %s"
+                             % (arm, s, pos, len(pairs), rdkey, sorted(pairs)))
+                p = entries[0]
+                differing.append({
+                    "arm": arm, "session": int(s), "position": p["position"],
+                    "rowdiff": rdkey,
+                    "max_abs_dv_capped": p["capped"]["max_abs_dv"],
+                    "max_abs_dx_raw": p["raw"]["max_abs_dx"],
+                    "ulp_gt256": p["ulp"]["hist"].get(">256", 0),
+                    "n_comparable": p["raw"]["n_comparable"],
+                    "margin_capped_a": p["capped"]["margin_a"],
+                    "margin_capped_b": p["capped"]["margin_b"],
+                    "dv_exceeds_margin": p["capped"]["max_abs_dv"] > max(p["capped"]["margin_a"], p["capped"]["margin_b"]),
+                    "dv_exceeds_half_margin_sound_flip_bound": p["capped"]["max_abs_dv"] > 0.5 * max(p["capped"]["margin_a"], p["capped"]["margin_b"]),
+                    "argmax_changed": p["capped"]["argmax_changed"],
+                    "argmax_idx": p["capped"]["argmax_a"]["idx"],
+                    "rule4": d["rule4"],
+                    "factorisations": {str(r): v["factorisation"] for r, v in sorted(cell["reps"].items())},
+                })
     # R4 cross-arm from xarm JSONs
     xarm = []
     for fn in sorted(rd):
