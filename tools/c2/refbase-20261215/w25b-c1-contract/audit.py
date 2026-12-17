@@ -112,18 +112,29 @@ def params(sig):
 
 
 # ----------------------------------------------------- symbolic index-value evaluation
-RE_CONST = re.compile(r"^%(?P<n>[\w.]+)\s*=\s*index\.constant\s+(?P<v>\d+)\s*:\s*index")
-RE_CMP = re.compile(r"^%(?P<n>[\w.]+)\s*=\s*index\.cmp\s+(?P<op>\w+)\s*,\s*%(?P<a>[\w.]+)"
-                    r"(?:\s*,\s*%(?P<b>[\w.]+))?\s*:\s*index")
-RE_BINSIZE = re.compile(r"^%(?P<n>[\w.]+)\s*=\s*(index\.min|index\.max|index\.add|index\.sub|"
-                        r"index\.mul|index\.div)\s+(?P<rest>[^:]*)")
+RE_CONST = re.compile(r"^%(?P<n>[\w.]+)\s*=\s*index\.constant\s+(?P<v>-?\d+)\s*:\s*index")
+RE_CMP = re.compile(r"^%(?P<n>[\w.]+)\s*=\s*index\.cmp\s+(?P<op>\w+)\s*,\s*(?P<a>[%\w.]+)"
+                    r"(?:\s*,\s*(?P<b>[%\w.]+))?\s*:\s*index")
+RE_BIN = re.compile(r"^%(?P<n>[\w.]+)\s*=\s*index\.(?P<op>min|max|add|sub|mul|div|rem|shl|shr)"
+                    r"\s+(?P<a>[%\w.]+)\s*,\s*(?P<b>[%\w.]+)\s*(?::\s*\w+)?$")
 OPS = {"eq": lambda x, y: x == y, "ne": lambda x, y: x != y,
        "uge": lambda x, y: x >= y, "ugt": lambda x, y: x > y,
        "ule": lambda x, y: x <= y, "ult": lambda x, y: x < y}
+ARITH = {"min": min, "max": max, "add": lambda a, b: a + b, "sub": lambda a, b: a - b,
+         "mul": lambda a, b: a * b, "div": lambda a, b: a // b if b else None,
+         "rem": lambda a, b: a % b if b else None,
+         "shl": lambda a, b: a << b, "shr": lambda a, b: a >> b}
 
 
 def conditions(body_lines):
-    """SSA name -> ('const', v) | ('cmp', op, a, b) | ('bin', op, a, b) for the body."""
+    """SSA name -> ('const', v) | ('cmp', op, a, b) | ('bin', op, a, b) for the body.
+
+    The bin entry keeps the OPcode ('bin', 'mul', a, b), never the operand text:
+    the 2026-12-17 W26-B fix (investigation e564c2b3, w26b-rowscale-overrun/
+    work/values_fix.py) - the old code stored m.group('rest') (the operand text)
+    where value() read the operator, so every index value derived from
+    index.add/sub/mul/div (and index.rem, absent from the old regex) resolved to
+    None and its facts were silently skipped by check_contract.check_shapes."""
     out = {}
     for line in body_lines:
         s = line.strip()
@@ -133,53 +144,40 @@ def conditions(body_lines):
             continue
         m = RE_CMP.match(s)
         if m and m.group("op") in OPS:
-            out.setdefault(m.group("n"), ("cmp", m.group("op"), m.group("a"), m.group("b")))
+            out.setdefault(m.group("n"),
+                           ("cmp", m.group("op"), m.group("a").lstrip("%"), m.group("b").lstrip("%")))
             continue
-        m = RE_BINSIZE.match(s)
-        if m:
-            parts = [p.strip().lstrip("%") for p in m.group("rest").split(",") if p.strip()]
-            if len(parts) == 2:
-                out.setdefault(m.group("n"), ("bin", m.group("rest"), parts[0], parts[1]))
+        m = RE_BIN.match(s)
+        if m and m.group("op") in ARITH:
+            out.setdefault(m.group("n"),
+                           ("bin", m.group("op"), m.group("a").lstrip("%"), m.group("b").lstrip("%")))
     return out
 
 
 def value(name, consts, t, spans, depth=0):
-    """Symbolic value of an SSA name, given the epoch shape (t = tokens, spans)."""
-    if name == "t":
+    """Symbolic value of an SSA name, given the epoch shape (t = tokens, spans).
+
+    Follows index.constant / index.cmp / index arithmetic chains to a concrete
+    int, or None when any link is not statically resolvable. (W26-B fix,
+    investigation e564c2b3: dispatches on the stored opcode via ARITH/OPS.)"""
+    if name in ("t", "tokens_arg") and "t" not in consts:
         return t
-    if name in ("spans", "epoch_spans"):
+    if name in ("spans", "epoch_spans", "spans_arg") and name not in consts:
         return spans
-    if depth > 6:
+    if depth > 16:
         return None
     d = consts.get(name)
     if d is None:
         return None
     if d[0] == "const":
         return d[1]
-    if d[0] == "cmp":
-        _, op, a, b = d
-        va, vb = value(a, consts, t, spans, depth + 1), value(b, consts, t, spans, depth + 1)
-        if va is None or vb is None:
-            return None
-        return int(OPS[op](va, vb))
-    _, expr, a, b = d
-    va, vb = value(a, consts, t, spans, depth + 1), value(b, consts, t, spans, depth + 1)
-    if va is None or vb is None:
+    a = value(d[2], consts, t, spans, depth + 1)
+    b = value(d[3], consts, t, spans, depth + 1)
+    if a is None or b is None:
         return None
-    head = expr.split()[0] if expr else ""
-    if "min" in head:
-        return min(va, vb)
-    if "max" in head:
-        return max(va, vb)
-    if head.endswith("add"):
-        return va + vb
-    if head.endswith("sub"):
-        return va - vb
-    if head.endswith("mul"):
-        return va * vb
-    if head.endswith("div"):
-        return va // vb if vb else None
-    return None
+    if d[0] == "cmp":
+        return int(OPS[d[1]](a, b))
+    return ARITH[d[1]](a, b)
 
 
 def parse_program(path):
