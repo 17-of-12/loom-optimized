@@ -26,6 +26,32 @@ import sys
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import audit  # noqa: E402
 
+# Adjudicated per-command legal host shape sets (REPORT.md addendum 2026-12-17b, closes the
+# unadjudicated draft-ABI question of the all-commands audit): a shape outside a command's
+# legal set is NOT a request the host can make for that command, so checking the command's
+# facts at that shape would report a violation the deployed program can never observe.
+# Such (command, shape) pairs are skipped and flagged in the record.
+LEGAL_SHAPES = {
+    "llm_dflash_propose": (
+        lambda t, spans: t >= 8 and t % 8 == 0,
+        "DFlash drafter block is the trained fixed 8-token unit [anchor, mask x 7] "
+        "(non-causal attention over the whole block, dflash.block_size = 8); the host "
+        "launches propose with t = 8 x (draft spans in the epoch) >= 8, a multiple of 8 "
+        "(prepare.loom propose stage: %block_tokens = 8 constant, %cap_tokens = %cap x 8; "
+        "docs/dspark-draft8-verdict.md section 1.2). t < 8 or t % 8 != 0 is not a legal "
+        "host request for this command, so the kernel facts range(8,8192)+multiple_of(8) "
+        "on g_dsp_attn_split_swa/full %tokens are correct as deployed.",
+    ),
+}
+
+
+def legal_for(name, t, spans):
+    """(ok, reason) for whether (t, spans) is a legal host shape for this command."""
+    pred, reason = LEGAL_SHAPES.get(name, (None, None))
+    if pred is None:
+        return True, None
+    return pred(t, spans), reason
+
 RE_TMPL_DECL = re.compile(r"^template\.decl\s+@(?P<name>[\w.]+)\s*\((?P<sig>[^)]*)\)")
 RE_TMPL_DEF = re.compile(
     r"^template\.def<@(?P<tmpl>[\w.]+)>\s+target\((?P<target>[^)]*)\)\s+@(?P<name>[\w.]+)"
@@ -120,6 +146,12 @@ def check_shapes(json_path, program, shapes, target, full=False):
     for t, spans in shapes:
         if not multi:
             name, consts, calls = prepped[0]
+            ok, reason = legal_for(name, t, spans)
+            if not ok:
+                out.append({"t": t, "spans": spans, "launches": 0, "checked": 0,
+                            "violations": [], "command": name, "shape_skipped": reason,
+                            "all": []})
+                continue
             events = events_for(calls, consts, t, spans, tmpls, target)
             rows = rows_for(events, d, consts, t, spans)
             bad = [r for r in rows if not r["ok"]]
@@ -128,6 +160,11 @@ def check_shapes(json_path, program, shapes, target, full=False):
             continue
         per, bad_all, all_all = {}, [], []
         for name, consts, calls in prepped:
+            ok, reason = legal_for(name, t, spans)
+            if not ok:
+                per[name] = {"launches": 0, "checked": 0, "violations": [],
+                             "shape_skipped": reason}
+                continue
             events = events_for(calls, consts, t, spans, tmpls, target)
             rows = rows_for(events, d, consts, t, spans)
             tagged = [dict(r, command=name) for r in rows]
@@ -202,9 +239,14 @@ def main(argv):
         head = (f"shape tokens={r['t']} spans={r['spans']}: {r['launches']} launches, "
                 f"{r['checked']} fact-checkable, {len(r['violations'])} violated{extra}")
         print(head)
+        if "shape_skipped" in r:
+            print(f"   shape skipped: not a legal host shape for @{r['command']}")
         for name, p in (r.get("commands") or {}).items():
-            print(f"   @{name}: {p['launches']} launches, {p['checked']} checked, "
-                  f"{len(p['violations'])} violated")
+            if "shape_skipped" in p:
+                print(f"   @{name}: shape skipped (not a legal host shape for this command)")
+            else:
+                print(f"   @{name}: {p['launches']} launches, {p['checked']} checked, "
+                      f"{len(p['violations'])} violated")
         seen = set()
         for v in r["violations"]:
             key = ((v.get("command"), v["line"]) if "commands" in r else ()) + (v["callee"], v["param"])

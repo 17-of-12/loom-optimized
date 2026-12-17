@@ -477,3 +477,67 @@ Program-wide run also surfaced (not previously visible under the advance-only ar
   command is outside the standard advance ABI stage set, so whether target_tokens < 8 is a
   legal host request for this command is an open question — filed separately, low priority).
 * `@llm_prep_q8_0_q4_0` and `@llm_dflash_warm` have zero violations at every shape.
+
+## Addendum 2026-12-17b (ADJUDICATION): the t<8 propose findings are not legal host
+## requests — per-command legal-shape gating added to the auditor; fixed records
+## regenerated
+
+The 2026-12-17a addendum's open question (whether target_tokens < 8 is a legal host
+request for `@llm_dflash_propose`) is adjudicated NO. The all-commands audit's six
+`t < 8` findings (3 launch sites x shapes t=4,2,1) are not defects: the DFlash drafter
+block is the trained, fixed 8-token unit `[anchor, <mask> x 7]` (non-causal attention
+over the whole block, `dflash.block_size = 8`), and the host reserves the propose stage
+for full blocks regardless of `draft_depth`:
+
+* `prepare.loom` propose stage (lines ~199-213, evidence/programs/prepare.loom):
+  per level `cap = 2^level`, `%block_tokens = 8` (constant — capped at the trained
+  block size, so the drafter is expected to produce exactly that many tokens),
+  `%cap_tokens = %cap x 8`, `%tokens = %cap_tokens`, `%spans = %cap`. The host can
+  therefore only launch propose with `t = 8 x (draft spans in the epoch)`, i.e.
+  `t >= 8` and a multiple of 8. The `g_dsp_attn_split_swa/full` facts
+  `[range(8,8192), multiple_of(8)]` with grid `qgroups = tokens/4` match exactly
+  that legal set; a t<8 launch would degenerate the grid to fewer than one
+  4-token qgroup (a no-op that never writes pm/pl/po) — unreachable from a
+  well-formed host request.
+* Corroborating: `docs/dspark-draft8-verdict.md` section 1.2 (measured on
+  strix-play, hrx-loom 0.3.0) — block is `[anchor + 7 mask slots]`, `causal=false`,
+  legal `draft_depth` is 0 or 1..7 (depth 8 rejected at prepare.loom:95 `depth_ok`
+  guard because `llm.loom:66595` declares `@llm.width` range 2..8).
+* The command body's `%single = %t == 1` / t4-t16 GEMV branches are the generic
+  small-t machinery shared by the standard ABI stage set; for the drafter they are
+  dead under the ABI above (the drafter never proposes a partial block).
+
+Fix in `check_contract.py` (this directory):
+
+* `LEGAL_SHAPES` table + `legal_for(name, t, spans)`: per-command legal host shape
+  predicates. `llm_dflash_propose` -> `t >= 8 and t % 8 == 0`, with the adjudication
+  recorded in the skip reason. Commands without an entry are unrestricted, so
+  single-command behavior is unchanged (verified byte-identical: regenerating the
+  advance-only audit and running the same 8 shapes reproduces
+  `records/check-contract-rdna3-20261217.json` exactly).
+* Skipped `(command, shape)` pairs are flagged in the record as
+  `"shape_skipped": <adjudication>` (zero launches/checked/violations) and printed
+  as `shape skipped` — not dropped silently, so the adjudication stays auditable.
+
+Regenerated all-commands records (same program sha 534f6e7353c0, same 8 shapes,
+superseding the 2026-12-17a pair which is kept in place for provenance):
+
+* `records/check-contract-all-commands-rdna3-20261217b.json`
+* `records/check-contract-all-commands-rdna4-20261217b.json`
+
+  Result: `@llm_dflash_propose` 0 violations at every shape (skipped with reason at
+  t=4,2,1; checked clean at t=8,16,1024,2048,4096). The only remaining violations
+  are the 96 `@g_row_scale_f16_tiles %k_arg=1152` (multiple_of 256) row_scale sites
+  under the `%gemm` branch of `@llm_advance`/`@llm_verify` at t>=64 — the separate,
+  already-tracked W26-D candidate fix, unchanged by this addendum (288 per target
+  across the three t>=64 shapes).
+
+Self-test: `test_legal_shapes.py` (run: `python3 test_legal_shapes.py`) — asserts the
+predicates, the skip/flag behavior at t=4,2,1 and the clean check at legal shapes,
+and that the 1152 rowscale finding and no `g_dsp_attn_split_*` finding survive on
+both rdna3 and rdna4. All green at the time of writing.
+
+Scope note: no program (kernel/command/facts) changes — the deployed
+`casper-deployed.w8a-combined.loom` (sha 534f6e7353c0) is correct as deployed. The
+w26b-rowscale-overrun lane (W26-D, the 1152 rowscale constant) is unaffected and
+remains the next step on that lane.
