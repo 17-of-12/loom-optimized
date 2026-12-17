@@ -58,6 +58,43 @@ Note: the same "72/72 prepared records" sentence was copied into the W29-A corre
 `../w27a-packing-order/REPORT.md`; there too the live-deck number is correct (admit agrees at 0)
 but its source is the `admit` records, not the `prepared` placeholders.
 
+## Correction, 2026-12-17 (W29-C D2 code fix, post W30-A) — the correlator now parses `admit`; map regenerated
+
+Original text untouched again; this block supersedes the map-hash citation in §2 (updated
+in place, noted below) and completes the D2 fix the block above named. The correlator
+`bin/w28b-correlate.py` now parses the `admit` event alongside `prepared` (W29-C D2, filed as
+investigation `f6428f67-19b9-46dc-94d6-a00382d08b6b`):
+
+1. **Correlator change (additive, schema-compatible).** Each round entry of the map JSON gains
+   `n_admit` and `admit_records` (per record: `request`, `session`, `row`, `queue_rank`,
+   `overtake_budget`, `overtakes`, `prepare_ns`, `queue_ns`, `time_ns`, sorted by `time_ns`);
+   each arm gains `overtake_budget_values_admit`, `admit_overtakes_observed` and
+   `n_admit_records`. The `.md` gains one admit-budget line per arm and a `budgets(admit)`
+   column per round. All pre-existing fields and numbers are untouched.
+2. **Map regenerated from the committed captures** (`records/w5/scan{A,C,B1,B2}/logz/*.stream`,
+   re-run of the correlator; the pre-fix rerun was byte-identical per W29-C R7, so the only
+   deltas are the new fields/columns). Post-fix hashes: sha256_16 `558ce2b3f02a1916`
+   (`w28b-admit-map.json`) / `a291997d31668693` (`.md`); pre-fix pair `b0ed3ef33b0943f0`
+   (`.json`) / `0901726d8e54e71092cd` (`.md`). §2's hash citation was updated in place to the
+   post-fix pair (the one factual pointer this block edits in the original text).
+3. **What the regenerated map shows (measured, 72/72 admits):** `prepared` budgets `['0']` in
+   all four arms (72/72 records); `admit` budgets `['0']` in arms A and C (n=40 live-deck
+   admits) and `['4']` in arms B1 and B2 (n=32 key-absent-variant admits); `admit.overtakes`
+   `['0']` in all four arms (72/72); `admit.session` 1–4 per round vs `prepared.session` 0
+   everywhere; `admit.queue_ns` populated in 72/72 vs `prepared.queue_ns` 0 in 72/72;
+   `admit.queue_rank` 0 in 72/72 (still indistinguishable, row 393).
+4. **§2's "indistinguishable from outside" bullet** is thereby superseded for the three fields
+   the captures settle (`session`, `overtake_budget`, `queue_ns`) — the map now carries the
+   `admit` values directly next to the `prepared` placeholders; only `queue_rank` remains
+   indistinguishable (0 on both sides in 72/72).
+5. **§3's "`overtake_budget: 0` 8/8" bullet** read the placeholder: in the regenerated map all
+   8 variant rounds show admit budget `4` with `overtakes` 0 — exactly the answer the W30-A
+   block gave from the raw captures, now machine-visible in the artifact. No published
+   behavioural number moves (FIFO `acc_i→row_i` 18/18, span-evidence 18/18, fps unchanged).
+6. The pre-capture flat map of window T055300Z (`records/w28b-admit-map.{json,md}`) is left
+   as committed: its rounds are `MISSING_CAPTURE` (captures lost to the A3 path collision, §6
+   incident 3), so the `admit` parse adds nothing there.
+
 ## 1. The two deck facts, reconciled (task Q2)
 
 | deck | file | `admission_overtakes` | evidence |
@@ -76,8 +113,10 @@ rounds × 4 sessions, SSE `/logz/stream` captures, `records/w5/scan*/logz/*.stre
 
 ## 2. ADMIT mapping on this build (task Q1)
 
-From `records/w5/w28b-admit-map.md` (correlator `bin/w28b-correlate.py`, map sha256_16
-`b0ed3ef33b0943f0`):
+From `records/w5/w28b-admit-map.md` (correlator `bin/w28b-correlate.py`; post-W29-C-D2-fix map
+sha256_16 `558ce2b3f02a1916` (`.json`) / `a291997d31668693` (`.md`) — pre-fix pair
+`b0ed3ef33b0943f0` (`.json`) / `0901726d8e54e71092cd` (`.md`); see the 2026-12-17 correction
+block):
 
 - `prepared.request` = accept order; **row assignment is strict FIFO**: `acc_i → row_i` in
   **18/18 rounds**, both decks, concurrent and stagger. No rotation ever observed.
