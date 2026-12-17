@@ -150,8 +150,9 @@ field untouched:
 - Fingerprint: session-sorted tuple of `sha256(content + NUL + reasoning)`
   (`w22a_fp_table.py`, pin `e82ad37c…`).
 - **Pass:** 1 fingerprint family per arm under concurrency. Pre-patch controls must fan out on the
-  same arms (measured: 3-4 families on 4×1025 across W22-A/W25-A/W27-B — per-window re-derivation
-  required, repertoires are not stable across windows).
+  same arms (measured on the overrun geometries: 4 families on 4×1025 in W22-A, 3 in W27-B's window,
+  3 on 4×1028 in W25-A — per-window re-derivation required, repertoires are not stable across
+  windows).
 - Secondary checks per arm: epoch count identical to the pre-patch control (invariance above);
   no session receives a distinct grant (with §1 wired, read the row table + per-span grants from
   ADMIT/span records instead of inferring); truncated-family shas expected to change (the plan

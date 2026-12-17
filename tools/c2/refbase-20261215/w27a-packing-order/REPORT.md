@@ -12,12 +12,12 @@ Original text is untouched; this block supersedes the claims named below. Eviden
 `d5af06ae410e0a91c8e32ca9a81eedee420268dc143bbf4e61ce6aa2a4a580b1`) and W28-C
 (`../w28c-fair-share/REPORT.md`; record `../w28c-fair-share/records/w28c-fairsim-20261217T063248Z.json`
 sha256 `139d4a597355ddffc0ea7b281fcf641a09249ef6fa1eb43c4fbe1af6a3ce15d5`). Also
-`lean-kernel:docs/50-OPEN-ITEMS.md` row 377 (same refutation, filed while W28-B was being written up).
+`lean-kernel:docs/50-OPEN-ITEMS.md` row 377 records the same refutation.
 
 1. **REFUTED — "the deployed p4096 control deck does not set `admission_overtakes` ⇒ default
-   `rows` (=4) ⇒ head-skip rotation queue[1],[2],[3],[0]"** (§0 item 3; §1.1 "budget default" row;
-   §1.4 prediction 3; §3.2 "(new) deck `admission_overtakes: 0`" row; §3.4 knob row; the §5 table's
-   fix ranking). Measured on the deployed binary:
+   `rows` (=4) ⇒ head-skip rotation queue[1],[2],[3],[0]"** (§0 items 3 and 5; §1.1 "budget default" row;
+   §1.4 prediction 3; §3.2 "(new) deck `admission_overtakes: 0`" row; §3.4 knob row; §3.5(1)
+   deck-only fix). Measured on the deployed binary:
    - The live production deck (sha256
      `7581042bd1cfc139c03dc9b773ee98dfe8985bfe3833eb2d7cfc94d46987d49e`, byte-copy
      `../w18b-det-ablation-stage/decks/deckA-draft0-7581042b.json`) **sets** `"admission_overtakes": 0`

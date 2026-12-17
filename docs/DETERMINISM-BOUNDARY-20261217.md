@@ -91,7 +91,7 @@ admission/accept order selects which span is truncated; the rotation is the arri
 | W25-A A4 | rows4 4×1028, 6 rounds | 3, pairwise 3/15 = 20 % | `w25a-alignment/records/` (window 1 table) |
 | W26-A D/D2 | 4×1025 / 4×1028, 4 fresh reps each | 4 of 12 cells differ; deviants = the sessions whose factorisation changed | `w26a-armd/records/w26a-pairing.json` |
 | W27-B arm A | rows4 4×1025 concurrent, 6 rounds | 3 | `w27b-ordered-submit/records/` |
-| W28-B arms A/B1 | live + key-absent deck, concurrent | rotate across all four sessions (e.g. [3,2,1] fps in 3 of 6 rounds) | `w28b-admit-logz/records/w5/` |
+| W28-B arms A/B1 | live + key-absent deck, concurrent | 3 distinct fps over 6 rounds, repertoire [3,2,1] (arm A); truncated sessions rotate (arm A: s1,s0,s3,s0,s0,s3; arm B1: s3,s3,s3,s0) | `w28b-admit-logz/records/w5/` |
 
 The repertoires are **not stable across windows** (W22-A saw 4, W27-B saw 3 in the same cell) — any
 claim of the form "exactly k fingerprints" needs per-window re-derivation (W27-B pre-existing
