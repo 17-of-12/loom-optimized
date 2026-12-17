@@ -113,13 +113,28 @@ W30-A house form (original value kept, correction dated and attributed), plus a 
 
 ## 7. The ledger annotation (`lean-kernel:docs/34-DEPLOYMENT-LEDGER.md`)
 
-Finding #1 of the W30-C discrepancy set (§1 item 6 above) is annotated **at the row**, per
-`gate/README.md`: a published value is never silently rewritten; the original stays in place with
-`corrected … by … (was: …)`, and the explanation goes to the document's own corrections table. The
-ledger row now reads `corrected 2026-12-17 by W31-B (was: 0901726d8e54…)`, the provenance column
-names the checking tool, and §4 of DETERMINISM-BOUNDARY carries the full text. The annotation and
-the gate wiring are committed in lean-kernel; this directory holds the tool that produced the
-finding.
+W30-C's discrepancies 1–2 against that file were two values printed as current but standing for a
+superseded state, and both are now annotated in place (per `gate/README.md` a published value is
+never silently rewritten — the annotation is dated and attributed, the original text stays):
+
+* the `Correction 2026-12-13 … Verified 2026-12-13: ExecMainPID=2024147` paragraph now carries
+  **"Checked again 2026-12-17 by lane W31-B (`ssh austinsr@192.168.4.15 systemctl show
+  loom-serve-gfx12`): `ExecMainPID=2845150`, `ActiveEnterTimestamp=2026-12-17 01:04:35 EST` —
+  `ExecMainPID` is not a ledger value, it changes on every restart"**;
+* the 2026-12-02 snapshot table's row *"`10-variant.conf` (the only drop-in), sha
+  `1f25787d9b2265…`"* gains a pointer: the service now has **two** drop-ins — `10-variant.conf`
+  `7c5804bf71b4…` and `20-stop-timeout.conf` `4aa498974491…` (both re-read from casper the same
+  day, and the numbers W30-C's closeout §1.2 records) — and the anchor's `sha=` field is the
+  *model's* hash, not the drop-in's;
+* the row-18 note quoted `PREREGISTRATION.md sha 23756d5ab82b…`, a bare filename whose file
+  actually lives at `loom-optimized:tools/c2/apu-d7-width-20261208/PREREGISTRATION.md`
+  (`1464338803b7…`, SHA256SUMS 1897) while the checker resolved the bare name to a **different**
+  window's `tmp/l5-20261210/PREREGISTRATION.md` — the same `.md`/`.json`-style pairing confusion as
+  D3. The row now names the full path and reads "was `23756d5ab82b…`, corrected 2026-12-17 by lane
+  W31-B".
+
+The annotation and the gate wiring are committed in lean-kernel (`docs/34-DEPLOYMENT-LEDGER.md`,
+`scripts/cpu-only-check.sh`); this directory holds the tool that produced the findings.
 
 ## 8. Gate wiring
 
