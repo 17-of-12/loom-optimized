@@ -80,9 +80,7 @@ quoted as the R9700 ceiling.
 the short-prompt `c4_steady` script — and the size of the win is bounded by the 8-of-48 coverage above.** The strongest
 evidence is the one window pair where both programs were profiled on the same card and the same shape.
 
-| 4×33,390/256 decode step | ours — program `113c95b7` (capture `casper-profwin-20261214`, analysed in
-  `w2c-our-attr/evidence/analysis.json` → `clean_step`, `source` field names that bundle) | reference `540ca170`
-  (`h1-capture-attr/evidence/analysis.json` → `rep_decode_step`, bundle `ref-step.irpf` sha `c8704c5e…`) | Δ |
+| 4×33,390/256 decode step | ours — program `113c95b7` (capture `casper-profwin-20261214`, `w2c-our-attr/evidence/analysis.json` → `clean_step`) | reference `540ca170` (`h1-capture-attr/evidence/analysis.json` → `rep_decode_step`, bundle `ref-step.irpf` sha `c8704c5e…`) | Δ |
 |---|---:|---:|---:|
 | device busy, ms | **21.432** | **22.558** | −1.126 (−5.0 %) |
 | dispatches / step | 1,982 | 882 | +1,100 |
