@@ -60,12 +60,21 @@ fanout. Each link is cited; nothing here is new measurement.
    `deploy-inkling-4x192k-agent.json` sha256
    `7581042bd1cfc139c03dc9b773ee98dfe8985bfe3833eb2d7cfc94d46987d49e` sets
    `"admission_overtakes": 0` (line 21; byte-copy
-   `w18b-det-ablation-stage/decks/deckA-draft0-7581042b.json`), and server ground truth is
-   `overtake_budget: 0` in 72/72 prepared records. A key-absent variant of the same deck (sha256
-   `a54b7afb3ac1639b04bbc6c66747ae5c4cdf20a2b2677951156e1e1401b5c825`) behaves identically across
-   8 rounds — under this workload class (admission latency 0.16–0.91 ms) the key's presence is
-   behaviorally irrelevant; **arrival order is what pins determinism**. Head-skip rotation was
-   never observed. — W28-B REPORT §1, §3-§4. This **refutes** W27-A's §1.1/§3.2/§3.4 deck premise
+   `w18b-det-ablation-stage/decks/deckA-draft0-7581042b.json`). The effective budgets, read from
+   the `admit` records in the committed captures (`w28b-admit-logz/records/w5/scan{A,C,B1,B2}/logz/*.stream`,
+   recounted 2026-12-17): **0** in 40/40 live-deck records (arms A/C) and **4** — the default
+   `rows` — in 32/32 key-absent-variant records (arms B1/B2; variant deck sha256
+   `a54b7afb3ac1639b04bbc6c66747ae5c4cdf20a2b2677951156e1e1401b5c825`). So budget 4 **was in
+   force** on the variant arms and head-skip still never fired: the queue never held two entries
+   (admission latency 0.16–0.91 ms, `prepare_ns` in the captures). Behaviour is identical on both
+   decks — FIFO 18/18, last-accepted truncated 18/18 — so the key's presence is behaviorally
+   irrelevant under this workload class; **arrival order is what pins determinism**. Note the
+   `prepared` records' same-named fields (`session`, `overtake_budget`, `queue_ns`) are
+   placeholders: they read 0 on every arm **including the budget-4 ones**, while the `admit`
+   records of the same requests carry `session` 1–4 and the real budget (W28-B §2 flagged the
+   prepared fields as "unwired placeholders … or indistinguishable from outside"; the captures
+   settle it). — W28-B REPORT §1-§4, as corrected by its own committed captures. This
+   **refutes** W27-A's §1.1/§3.2/§3.4 deck premise
    (its "p4096 control deck" was a different deck, `context_capacity` 16384, not a live-deck copy);
    correction block filed in `w27a-packing-order/REPORT.md`.
 
@@ -122,8 +131,10 @@ evidence, **not** proved against the binary's source — the deployed binary's p
 2. **`prefill_capacity` 4096→8192** — moves the boundary (4×1025 becomes k=1), but re-baselines
    numerics and memory and changes `chunk_size`; **not adopted for production** (W28-A verdict C).
    Registration accepts it (`tested`, W27-B C1) — receipt exists, adoption does not.
-3. **`admission_overtakes: 0`** — already in the production deck (line 21 of `7581042b…`); per
-   W28-B §3 it is behaviorally irrelevant under this workload class. Keep it; do not credit it.
+3. **`admission_overtakes: 0`** — already in the production deck (line 21 of `7581042b…`); the
+   key-absent variant ran with budget **4** in force (`admit` records, 32/32) and behaved
+   identically, so the key's presence is behaviorally irrelevant under this workload class —
+   measured, not a two-reading null result. Keep it; do not credit it.
 4. **Host fair-share packing patch (W28-C variant A)** — the real packer-level fix: k=1 in 37/37
    simulated cells (deployed: k>1 in 20), epoch count unchanged in 37/37 cells and all 600 sweep
    tables, first-epoch v1 packet unchanged. Verified against the pinned **reference** source only —
@@ -143,13 +154,15 @@ program. Different hosts, different mechanisms; neither is evidence for the othe
 
 ## 7. What could not be determined (open, with scope)
 
-- The literal `queue_rank` / `session` / `overtakes` / `overtake_budget` fields of ADMIT `prepared`
-  records read 0 in every record of every arm — unwired placeholder or genuinely zero;
-  indistinguishable from outside (`unsupported`, W28-B §2). Telemetry wiring is maintainer item 1
-  in the SPEC.
-- Whether "key absent ⇒ effective budget 0" or "budget 4 but head-skip never fires at depth 1":
-  admission latency is sub-ms, so queue depth > 1 may never have occurred even in "concurrent"
-  rounds (null-result scope caveat, W28-B §3).
+- Which ADMIT fields are wired. The `admit` records carry real `session` (1–4), `overtake_budget`
+  (0 live / 4 variant), `prepare_ns`, `queue_ns`; but `queue_rank` reads 0 in **all 72** admit
+  records of all four arms — unwired, or genuinely rank 0 at depth 1; indistinguishable from
+  outside (`unsupported`), and no route exposes a pending-queue depth. The `prepared` records'
+  `session`, `overtake_budget` and `queue_ns` are placeholders (they contradict the `admit` records
+  of the same requests; verified against the committed captures 2026-12-17). Telemetry cleanup is
+  maintainer item 1 in the SPEC.
+- Queue depth itself: "depth > 1 never occurred" on the budget-4 arms is an inference from
+  `prepare_ns` (0.16–0.91 ms), not a reading — no route publishes the pending-queue depth.
 - W22-A's 4×1026 cell: rounds 2-3 each deviated in **two** sessions; the single-epoch model
   predicts one (W27-A §2.3, open discrepancy with a stated hypothesis).
 - Whether s2 can ever draw last under concurrency in a short window (W27-B's 6 restarts never did;
@@ -180,7 +193,8 @@ program. Different hosts, different mechanisms; neither is evidence for the othe
 
 ## 9. Maintainer handoff
 
-`tools/c2/refbase-20261215/w29-maintainer-spec/SPEC.md` — telemetry wiring + ADMIT confirmation,
+`tools/c2/refbase-20261215/w29-maintainer-spec/SPEC.md` — ADMIT field confirmation + placeholder-
+field fixes (span/epoch telemetry is already live on the deployed build — §1 and §6 of this doc),
 canonical `next_row`, FIFO row assignment, batch-submit option, patcher PINS fix,
 `--print-effective-config`, and the fair-share patch A handoff with its verification protocol and
 non-goals (no local SDK rebuild; no `prefill_capacity` 8192 production adoption; do not deploy the

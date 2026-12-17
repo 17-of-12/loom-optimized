@@ -28,21 +28,44 @@ cells vs W27-A, W26-A live logs byte-for-byte, W25-C golden lines) — the stron
 evidence that the reference source models the deployed packer — but **the maintainer must
 re-verify each item against the actual SDK build at integration time**.
 
-## 1. Wire the dead span/epoch telemetry; confirm ADMIT field emission
+## 1. Confirm ADMIT field emission; fix the placeholder record fields
 
-- The `span`/`epoch` per-span record types exist in the matching source
-  (`inkling:reference/hrx-system/loom/src/loom/serve/service/text/telemetry.c:260-263`) but have
-  **zero call sites** outside telemetry.c/h; live capture during 83 batches / 4 active requests
-  showed no span/epoch events (W27-C §3, `tested`). Wire them: per-span planned tokens are exactly
-  what an auditor needs to see *which* row was shorted without fingerprint inference.
-- The ADMIT `prepared` record's literal `queue_rank`, `session`, `overtakes`, `overtake_budget`
-  fields **read 0 in every record of every arm** on the deployed build — unwired placeholder or
-  genuinely zero, indistinguishable from outside (W28-B §2, `unsupported`). Confirm emission and
-  carry the real values. This is what makes the §7 verification protocol self-certifying (row
-  table measured, not inferred) and it removes the class of "was it set or defaulted" questions
-  that produced the W27-A deck error (W28-B §4).
-- Until this ships, per-span data remains indirect: harness recomputation from ADMIT records +
-  the pinned packer (what W27-A/W28-C did), or logit-row splits (W26-A).
+**Status correction (2026-12-17, W29-A):** the architect's item 1 said "wire dead
+`LOOM_SERVICE_TEXT_SPAN`/`epoch` telemetry" after W27-C §3 found zero call sites in the matching
+source and a negative live capture. **The "dead telemetry" half is superseded:** the deployed
+build *does* emit rich `span` and `epoch` records — W28-B's committed captures hold 6,150 `span`
++ 1,542 `epoch` records in arm A alone (`../w28b-admit-logz/records/w5/scanA/logz/*.stream`,
+counted 2026-12-17), with per-span `row/session/kind/position/tokens/select/consumed_tokens` and
+per-epoch `scheduler/packing/spans/scheduled_tokens/prefill_tokens/model_ns` — and W28-B used
+them as its truncation evidence. W28-B REPORT §2 says it outright: the span/epoch records are
+"[emitted by] this build [even] though the 0.3.1 checkout has no call sites" — the reference
+tree's zero-call-site finding is a statement about a tree nobody serves, and W27-C's negative
+capture was the wrong ring / capture mode (one-shot `GET /logz` snapshot-then-hold vs a
+pre-started SSE capture of the model-scoped stream; W28-B PLAN amendments A1–A3 record the
+fixes). Per-span planned tokens are therefore already observable on the deployed build — the
+auditor sees which row was shorted without fingerprint inference.
+
+What remains of item 1 is the field-wiring half, now sharper:
+
+- The `prepared` records' `session`, `overtake_budget` and `queue_ns` fields are **placeholders**:
+  they read 0 on every arm **including the budget-4 ones**, contradicting the `admit` records of
+  the same requests (verified against the committed captures 2026-12-17: `admit` carries
+  `session` 1–4 and `overtake_budget` 0 on the live deck / 4 on the key-absent variant; `prepared`
+  reads 0/0 for both). W28-B §2's "unwired placeholders … or indistinguishable from outside" is
+  settled for these three fields.
+- `queue_rank` reads 0 in **all 72** `admit` records of all four arms — unwired, or genuinely
+  rank 0 at depth 1; indistinguishable from outside (`unsupported`), and no route exposes a
+  pending-queue depth. Confirm emission or drop the field.
+- Document which of each record's fields are wired (W28-B named six `prepared` fields as "server
+  ground truth"; two of them are not).
+
+This is what makes the §7 verification protocol self-certifying (row table measured, not inferred)
+and it removes the class of "was it set or defaulted" questions that produced the W27-A deck error
+(W28-B §4; the budget question itself is now answered: the key-absent deck ran with budget 4 in
+force and behaved identically — the captures, not a deck diff, settle it).
+
+Until the placeholder fields are fixed, per-row admission data must come from the `admit` records
+(not `prepared`) plus harness recomputation from the pinned packer (what W27-A/W28-C did).
 
 ## 2. Canonical packing `next_row` (~3 lines, `packing.c:50-57`)
 
@@ -163,9 +186,9 @@ field untouched:
   independent read-back).
 - Deck: run on the live production deck (`7581042b…`) as-is; no deck change is part of this item.
 
-**Ship together with:** item 1 (ADMIT/span telemetry — the packer no longer encodes who held
-which row, so the auditor needs the record), and the encoder-side `(4,4)` acceptance dependency
-above.
+**Ship together with:** item 1's field fixes (the packer no longer encodes who held which row;
+the `admit`/`span` records already carry it on the deployed build, but the `prepared` placeholders
+must stop contradicting them), and the encoder-side `(4,4)` acceptance dependency above.
 
 ## 8. Non-goals (named by the architect, W28-A verdicts A/C — do not relitigate locally)
 
@@ -183,8 +206,10 @@ above.
 
 ## 9. Acceptance checklist for the maintainer
 
-1. §1 telemetry: span/epoch records emitted; ADMIT literal fields carry real values — verified by
-   a live `/logz/stream` capture during a 4×1025 concurrent round.
+1. §1 telemetry: `span`/`epoch` records confirmed emitted on the integrated SDK build (they are
+   live on the deployed 0.3.1 build — W28-B captures); `prepared` placeholder fields fixed or
+   removed; `queue_rank` emission confirmed; verified by a live `/logz/stream` capture during a
+   4×1025 concurrent round.
 2. §7 patch A: integrated against the real SDK source; 37-cell k table re-run on the integrated
    tree (k=1 everywhere); golden re-derivations applied (W28-C §8); verification protocol arms all
    at 1 fingerprint; perf A/B within noise.

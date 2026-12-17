@@ -181,8 +181,18 @@ record — and the mechanism class is wrong anyway: `control_state` is **host me
 loom-serve, not a device `hal.buffer`. Verified absence: no SDK debug/export/introspection API
 for control_state (grep of the serve tree: 0 hits); no HTTP route, log line, or capture channel
 carries it (`capture.c` copies **device** residual ranges; `/v1/observe` is a request-completion
-WebSocket). The deployed build also emits **no** per-span/epoch records (zero call sites outside
-telemetry.c/h in the matching source; live capture negative over 83 batches / 4 active requests).
+WebSocket). W27-C also recorded that the deployed build emits **no** per-span/epoch records (zero
+call sites outside telemetry.c/h in the matching source; its live capture negative over 83 batches
+/ 4 active requests). **That half is superseded** (2026-12-17, W29-A): W28-B's committed captures
+show the deployed build *does* emit them — 6,150 `span` + 1,542 `epoch` records in arm A alone
+(`../w28b-admit-logz/records/w5/scanA/logz/*.stream`, counted this session) — and W28-B REPORT
+§2 says so: the span/epoch records are emitted by "this build [even] though the 0.3.1 checkout
+has no call sites". W27-C's negative was the wrong ring / capture mode (one-shot `GET /logz`
+snapshot-then-hold vs a pre-started SSE capture of the model-scoped stream; W28-B PLAN amendments
+A1–A3 record the fixes). What survives of W27-C §3 untouched is the load-bearing half for this
+correction block: no channel anywhere reads `control_state` — the span/epoch records carry the
+packer's plan (row/session/kind/position/tokens), not control_state words — so the [1680,1700)
+fields the W25-C patch writes still have no observer.
 Verdict table (W27-C §5): "W25-C §6/§7 readback channel exists — **refuted**"; "design C (patch
 deploy + field readback) — **unsupported**, blocked pending SDK wiring". Only gdb-attach-class
 operator tooling could read the fields (freezes all threads; not recommended on a live service).
