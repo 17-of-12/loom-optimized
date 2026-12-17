@@ -1,0 +1,257 @@
+{
+  "record": "w30c-closeout-20261217",
+  "lane": "W30-C (implement-halogen) - closeout audit: final state of production, repos, gates, open items",
+  "campaign": "tools/c2/refbase-20261215",
+  "date_utc": "2026-12-17",
+  "authored_by": "W30-C implementing session (pi)",
+  "card": null,
+  "service_mutated": false,
+  "report": "tools/c2/refbase-20261215/w30c-closeout/CLOSEOUT-20261217.md",
+
+  "repo_heads": {
+    "loom-optimized": {
+      "head": "216a2f6923edaaca0297f86499cab114f289bf2c",
+      "observed_at_utc": "2026-12-17T07:30:59Z",
+      "head_at_session_start": "6a0b8089be9935e5f201658474294583f70a500e",
+      "concurrent_commits_observed": [
+        {"sha": "544da02", "author_lane": "W30-A", "local_time": "2026-12-17 02:21",
+         "subject": "W30-A source corrections for W29-C discrepancies (W28-B/W28-C REPORTs, w29-maintainer-spec/SPEC.md, DETERMINISM-BOUNDARY, new records/CORRECTIONS.md)"},
+        {"sha": "216a2f6", "author_lane": "W30-A", "local_time": "2026-12-17 02:22",
+         "subject": "W30-A follow-up: DETERMINISM-BOUNDARY section 4 dead-telemetry clause marked superseded; SHA256SUMS regenerated; gate/check.sh PASS"}
+      ],
+      "untracked": ["work/neg2/"],
+      "gates_run_at": "2026-12-17T07:30:59Z (after both W30-A commits)"
+    },
+    "lean-kernel": {
+      "head": "71b4092d68ae8e61c3fe2abb99a07df8c3339bd3",
+      "observed_at_utc": "2026-12-17T07:30:59Z",
+      "head_commit": "docs/50 rows 391-404: file the wave-28 findings (W28-A/B/C), two retractions included (2026-12-17 01:50 -0500, W30-B)",
+      "untracked": ["NOTES.md"],
+      "gates_run_at": "2026-12-17T07:30:59Z"
+    },
+    "inkling": {
+      "head": "ba50cbad5ac82f380fca915c03251181520286c6",
+      "observed_at_utc": "2026-12-17T07:24Z",
+      "head_commit": "AGENTS: reference/inkling-package is gitignored local scratch, not the live program - W22-B pin-resolution fix",
+      "porcelain_lines": 0
+    }
+  },
+
+  "production": {
+    "host": "austinsr@192.168.4.15 (casper), GPU 1 0000:64:00.0 R9700 gfx1201",
+    "mode": "read-only (sha256sum, systemctl show, cat, curl GET, dmesg, journalctl, ps)",
+    "verified_at_utc": "2026-12-17T07:20:19Z",
+    "package_files": [
+      {"path": "/opt/loom/Inkling-2-Mini-fp8kv/program/llm.loom",      "sha256": "534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb", "matches": ["docs/34 LEDGER-LIVE", "lean-kernel AGENTS.md s2", "pins-index-20261216.json", "dispatch fact"]},
+      {"path": "/opt/loom/Inkling-2-Mini-fp8kv/program/prepare.loom",  "sha256": "3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54", "matches": ["docs/34 LEDGER-LIVE", "lean-kernel AGENTS.md s2", "pins-index-20261216.json", "dispatch fact"]},
+      {"path": "/opt/loom/Inkling-2-Mini-fp8kv/program/control.loom",  "sha256": "ebe653e0ea884177987fd98058b2b06d8adfd22580d4d88effd8f0091b01a633", "matches": ["pins-index-20261216.json", "dispatch fact"]},
+      {"path": "/opt/loom/Inkling-2-Mini-fp8kv/program/service.loom",  "sha256": "a390abcfc00a5cd0a2969751194f79bf064f8174d1ed045e985006a2cfd8832b", "matches": ["pins-index-20261216.json (corrected literal, W25-C fix)", "dispatch fact"]},
+      {"path": "/opt/loom/Inkling-2-Mini-fp8kv/program/storage.loom",  "sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f", "matches": ["pins-index-20261216.json", "dispatch fact"]},
+      {"path": "/opt/loom/Inkling-2-Mini-fp8kv/model.json",            "sha256": "00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607", "matches": ["pins-index-20261216.json", "docs/34 row 21", "dispatch fact"]}
+    ],
+    "unit": {
+      "name": "loom-serve-gfx12",
+      "active": true, "sub_state": "running",
+      "exec_main_pid": 2845150,
+      "exec_main_start": "Thu 2026-12-17 01:04:35 EST",
+      "description": "Loom model server - Inkling-2-Mini on Radeon AI PRO R9700 (gfx1201, patched twin package)",
+      "binary": "/opt/loom/venv03/bin/loom-serve",
+      "sdk": "hrx-loom 0.3.0 (pip show inside venv03)",
+      "execstart": "/opt/loom/venv03/bin/loom-serve --device=amdgpu://GPU-df296ae94fa9916a --pool_backing=elastic --memory_bytes=32256mib --parameter_idle_ms=0 --listen=0.0.0.0:8402 --model=/home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.json",
+      "journal_last_line": "Dec 17 01:04:35 casper loom-serve-gfx12[2845150]: {\"event\":\"ready\",\"address\":\"0.0.0.0:8402\",\"models\":1}",
+      "ps_elapsed": "01:15:44", "ps_rss_kib": 251604
+    },
+    "drop_ins": [
+      {"path": "/etc/systemd/system/loom-serve-gfx12.service.d/10-variant.conf", "sha256": "7c5804bf71b47ffae61ea261207eb6ea41af7a128eaf6a99b898ee4077e0f302", "matches": ["docs/34 LEDGER-SERVING anchor", "docs/34 rows 20-22", "dispatch fact"], "mtime": "Dec 17 01:04"},
+      {"path": "/etc/systemd/system/loom-serve-gfx12.service.d/20-stop-timeout.conf", "sha256": "4aa498974491523557b84c12c82dd6ab6eacd6c771c2b08eb204ca8386d1514e", "matches": ["dispatch fact"], "content": "[Service] TimeoutStopSec=20"}
+    ],
+    "deck": {
+      "path": "/home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.json",
+      "sha256": "7581042bd1cfc139c03dc9b773ee98dfe8985bfe3833eb2d7cfc94d46987d49e",
+      "matches": ["docs/34 LEDGER-SERVING anchor", "docs/34 row 21", "dispatch fact"],
+      "fields": {"name": "inkling-4x192k-agent", "kind": "text", "max_sessions": 4, "rows": 4,
+                 "context_capacity": 196608, "prefill_capacity": 4096, "max_tokens": 8192,
+                 "draft_depth": 0, "continuation_epochs": 1, "prefix_cache_capacity": 2,
+                 "admission_overtakes": 0},
+      "notes_divergence": "options.notes argue prefix_cache_capacity 8; the field carries 2 (explicit count is exact) - documented in AGENTS s1 and docs/34:28-31 as a live configuration, not a typo"
+    },
+    "v1_models": {
+      "status": "http 200, 1 model", "id": "inkling-4x192k-agent",
+      "registration": "ready", "context_length": 196608, "max_output_tokens": 196608,
+      "reasoning": true, "default_reasoning_level": "high",
+      "variants": {"selected": 1, "count": 1}, "incarnation": 1,
+      "v1_status_extras": {"parameter_operation": "idle", "primary_phase": "ready", "pinned": true,
+                           "backing": "elastic", "preparation_duration_ns": 4841928501,
+                           "compilation": {"commands": 92, "kernels": 1585, "reused_kernels": 2855,
+                                           "entries": 4440, "workers": 8, "errors": 0}}
+    },
+    "completion": {
+      "endpoint": "/v1/chat/completions",
+      "request": {"model": "inkling-4x192k-agent", "messages": [{"role": "user", "content": "Reply with exactly: READY"}], "max_tokens": 64, "temperature": 0},
+      "response_id": "loom-2", "created": 1797492019,
+      "content": "READY",
+      "reasoning_content": "The user asks to reply with exactly \"READY\". Need final exactly READY. No extra words. Ensure no punctuation. Done.",
+      "reasoning_content_present": true,
+      "finish_reason": "stop",
+      "usage": {"prompt_tokens": 20, "completion_tokens": 35, "total_tokens": 55, "prompt_tokens_details": {"cached_tokens": 0}},
+      "cold_prompt": true
+    },
+    "page_faults": {
+      "gpu1_amdgpu_gfxhub_page_fault_count": 85,
+      "gpu1_latest_fault_line": "[Sat Nov 28 02:10:05 2026] amdgpu 0000:64:00.0: [gfxhub] page fault (src_id:0 ring:157 vmid:8 pasid:43338)",
+      "dmesg_ring_starts": "[Wed Nov 25 19:32:58 2026]",
+      "session_delta": 0,
+      "prior_recorded_value": "85 (docs/34 rows 21 and 22 both record GPU-1 page faults 85 -> 85)",
+      "cgroup_memory_stat": {"pgfault": 131540, "pgmajfault": 0},
+      "systemd_memory_current_bytes": 240492544
+    },
+    "deploy_ledger_check": {
+      "command": "scripts/deploy-ledger-check.sh (lean-kernel)",
+      "exit": 0,
+      "run_at_utc": "2026-12-17T07:30:59Z",
+      "output": ["ledger check OK: live llm.loom=534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb",
+                  "live prepare.loom=3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54",
+                  "matches docs/34 LEDGER-LIVE anchor and AGENTS.md section 2",
+                  "serving config matches docs/34 LEDGER-SERVING anchor (deploy-inkling-4x192k-agent.json)",
+                  "APU anchor matches: bad809057596ff90... on inkling-apu-pool64-d3-rebased.json"]
+    },
+    "arm_docs_dir_contents": [
+      {"sha8": "58f491ae", "file": "deploy-fp8-2x350k-d0.json"},
+      {"sha8": "6dfa62a7", "file": "deploy-fp8-2x350k.json"},
+      {"sha8": "65370290", "file": "deploy-fp8-4x192k-31gib.json"},
+      {"sha8": "50b7453c", "file": "deploy-fp8-4x192k-big.draft0.json", "note": "the deck docs/34:423's snapshot table still names"},
+      {"sha8": "66add450", "file": "deploy-fp8-4x192k-big.draft0-probe.json"},
+      {"sha8": "8e215041", "file": "deploy-fp8-4x192k-big.draft1.json"},
+      {"sha8": "061b6f95", "file": "deploy-fp8-4x192k-big.draft2.json"},
+      {"sha8": "146876e9", "file": "deploy-fp8-4x192k-d0-31gib.json"},
+      {"sha8": "7df541c7", "file": "deploy-fp8-4x192k-d2-31gib.json"},
+      {"sha8": "21177f18", "file": "deploy-gfx12-old-d0.json"},
+      {"sha8": "7581042b", "file": "deploy-inkling-4x192k-agent.draft0.json", "note": "byte-identical to the live deck"},
+      {"sha8": "7581042b", "file": "deploy-inkling-4x192k-agent.json", "note": "LIVE - referenced by ExecStart + LEDGER-SERVING"},
+      {"sha8": "41ee65fe", "file": "deploy-inkling-4x192k-agent.w22a-rows1.json", "note": "W22-A window leftover"},
+      {"sha8": "18c0c02b", "file": "deploy-inkling-4x192k-agent.w23a-rows2.json", "note": "W23-A window leftover"},
+      {"sha8": "46d72f31", "file": "deploy-inkling-4x192k-agent.w27b-prefill8192.json", "note": "W27-B window leftover"},
+      {"sha8": "a54b7afb", "file": "deploy-inkling-4x192k-agent.w28b-noovertake.json", "note": "W28-B key-absent variant a54b7afb (arms B1/B2 in the W29-A recount)"},
+      {"sha8": "ab5de9d3", "file": "deploy-inkling-4x192k-agent.json.bak-maxtok-20261214T020344Z", "note": "the rows 13-20 deck, w18a-deck-deploy's own backup"}
+    ]
+  },
+
+  "gates": [
+    {"repo": "lean-kernel", "command": "./scripts/cpu-only-check.sh", "verdict": "PASS_PUBLIC",
+     "exit": 0, "receipt": "lean-kernel/tmp/gate-receipt.json", "receipt_timestamp_utc": "2026-12-17T07:26:55Z",
+     "sections_total": 33, "sections_pass": 32,
+     "sections": "toolchain-pin, clean-build, deploy-ledger, campaign-419, cert-fixtures, rule-registry, challenge, claim-scope, spec-identity, arena-geometry, alloc-abi, l1-dataflow, stride-lemma, kvread-agree, decision-replay, contract-propagation, schema, pytest, doc-staleness, open-items-table, privilege, docs-index, theorem-index, publication-gate, loom-publication, nanoda, loom-reader, cert-recheck, patch-completeness, patch-drift, cache-key-regression, split-mutation = PASS",
+     "skipped": [{"name": "redaction", "reason": "development tree: the redaction gate runs on the published export (docs/38); public_tree=0"}],
+     "note": "no transient failure, no retry needed; the tree was already at post-W30-B HEAD 71b4092. The FAIL [alloc-abi] lines in the log are that section's own negative controls (selftest-pair / broken.loom); the section status is PASS."},
+    {"repo": "lean-kernel", "command": "./scripts/doc-staleness-check.sh", "verdict": "PASS", "exit": 0,
+     "run_at_utc": "2026-12-17T07:30:59Z",
+     "detail": "path claims=2694 ok=1656 exempt=71 fail=0 skip external=967 placeholder=5; hash claims=23 ok=23 fail=0; not-installed lines=12 verified-holds=1 fail=0 skip no-command=11; pin claims=35 ok=20 fail=0 skip pin-file-absent=15; 52 allowlist entries / 71 exemptions applied"},
+    {"repo": "lean-kernel", "command": "python3 scripts/check-open-items-table.py", "verdict": "PASS", "exit": 0,
+     "run_at_utc": "2026-12-17T07:30:59Z",
+     "detail": "open-items-table: 398 rows, unique, line-anchored; numbering gaps (retired/merged): [62, 69, 70, 71, 72, 73]"},
+    {"repo": "lean-kernel", "command": "python3 scripts/docs-index.py --check", "verdict": "PASS", "exit": 0,
+     "run_at_utc": "2026-12-17T07:30:59Z", "detail": "docs/INDEX.md matches the regeneration (54 docs)"},
+    {"repo": "lean-kernel", "command": "./scripts/deploy-ledger-check.sh", "verdict": "PASS", "exit": 0,
+     "run_at_utc": "2026-12-17T07:30:59Z", "detail": "all three classes verified (program/prepare, casper serving config, strix-play APU deck); nothing skipped"},
+    {"repo": "loom-optimized", "command": "bash gate/check.sh", "verdict": "PASS", "exit": 0,
+     "run_at_utc": "2026-12-17T07:30:59Z",
+     "detail": "derive: registries and rendering match the records; research-gate: loom-optimized-bench-record revision 1 - coverage 174/184 verified (95%) - 174 verified, 5 review_required, 5 waived; 'no blocking defect'",
+     "review_required": ["m.dab.a32_distinct|m.dab.r32_reps", "m.dab.r2_distinct|m.dab.a2_distinct",
+                          "m.dab.r32_distinct|m.dab.a2_distinct", "m.dab.r32_distinct|m.dab.r2_distinct",
+                          "m3.distinct_pre|m3.distinct_post"],
+     "waived": ["record:0", "record:196,608", "record:2,000", "record:2026", "record:8,000"],
+     "also_run_alone": "python3 gate/derive.py --check -> 'derive: registries and rendering match the records' (leg 1 of the same command)"},
+    {"repo": "loom-optimized", "command": "python3 .github/check_manifest.py", "verdict": "PASS", "exit": 0,
+     "run_at_utc": "2026-12-17T07:31:01Z", "detail": "manifest coverage: 18000 tracked files, all listed exactly once"},
+    {"repo": "loom-optimized", "command": "sha256sum -c SHA256SUMS", "verdict": "PASS", "exit": 0,
+     "run_at_utc": "2026-12-17T07:24Z", "detail": "18000 of 18000 files OK, zero FAILED lines"},
+    {"repo": "inkling", "command": "git status --porcelain", "verdict": "CLEAN", "exit": 0,
+     "run_at_utc": "2026-12-17T07:24Z", "detail": "0 modified, 0 untracked at ba50cbad5ac82f380fca915c03251181520286c6"}
+  ],
+
+  "inventory": {
+    "docs50": {
+      "file": "lean-kernel:docs/50-OPEN-ITEMS.md",
+      "total_rows": 398, "highest_row": 404, "duplicates": [],
+      "numbering_gaps": [62, 69, 70, 71, 72, 73],
+      "sections": {"Open": 386, "Cleared": 12},
+      "cleared_row_numbers": [3, 8, 9, 13, 24, 25, 27, 42, 43, 44, 45, 47],
+      "open_section_state_vocabulary": {"open": 280, "closed": 37, "fixed": 12, "cleared": 4,
+                                         "answered": 2, "partly": 2,
+                                         "descriptive_other": "by design / deliberate refusal / scoped by design / cosmetic / untested / unfiled / filed / recorded / refutation / stale / resolved / mitigated / recorded; / observed, / compile / launch / counters / each / gate / needs / re-run / regenerated / their / two / row / any / 22 / 8.35 / 4.977) / 0.048 / < / lean\\ / true`). / refutation etc."},
+      "rows_filed_this_wave": "391-404 (W30-B, lean-kernel 71b4092)",
+      "last_10_summary": [
+        {"row": 395, "subject": "one mechanism produces both packing shapes the campaign treated as two (packing.c:17-56)", "state": "open"},
+        {"row": 396, "subject": "k rule needs the chunk_size clause; 36/37 predicted, exception rows4 4x1025 cap4096 chunk1024", "state": "open"},
+        {"row": 397, "subject": "fair-share patch A cannot ship alone (needs W25-C control patch #2); golden suite fails it 0/8/5", "state": "open"},
+        {"row": 398, "subject": "three implementations of the v1 packet derivation, none callable from the others", "state": "open"},
+        {"row": 399, "subject": "W28-C's 'source agreement had to be discovered' retracted; pin exists twice (W25-C PINS.md)", "state": "open as a retraction"},
+        {"row": 400, "subject": "a card window makes the CPU gate print a deployment mismatch (drop-in --model= vs anchor)", "state": "open"},
+        {"row": 401, "subject": "the repo: prefixes docs/50 requires are doc-staleness's external skip class (~35% unverifiable)", "state": "open"},
+        {"row": 402, "subject": "wave-28 lane reports carry no ## Pre-existing findings section", "state": "open"},
+        {"row": 403, "subject": "wave-2x campaign records are outside the research-gate (6 claims / 8 blocks / 9 receipts, no w2* lane)", "state": "open"},
+        {"row": 404, "subject": "fresh-restart rounds always pack r0:1025 r1:1025 r2:1025 r3:1021 + r3:4 continuation (18/18)", "state": "open by inference"}
+      ]
+    },
+    "delivered_artifacts": {
+      "loom-optimized": [
+        "docs/DETERMINISM-BOUNDARY-20261217.md (W29-A 0ad8689; corrected 3c71693, W30-A 544da02/216a2f6)",
+        "tools/c2/refbase-20261215/w29-maintainer-spec/SPEC.md",
+        "tools/c2/refbase-20261215/w29c-verify/{REPORT.md,records/w29c-verification-20261217.json}",
+        "tools/c2/refbase-20261215/{w28a-architect,w28b-admit-logz,w28c-fair-share}/ (+ W30-A's w28c-fair-share/records/CORRECTIONS.md)",
+        "tools/c2/refbase-20261215/{w27a-packing-order,w27b-ordered-submit,w27c-abi-audit}/",
+        "tools/c2/refbase-20261215/{w26a-armd,w26b-rowscale-overrun,w26c-consolidation,w26d-rowscale-factfix}/",
+        "tools/c2/refbase-20261215/{w25a-alignment,w25a-exp2-window,w25b-c1-contract,w25c-abi-v1-surface}/",
+        "tools/c2/refbase-20261215/records/pins-index-20261216.json",
+        "SHA256SUMS (18000 entries)",
+        "tools/c2/refbase-20261215/w30c-closeout/{CLOSEOUT-20261217.md,records/w30c-closeout-20261217.json} (this record)"
+      ],
+      "lean_kernel": [
+        "docs/50-OPEN-ITEMS.md rows 391-404 (W30-B 71b4092)",
+        "docs/23 scope note (W29-A 33df547)",
+        "AGENTS.md section 3 scheduling_quantum_ms fix (W29-A 31b1f61)",
+        "docs/50 row 377 (7e85b56); docs/INDEX.md regenerations (425080c, 2fec488)",
+        "docs/34-DEPLOYMENT-LEDGER.md rows 20-23 (row 23 fp8-KV L2 closure, c355b03)"
+      ],
+      "inkling": ["unchanged this wave; HEAD ba50cba (W22-B pin-resolution AGENTS fix)"]
+    }
+  },
+
+  "discrepancies": [
+    {"id": 1, "severity": "minor-doc", "finding": "docs/34:419-423 'Live serving configuration' table still describes the 2026-12-02 state (drop-in sha 1f25787d..., 28gib, deploy-fp8-4x192k-big.draft0.json, 'the only drop-in') while the host has 10-variant.conf 7c5804bf + 20-stop-timeout.conf 4aa49897, 32256mib, and the agent deck. Fenced as a snapshot; the machine LEDGER-SERVING anchor is current and matches."},
+    {"id": 2, "severity": "minor-doc", "finding": "docs/34:24 quotes ExecMainPID=2024147 started 2026-12-13 06:25:21 EST; live pid is 2845150 started 2026-12-17 01:04:35 EST (the restart docs/34 row 23's 'restore VERIFIED 2026-12-17 01:04:03Z' note accounts for)."},
+    {"id": 3, "severity": "documented-divergence", "finding": "live deck prefix_cache_capacity 2 vs its own options.notes arguing 8 (documented as an open config question in AGENTS s1 / docs/34:28-31; reported, not re-opened)"},
+    {"id": 4, "severity": "hygiene", "finding": "six stray window decks in casper ~/draft195/arm-docs (W22-A rows1 41ee65fe, W23-A rows2 18c0c02b, W27-B prefill8192 46d72f31, W28-B noovertake a54b7afb, W17-A draft0 duplicate 7581042b, maxtok backup ab5de9d3); docs/50 row 400 holds the class"},
+    {"id": 5, "severity": "convention", "finding": "no w30a-*/w30c-* directories existed at session start: W30-A delivered by editing existing wave-28/29 documents, so `ls tools/c2/refbase-20261215 | grep w30` under-reported the wave; this lane created w30c-closeout/"},
+    {"id": 6, "severity": "gate-review", "finding": "research-gate coverage 174/184 (95%), 5 REVIEW_REQUIRED duplicate-value claims on m.dab/m3 + 5 declared WAIVED; exit 0 'no blocking defect'; needs a human adjudication no lane can supply"}
+  ],
+
+  "friction": {
+    "unclear_directions": [
+      "the dispatch names the deliverable directory but no per-lane layout convention (W30-A edited existing docs, W30-B filed docs/50, W30-C creates a dir)",
+      "'six package files' were not enumerated in the brief; reconstructible only from pins-index-20261216.json:85-90 or by listing the package dir"
+    ],
+    "surprising_defaults": [
+      "check_manifest.py measures coverage while `sha256sum -c` measures content; commit messages say 'verification clean' for the latter, the gate runs the former",
+      "docs/34's human-readable table under '## Live serving configuration (machine-checked)' is a frozen 2026-12-02 snapshot, two lines under the current anchor",
+      "systemctl show -p ExecStart --value only reflects the drop-in because 10-variant.conf resets with a bare 'ExecStart='; the ledger's documented ExecStart (line 423, still cited as '§391' by AGENTS) is a different era's line"
+    ],
+    "missing_tooling": [
+      "no single 'production snapshot' command (six package shas + drop-in shas + ExecStart + deck sha/fields + models + probe + page faults + pid in one JSON); casper-serve-ready.sh covers 3 of 8, deploy-ledger-check.sh 2 of 8",
+      "dmesg is the only GPU page-fault source (ring-buffered, count decays with uptime); no script reads amd-smi bad pages",
+      "no generator for the campaign inventory (HEADs + docs/50 counts + gate verdicts) - this receipt is hand-assembled from six gate commands and three git reads"
+    ],
+    "pre_existing_findings": [
+      "lean-kernel:NOTES.md untracked in the repo root",
+      "loom-optimized:work/neg2/ untracked working-tree residue",
+      "docs/34:419-423 / docs/34:24 stale prose (2026-12-02 drop-in snapshot; pid 2024147) beside current anchors",
+      "research-gate 5 REVIEW_REQUIRED duplicate-value claims on m.dab / m3 awaiting human review",
+      "six stray window decks in casper ~/draft195/arm-docs (row 400 hygiene class)"
+    ]
+  },
+
+  "commit": {"repo": "loom-optimized", "paths": [
+      "tools/c2/refbase-20261215/w30c-closeout/CLOSEOUT-20261217.md",
+      "tools/c2/refbase-20261215/w30c-closeout/records/w30c-closeout-20261217.json",
+      "SHA256SUMS"]}
+}
