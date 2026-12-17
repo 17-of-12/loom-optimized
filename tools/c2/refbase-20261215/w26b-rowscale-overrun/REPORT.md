@@ -24,6 +24,39 @@ Claim class: **tested** for §1 (compiles, reproduced audits) and §2 (recompute
 
 ---
 
+## 0. Erratum (2026-12-18, lane W27-A) — corrected k-multiplicity
+
+Lane W27-A (`tools/c2/refbase-20261215/w27a-packing-order/`, commit
+`662467ffb9fc408c999f03e9267700716e0d984a`) ran the real `loom_serve_pack_spans` — the pinned
+`packing.c`, sha256 `75f0f1dd65d809b945f5ec5221789bd7ad26c1564511a4a301b7a099b4de525b` (verified
+identical to `w25c-abi-v1-surface/sources/packing.c`) — over **all cursor values** × 28 geometries
+(`work/packprobe.c`; raw output `records/packprobe-all-cursors.txt`; machine table
+`records/k-table.json`). `k` — the number of distinct *order-free* `row → granted-tokens` assignments the
+packer can emit — is the packer's cursor image, **not the deck's row count**:
+
+* `k = 1` whenever the active rows' token sum fits `token_capacity` (4096 deployed) — the unique plan is
+  "give every active row its request";
+* otherwise `k =` the number of **active** rows (any one of them can be the shorted row); a
+  `chunk_size`/`prefill_capacity` cap can lower it further (probe: 4×1025 at `chunk=1024` → k=1).
+
+`k = row_count` therefore holds only in the special case "every row active **and** the sum overflows".
+The row-count reading applied to the cells this lane listed overpredicts in 5 of the 6 unmeasured cells:
+corrected probe values are `4×2048 rows4 → 4` (was predicted 4 — confirmed), `1×2049 rows1 → 1`
+(predicted 4), `2×2048 rows4 → 1` (predicted 4), `3×1025 rows4 → 1` (predicted 4), `3×1400 rows4 → 3`
+(predicted 4), `3×2049 rows4 → 3` (predicted 4). The probe also confirms the measured cells —
+`4×1024 → 1`, `4×1025 → 4`, `4×1028 → 4`, `2×2049 rows2 → 2`, `1×4097 → 1`, `2×1025 rows4 → 1` — the
+last being the cell mis-cited below as "k=4 by §2"; every k=1 cell measured det and every k>1 cell measured
+nondet with family counts ≤ k. The full corrected 23-cell table is
+`w27a-packing-order/records/k-table.json`.
+
+Corrections applied to this report by this erratum: the §2 table gains a `k` column (probe values);
+§2.2's rule is qualified to its overflow branch; the §3 "one open tension" (`rows=4 nsess=2 d1025`) is
+closed — k=1, so det-in-4/4 is the prediction, not a power caveat; the §4.2 E3 prediction is qualified to
+overflow cells. All other content of this report stands. Filed as investigation
+`d3ad1c2d-bcf8-4f82-8547-0bc06ab26a0c`.
+
+---
+
 ## 1. The `@g_row_scale_f16_tiles` violation
 
 ### 1.1 The contract text (program 534f6e73, exact lines)
@@ -187,19 +220,25 @@ zero-risk fix (§4.1) — W25-B's own framing ("silent UB / wrong contract") is 
 (`@level` = bit width, `@row_begin(L)` = L(L+1)/2, `@capacity(L, limit)` = min(2^L, limit), limit 4096;
 their `audit.py` was validated 24/24 against the `@packet` text the program emits).
 
-| geometry | epoch | `@packet(4096, tokens, spans)` | ordinal | records | per-span lengths (deployed) | per-span lengths (reference `packing.c`) | measured |
-|---|---|---|---|---|---|---|---|
-| rows4 nsess4 **d1024** | 1 | `(4096, 4096, 4)` | **80** | 4096 | 1024,1024,1024,1024 | same | ✅ det (W25-A EXP-2, 72/72 bit-identical) |
-| rows4 nsess4 d1024, **append 1** | 2 | `(4096, 4, 4)` | 5 | 4 | 1,1,1,1 | same | ✅ det |
-| rows4 nsess4 **d1025** | 1 | `(4096, 4100, 4)` | **93** | 4096 | **1025,1025,1025,1021** | 1025,1025,1025 (row 4 deferred) | ✅ W26-A D: 3×1025 + a **1021** span |
-| rows4 nsess4 d1025 | 2 | `(4096, 4, 1)` | 3 | 4 | 4 (in the one shorted span) | 1025 (the deferred row, padded to `t=2048` → ordinal 66) | ✅ W26-A D: the 4-token continuation |
-| rows4 nsess4 d1023 | 1 | `(4096, 4092, 4)` | 80 | 4096 | 1023×4 (+4 pad) | same | ✅ det |
-| rows4 nsess4 **d1028** | 1 | `(4096, 4112, 4)` | **93** | 4096 | 1028,1028,1028,**1012** | 1028,1028,1028 | ✅ W26-A D2: 3×1028 + **1012** |
-| rows4 nsess4 d1028 | 2 | `(4096, 16, 1)` | 10 | 16 | 16 | 1028 → `t=2048`, ordinal 66 | ✅ W25-A measured the 16-token continuation |
-| rows2 nsess2 d2047 | 1 | `(4096, 4094, 2)` | 79 | 4096 | 2047,2047 (+2 pad) | same | ✅ det |
-| rows2 nsess2 **d2049** | 1 / 2 | `(4096,4098,2)` / `(4096,2,1)` | **92** / 1 | 4096 / 2 | 2048,2048 / 2 | 2048,2048? (ref: 2048 + 1-row tail) | ✅ W22-A/W23-A A2: nondet, **2 families in 6 rounds [4,2]** |
-| rows1 nsess1 **d4097** | 1 / 2 | `(4096,4097,1)` / `(4096,1,1)` | 91 / 0 | 4096 / 1 | 4096 / 1 | same shape | ✅ **det** (the cell W25-A had to special-case) |
-| rows4 nsess2 d1025 | 1 | `(4096, 4100, 4)` | 93 | 4096 | 1025,1025,1025,1021 | 3075/3 + 1025/1 | W23-A B2: det in 4/4, texts = the nsess=4 **majority** family |
+| geometry | k | epoch | `@packet(4096, tokens, spans)` | ordinal | records | per-span lengths (deployed) | per-span lengths (reference `packing.c`) | measured |
+|---|---|---|---|---|---|---|---|---|
+| rows4 nsess4 **d1024** | **1** | 1 | `(4096, 4096, 4)` | **80** | 4096 | 1024,1024,1024,1024 | same | ✅ det (W25-A EXP-2, 72/72 bit-identical) |
+| rows4 nsess4 d1024, **append 1** | 1 | 2 | `(4096, 4, 4)` | 5 | 4 | 1,1,1,1 | same | ✅ det |
+| rows4 nsess4 **d1025** | **4** | 1 | `(4096, 4100, 4)` | **93** | 4096 | **1025,1025,1025,1021** | 1025,1025,1025 (row 4 deferred) | ✅ W26-A D: 3×1025 + a **1021** span |
+| rows4 nsess4 d1025 | 1 | 2 | `(4096, 4, 1)` | 3 | 4 | 4 (in the one shorted span) | 1025 (the deferred row, padded to `t=2048` → ordinal 66) | ✅ W26-A D: the 4-token continuation |
+| rows4 nsess4 d1023 | 1 | 1 | `(4096, 4092, 4)` | 80 | 4096 | 1023×4 (+4 pad) | same | ✅ det |
+| rows4 nsess4 **d1028** | **4** | 1 | `(4096, 4112, 4)` | **93** | 4096 | 1028,1028,1028,**1012** | 1028,1028,1028 | ✅ W26-A D2: 3×1028 + **1012** |
+| rows4 nsess4 d1028 | 1 | 2 | `(4096, 16, 1)` | 10 | 16 | 16 | 1028 → `t=2048`, ordinal 66 | ✅ W25-A measured the 16-token continuation |
+| rows2 nsess2 d2047 | 1 | 1 | `(4096, 4094, 2)` | 79 | 4096 | 2047,2047 (+2 pad) | same | ✅ det |
+| rows2 nsess2 **d2049** | **2** | 1 / 2 | `(4096,4098,2)` / `(4096,2,1)` | **92** / 1 | 4096 / 2 | 2048,2048 / 2 | 2048,2048? (ref: 2048 + 1-row tail) | ✅ W22-A/W23-A A2: nondet, **2 families in 6 rounds [4,2]** |
+| rows1 nsess1 **d4097** | **1** | 1 / 2 | `(4096,4097,1)` / `(4096,1,1)` | 91 / 0 | 4096 / 1 | 4096 / 1 | same shape | ✅ **det** (the cell W25-A had to special-case) |
+| rows4 nsess2 d1025 | **1** | 1 | `(4096, 4100, 4)` | 93 | 4096 | 1025,1025,1025,1021 | 3075/3 + 1025/1 | W23-A B2: det in 4/4, texts = the nsess=4 **majority** family |
+
+(The `k` column — added 2026-12-18 per the §0 erratum — is the W27-A probe value: the number of distinct
+order-free `row → granted-tokens` assignments `loom_serve_pack_spans` can emit over all cursor values for
+that epoch's shape. Probed values: `w27a-packing-order/records/{k-table.json, packprobe-all-cursors.txt}`;
+rows not individually probed (d1023, d2047, the continuation epochs) are k=1 from the same rule — the
+active rows' token sum fits 4096, so there is a unique plan.)
 
 Three points this table settles:
 
@@ -220,7 +259,9 @@ Three points this table settles:
    row and 4097 tokens there is exactly one way to fill the epoch (4096, then 1) → deterministic. The
    nondet cells are precisely the cells where the row-sum exceeds the capacity *with ≥2 rows to distribute it
    over*, i.e. where k = (number of admissible distributions) > 1: k=4 for rows=4@1025 and rows=4@1028,
-   k=2 for rows=2@2049, k=1 for rows=1@4097. The measured family counts match: rows=2@2049 gives **2**
+   k=2 for rows=2@2049, k=1 for rows=1@4097. (Per the §0 erratum this is the overflow branch of the rule:
+   k=1 whenever the active rows' token sum fits `token_capacity`, and k counts *active* rows — never the
+   deck's `rows`.) The measured family counts match: rows=2@2049 gives **2**
    families in 6 rounds ([4,2]) = k; rows=4@1025 gives 2 observed families per cell in 4 reps (3/1 split,
    W26-A) and 4 FP families in 6 rounds (W22-A) under k=4 — consistent with a non-uniform draw over the 4
    admissible plans, not with a uniform one.
@@ -251,9 +292,11 @@ budget, it is whether the submission admits more than one distribution over the 
 `2×2049 → (92,4096)+(1,2)` k=2 nondet ([4,2] families) · `1×4097 → (91,4096)+(0,1)` k=1 det.
 This subsumes W23-A's fitted rule (`nsess==rows ∧ rows≥2 ∧ nsess·depth>4096`) and removes its two
 special cases (the `rows≥2` clause and the `rows=1@4097` exception) as consequences of k>1. The one open
-tension is `rows=4 nsess=2 d1025` (k=4 by §2, measured det in 4/4) — W23-A's own power caveat covers it
-(P(no deviation in 4 rounds | 1/6 rate) ≈ 0.48, and the B2 texts equal the nsess=4 *majority* family, which
-is the k-consistent outcome), and W26-A's 3/1 per-cell split says the same thing from the other side.
+tension — `rows=4 nsess=2 d1025` (measured det in 4/4) — is **closed by the §0 erratum (W27-A probe,
+2026-12-18)**: the earlier "k=4 by §2" misapplied the deck's `rows` to the multiplicity; this cell's two
+active rows hold 2×1025 = 2050 ≤ 4096, so k = 1 and the probe emits a single cursor-independent
+assignment (`{0:1025,1:1025}`, t=2050). The det-in-4/4 measurement is exactly the k=1 prediction, and the
+B2 texts equal the nsess=4 *majority* family as the unique plan prescribes.
 
 ---
 
@@ -294,7 +337,7 @@ and this program has 166 kernels under audit with only one command covered today
 |---|---|---|---|
 | **E1 — the fact matrix** (7 variants × 2 targets) | — (**run by this lane**) | does `index.assume` reach codegen; does `multiple_of` | answered: ranges yes, multiple_of no (§1.3) |
 | **E2 — exact-value facts for the 9 W25-B roots** | offline compiles (~6 min) | whether the "identical artefact" result for the twins was also range-driven | each root whose views are dimensioned by the assumed value changes artefact when the fact becomes exact; the roots W25-B tested change too (their strip removed *both* predicates) |
-| **E3 — read the plan, don't infer it** | casper GPU-1 window (W26-A protocol + W25-C's `control.loom` 5xi32 fields) | per-row `first/next requested, granted, signed padding` for N restarts of a 4×1025 submission → count **distinct plans** directly | k=4 at rows=4, k=2 at rows=2, k=1 at rows=1 — the first measurement of the plan distribution (so far inferred from logit families) |
+| **E3 — read the plan, don't infer it** | casper GPU-1 window (W26-A protocol + W25-C's `control.loom` 5xi32 fields) | per-row `first/next requested, granted, signed padding` for N restarts of a 4×1025 submission → count **distinct plans** directly | k=4 at rows=4, k=2 at rows=2, k=1 at rows=1 (**overflow cells only** — k=1 whenever the sum fits `token_capacity`, §0) — the first measurement of the plan distribution (so far inferred from logit families) |
 | **E4 — arrival order vs cursor** | same window | launch the 4 submissions serially in fixed order, then at a barrier | if serial order fixes the plan → arrival order is the variable; if it still varies → the packer's cursor/history is |
 | **E5 — power** | same window | N=18 at rows=4 nsess=4 d1025 | the observed family distribution over k=4 (closes the W23-A B2 tension) |
 | **F-window** | deploy of the §4.1 patched program | verify the deployed kernel image hash is unchanged | `c7185a27…` — measurable without any new window, already satisfied |
