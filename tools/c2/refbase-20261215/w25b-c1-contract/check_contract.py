@@ -11,6 +11,12 @@ are all derived from %t/%spans with index.cmp (%single, %gemm, %big, %huge, %le4
 so the shape (t, spans) fully determines the executed set.
 
 Usage: check_contract.py <audit.json> <program.loom> <t> <spans> [--target rdna3] [--full]
+
+The audit JSON may be single-command ("command": "<name>") or program-wide
+("command": "all", from `audit.py <prog> <out> all`); the all-mode JSON is checked
+per command and aggregates every command's launches, so a violation in any command
+(e.g. the 48 @g_row_scale_f16_tiles sites in @llm_verify, invisible to the old
+@llm_advance-only llm.json) is reported.
 """
 import argparse
 import json
@@ -53,50 +59,85 @@ def templates(path):
     return out
 
 
+def command_sections(d, lines):
+    """(name, line, body_lines, calls) per audited command — one or all, in file order."""
+    if d.get("command") == "all" and isinstance(d.get("commands"), dict):
+        for name, c in sorted(d["commands"].items(), key=lambda kv: kv[1]["line"]):
+            yield name, c["line"], c["body_lines"], c["calls"]
+    else:
+        yield d["command"], d["command_line"], d["body_lines"], d[f"{d['command']}_calls"]
+
+
+def events_for(calls, consts, t, spans, tmpls, target):
+    """Resolved (line, callee, args, branch-chain) events for one command body."""
+    events = []
+    for c in calls:
+        if not active(c, consts, t, spans):
+            continue
+        args = audit.params(c["args"]) if c["args"] else []
+        if c["form"] == "template":
+            tm = tmpls.get(c["callee"])
+            if not tm:
+                continue
+            for tgt, body in tm["targets"].items():
+                if target and not tgt.endswith(target):
+                    continue
+                binds = dict(zip(tm["params"], args))          # %g0,%a0,... -> %t,...
+                for line, inner, inner_args in body["launches"]:
+                    sub = [binds.get(a, a) for a in inner_args]
+                    events.append((line, inner, sub, "/".join(c["branches"])))
+        else:
+            events.append((c["line"], c["callee"], args, "/".join(c["branches"])))
+    return events
+
+
+def rows_for(events, d, consts, t, spans):
+    """Fact-checkable rows (with ok flag) for one command's resolved events."""
+    rows = []
+    for line, callee, args, chain in events:
+        k = d["kernels"].get(callee)
+        if not k or k.get("kind") != "kernel":
+            continue
+        for pname, arg in zip(k.get("launch_params") or [], args):
+            v = audit.value(arg, consts, t, spans)
+            f = (k.get("facts") or {}).get(pname, {})
+            if v is None or not f:
+                continue
+            ok = satisfied(f, v, consts, t, spans)
+            rows.append({"line": line, "callee": callee, "param": pname, "value": v,
+                         "facts": f, "ok": ok, "branches": chain})
+    return rows
+
+
 def check_shapes(json_path, program, shapes, target, full=False):
     d = json.load(open(json_path))
-    body_lines = open(program, errors="replace").read().split("\n")[
-        d["command_line"] - 1:d["command_line"] - 1 + d["body_lines"]]
-    consts = audit.conditions(body_lines)
+    all_lines = open(program, errors="replace").read().split("\n")
     tmpls = templates(program)
-    calls = d[f"{d['command']}_calls"]
+    prepped = [(name, audit.conditions(all_lines[line - 1:line - 1 + body_len]), calls)
+               for name, line, body_len, calls in command_sections(d, all_lines)]
+    multi = len(prepped) > 1
     out = []
     for t, spans in shapes:
-        events = []
-        for c in calls:
-            if not active(c, consts, t, spans):
-                continue
-            args = audit.params(c["args"]) if c["args"] else []
-            if c["form"] == "template":
-                tm = tmpls.get(c["callee"])
-                if not tm:
-                    continue
-                for tgt, body in tm["targets"].items():
-                    if target and not tgt.endswith(target):
-                        continue
-                    binds = dict(zip(tm["params"], args))          # %g0,%a0,... -> %t,...
-                    for line, inner, inner_args in body["launches"]:
-                        sub = [binds.get(a, a) for a in inner_args]
-                        events.append((line, inner, sub, "/".join(c["branches"])))
-            else:
-                events.append((c["line"], c["callee"], args, "/".join(c["branches"])))
-        rows = []
-        values = {"t": t, "spans": spans}
-        for line, callee, args, chain in events:
-            k = d["kernels"].get(callee)
-            if not k or k.get("kind") != "kernel":
-                continue
-            for pname, arg in zip(k.get("launch_params") or [], args):
-                v = audit.value(arg, consts, t, spans)
-                f = (k.get("facts") or {}).get(pname, {})
-                if v is None or not f:
-                    continue
-                ok = satisfied(f, v, consts, t, spans)
-                rows.append({"line": line, "callee": callee, "param": pname, "value": v,
-                             "facts": f, "ok": ok, "branches": chain})
-        bad = [r for r in rows if not r["ok"]]
-        out.append({"t": t, "spans": spans, "launches": len(events), "checked": len(rows),
-                    "violations": bad, "all": rows if full else []})
+        if not multi:
+            name, consts, calls = prepped[0]
+            events = events_for(calls, consts, t, spans, tmpls, target)
+            rows = rows_for(events, d, consts, t, spans)
+            bad = [r for r in rows if not r["ok"]]
+            out.append({"t": t, "spans": spans, "launches": len(events), "checked": len(rows),
+                        "violations": bad, "all": rows if full else []})
+            continue
+        per, bad_all, all_all = {}, [], []
+        for name, consts, calls in prepped:
+            events = events_for(calls, consts, t, spans, tmpls, target)
+            rows = rows_for(events, d, consts, t, spans)
+            tagged = [dict(r, command=name) for r in rows]
+            bad = [r for r in tagged if not r["ok"]]
+            per[name] = {"launches": len(events), "checked": len(rows), "violations": bad}
+            bad_all.extend(bad)
+            all_all.extend(tagged)
+        out.append({"t": t, "spans": spans, "launches": sum(p["launches"] for p in per.values()),
+                    "checked": sum(p["checked"] for p in per.values()),
+                    "commands": per, "violations": bad_all, "all": all_all if full else []})
     return out
 
 
@@ -157,17 +198,22 @@ def main(argv):
     shapes = [tuple(int(x) for x in p.split(":")) for p in a.shapes.split(",")]
     out = check_shapes(a.json, a.program, shapes, a.target, a.full)
     for r in out:
+        extra = f" (across {len(r['commands'])} commands)" if "commands" in r else ""
         head = (f"shape tokens={r['t']} spans={r['spans']}: {r['launches']} launches, "
-                f"{r['checked']} fact-checkable, {len(r['violations'])} violated")
+                f"{r['checked']} fact-checkable, {len(r['violations'])} violated{extra}")
         print(head)
+        for name, p in (r.get("commands") or {}).items():
+            print(f"   @{name}: {p['launches']} launches, {p['checked']} checked, "
+                  f"{len(p['violations'])} violated")
         seen = set()
         for v in r["violations"]:
-            key = (v["callee"], v["param"])
+            key = ((v.get("command"), v["line"]) if "commands" in r else ()) + (v["callee"], v["param"])
             if key in seen and not a.full:
                 continue
             seen.add(key)
             print(f"   {v['line']:>6} @{v['callee']} %{v['param']}={v['value']} "
-                  f"{json.dumps(v['facts'])} [{v['branches'][:80]}]")
+                  f"{json.dumps(v['facts'])} [{v['branches'][:80]}]"
+                  + (f" (@{v['command']})" if v.get("command") else ""))
     if a.out:
         json.dump(out, open(a.out, "w"), indent=1)
     return 0

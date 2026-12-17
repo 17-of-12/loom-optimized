@@ -426,3 +426,54 @@ Filed via `POST /api/v1/investigations`; ids are also in
   `control.loom`, `prepare.loom`) and the quoted deck hash belongs to a different file. That is the
   exact failure mode `AGENTS.md` §1 warns about; the corrected digests (measured, not quoted) are in
   `records/…json:inputs` and `:hash_corrections`.
+
+## Addendum 2026-12-17 — program-wide (all-commands) audit coverage
+
+Filed by lane w26b-rowscale-overrun (investigation
+b01648d4-d787-4dd7-88d6-26d89a3cc5b9): this lane's `llm.json` declared
+`"command": "llm_advance"` and `check_contract.check_shapes` audited only that command, so the
+"48 violations" figure was a per-command count, not a program-wide one. The deployed program
+(sha 534f6e7353c0, `w8a-combined/build/casper-deployed.w8a-combined.loom`) has five
+`command.def` entries — `@llm_prep_q8_0_q4_0` (line 42870), `@llm_advance` (51450),
+`@llm_verify` (67710), `@llm_dflash_warm` (82743), `@llm_dflash_propose` (83004) — and
+`@g_row_scale_f16_tiles` is launched 48 times in each of `@llm_advance` and `@llm_verify`
+(96 total), so the old artifact silently under-counted by half.
+
+Tooling extended (single-command behaviour is byte-identical — the old
+`records/check-contract-rdna3-20261217.json` reproduces exactly from the old artifact):
+
+* `audit.py <prog> <out> all` audits every command; the JSON carries `"command": "all"` plus a
+  `commands` map (`line`, `body_lines`, `calls` per command). Default stays `llm_advance`.
+* `check_contract.py` accepts both JSON shapes; all-mode runs every command, aggregates
+  program-wide counts per shape, and tags each violation row with `command`.
+* `llm.json` in this directory is now the all-commands artifact: 5 commands, 10187 calls total,
+  audited against the repo program file (byte-identical to the /tmp copy per the 2026-12-17
+  sha check; the JSON now records the repo path instead of `/tmp/w25b_llm.loom`).
+* New fixed artefacts, same 8 shapes as the 20261217 per-command records:
+  `records/check-contract-all-commands-rdna3-20261217.json`,
+  `records/check-contract-all-commands-rdna4-20261217.json`.
+
+**Corrected program-wide `@g_row_scale_f16_tiles` site list** (96 sites, all pass
+`[%max_rows](%max_rows, %nFE, %act_sorted, %s_rows, %act16, %tile_info)` with
+`%nFE = index.constant 1152` — at line 51615 in `@llm_advance` and 67876 in `@llm_verify` —
+and every site sits under `scf.if %gemm`):
+
+| command | command lines | site lines (first..last) | count |
+|---|---|---|---|
+| `@llm_advance` | 51450-67709 | 51917 .. 67635 | 48 |
+| `@llm_verify` | 67710-82742 | 68161 .. 82652 | 48 |
+
+The "sites 51917 ... 77239, all inside `@llm_advance`" range quoted in investigation
+601be3b5's text conflates the two commands: 77239 is a `}` line inside `@llm_verify` and is not
+a launch site in either set. The full site list above is the authoritative one and is now
+machine-readable in the regenerated `llm.json` / all-commands records, so a future
+`git grep` can't reintroduce the conflation.
+
+Program-wide run also surfaced (not previously visible under the advance-only artifact):
+
+* `@llm_dflash_propose` (lines 83004-83787) violates its own facts at small draft shapes:
+  `@g_dsp_attn_split_swa` (line 83219, 83642) and `@g_dsp_attn_split_full` (83430) assert
+  `range(8,8192) + multiple_of(8)` on `%tokens_arg`, which fails at t=4/2/1 (the draft
+  command is outside the standard advance ABI stage set, so whether target_tokens < 8 is a
+  legal host request for this command is an open question — filed separately, low priority).
+* `@llm_prep_q8_0_q4_0` and `@llm_dflash_warm` have zero violations at every shape.

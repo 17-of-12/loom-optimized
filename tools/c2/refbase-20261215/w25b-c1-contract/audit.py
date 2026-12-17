@@ -15,9 +15,12 @@ Two jobs, both derived from files rather than from prose:
      call inside a chosen command body (@llm_advance) with the arguments passed and the
      enclosing scf.if conditions — so a launch can be checked against the facts the
      kernel asserts about the value it is given.
+     `command=all` audits every command in the file (program-wide coverage; the 2026-12-17
+     investigation b01648d4 showed a single-command JSON silently under-counts launches,
+     e.g. @g_row_scale_f16_tiles has 48 sites in @llm_advance AND 48 in @llm_verify).
 
 Usage:
-  audit.py <program.loom> <out.json> [command=llm_advance]
+  audit.py <program.loom> <out.json> [command=llm_advance|all]
   audit.py --stages <prefill_capacity>
 """
 import json
@@ -351,6 +354,18 @@ def main(argv):
     path, out = argv[1], argv[2]
     cmd = argv[3] if len(argv) > 3 else "llm_advance"
     kernels, commands, configs, lines = parse_program(path)
+    if cmd == "all":
+        cmds = {}
+        for name, c in sorted(commands.items(), key=lambda kv: kv[1]["line"]):
+            start, body = command_body(commands, kernels, lines, name)
+            cmds[name] = {"line": start, "body_lines": len(body), "calls": walk(body, start)}
+        json.dump({"program": path, "command": "all", "kernel_count": len(kernels),
+                   "configs": configs, "kernels": kernels, "commands": cmds},
+                  open(out, "w"), indent=1)
+        print(f"{path}\n  kernels={len(kernels)} commands={len(commands)} "
+              f"configs={len(configs)}\n  all {len(cmds)} commands audited "
+              f"({sum(len(c['calls']) for c in cmds.values())} calls total) -> {out}")
+        return 0
     start, body = command_body(commands, kernels, lines, cmd)
     calls = walk(body, start)
     json.dump({"program": path, "command": cmd, "command_line": start,
