@@ -1,7 +1,12 @@
 # W29 maintainer handoff spec — host-side closure of the determinism boundary
 
 Date: 2026-12-17 (UTC). Lane W29-A (implement-qwen4). **No card, no service touched; nothing here
-is deployed by this lane.** Sources: W28-A master-architect verdict
+is deployed by this lane.** Updated 2026-12-17 by lane W32-A (architect sign-off follow-up,
+W31-C): §0 gains the provenance ask; §1 records the correlator fix (`f764639`) and the post-fix
+map hashes; §7 points at the corrected correlator, at the machine-readable expected-moves golden
+file (`expected-moves-w25c-golden.json`, emitted by `emit_expected_moves.py` beside this file),
+and asks the maintainer's change set for the one shared v1-packet `bin/` script (row 398).
+Sources: W28-A master-architect verdict
 (`../w28a-architect/REPORT.md`, verdicts A/C/D), W28-C fair-share lane
 (`../w28c-fair-share/REPORT.md` + record
 `records/w28c-fairsim-20261217T063248Z.json` sha256
@@ -29,6 +34,16 @@ W28-A verdict A). The W28-C harness nonetheless reproduces every measured cell (
 cells vs W27-A, W26-A live logs byte-for-byte, W25-C golden lines) — the strongest available
 evidence that the reference source models the deployed packer — but **the maintainer must
 re-verify each item against the actual SDK build at integration time**.
+
+**Provenance ask (architect handoff, 2026-12-17):** publish a build-id/commit link for the
+deployed 0.3.1 binary — one line is enough — so every source-level item above can be re-anchored
+to the actual build instead of re-running W27-C's string forensics. The pin home is
+`../w25c-abi-v1-surface/sources/PINS.md` (the six host sources against checkout `54b42d1d…`,
+`packing.c` = `75f0f1dd…`); a provenance publication should **point at that file** rather than add
+another pin copy — the pin already lives there and in the machine-readable
+`../w25c-abi-v1-surface/tests/source-pins.sha256`, and inline in this spec and
+`docs/DETERMINISM-BOUNDARY-20261217.md` (`lean-kernel:docs/50-OPEN-ITEMS.md` row 399 counts the
+copies).
 
 ## 1. Confirm ADMIT field emission; fix the placeholder record fields
 
@@ -76,6 +91,22 @@ as investigation `f6428f67-19b9-46dc-94d6-a00382d08b6b` (D2); a dated correction
 truth … 72/72 prepared records" wording (a placeholder reading — the live-deck number is right
 only because `admit` agrees) and its §3 "indistinguishable from outside" caveat (answered by the
 same captures). `lean-kernel:docs/50-OPEN-ITEMS.md` rows 393/394.
+
+**Correlator gap fixed (2026-12-17, `loom-optimized` commit `f764639`, W29-C D2).**
+`tools/c2/refbase-20261215/w28b-admit-logz/bin/w28b-correlate.py` now parses the `admit` event —
+the per-round map gains `n_admit` + `admit_records`, each arm gains the admit-budget columns — and
+the regenerated map over the committed `records/w5` captures is
+`tools/c2/refbase-20261215/w28b-admit-logz/records/w5/w28b-admit-map.json` sha256
+`558ce2b3f02a1916ae740736197c6d4ecd081329b425cc7ffa56ec547d213738` and
+`tools/c2/refbase-20261215/w28b-admit-logz/records/w5/w28b-admit-map.md` sha256
+`a291997d316686931fbe3b86bb2bf5acbcca021ea98259cea672d23718bcfe29` (pre-fix pair: json
+`b0ed3ef33b0943f0…` / md `0901726d8e54e710…`; that pair also carried the D3 `.md`/`.json`
+mislabel, W29-C). No published behavioural number moves (FIFO 18/18, span-evidence 18/18, fps
+unchanged). `docs/DETERMINISM-BOUNDARY-20261217.md` already cites the post-fix pair (§1 item 5,
+§8, §4 correction row, W31-B), and
+`tools/c2/refbase-20261215/w31b-docpins/check_doc_pins.py --all` verifies the corpus at
+PASS=91 FAIL=0 (run 2026-12-17, lane W32-A, after this spec's own edits — W31-B's wiring figure
+was PASS=89 before these two claims were added; the count grows with each new claim).
 
 Until the placeholder fields are fixed, per-row admission data must come from the `admit` records
 (not `prepared`) plus harness recomputation from the pinned packer (what W27-A/W28-C did).
@@ -193,8 +224,11 @@ field untouched:
   3 on 4×1028 in W25-A — per-window re-derivation required, repertoires are not stable across
   windows).
 - Secondary checks per arm: epoch count identical to the pre-patch control (invariance above);
-  no session receives a distinct grant (with §1 wired, read the row table + per-span grants from
-  ADMIT/span records instead of inferring); truncated-family shas expected to change (the plan
+  no session receives a distinct grant (read the row table + per-span grants from ADMIT/span
+  records instead of inferring — the corrected correlator
+  `../w28b-admit-logz/bin/w28b-correlate.py` parses the `admit` event since commit `f764639`, and
+  its regenerated map is `../w28b-admit-logz/records/w5/w28b-admit-map.{json,md}`; post-fix
+  hashes in §1); truncated-family shas expected to change (the plan
   shape changes 1025→1024 by design) — record the new families, do not compare to old shas.
 - Perf A/B: same deck, same cuts, pre/post patch; **expected neutral** on epoch-count grounds
   (37/37 + 600/600 invariant), but W28-C measured offline simulation only — take tok/s and TTFT
@@ -204,7 +238,12 @@ field untouched:
 
 **Ship together with:** item 1's field fixes (the packer no longer encodes who held which row;
 the `admit`/`span` records already carry it on the deployed build, but the `prepared` placeholders
-must stop contradicting them), and the encoder-side `(4,4)` acceptance dependency above.
+must stop contradicting them), the encoder-side `(4,4)` acceptance dependency above, and **one
+shared `bin/` script deriving a v1 packet from a packing plan**
+(`lean-kernel:docs/50-OPEN-ITEMS.md` row 398: three derivations exist — W25-C's `abi_v1.loom`
+golden, W26-A's live `v1[...]` annotator, W28-C's C++ port in `work/fairsim.cc` — and none is
+callable from the others; W28-C Friction 3 asks for one script in `bin/`; this change set is where
+it lands, and the §7 verification protocol consumes it).
 
 **Ship-together caveat (added 2026-12-17, W29-C/W30-A; `lean-kernel:docs/50-OPEN-ITEMS.md` row
 397):** patch A **cannot ship alone**. (1) Its continuation plans (`(4,4)` at 4×1025, `(16,4)` at
@@ -215,10 +254,14 @@ fix**: W25-C's suite passes 0 FAIL against the reference packer, **8** against p
 against variant B (captured in
 `../w28c-fair-share/tests/w25c-suite-with-{reference,proposed,variant-b}-packing.txt`; the 8 =
 T1 shape ×4 + T1 `next_row` ×3 + T4) — every moved line is an intended change. The re-derivation
-exists only as W28-C §8 prose and no golden file marks which lines are expected to move, so
-running the suite as-is reads a correct patch as a regression: apply the re-derivation as a
-reviewed line-by-line diff, and treat the suite's rc as a regression signal only for lines
-**outside** that re-derivation set. (The full W25-C ABI-surface patch remains the §8 non-goal;
+is prose in W28-C §8 **and, since 2026-12-17 (lane W32-A), a machine-readable golden file beside
+this spec**: `expected-moves-w25c-golden.json` (emitted by `emit_expected_moves.py` in this
+directory; derivable offline from the two captured suite outputs — their sha256s are bound in the
+file — and re-verified by `python3
+tools/c2/refbase-20261215/w29-maintainer-spec/emit_expected_moves.py --check`; every run asserts
+the 8 lines byte-identical to W28-C §8's verbatim block and the two known non-FAIL deltas).
+Running the suite as-is still reads a correct patch as a regression unless the golden set is
+applied: treat the suite's rc as a regression signal only for lines **outside** that set. (The full W25-C ABI-surface patch remains the §8 non-goal;
 the dependency here is the encoder-side acceptance only, per the dependency note above.)
 
 ## 8. Non-goals (named by the architect, W28-A verdicts A/C — do not relitigate locally)
@@ -242,11 +285,14 @@ the dependency here is the encoder-side acceptance only, per the dependency note
    removed; `queue_rank` emission confirmed; verified by a live `/logz/stream` capture during a
    4×1025 concurrent round.
 2. §7 patch A: integrated against the real SDK source; 37-cell k table re-run on the integrated
-   tree (k=1 everywhere); golden re-derivations applied (W28-C §8); verification protocol arms all
+   tree (k=1 everywhere); golden re-derivations applied (W28-C §8; machine-readable golden:
+   `expected-moves-w25c-golden.json` beside this file, emitted and re-verified by
+   `emit_expected_moves.py`); verification protocol arms all
    at 1 fingerprint; perf A/B within noise. The control.loom patch #2 dependency (or equivalent
-   encoder-side `(4,4)` acceptance) lands in the **same change set** (row 397), and the golden
+   encoder-side `(4,4)` acceptance) **and the one shared v1-packet `bin/` script** (row 398) land
+   in the **same change set** (row 397), and the golden
    suite is run knowing it fails 8 rows on the intended patch (0/8/5 ref/A/B) — its rc is
-   meaningful only for lines outside the W28-C §8 re-derivation set.
+   meaningful only for lines outside the golden set.
 3. §5 patcher: content-hash-keyed PINS, negative test (modified file at a non-default path) fails
    closed.
 4. §6: `--print-effective-config` (or equivalent) renders the live deck's effective values,
@@ -262,4 +308,5 @@ the dependency here is the encoder-side acceptance only, per the dependency note
   criterion is readable only after the fix ships.
 - No tool in the tree derives a v1 packet from a packing plan (third copy of the formula now
   exists — W28-C Friction 3); the verification protocol in §7 would benefit from one script in
-  `bin/`.
+  `bin/`. *(W32-A: the ask now sits in §7's ship-together list and checklist item 2 —
+  `lean-kernel:docs/50-OPEN-ITEMS.md` row 398 — same change set as patch A.)*

@@ -1,0 +1,147 @@
+{
+  "schema": "w29-expected-moves-w25c/v1",
+  "date": "2026-12-17",
+  "lane": "W32-A (implement-qwen4), architect handoff ask (2)",
+  "generated_by": "emit_expected_moves.py (deterministic from the captured suite outputs; no hand-typed number)",
+  "purpose": "The machine-readable expected-delta file for the W25-C golden packing suite run against fair-share patch A (SPEC §7). Every line the suite moves on the intended fix is listed here with its classification; the suite's rc is a regression signal only for lines OUTSIDE this set. Previously the re-derivation existed only as W28-C REPORT §8 prose.",
+  "inputs": {
+    "reference_capture": {
+      "path": "tools/c2/refbase-20261215/w28c-fair-share/tests/w25c-suite-with-reference-packing.txt",
+      "sha256": "c2eb4cd19a6c890cbbf717d5932506d046c57e617df3c18476e810ecf2cee50e",
+      "fail_lines": 0,
+      "rc": 0
+    },
+    "proposed_capture": {
+      "path": "tools/c2/refbase-20261215/w28c-fair-share/tests/w25c-suite-with-proposed-packing.txt",
+      "sha256": "7e891359db7ecdc56d84a8cce686cd0386fa25612004ef88630ff4bf4e9768a8",
+      "fail_lines": 8,
+      "rc": 1
+    },
+    "variant_b_capture_context": {
+      "path": "tools/c2/refbase-20261215/w28c-fair-share/tests/w25c-suite-with-variant-b-packing.txt",
+      "sha256": "a8b0fad9b8cbbe72f85e537e6516f44594244a52152724fecf99ece374ca7524",
+      "fail_lines": 5,
+      "rc": 1,
+      "note": "context only: variant B (expansion-only, cursor kept) fails the same set minus the three next_row lines (W28-C §8); patch A is the shipped candidate."
+    },
+    "suite_source": {
+      "path": "tools/c2/refbase-20261215/w28c-fair-share/build/suite.cc",
+      "sha256": "5ad8383ee7546941e292eaca87624ff1f398d055e165e43f7b8aa1f0233413ab"
+    },
+    "rederivation_prose_crosscheck": {
+      "path": "tools/c2/refbase-20261215/w28c-fair-share/REPORT.md",
+      "sha256": "7b12b5920fad13de487bef3d456aed3950ff3c794b8ba173e2e6863f848133ba",
+      "note": "the 8 lines are asserted byte-identical to this report's §8 verbatim block on every emit/--check run"
+    }
+  },
+  "classification_counts": {
+    "T1_shape": 4,
+    "T1_next_row": 3,
+    "T4_s3": 1,
+    "total": 8
+  },
+  "expected_failures": [
+    {
+      "order": 1,
+      "line": "FAIL build/suite.cc:109: T1 c0 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+      "classification": "T1_shape",
+      "suite_location": "build/suite.cc:109",
+      "check_source": "CHECK(full == 3 && shorted == 1,",
+      "expected_reference_status": "PASS — no FAIL line for this check in the reference capture (reference run: 0 FAIL lines, rc 0, 'PACKING TEST: all checks passed')",
+      "expected_proposed_status": "FAIL build/suite.cc:109: T1 c0 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+      "rederivation_under_patch_A": "patch A gives spans (1024, 1024, 1024, 1024) (token_count 4096) at every cursor: base = 4096//4 = 1024, rem = 0; each row min(1024, ready 1025) = 1024; canonical visit order. The check's 3x1025 + 1x1021 shape is the reference packer's sequential pour; the deployed shape is retired by design (SPEC §7: truncated-family shas expected to change)."
+    },
+    {
+      "order": 2,
+      "line": "FAIL build/suite.cc:109: T1 c1 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+      "classification": "T1_shape",
+      "suite_location": "build/suite.cc:109",
+      "check_source": "CHECK(full == 3 && shorted == 1,",
+      "expected_reference_status": "PASS — no FAIL line for this check in the reference capture (reference run: 0 FAIL lines, rc 0, 'PACKING TEST: all checks passed')",
+      "expected_proposed_status": "FAIL build/suite.cc:109: T1 c1 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+      "rederivation_under_patch_A": "patch A gives spans (1024, 1024, 1024, 1024) (token_count 4096) at every cursor: base = 4096//4 = 1024, rem = 0; each row min(1024, ready 1025) = 1024; canonical visit order. The check's 3x1025 + 1x1021 shape is the reference packer's sequential pour; the deployed shape is retired by design (SPEC §7: truncated-family shas expected to change)."
+    },
+    {
+      "order": 3,
+      "line": "FAIL build/suite.cc:112: T1 c1 next_row 1",
+      "classification": "T1_next_row",
+      "suite_location": "build/suite.cc:112",
+      "check_source": "CHECK(plan.next_row == (cursor + 1) % 4, \"T1 c%zu next_row %zu\", cursor, plan.next_row);",
+      "expected_reference_status": "PASS — no FAIL line for this check in the reference capture (reference run: 0 FAIL lines, rc 0, 'PACKING TEST: all checks passed')",
+      "expected_proposed_status": "FAIL build/suite.cc:112: T1 c1 next_row 1",
+      "rederivation_under_patch_A": "patch A gives next_row = 1 at every cursor (canonical visit order; first active row + 1). The check's (cursor + 1) % 4 is the reference packer's rotation; SPEC §2's item is subsumed by patch A."
+    },
+    {
+      "order": 4,
+      "line": "FAIL build/suite.cc:109: T1 c2 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+      "classification": "T1_shape",
+      "suite_location": "build/suite.cc:109",
+      "check_source": "CHECK(full == 3 && shorted == 1,",
+      "expected_reference_status": "PASS — no FAIL line for this check in the reference capture (reference run: 0 FAIL lines, rc 0, 'PACKING TEST: all checks passed')",
+      "expected_proposed_status": "FAIL build/suite.cc:109: T1 c2 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+      "rederivation_under_patch_A": "patch A gives spans (1024, 1024, 1024, 1024) (token_count 4096) at every cursor: base = 4096//4 = 1024, rem = 0; each row min(1024, ready 1025) = 1024; canonical visit order. The check's 3x1025 + 1x1021 shape is the reference packer's sequential pour; the deployed shape is retired by design (SPEC §7: truncated-family shas expected to change)."
+    },
+    {
+      "order": 5,
+      "line": "FAIL build/suite.cc:112: T1 c2 next_row 1",
+      "classification": "T1_next_row",
+      "suite_location": "build/suite.cc:112",
+      "check_source": "CHECK(plan.next_row == (cursor + 1) % 4, \"T1 c%zu next_row %zu\", cursor, plan.next_row);",
+      "expected_reference_status": "PASS — no FAIL line for this check in the reference capture (reference run: 0 FAIL lines, rc 0, 'PACKING TEST: all checks passed')",
+      "expected_proposed_status": "FAIL build/suite.cc:112: T1 c2 next_row 1",
+      "rederivation_under_patch_A": "patch A gives next_row = 1 at every cursor (canonical visit order; first active row + 1). The check's (cursor + 1) % 4 is the reference packer's rotation; SPEC §2's item is subsumed by patch A."
+    },
+    {
+      "order": 6,
+      "line": "FAIL build/suite.cc:109: T1 c3 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+      "classification": "T1_shape",
+      "suite_location": "build/suite.cc:109",
+      "check_source": "CHECK(full == 3 && shorted == 1,",
+      "expected_reference_status": "PASS — no FAIL line for this check in the reference capture (reference run: 0 FAIL lines, rc 0, 'PACKING TEST: all checks passed')",
+      "expected_proposed_status": "FAIL build/suite.cc:109: T1 c3 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+      "rederivation_under_patch_A": "patch A gives spans (1024, 1024, 1024, 1024) (token_count 4096) at every cursor: base = 4096//4 = 1024, rem = 0; each row min(1024, ready 1025) = 1024; canonical visit order. The check's 3x1025 + 1x1021 shape is the reference packer's sequential pour; the deployed shape is retired by design (SPEC §7: truncated-family shas expected to change)."
+    },
+    {
+      "order": 7,
+      "line": "FAIL build/suite.cc:112: T1 c3 next_row 1",
+      "classification": "T1_next_row",
+      "suite_location": "build/suite.cc:112",
+      "check_source": "CHECK(plan.next_row == (cursor + 1) % 4, \"T1 c%zu next_row %zu\", cursor, plan.next_row);",
+      "expected_reference_status": "PASS — no FAIL line for this check in the reference capture (reference run: 0 FAIL lines, rc 0, 'PACKING TEST: all checks passed')",
+      "expected_proposed_status": "FAIL build/suite.cc:112: T1 c3 next_row 1",
+      "rederivation_under_patch_A": "patch A gives next_row = 1 at every cursor (canonical visit order; first active row + 1). The check's (cursor + 1) % 4 is the reference packer's rotation; SPEC §2's item is subsumed by patch A."
+    },
+    {
+      "order": 8,
+      "line": "FAIL build/suite.cc:150: T4 s3 1024",
+      "classification": "T4_s3",
+      "suite_location": "build/suite.cc:150",
+      "check_source": "CHECK(spans[3].token_count == 1012, \"T4 s3 %zu\", spans[3].token_count);",
+      "expected_reference_status": "PASS — no FAIL line for this check in the reference capture (reference run: 0 FAIL lines, rc 0, 'PACKING TEST: all checks passed')",
+      "expected_proposed_status": "FAIL build/suite.cc:150: T4 s3 1024",
+      "rederivation_under_patch_A": "patch A gives the last span 1024 (equal shares: 4096//4 = 1024 each, capped at min(1024, ready 1028)); the reference pour's 1012 is retired. Continuation epoch (16,4): requires control.loom patch #2 (encoder-side derived-span acceptance, SPEC §7 dependency note)."
+    }
+  ],
+  "other_deltas": [
+    {
+      "kind": "property_sweep_padding_count",
+      "reference_line": "800 plans, all invariants held; 391 plans carried positive implicit padding",
+      "proposed_line": "800 plans, all invariants held; 573 plans carried positive implicit padding",
+      "note": "expected delta, not a golden-row failure. SPEC §7 flags the direction claim: W28-C §7 prose says the padded-plan count 'falls 391 -> 573', but these captured outputs show it rising; the maintainer adjudicates (the invariants and the zero catalog misses are the load-bearing facts)."
+    },
+    {
+      "kind": "verdict_line",
+      "reference_line": "PACKING TEST: all checks passed",
+      "proposed_line": "PACKING TEST: 8 FAILURES",
+      "note": "rc 1 is the intended-fix signal for patch A; the suite's rc is a regression signal only for lines outside this file's set (SPEC §7 ship-together caveat)."
+    }
+  ],
+  "unchanged": "T2, T3, T5, T6 golden lines, the 15-row campaign arm triples and every property-sweep invariant are byte-identical between the two captures (the diff carries only the 8 FAIL lines, the padding-count line and the verdict line — asserted line-by-line on every run). W26-A's arm triples survive the patch untouched (W28-C §8).",
+  "derivation": {
+    "emit": "python3 tools/c2/refbase-20261215/w29-maintainer-spec/emit_expected_moves.py",
+    "check": "python3 tools/c2/refbase-20261215/w29-maintainer-spec/emit_expected_moves.py --check",
+    "selftest": "python3 tools/c2/refbase-20261215/w29-maintainer-spec/emit_expected_moves.py --selftest",
+    "offline": true,
+    "note": "derived from the two captured suite outputs committed by W28-C; no card, no service, no rebuild. The captures themselves are bound by their sha256 above and by SHA256SUMS."
+  }
+}

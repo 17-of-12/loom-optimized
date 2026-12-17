@@ -47,6 +47,14 @@ C1-C6 PASS), `lean-kernel:docs/50-OPEN-ITEMS.md` rows 397/399, and the W29-A fla
    show the count *rising* 391 → 573. W29-A flagged this in SPEC §7 rather than letting either
    document silently edit the other; the maintainer adjudicates at integration. The load-bearing
    facts (epoch-count invariance 37/37 + 600/600, `ref_miss/prop_miss/bal_miss = 0`) are clean.
+4. **Golden file now exists (2026-12-17, lane W32-A) — supersedes item 2's "no golden file"
+   clause.** The re-derivation is now machine-readable:
+   `tools/c2/refbase-20261215/w29-maintainer-spec/expected-moves-w25c-golden.json`, emitted by the
+   sibling `emit_expected_moves.py` from the two captured suite outputs in `tests/` (inputs bound
+   by sha256 in the file; the 8 lines asserted byte-identical to the §8 verbatim block on every
+   run; `python3 tools/c2/refbase-20261215/w29-maintainer-spec/emit_expected_moves.py --check`
+   re-verifies). Item 2's substantive warning stands — running the suite as-is still reads a
+   correct patch as a regression — only the "no golden file marks which lines" clause is stale.
 
 ---
 
