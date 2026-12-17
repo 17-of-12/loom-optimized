@@ -1,0 +1,2189 @@
+{
+  "record": "w28c-fairsim",
+  "lane": "W28-C (implement-halogen) - order-invariant packing fix: fair-share patch spec (three-packer differential: deployed / proposed / variant B)",
+  "date_utc": "2026-12-17",
+  "generated_utc": "20261217T063248Z",
+  "inputs": {
+    "reference_packing_c": {
+      "upstream": "/home/user/projects/inkling/reference/hrx-system/loom/src/loom/serve/service/text/packing.c",
+      "sha256": "75f0f1dd65d809b945f5ec5221789bd7ad26c1564511a4a301b7a099b4de525b",
+      "pin": "75f0f1dd65d809b945f5ec5221789bd7ad26c1564511a4a301b7a099b4de525b (== w25c-abi-v1-surface/sources/pinning)",
+      "copy": "work/packing_ref.c"
+    },
+    "proposed_packing_c": {
+      "copy": "work/packing_proposed.c",
+      "sha256": "2664f17756d6b91c0f182491ac013158e21860039c3eda3533978d4d492fc9da",
+      "patch": "patch/packing.c.patch",
+      "patch_applies_clean_to_pinned_copy": true
+    },
+    "variant_b_packing_c": {
+      "copy": "work/packing_variant_b.c",
+      "sha256": "96eec32160f177c2f4f732095e665b396754dea4c1f9c5861b437ee5e7781fd3",
+      "patch": "patch/packing_variant_b.c.patch",
+      "note": "expansion-only variant (cursor kept); measured alongside so the maintainer can see which half of the fix causes which effect"
+    },
+    "tool": {
+      "file": "work/fairsim.cc",
+      "binary_sha256": "99256f7c187412b1cf219f044471186257c89939a68ed5b681a0f8882697508f",
+      "build": "work/build.sh (g++ -std=c++11 -O1 -Wall, ~1s, g++ only)",
+      "command": "work/fairsim 600",
+      "output": "tests/fairsim-output.txt"
+    },
+    "w25c_suite": {
+      "source": "w25c-abi-v1-surface/tests/packing_split_test.cc (copied to work/packing_split_test.cc.copy)",
+      "with_reference": {
+        "file": "tests/w25c-suite-with-reference-packing.txt",
+        "binary": "build/suite_ref",
+        "binary_sha256": "7173d87bb66ef7b7971810cf311e4176e3504fb3b2fa4722e2a3f6481a85a223",
+        "rc": 0,
+        "failures": [],
+        "result": "PACKING TEST: all checks passed"
+      },
+      "with_proposed": {
+        "file": "tests/w25c-suite-with-proposed-packing.txt",
+        "binary": "build/suite_prop",
+        "binary_sha256": "35727301f37e3ed787eab2731fb013d18016e339e6342a769d4c14c2c9f2e21a",
+        "rc": 1,
+        "result": "PACKING TEST: 8 FAILURES",
+        "failures": [
+          "FAIL build/suite.cc:109: T1 c0 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+          "FAIL build/suite.cc:109: T1 c1 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+          "FAIL build/suite.cc:112: T1 c1 next_row 1",
+          "FAIL build/suite.cc:109: T1 c2 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+          "FAIL build/suite.cc:112: T1 c2 next_row 1",
+          "FAIL build/suite.cc:109: T1 c3 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+          "FAIL build/suite.cc:112: T1 c3 next_row 1",
+          "FAIL build/suite.cc:150: T4 s3 1024"
+        ]
+      },
+      "with_variant_b": {
+        "file": "tests/w25c-suite-with-variant-b-packing.txt",
+        "binary": "build/suite_bal",
+        "binary_sha256": "462fb359f2a46890e18c0120fef74cb0ad8b852f9cc156c1e999c4c54f10939e",
+        "rc": 1,
+        "result": "PACKING TEST: 5 FAILURES",
+        "failures": [
+          "FAIL build/suite.cc:109: T1 c0 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+          "FAIL build/suite.cc:109: T1 c1 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+          "FAIL build/suite.cc:109: T1 c2 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+          "FAIL build/suite.cc:109: T1 c3 shape: 0 x 1025 + 0 x 1021 (want 3 + 1)",
+          "FAIL build/suite.cc:150: T4 s3 1024"
+        ]
+      },
+      "reading": "the proposed patch fails 8 golden checks, variant B fails 5 of the same set: the 4 T1 shape checks and T4 (both packs change the 4x1025 / 4x1028 fill shape from 1025,1025,1025,1021 to 1024x4). The 3 extra checks the full patch fails are the T1 next_row assertions for cursors 1-3, which only the visit-order half of the patch touches. No other golden check moves."
+    }
+  },
+  "w27a_crosscheck": {
+    "source": "w27a-packing-order/records/k-table.json",
+    "note": "W27-A's k_probe counts distinct order-free row->grant assignments over all cursor values, computed here from the same pinned packing.c.",
+    "cells_compared": 21,
+    "cells_agreeing": 21,
+    "cells": [
+      {
+        "w27a_cell": "W22-A      4x1025 rows4 p4096",
+        "w27a_k_probe": 4,
+        "w28c_ref_k": 4,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "EXP2 arm D2 4x1028 rows4 p4096",
+        "w27a_k_probe": 4,
+        "w28c_ref_k": 4,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W22-A      4x1026 rows4 p4096",
+        "w27a_k_probe": 4,
+        "w28c_ref_k": 4,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "EXP2 arm A  4x1024 rows4 p4096",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W22-A      4x1020 rows4 p4096",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W26-B      4x2048 rows4 p4096",
+        "w27a_k_probe": 4,
+        "w28c_ref_k": 4,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W27-B deck 4x1025 rows4 p8192",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W27-B deck 4x2049 rows4 p8192",
+        "w27a_k_probe": 4,
+        "w28c_ref_k": 4,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W23-A A1   2x2048 rows2 p4096",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W23-A A2   2x2049 rows2 p4096",
+        "w27a_k_probe": 2,
+        "w28c_ref_k": 2,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W26-B      1x2049 rows1 p4096",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "EXP2 E     1x4097 rows1 p4096",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W23-A B2   2x1025 rows4 p4096",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W26-B      3x1025 rows4 p4096",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W26-B      3x1400 rows4 p4096",
+        "w27a_k_probe": 3,
+        "w28c_ref_k": 3,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W26-B      3x2049 rows4 p4096",
+        "w27a_k_probe": 3,
+        "w28c_ref_k": 3,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W26-B      2x2048 rows4 p4096",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "W26-B      2x1024 rows4 p4096",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "deck knob  4x1025 rows4 chunk=1024",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "deck knob  8x600 rows8 p4096",
+        "w27a_k_probe": 8,
+        "w28c_ref_k": 8,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      },
+      {
+        "w27a_cell": "deck knob  8x512 rows8 p4096",
+        "w27a_k_probe": 1,
+        "w28c_ref_k": 1,
+        "w28c_prop_k": 1,
+        "w28c_variant_b_k": 1,
+        "agree": true
+      }
+    ]
+  },
+  "geometries": [
+    {
+      "name": "rows4 4x1025 cap4096 [W26-A D, W22-A, EXP2 D]",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 4100,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          1025,
+          1025,
+          1025,
+          1025
+        ]
+      ],
+      "ref": {
+        "k": 4,
+        "perms": 24,
+        "variants": 4,
+        "epochs": 2,
+        "tokens": 4100,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4100,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4100,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x1028 cap4096 [W26-A D2, W25-A A4]",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 4112,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          1028,
+          1028,
+          1028,
+          1028
+        ]
+      ],
+      "ref": {
+        "k": 4,
+        "perms": 24,
+        "variants": 4,
+        "epochs": 2,
+        "tokens": 4112,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4112,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4112,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x1026 cap4096 [W22-A, the 2-deviant rounds]",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 4104,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          1026,
+          1026,
+          1026,
+          1026
+        ]
+      ],
+      "ref": {
+        "k": 4,
+        "perms": 24,
+        "variants": 4,
+        "epochs": 2,
+        "tokens": 4104,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4104,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4104,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x1024 cap4096 [W22-A EXP2 A: exact fit]",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 4096,
+      "k_rule_w27a": 1,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          1024,
+          1024,
+          1024,
+          1024
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x1020 cap4096 [W22-A: k=1]",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 4080,
+      "k_rule_w27a": 1,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          1020,
+          1020,
+          1020,
+          1020
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4080,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4080,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4080,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x2048 cap4096 [W26-B: predicted k=4]",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 8192,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          2048,
+          2048,
+          2048,
+          2048
+        ]
+      ],
+      "ref": {
+        "k": 4,
+        "perms": 24,
+        "variants": 12,
+        "epochs": 2,
+        "tokens": 8192,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 8192,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 8192,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x2049 cap4096",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 8196,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          2049,
+          2049,
+          2049,
+          2049
+        ]
+      ],
+      "ref": {
+        "k": 4,
+        "perms": 24,
+        "variants": 24,
+        "epochs": 3,
+        "tokens": 8196,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 3,
+        "tokens": 8196,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 3,
+        "tokens": 8196,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x4096 cap4096 [4x chunk_size exactly]",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 16384,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          4096,
+          4096,
+          4096,
+          4096
+        ]
+      ],
+      "ref": {
+        "k": 4,
+        "perms": 24,
+        "variants": 24,
+        "epochs": 4,
+        "tokens": 16384,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 4,
+        "tokens": 16384,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 4,
+        "tokens": 16384,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x8000 cap4096",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 32000,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          8000,
+          8000,
+          8000,
+          8000
+        ]
+      ],
+      "ref": {
+        "k": 4,
+        "perms": 24,
+        "variants": 24,
+        "epochs": 8,
+        "tokens": 32000,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 8,
+        "tokens": 32000,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 8,
+        "tokens": 32000,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x33390 cap4096 [W19-C, attnvar window]",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 133560,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          33390,
+          33390,
+          33390,
+          33390
+        ]
+      ],
+      "ref": {
+        "k": 4,
+        "perms": 24,
+        "variants": 24,
+        "epochs": 33,
+        "tokens": 133560,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 33,
+        "tokens": 133560,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 33,
+        "tokens": 133560,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x1025 cap8192 chunk8192 [W27-B C1]",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 8192,
+      "span_capacity": 4,
+      "chunk_size": 8192,
+      "sum_ready": 4100,
+      "k_rule_w27a": 1,
+      "key": [
+        4,
+        8192,
+        8192,
+        4,
+        [
+          1025,
+          1025,
+          1025,
+          1025
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4100,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4100,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4100,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x2049 cap8192 chunk8192 [W27-B C2]",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 8192,
+      "span_capacity": 4,
+      "chunk_size": 8192,
+      "sum_ready": 8196,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        8192,
+        8192,
+        4,
+        [
+          2049,
+          2049,
+          2049,
+          2049
+        ]
+      ],
+      "ref": {
+        "k": 4,
+        "perms": 24,
+        "variants": 4,
+        "epochs": 2,
+        "tokens": 8196,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 8196,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 8196,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows2 2x1025 cap4096",
+      "rows": 2,
+      "active_rows": 2,
+      "token_capacity": 4096,
+      "span_capacity": 2,
+      "chunk_size": 4096,
+      "sum_ready": 2050,
+      "k_rule_w27a": 1,
+      "key": [
+        2,
+        4096,
+        4096,
+        2,
+        [
+          1025,
+          1025
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2050,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2050,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2050,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows2 2x2048 cap4096 [W23-A A1: k=1]",
+      "rows": 2,
+      "active_rows": 2,
+      "token_capacity": 4096,
+      "span_capacity": 2,
+      "chunk_size": 4096,
+      "sum_ready": 4096,
+      "k_rule_w27a": 1,
+      "key": [
+        2,
+        4096,
+        4096,
+        2,
+        [
+          2048,
+          2048
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows2 2x2049 cap4096 [W23-A A2: k=2]",
+      "rows": 2,
+      "active_rows": 2,
+      "token_capacity": 4096,
+      "span_capacity": 2,
+      "chunk_size": 4096,
+      "sum_ready": 4098,
+      "k_rule_w27a": 2,
+      "key": [
+        2,
+        4096,
+        4096,
+        2,
+        [
+          2049,
+          2049
+        ]
+      ],
+      "ref": {
+        "k": 2,
+        "perms": 2,
+        "variants": 2,
+        "epochs": 2,
+        "tokens": 4098,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4098,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4098,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows2 2x4096 cap4096",
+      "rows": 2,
+      "active_rows": 2,
+      "token_capacity": 4096,
+      "span_capacity": 2,
+      "chunk_size": 4096,
+      "sum_ready": 8192,
+      "k_rule_w27a": 2,
+      "key": [
+        2,
+        4096,
+        4096,
+        2,
+        [
+          4096,
+          4096
+        ]
+      ],
+      "ref": {
+        "k": 2,
+        "perms": 2,
+        "variants": 2,
+        "epochs": 2,
+        "tokens": 8192,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 8192,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 8192,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows2 2x8000 cap4096",
+      "rows": 2,
+      "active_rows": 2,
+      "token_capacity": 4096,
+      "span_capacity": 2,
+      "chunk_size": 4096,
+      "sum_ready": 16000,
+      "k_rule_w27a": 2,
+      "key": [
+        2,
+        4096,
+        4096,
+        2,
+        [
+          8000,
+          8000
+        ]
+      ],
+      "ref": {
+        "k": 2,
+        "perms": 2,
+        "variants": 2,
+        "epochs": 4,
+        "tokens": 16000,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 4,
+        "tokens": 16000,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 4,
+        "tokens": 16000,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows2 2x33390 cap4096",
+      "rows": 2,
+      "active_rows": 2,
+      "token_capacity": 4096,
+      "span_capacity": 2,
+      "chunk_size": 4096,
+      "sum_ready": 66780,
+      "k_rule_w27a": 2,
+      "key": [
+        2,
+        4096,
+        4096,
+        2,
+        [
+          33390,
+          33390
+        ]
+      ],
+      "ref": {
+        "k": 2,
+        "perms": 2,
+        "variants": 2,
+        "epochs": 17,
+        "tokens": 66780,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 17,
+        "tokens": 66780,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 2,
+        "variants": 1,
+        "epochs": 17,
+        "tokens": 66780,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows1 1x1025 cap4096 [W22-A EXP-1]",
+      "rows": 1,
+      "active_rows": 1,
+      "token_capacity": 4096,
+      "span_capacity": 1,
+      "chunk_size": 4096,
+      "sum_ready": 1025,
+      "k_rule_w27a": 1,
+      "key": [
+        1,
+        4096,
+        4096,
+        1,
+        [
+          1025
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 1025,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 1025,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 1025,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows1 1x2049 cap4096 [W26-B: k=1]",
+      "rows": 1,
+      "active_rows": 1,
+      "token_capacity": 4096,
+      "span_capacity": 1,
+      "chunk_size": 4096,
+      "sum_ready": 2049,
+      "k_rule_w27a": 1,
+      "key": [
+        1,
+        4096,
+        4096,
+        1,
+        [
+          2049
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2049,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2049,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2049,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows1 1x4096 cap4096",
+      "rows": 1,
+      "active_rows": 1,
+      "token_capacity": 4096,
+      "span_capacity": 1,
+      "chunk_size": 4096,
+      "sum_ready": 4096,
+      "k_rule_w27a": 1,
+      "key": [
+        1,
+        4096,
+        4096,
+        1,
+        [
+          4096
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows1 1x4097 cap4096 [W26-A E]",
+      "rows": 1,
+      "active_rows": 1,
+      "token_capacity": 4096,
+      "span_capacity": 1,
+      "chunk_size": 4096,
+      "sum_ready": 4097,
+      "k_rule_w27a": 1,
+      "key": [
+        1,
+        4096,
+        4096,
+        1,
+        [
+          4097
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4097,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4097,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4097,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows1 1x8000 cap4096",
+      "rows": 1,
+      "active_rows": 1,
+      "token_capacity": 4096,
+      "span_capacity": 1,
+      "chunk_size": 4096,
+      "sum_ready": 8000,
+      "k_rule_w27a": 1,
+      "key": [
+        1,
+        4096,
+        4096,
+        1,
+        [
+          8000
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 8000,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 8000,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 8000,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows1 1x33390 cap4096",
+      "rows": 1,
+      "active_rows": 1,
+      "token_capacity": 4096,
+      "span_capacity": 1,
+      "chunk_size": 4096,
+      "sum_ready": 33390,
+      "k_rule_w27a": 1,
+      "key": [
+        1,
+        4096,
+        4096,
+        1,
+        [
+          33390
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 9,
+        "tokens": 33390,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 9,
+        "tokens": 33390,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 1,
+        "variants": 1,
+        "epochs": 9,
+        "tokens": 33390,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 2 active {1025,1025} [W23-A B2]",
+      "rows": 4,
+      "active_rows": 2,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 2050,
+      "k_rule_w27a": 1,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          1025,
+          1025
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2050,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2050,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2050,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 3 active {1025x3} [W26-B]",
+      "rows": 4,
+      "active_rows": 3,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 3075,
+      "k_rule_w27a": 1,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          1025,
+          1025,
+          1025
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 3075,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 3075,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 3075,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 3 active {1400x3} [W26-B: k=3]",
+      "rows": 4,
+      "active_rows": 3,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 4200,
+      "k_rule_w27a": 3,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          1400,
+          1400,
+          1400
+        ]
+      ],
+      "ref": {
+        "k": 3,
+        "perms": 24,
+        "variants": 3,
+        "epochs": 2,
+        "tokens": 4200,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4200,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4200,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 3 active {2049x3} [W26-B: k=3]",
+      "rows": 4,
+      "active_rows": 3,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 6147,
+      "k_rule_w27a": 3,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          2049,
+          2049,
+          2049
+        ]
+      ],
+      "ref": {
+        "k": 3,
+        "perms": 24,
+        "variants": 6,
+        "epochs": 2,
+        "tokens": 6147,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 6147,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 6147,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 2 active {2048,2048} [W26-B: k=1]",
+      "rows": 4,
+      "active_rows": 2,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 4096,
+      "k_rule_w27a": 1,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          2048,
+          2048
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 2 active {1024,1024} [W26-B: k=1]",
+      "rows": 4,
+      "active_rows": 2,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 2048,
+      "k_rule_w27a": 1,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          1024,
+          1024
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2048,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2048,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 2048,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 4x1025 cap4096 chunk1024 [W27-A: k=1, chunk==prompt]",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 1024,
+      "sum_ready": 4100,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        4096,
+        1024,
+        4,
+        [
+          1025,
+          1025,
+          1025,
+          1025
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4100,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4100,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4100,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows8 8x600 cap4096 span8 [W27-A: two shorted rows]",
+      "rows": 8,
+      "active_rows": 8,
+      "token_capacity": 4096,
+      "span_capacity": 8,
+      "chunk_size": 4096,
+      "sum_ready": 4800,
+      "k_rule_w27a": 8,
+      "key": [
+        8,
+        4096,
+        4096,
+        8,
+        [
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600
+        ]
+      ],
+      "ref": {
+        "k": 8,
+        "perms": 8,
+        "variants": 6,
+        "epochs": 2,
+        "tokens": 4800,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 8,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4800,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 8,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4800,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows8 8x600 cap4096 span4 [span-limited]",
+      "rows": 8,
+      "active_rows": 8,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 4800,
+      "k_rule_w27a": 8,
+      "key": [
+        8,
+        4096,
+        4096,
+        4,
+        [
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600,
+          600
+        ]
+      ],
+      "ref": {
+        "k": 8,
+        "perms": 8,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4800,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 8,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4800,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 8,
+        "perms": 8,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4800,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows8 8x512 cap4096 span8 [W27-A: exact fit, k=1]",
+      "rows": 8,
+      "active_rows": 8,
+      "token_capacity": 4096,
+      "span_capacity": 8,
+      "chunk_size": 4096,
+      "sum_ready": 4096,
+      "k_rule_w27a": 1,
+      "key": [
+        8,
+        4096,
+        4096,
+        8,
+        [
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512,
+          512
+        ]
+      ],
+      "ref": {
+        "k": 1,
+        "perms": 8,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 8,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 8,
+        "variants": 1,
+        "epochs": 1,
+        "tokens": 4096,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows8 8x4096 cap4096 span4 [span-limited, deep]",
+      "rows": 8,
+      "active_rows": 8,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 32768,
+      "k_rule_w27a": 8,
+      "key": [
+        8,
+        4096,
+        4096,
+        4,
+        [
+          4096,
+          4096,
+          4096,
+          4096,
+          4096,
+          4096,
+          4096,
+          4096
+        ]
+      ],
+      "ref": {
+        "k": 8,
+        "perms": 8,
+        "variants": 8,
+        "epochs": 8,
+        "tokens": 32768,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 8,
+        "variants": 1,
+        "epochs": 8,
+        "tokens": 32768,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 8,
+        "perms": 8,
+        "variants": 1,
+        "epochs": 8,
+        "tokens": 32768,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 mixed {1025,1026,1027,1028} cap4096",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 4106,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          1025,
+          1026,
+          1027,
+          1028
+        ]
+      ],
+      "ref": {
+        "k": 4,
+        "perms": 24,
+        "variants": 4,
+        "epochs": 2,
+        "tokens": 4106,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4106,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 2,
+        "tokens": 4106,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    },
+    {
+      "name": "rows4 mixed {100,2000,300,9000} cap4096",
+      "rows": 4,
+      "active_rows": 4,
+      "token_capacity": 4096,
+      "span_capacity": 4,
+      "chunk_size": 4096,
+      "sum_ready": 11400,
+      "k_rule_w27a": 4,
+      "key": [
+        4,
+        4096,
+        4096,
+        4,
+        [
+          100,
+          300,
+          2000,
+          9000
+        ]
+      ],
+      "ref": {
+        "k": 4,
+        "perms": 24,
+        "variants": 8,
+        "epochs": 3,
+        "tokens": 11400,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "prop": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 3,
+        "tokens": 11400,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      },
+      "bal": {
+        "k": 1,
+        "perms": 24,
+        "variants": 1,
+        "epochs": 3,
+        "tokens": 11400,
+        "complete": 1,
+        "break": 0,
+        "miss": 0
+      }
+    }
+  ],
+  "rule_check": {
+    "rule": "W27-A's published rule: k = 1 when the active rows fit inside token_capacity at once, otherwise the number of active rows.",
+    "cells": 37,
+    "cells_predicted": 36,
+    "exceptions": [
+      {
+        "name": "rows4 4x1025 cap4096 chunk1024 [W27-A: k=1, chunk==prompt]",
+        "rule_w27a": 4,
+        "measured_ref_k": 1,
+        "reason": "chunk_size == the prompt length, so every row's grant is chunk-capped to the same value and the visit order cannot change the assignment"
+      }
+    ]
+  },
+  "randomized_sweep": {
+    "tables": 600,
+    "ref_break": 0,
+    "prop_break": 0,
+    "bal_break": 0,
+    "ref_miss": 0,
+    "prop_miss": 0,
+    "bal_miss": 0,
+    "ref_variant_tables": 450,
+    "prop_variant_tables": 0,
+    "bal_variant_tables": 0
+  },
+  "headline": {
+    "cells": 37,
+    "cells_where_deployed_k_gt_1": 20,
+    "cells_where_proposed_k_gt_1": 0,
+    "cells_where_variant_b_k_gt_1": 2,
+    "proposed_never_breaks_plan_invariants": true,
+    "token_conservation_all_cells": true
+  },
+  "verdict": "pass"
+}
