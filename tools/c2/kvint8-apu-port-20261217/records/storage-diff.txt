@@ -1,0 +1,30 @@
+--- storage.rebase-fp8.loom (5133094f)
++++ storage.int8.loom
+@@ -1,4 +1,12 @@
+ // KV geometry: 16 planes (K and V per attention layer) of pool x 1024 bytes (fp8 E4M3 KV heads x head_dim).
++// int8 port (kvint8-apu-port-20261217): code elements are i8 at the same 1024 B/position
++// geometry, and inside this same allocation 1, at byte offset pool x 16384, sits a scale
++// side arena of pool x 1024 bytes: 16 planes x 64 B per position of f16 per-32-element-block
++// scales (8 KV heads x 4 blocks x f16 LE, K and V), walked through the same 16-position page
++// map. Declared below as region 'sca' (sca_pos_bytes 64 per plane x sca_planes 16, block
++// 1024 = 64 x 16 positions) so the geometry gate sees it; geometry records, allocation ids
++// and every other region are unchanged; only allocation 1's size (%biased_pool) grows by
++// pool x 1024 bytes.
+ // Recurrent slots: 174227456 bytes each (gated delta-net state of every recurrent layer; 4 = none).
+ // logits:begin
+ // A declaration: the one definition (default false) is in llm.loom; a second config.def of the key links ambiguously (LINK/MATERIALIZE).
+@@ -52,7 +60,13 @@
+   %plane_count = scalar.constant 16 : i64
+   %plane_bytes = scalar.muli %pool, %kv_position_bytes : i64
+   %pool_bytes = scalar.muli %plane_bytes, %plane_count : i64
+-  %biased_pool = scalar.addi %pool_bytes, %alignment_bias : i64
++  %sca_planes = scalar.constant 16 : i64
++  %sca_pos_bytes = scalar.constant 64 : i64
++  %sca_plane_bytes = scalar.muli %pool, %sca_pos_bytes : i64
++  %sca_bytes = scalar.muli %sca_plane_bytes, %sca_planes : i64
++  %sca_block_bytes = scalar.constant 1024 : i64
++  %pool_plus_sca = scalar.addi %pool_bytes, %sca_bytes : i64
++  %biased_pool = scalar.addi %pool_plus_sca, %alignment_bias : i64
+   %pool_slots = scalar.divui %biased_pool, %slot_stride : i64
+   %private_origin = scalar.muli %pool_slots, %slot_stride : i64
+   %recurrent_origin = scalar.addi %private_origin, %recurrent_offset : i64
