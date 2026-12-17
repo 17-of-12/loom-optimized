@@ -1,0 +1,26 @@
+golden packing plans (real packing.c):
+  T1 prompt 4x1025 min=1 (deployed input) -> spans (1025,1025,1025,1021) tokens 4096, all cursors
+  T2 decode-shape 4x1025 min=full -> spans (1025,1025,1025) tokens 3075, deferred row 3
+  T3 continuation stub       -> (4,1)
+  T4 A4 4x1028 min=1         -> spans (1028,1028,1028,1012) tokens 4096
+  T5 gap fill (100,300) c=400-> spans (100,300) tokens 400
+  T6 defer-priority          -> spans (100,10) tokens 110, next_row 1
+campaign arm triples (v1 limit 4096; identical numbers in abi_v1_golden.loom):
+  4100 first             requested=(4096,4) granted=4096 padding=0 ordinal=80
+  4100 stub              requested=(4,1) granted=4 padding=0 ordinal=3
+  4112 first (A4)        requested=(4096,4) granted=4096 padding=0 ordinal=80
+  4112 cont (A4)         requested=(16,4) granted=16 padding=0 ordinal=12
+  4098 first (N2)        requested=(4096,4) granted=4096 padding=0 ordinal=80
+  4098 stub (N2)         requested=(2,1) granted=2 padding=0 ordinal=1
+  4098 raw (issue)       requested=(4098,2) granted=4096 OVERFLOW detected, ordinal=92
+  4092 (issue)           requested=(4092,4) granted=4096 padding=4 ordinal=80
+  4094 (issue)           requested=(4094,4) granted=4096 padding=2 ordinal=80
+  4095                   requested=(4095,4) granted=4096 padding=1 ordinal=80
+  3000 prefill           requested=(3000,4) granted=4096 padding=1096 ordinal=80
+  1025 odd               requested=(1025,4) granted=2048 padding=1023 ordinal=68
+  (3,1)                  requested=(3,1) granted=4 padding=1 ordinal=3
+  (5,2)                  requested=(5,2) granted=8 padding=3 ordinal=7
+  (1,1)                  requested=(1,1) granted=1 padding=0 ordinal=0
+property sweep (deterministic LCG, 800 cases):
+  800 plans, all invariants held; 391 plans carried positive implicit padding
+PACKING TEST: all checks passed

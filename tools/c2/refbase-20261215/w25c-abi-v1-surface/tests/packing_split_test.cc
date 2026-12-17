@@ -85,22 +85,39 @@ static void check_arm(const char* name, uint32_t limit, uint32_t requested_token
 static void golden_plans(void) {
   printf("golden packing plans (real packing.c):\n");
 
-  // T1: decode 4 x 1025 ready tokens, minimum 1, cap 4096 -> fill exactly 4096.
+  // T1: PROMPT (PREFILL) 4 x 1025 ready tokens, minimum 1, cap 4096 -> fill exactly
+  // 4096. minimum_count = 1 is what the deployed path actually produces for prompt rows
+  // (service.c:402-404 at 54b42d1d: {input.count - input.offset, 1}), so this is THE
+  // deployed input: it must reproduce the measured deployed shape (three 1025s + one
+  // 1021, t = 4096, no deferral) at EVERY cursor. Pins the retirement of the 2026-12-17
+  // "reference-vs-deployed divergence" claim (W27-A §1.5, investigation
+  // 67159280-7e11-4b11-b396-d96475da49fd): no separate deployed packer source exists.
   {
     loom_serve_ready_span_t ready[4];
     for (int i = 0; i < 4; ++i) ready[i] = (loom_serve_ready_span_t){1025, 1};
-    loom_serve_packed_span_t spans[4];
-    loom_serve_packing_plan_t plan = loom_serve_pack_spans(4, ready, 4096, 4, 4096, 0, spans);
-    CHECK(plan.span_count == 4, "T1 span_count %zu", plan.span_count);
-    CHECK(plan.token_count == 4096, "T1 token_count %zu", plan.token_count);
-    CHECK(spans[0].token_count == 1025, "T1 s0 %zu", spans[0].token_count);
-    CHECK(spans[1].token_count == 1025, "T1 s1 %zu", spans[1].token_count);
-    CHECK(spans[2].token_count == 1025, "T1 s2 %zu", spans[2].token_count);
-    CHECK(spans[3].token_count == 1021, "T1 s3 %zu", spans[3].token_count);
-    CHECK(!plan.deferred, "T1 deferred");
-    printf("  T1 decode 4x1025 min=1    -> spans (1025,1025,1025,1021) tokens 4096\n");
+    for (iree_host_size_t cursor = 0; cursor < 4; ++cursor) {
+      loom_serve_packed_span_t spans[4];
+      loom_serve_packing_plan_t plan =
+          loom_serve_pack_spans(4, ready, 4096, 4, 4096, cursor, spans);
+      CHECK(plan.span_count == 4, "T1 c%zu span_count %zu", cursor, plan.span_count);
+      CHECK(plan.token_count == 4096, "T1 c%zu token_count %zu", cursor, plan.token_count);
+      int full = 0, shorted = 0;
+      for (int s = 0; s < 4; ++s) {
+        if (spans[s].token_count == 1025) ++full;
+        if (spans[s].token_count == 1021) ++shorted;
+      }
+      CHECK(full == 3 && shorted == 1,
+            "T1 c%zu shape: %d x 1025 + %d x 1021 (want 3 + 1)", cursor, full, shorted);
+      CHECK(!plan.deferred, "T1 c%zu deferred", cursor);
+      CHECK(plan.next_row == (cursor + 1) % 4, "T1 c%zu next_row %zu", cursor, plan.next_row);
+    }
+    printf("  T1 prompt 4x1025 min=1 (deployed input) -> spans (1025,1025,1025,1021) tokens 4096, all cursors\n");
   }
-  // T2: prompt 4 x 1025, minimum = full row (reference SDK semantics) -> 3 rows / 3075, row 4 deferred.
+  // T2: drafted-DECODE row shape 4 x 1025, minimum = full row (service.c:405-417:
+  // {width, width}) -> 3 rows / 3075, row 4 deferred. This is NOT a prompt-row input:
+  // deployed prompt rows carry minimum_count = 1 (T1). The 2026-12-17 "reference admits
+  // 3 rows" shape in the retired §2 divergence claim was this input, mislabeled as a
+  // prompt row (W27-A §1.5).
   {
     loom_serve_ready_span_t ready[4];
     for (int i = 0; i < 4; ++i) ready[i] = (loom_serve_ready_span_t){1025, 1025};
@@ -110,7 +127,7 @@ static void golden_plans(void) {
     CHECK(plan.token_count == 3075, "T2 token_count %zu", plan.token_count);
     CHECK(plan.deferred, "T2 not deferred");
     CHECK(plan.next_row == 3, "T2 next_row %zu", plan.next_row);
-    printf("  T2 prompt 4x1025 min=full -> spans (1025,1025,1025) tokens 3075, deferred row 3\n");
+    printf("  T2 decode-shape 4x1025 min=full -> spans (1025,1025,1025) tokens 3075, deferred row 3\n");
   }
   // T3: continuation stub (the 4100 remainder) -> (4,1).
   {

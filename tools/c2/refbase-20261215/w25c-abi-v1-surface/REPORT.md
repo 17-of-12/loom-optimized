@@ -44,6 +44,27 @@ continuation 4), matching measured A4 continuation=16. Conclusion: the deployed 
 binary was built from a different SDK source than the casper 0.3.1 checkout. Tests here
 pin both behaviors explicitly (T2 = reference semantics, T1/T4 = deployed fill-to-capacity).
 
+### RETIRED 2026-12-18 — the divergence above was a test-input error (W27-A §1.5)
+
+Investigation `67159280-7e11-4b11-b396-d96475da49fd` closed the conclusion. W27-A traced
+the caller and verified it in the reference checkout @ `54b42d1d` (`service.c:402-404`,
+`loom_serve_text_prepare_ready`): a PREFILL (prompt) row's ready span is
+`{input.count - input.offset, 1}` — **`minimum_count` is 1 for prompt rows**; only drafted
+DECODE rows carry `minimum_count = width` (`service.c:405-417`, `{width, width}`). The
+`minimum_count = 1025` input used in the claim above is one the deployed prompt path never
+produces. Probing this lane's own pinned `packing.c` (sha256 `75f0f1dd65d809b945f5ec5221789bd7ad26c1564511a4a301b7a099b4de525b`)
+with the deployed input `{1025, 1} x 4` at `token_capacity 4096`, `span_capacity 4`,
+`chunk_size 4096` yields `{1025,1025,1025,1021}`, `t = 4096`, `deferred = 0` for **every
+cursor 0-3** (the shortened row rotates with the cursor), plus the `(4,1)` continuation
+epoch for the 4-token remainder — exactly the deployed shape W22-A/W25-A/W26-A measured
+(W27-A `records/packprobe-all-cursors.txt`; independently re-probed in this lane 2026-12-18
+while correcting this report). **There is no reference-vs-deployed packer divergence; the
+deployed binary's packing source IS the casper 0.3.1 checkout.** The "3 rows / 3075 +
+deferred" shape is a genuine packer answer, but for the `minimum_count = full-row` (decode)
+input. The test suite now pins both inputs with their true provenance: T1 = prompt rows,
+`minimum_count = 1`, the deployed input, asserted for every cursor; T2 = drafted-decode
+row shape, `minimum_count = full row`.
+
 ## 3. Verified semantics (all numbers below were executed, not derived on paper)
 
 Loom golden module (`tests/abi_v1_golden.loom`, 19 cases, driven through the real
@@ -177,9 +198,13 @@ Rides the pending 3-arm maintenance window as a control.loom text swap:
 - Deploy approval for the control.loom swap (section 7) — operator decision.
 - 0.3.1 verifier confirmation (section 5 caveat) — needs a 0.3.1 toolchain or the live
   probe.
-- The reference-vs-deployed packer divergence (section 2) should be filed as its own
-  investigation: the deployed binary's packing source is not in the casper 0.3.1
-  checkout, so any future C-side guard must be written against the deployed behavior
-  (fill-to-capacity), not the reference admission semantics.
+- CLOSED 2026-12-18: the "reference-vs-deployed packer divergence" (section 2) was a
+  test-input error, not a source divergence — retired per W27-A §1.5 (investigation
+  `67159280-7e11-4b11-b396-d96475da49fd`). Deployed prompt rows carry `minimum_count = 1`
+  (`service.c:402-404`); with that input the casper 0.3.1 `packing.c` reproduces the
+  deployed shape exactly (see the RETIRED block in section 2 and the corrected T1/T2 in
+  `tests/packing_split_test.cc`). Any future C-side guard must be written against the
+  deployed input (prompt rows `minimum_count = 1`), not against the `minimum_count =
+  full-row` shape.
 - Suggested next lane: wire the [1680,1700) readback into the w6b harness fingerprint
   (harness-side change, no program work).
