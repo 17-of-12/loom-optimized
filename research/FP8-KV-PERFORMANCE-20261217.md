@@ -247,10 +247,11 @@ the kind W4-E/H1 produced for casper — that is lever 5 in §6.
 
 Two honest caveats: the n=1 FAIL and the 360-position PASS are the same program and instrument, so the small sample
 disagrees with the large one at 1.6× the band; and W24-A's own scope line says this is band-reproduction adjudication,
-**not** an f16-equivalence proof (`FINAL-REPORT-20261217.md:377`). The r9700-quality-only state is itself an
-infrastructure gap — the same gap now has an open tracker row (`docs/50` row 411: `loom-optimized` has no
-investigate/triage surface, `investigate.py`'s root list has no `tools/c2`); an 18-line addition to that script makes
-every finding here, including this one, machine-findable.
+**not** an f16-equivalence proof (`FINAL-REPORT-20261217.md:377`). The r9700-quality-only state is also an
+infrastructure gap in the sense this programme cares about: `loom-optimized` has **no findings surface of its own** —
+`ls docs/` shows 62 files and no `50-OPEN-ITEMS.md`; the programme's queue lives in
+`lean-kernel:docs/50-OPEN-ITEMS.md`, which `loom-optimized` lanes write to only via a report (this file's own
+findings go there per AGENTS §9, and were filed as rows 113/127/129/131/141 for earlier lanes).
 
 **Is fp8 costing performance that could pay for quality?** Quantified: e4m3 decode is 18.7 % of a kernel that is 36.6 %
 of a step → **6.8 % of decode device time** at worst (5.2152 ms of 21.432 ms in the fp8 reader itself), and the
@@ -335,8 +336,9 @@ lane did **not** touch it. The candidate exemptions are the structural numbers i
 Unclear directions: "12 fp8 definitions" in the brief vs 13 in the committed census — I used the census and re-ran the
 count. Surprising defaults: `sha256sum` of a hash-named *directory* on an `ls`-named path — `Inkling-attnv2-pool64` vs
 `Inkling-2-Mini-fp8kv` on strix; the served one had to be read from `systemctl show … -p ExecStart`, not from the
-directory listing. Missing tooling: no `loom-optimized` investigation surface (`docs/50` row 411) — an `investigate.py`
-root list without `tools/c2` costs a later agent the ability to find any of this by machine.
+directory listing. Missing tooling: `loom-optimized` has no findings surface of its own (no `docs/50-OPEN-ITEMS.md`
+equivalent — verified by `ls docs/`), so findings from lanes like this one live only inside the report that contains
+them unless someone copies them into `lean-kernel:docs/50-OPEN-ITEMS.md`.
 
 ## Pre-existing findings
 - `tools/c2/refbase-20261215/w17d…/records/monolith-kv-addresser-census.txt` vs AGENTS §4 "4 `@g_kv_offset`" — the
