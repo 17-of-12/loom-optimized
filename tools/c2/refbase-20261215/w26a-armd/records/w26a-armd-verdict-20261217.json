@@ -1,0 +1,619 @@
+{
+ "lane": "W26-A (implement-qwen4)",
+ "date_utc": "2026-12-17",
+ "window": {
+  "TS": "20261217T035219Z",
+  "casper_dir": "/home/austinsr/w26a-20261217T035219Z",
+  "wall": "03:52:23Z preflight -> 03:54:49Z CHAIN COMPLETE (146 s; install 2 s, arm-d 65 s, arm-d2 66 s, restore 13 s)",
+  "card": "casper GPU 1 only (loom-serve-gfx12, :8402); GPU 0 / qwen35 / casper-gpu-api untouched",
+  "phase_timeouts_s": {
+   "preflight": 600,
+   "install": 1800,
+   "arm-d": 6600,
+   "arm-d2": 6600,
+   "restore": 1800
+  }
+ },
+ "artifacts": {
+  "driver_source": {
+   "path": "bin/window_w26a.sh",
+   "sha256": "732ce72f827857be070335315d18cdeba755ebe780935f33045371c3ca38096c",
+   "derived_from": "w24c-exp2-audit/bin/window_w23b.sh ee1344078111202bfb98b45ec1f2115adcde91378eef1f3f8e63a18816c5d46e",
+   "diff": "records/w26a-driver.diff"
+  },
+  "driver_staged": {
+   "sha256": "e4a2d3f41487e0aa1af7147b9aa451ecd742cb12fcc33095038d0bd62cec2e42",
+   "note": "PIN_MULTI substituted (acf67b34...) at staging; casper read-back matched"
+  },
+  "chain_script": {
+   "path": "bin/w26a-chain.sh",
+   "sha256": "4aeb37461dc4d587b689a3f53ca6c4213e32a239ea32cf69f8258af6b144b6ce"
+  },
+  "ids4-1025": {
+   "sha256": "a17e6ee2f4cf95429ff8e84ba28e837e149c54f6304960bce35f5467cc7f4937",
+   "note": "W23-B shipped pin; lane rebuild byte-identical (equivalence gate 6/6)"
+  },
+  "ids4-1028": {
+   "sha256": "89d194a4fc5a9cc00521bdc034ff8810688d210bba520454e1571bf301a967ba",
+   "build": "records/w26a-ids-build-receipt.json (tokenizers 0.21.0; G-id-1/G-id-2 PASS)"
+  },
+  "deck_B": "ff03baf4ae68154f5e85ebc26deefcff7f90822c48af063e5ea9fe9a1301ff9d (rows4/16384/p4096)",
+  "pkg-kl-B": "llm 9e5c760f / storage 5ca4b9c6 (+ prepare aa8d5185, control 3d9ac16a, service b1c75c8e6c75, model.json ea19784b) \u2014 installed + verified by driver",
+  "stage_check": "records/w26a-stage-check.txt (PASS + 2 tamper tests FAIL-CLOSED)"
+ },
+ "geometry": {
+  "arm_D": "pkg-kl-B + deck B; w22b-kl-multi fresh ids4-1025 (4 salted texts x 1025 ids), 4 concurrent sessions from position 0; 4x1025=4100 > 4096 epoch budget; 4 fresh-restart reps",
+  "arm_D2": "same at depth 1028; 4x1028=4112 (16-aligned overrun, W25-A A4's text-nondet geometry); 4 reps",
+  "engine_factorisation_observed": {
+   "D": "3 sessions full span 1025 + 1 session truncated to 1021 (3x1025+1021=4096 exactly) + continuation epoch for the 4-token remainder; truncated session varies by rep: s2 (r1,r2,r3), s0 (r4)",
+   "D2": "3 sessions full span 1028 + 1 truncated to 1012 (3x1028+1012=4096) + continuation for the 16-token remainder; s1 (r1,r2), s2 (r3,r4)",
+   "note": "each chunk = 1 row (200058 softcapped f32 + 6 pad); row keyed by next_position; NOT 1025 positions per session"
+  }
+ },
+ "R1_cell_verdicts": {
+  "cells": 12,
+  "cells_differ": 4,
+  "differing": "D s0@1025, D s2@1025, D2 s1@1028, D2 s2@1028 \u2014 exactly the sessions whose factorisation class changed across reps",
+  "identical": "all fixed-factorisation final rows (4/4 or 3/3 or 2/2) AND all split intermediate rows (1021/1012 keys) across the reps holding them",
+  "per_cell": {
+   "D": {
+    "2": {
+     "1021": {
+      "reps": {
+       "1": {
+        "sha": "bda831c0dd72f09eef2048f9f79b00eed97cb4154d406fe3b253edf5cdff9257",
+        "factorisation": "split@1021+1025"
+       },
+       "2": {
+        "sha": "bda831c0dd72f09eef2048f9f79b00eed97cb4154d406fe3b253edf5cdff9257",
+        "factorisation": "split@1021+1025"
+       },
+       "3": {
+        "sha": "bda831c0dd72f09eef2048f9f79b00eed97cb4154d406fe3b253edf5cdff9257",
+        "factorisation": "split@1021+1025"
+       }
+      },
+      "verdict": "identical",
+      "n_distinct": 1
+     },
+     "1025": {
+      "reps": {
+       "1": {
+        "sha": "ee0fd09585c1f755294e5de1afef4b49a258d90f6913d78ffabe6848d050fc03",
+        "factorisation": "split@1021+1025"
+       },
+       "2": {
+        "sha": "ee0fd09585c1f755294e5de1afef4b49a258d90f6913d78ffabe6848d050fc03",
+        "factorisation": "split@1021+1025"
+       },
+       "3": {
+        "sha": "ee0fd09585c1f755294e5de1afef4b49a258d90f6913d78ffabe6848d050fc03",
+        "factorisation": "split@1021+1025"
+       },
+       "4": {
+        "sha": "285c7d98392fecc9e78068ec2c5d8fb2b5499788aebe212fd8bab03b5c69af50",
+        "factorisation": "single@1025"
+       }
+      },
+      "verdict": "differ",
+      "n_distinct": 2
+     }
+    },
+    "0": {
+     "1021": {
+      "reps": {
+       "4": {
+        "sha": "255d38e988028e2ec8c6146dcbcbcc1d372f0213c187d8c77314205d5eb308b9",
+        "factorisation": "split@1021+1025"
+       }
+      },
+      "verdict": "identical",
+      "n_distinct": 1
+     },
+     "1025": {
+      "reps": {
+       "1": {
+        "sha": "fb1af6228e111db9b294c7d3bfe2fe14fa412b6f69f227d6ea118be66c1d5a6b",
+        "factorisation": "single@1025"
+       },
+       "2": {
+        "sha": "fb1af6228e111db9b294c7d3bfe2fe14fa412b6f69f227d6ea118be66c1d5a6b",
+        "factorisation": "single@1025"
+       },
+       "3": {
+        "sha": "fb1af6228e111db9b294c7d3bfe2fe14fa412b6f69f227d6ea118be66c1d5a6b",
+        "factorisation": "single@1025"
+       },
+       "4": {
+        "sha": "903bf48ade6985678ec0821265d469ecf01d118d425f8e5194176e851cc63830",
+        "factorisation": "split@1021+1025"
+       }
+      },
+      "verdict": "differ",
+      "n_distinct": 2
+     }
+    },
+    "1": {
+     "1025": {
+      "reps": {
+       "1": {
+        "sha": "43181576b27f3d9bc03e0db4822378e007b96223e76f233e8b4d146e404fe770",
+        "factorisation": "single@1025"
+       },
+       "2": {
+        "sha": "43181576b27f3d9bc03e0db4822378e007b96223e76f233e8b4d146e404fe770",
+        "factorisation": "single@1025"
+       },
+       "3": {
+        "sha": "43181576b27f3d9bc03e0db4822378e007b96223e76f233e8b4d146e404fe770",
+        "factorisation": "single@1025"
+       },
+       "4": {
+        "sha": "43181576b27f3d9bc03e0db4822378e007b96223e76f233e8b4d146e404fe770",
+        "factorisation": "single@1025"
+       }
+      },
+      "verdict": "identical",
+      "n_distinct": 1
+     }
+    },
+    "3": {
+     "1025": {
+      "reps": {
+       "1": {
+        "sha": "196f9732632a5d41d85a3690637e1d376783a3484a1a64b362eac42210a5561e",
+        "factorisation": "single@1025"
+       },
+       "2": {
+        "sha": "196f9732632a5d41d85a3690637e1d376783a3484a1a64b362eac42210a5561e",
+        "factorisation": "single@1025"
+       },
+       "3": {
+        "sha": "196f9732632a5d41d85a3690637e1d376783a3484a1a64b362eac42210a5561e",
+        "factorisation": "single@1025"
+       },
+       "4": {
+        "sha": "196f9732632a5d41d85a3690637e1d376783a3484a1a64b362eac42210a5561e",
+        "factorisation": "single@1025"
+       }
+      },
+      "verdict": "identical",
+      "n_distinct": 1
+     }
+    }
+   },
+   "D2": {
+    "1": {
+     "1012": {
+      "reps": {
+       "1": {
+        "sha": "67af2096905228c2c0b72d63aff7cdc0176cc5df4e372d6da0028bb83d64b2c8",
+        "factorisation": "split@1012+1028"
+       },
+       "2": {
+        "sha": "67af2096905228c2c0b72d63aff7cdc0176cc5df4e372d6da0028bb83d64b2c8",
+        "factorisation": "split@1012+1028"
+       }
+      },
+      "verdict": "identical",
+      "n_distinct": 1
+     },
+     "1028": {
+      "reps": {
+       "1": {
+        "sha": "8c7763e45163faaf54bcf0227d2df9a5ed0c5d765ebc22d486fbbd8f4590b7ef",
+        "factorisation": "split@1012+1028"
+       },
+       "2": {
+        "sha": "8c7763e45163faaf54bcf0227d2df9a5ed0c5d765ebc22d486fbbd8f4590b7ef",
+        "factorisation": "split@1012+1028"
+       },
+       "3": {
+        "sha": "68ce42caba170a9429a088ba967919af5f1e815548a9b6aa94a9184ba945e538",
+        "factorisation": "single@1028"
+       },
+       "4": {
+        "sha": "68ce42caba170a9429a088ba967919af5f1e815548a9b6aa94a9184ba945e538",
+        "factorisation": "single@1028"
+       }
+      },
+      "verdict": "differ",
+      "n_distinct": 2
+     }
+    },
+    "2": {
+     "1012": {
+      "reps": {
+       "3": {
+        "sha": "032dec2c786eb907a3c6175831596ee6b3c5824db8228af620a932431fc0556c",
+        "factorisation": "split@1012+1028"
+       },
+       "4": {
+        "sha": "032dec2c786eb907a3c6175831596ee6b3c5824db8228af620a932431fc0556c",
+        "factorisation": "split@1012+1028"
+       }
+      },
+      "verdict": "identical",
+      "n_distinct": 1
+     },
+     "1028": {
+      "reps": {
+       "1": {
+        "sha": "8c83801311cecf2063dac0ba45124f0e4639e01e47b2dd63152be4723c4a6832",
+        "factorisation": "single@1028"
+       },
+       "2": {
+        "sha": "8c83801311cecf2063dac0ba45124f0e4639e01e47b2dd63152be4723c4a6832",
+        "factorisation": "single@1028"
+       },
+       "3": {
+        "sha": "8be3981780e585f09687f3cd7715b643bf4f2f023ce9f3e0a8bc3ab7917e00f8",
+        "factorisation": "split@1012+1028"
+       },
+       "4": {
+        "sha": "8be3981780e585f09687f3cd7715b643bf4f2f023ce9f3e0a8bc3ab7917e00f8",
+        "factorisation": "split@1012+1028"
+       }
+      },
+      "verdict": "differ",
+      "n_distinct": 2
+     }
+    },
+    "0": {
+     "1028": {
+      "reps": {
+       "1": {
+        "sha": "7bdf370fa888912436fa87fdbf6fab2b1a81b7679e23f0156311fc36712da1a4",
+        "factorisation": "single@1028"
+       },
+       "2": {
+        "sha": "7bdf370fa888912436fa87fdbf6fab2b1a81b7679e23f0156311fc36712da1a4",
+        "factorisation": "single@1028"
+       },
+       "3": {
+        "sha": "7bdf370fa888912436fa87fdbf6fab2b1a81b7679e23f0156311fc36712da1a4",
+        "factorisation": "single@1028"
+       },
+       "4": {
+        "sha": "7bdf370fa888912436fa87fdbf6fab2b1a81b7679e23f0156311fc36712da1a4",
+        "factorisation": "single@1028"
+       }
+      },
+      "verdict": "identical",
+      "n_distinct": 1
+     }
+    },
+    "3": {
+     "1028": {
+      "reps": {
+       "1": {
+        "sha": "3056ebe0c2d3433a9d121277e14bd6f71771f5928f283aa0e03fcf2508a6870b",
+        "factorisation": "single@1028"
+       },
+       "2": {
+        "sha": "3056ebe0c2d3433a9d121277e14bd6f71771f5928f283aa0e03fcf2508a6870b",
+        "factorisation": "single@1028"
+       },
+       "3": {
+        "sha": "3056ebe0c2d3433a9d121277e14bd6f71771f5928f283aa0e03fcf2508a6870b",
+        "factorisation": "single@1028"
+       },
+       "4": {
+        "sha": "3056ebe0c2d3433a9d121277e14bd6f71771f5928f283aa0e03fcf2508a6870b",
+        "factorisation": "single@1028"
+       }
+      },
+      "verdict": "identical",
+      "n_distinct": 1
+     }
+    }
+   }
+  },
+  "aggregate": {
+   "D@1025": {
+    "n_rows": 16,
+    "shas": [
+     "fb1af6228e111db9b294c7d3bfe2fe14fa412b6f69f227d6ea118be66c1d5a6b",
+     "43181576b27f3d9bc03e0db4822378e007b96223e76f233e8b4d146e404fe770",
+     "ee0fd09585c1f755294e5de1afef4b49a258d90f6913d78ffabe6848d050fc03",
+     "196f9732632a5d41d85a3690637e1d376783a3484a1a64b362eac42210a5561e",
+     "fb1af6228e111db9b294c7d3bfe2fe14fa412b6f69f227d6ea118be66c1d5a6b",
+     "43181576b27f3d9bc03e0db4822378e007b96223e76f233e8b4d146e404fe770",
+     "ee0fd09585c1f755294e5de1afef4b49a258d90f6913d78ffabe6848d050fc03",
+     "196f9732632a5d41d85a3690637e1d376783a3484a1a64b362eac42210a5561e",
+     "fb1af6228e111db9b294c7d3bfe2fe14fa412b6f69f227d6ea118be66c1d5a6b",
+     "43181576b27f3d9bc03e0db4822378e007b96223e76f233e8b4d146e404fe770",
+     "ee0fd09585c1f755294e5de1afef4b49a258d90f6913d78ffabe6848d050fc03",
+     "196f9732632a5d41d85a3690637e1d376783a3484a1a64b362eac42210a5561e",
+     "903bf48ade6985678ec0821265d469ecf01d118d425f8e5194176e851cc63830",
+     "43181576b27f3d9bc03e0db4822378e007b96223e76f233e8b4d146e404fe770",
+     "285c7d98392fecc9e78068ec2c5d8fb2b5499788aebe212fd8bab03b5c69af50",
+     "196f9732632a5d41d85a3690637e1d376783a3484a1a64b362eac42210a5561e"
+    ],
+    "n_distinct": 6
+   },
+   "D@1021": {
+    "n_rows": 4,
+    "shas": [
+     "bda831c0dd72f09eef2048f9f79b00eed97cb4154d406fe3b253edf5cdff9257",
+     "bda831c0dd72f09eef2048f9f79b00eed97cb4154d406fe3b253edf5cdff9257",
+     "bda831c0dd72f09eef2048f9f79b00eed97cb4154d406fe3b253edf5cdff9257",
+     "255d38e988028e2ec8c6146dcbcbcc1d372f0213c187d8c77314205d5eb308b9"
+    ],
+    "n_distinct": 2
+   },
+   "D2@1028": {
+    "n_rows": 16,
+    "shas": [
+     "7bdf370fa888912436fa87fdbf6fab2b1a81b7679e23f0156311fc36712da1a4",
+     "8c7763e45163faaf54bcf0227d2df9a5ed0c5d765ebc22d486fbbd8f4590b7ef",
+     "8c83801311cecf2063dac0ba45124f0e4639e01e47b2dd63152be4723c4a6832",
+     "3056ebe0c2d3433a9d121277e14bd6f71771f5928f283aa0e03fcf2508a6870b",
+     "7bdf370fa888912436fa87fdbf6fab2b1a81b7679e23f0156311fc36712da1a4",
+     "8c7763e45163faaf54bcf0227d2df9a5ed0c5d765ebc22d486fbbd8f4590b7ef",
+     "8c83801311cecf2063dac0ba45124f0e4639e01e47b2dd63152be4723c4a6832",
+     "3056ebe0c2d3433a9d121277e14bd6f71771f5928f283aa0e03fcf2508a6870b",
+     "7bdf370fa888912436fa87fdbf6fab2b1a81b7679e23f0156311fc36712da1a4",
+     "68ce42caba170a9429a088ba967919af5f1e815548a9b6aa94a9184ba945e538",
+     "8be3981780e585f09687f3cd7715b643bf4f2f023ce9f3e0a8bc3ab7917e00f8",
+     "3056ebe0c2d3433a9d121277e14bd6f71771f5928f283aa0e03fcf2508a6870b",
+     "7bdf370fa888912436fa87fdbf6fab2b1a81b7679e23f0156311fc36712da1a4",
+     "68ce42caba170a9429a088ba967919af5f1e815548a9b6aa94a9184ba945e538",
+     "8be3981780e585f09687f3cd7715b643bf4f2f023ce9f3e0a8bc3ab7917e00f8",
+     "3056ebe0c2d3433a9d121277e14bd6f71771f5928f283aa0e03fcf2508a6870b"
+    ],
+    "n_distinct": 6
+   },
+   "D2@1012": {
+    "n_rows": 4,
+    "shas": [
+     "67af2096905228c2c0b72d63aff7cdc0176cc5df4e372d6da0028bb83d64b2c8",
+     "67af2096905228c2c0b72d63aff7cdc0176cc5df4e372d6da0028bb83d64b2c8",
+     "032dec2c786eb907a3c6175831596ee6b3c5824db8228af620a932431fc0556c",
+     "032dec2c786eb907a3c6175831596ee6b3c5824db8228af620a932431fc0556c"
+    ],
+    "n_distinct": 2
+   }
+  }
+ },
+ "R2_differing_pairs": [
+  {
+   "arm": "D",
+   "session": 0,
+   "position": 1025,
+   "rowdiff": "d-s0",
+   "max_abs_dv_capped": 1.2768352031707764,
+   "max_abs_dx_raw": 1.4901074360235924,
+   "ulp_gt256": 200011,
+   "n_comparable": 200058,
+   "margin_capped_a": 6.680877685546875,
+   "margin_capped_b": 6.763555526733398,
+   "dv_exceeds_margin": false,
+   "dv_exceeds_half_margin_sound_flip_bound": false,
+   "argmax_changed": false,
+   "argmax_idx": 149876,
+   "rule4": {
+    "OK": 3,
+    "WARN": 0,
+    "IMPOSSIBLE": 0
+   },
+   "factorisations": {
+    "1": "single@1025",
+    "2": "single@1025",
+    "3": "single@1025",
+    "4": "split@1021+1025"
+   }
+  },
+  {
+   "arm": "D",
+   "session": 2,
+   "position": 1025,
+   "rowdiff": "d-s2",
+   "max_abs_dv_capped": 0.5991487503051758,
+   "max_abs_dx_raw": 1.114405061176548,
+   "ulp_gt256": 199957,
+   "n_comparable": 200058,
+   "margin_capped_a": 5.691873550415039,
+   "margin_capped_b": 5.6707763671875,
+   "dv_exceeds_margin": false,
+   "dv_exceeds_half_margin_sound_flip_bound": false,
+   "argmax_changed": false,
+   "argmax_idx": 149876,
+   "rule4": {
+    "OK": 5,
+    "WARN": 0,
+    "IMPOSSIBLE": 0
+   },
+   "factorisations": {
+    "1": "split@1021+1025",
+    "2": "split@1021+1025",
+    "3": "split@1021+1025",
+    "4": "single@1025"
+   }
+  },
+  {
+   "arm": "D2",
+   "session": 1,
+   "position": 1028,
+   "rowdiff": "d2-s1",
+   "max_abs_dv_capped": 3.0047049522399902,
+   "max_abs_dx_raw": 3.8166503833017273,
+   "ulp_gt256": 200044,
+   "n_comparable": 200058,
+   "margin_capped_a": 4.896909713745117,
+   "margin_capped_b": 5.26287841796875,
+   "dv_exceeds_margin": false,
+   "dv_exceeds_half_margin_sound_flip_bound": true,
+   "argmax_changed": false,
+   "argmax_idx": 153717,
+   "rule4": {
+    "OK": 4,
+    "WARN": 0,
+    "IMPOSSIBLE": 0
+   },
+   "factorisations": {
+    "1": "split@1012+1028",
+    "2": "split@1012+1028",
+    "3": "single@1028",
+    "4": "single@1028"
+   }
+  },
+  {
+   "arm": "D2",
+   "session": 1,
+   "position": 1028,
+   "rowdiff": "d2-s1",
+   "max_abs_dv_capped": 3.0047049522399902,
+   "max_abs_dx_raw": 3.8166503833017273,
+   "ulp_gt256": 200044,
+   "n_comparable": 200058,
+   "margin_capped_a": 4.896909713745117,
+   "margin_capped_b": 5.26287841796875,
+   "dv_exceeds_margin": false,
+   "dv_exceeds_half_margin_sound_flip_bound": true,
+   "argmax_changed": false,
+   "argmax_idx": 153717,
+   "rule4": {
+    "OK": 4,
+    "WARN": 0,
+    "IMPOSSIBLE": 0
+   },
+   "factorisations": {
+    "1": "split@1012+1028",
+    "2": "split@1012+1028",
+    "3": "single@1028",
+    "4": "single@1028"
+   }
+  },
+  {
+   "arm": "D2",
+   "session": 2,
+   "position": 1028,
+   "rowdiff": "d2-s2",
+   "max_abs_dv_capped": 6.673235893249512,
+   "max_abs_dx_raw": 7.67348705224228,
+   "ulp_gt256": 200047,
+   "n_comparable": 200058,
+   "margin_capped_a": 6.153497695922852,
+   "margin_capped_b": 6.03917121887207,
+   "dv_exceeds_margin": true,
+   "dv_exceeds_half_margin_sound_flip_bound": true,
+   "argmax_changed": false,
+   "argmax_idx": 153717,
+   "rule4": {
+    "OK": 3,
+    "WARN": 0,
+    "IMPOSSIBLE": 0
+   },
+   "factorisations": {
+    "1": "single@1028",
+    "2": "single@1028",
+    "3": "split@1012+1028",
+    "4": "split@1012+1028"
+   }
+  },
+  {
+   "arm": "D2",
+   "session": 2,
+   "position": 1028,
+   "rowdiff": "d2-s2",
+   "max_abs_dv_capped": 6.673235893249512,
+   "max_abs_dx_raw": 7.67348705224228,
+   "ulp_gt256": 200047,
+   "n_comparable": 200058,
+   "margin_capped_a": 6.153497695922852,
+   "margin_capped_b": 6.03917121887207,
+   "dv_exceeds_margin": true,
+   "dv_exceeds_half_margin_sound_flip_bound": true,
+   "argmax_changed": false,
+   "argmax_idx": 153717,
+   "rule4": {
+    "OK": 3,
+    "WARN": 0,
+    "IMPOSSIBLE": 0
+   },
+   "factorisations": {
+    "1": "single@1028",
+    "2": "single@1028",
+    "3": "split@1012+1028",
+    "4": "split@1012+1028"
+   }
+  }
+ ],
+ "R3_margins": "1 pair exceeds top1-top2 margin (D2 s2@1028: max|dv|=6.67324 > 6.1535/6.03917); 1 pair exceeds the m/2 sound-flip bound (D2 s1@1028: 3.0047 > ~2.63); argmax unchanged at ALL captured positions (rule4 OK 31 / WARN 0 / IMPOSSIBLE 0 \u2014 sound rule is one-way, no contradiction)",
+ "R4_cross_arm": [
+  {
+   "comparison": "xarm-d-r1-s0-vs-b-r1-r2-s0",
+   "position": 1025,
+   "sha_equal": false,
+   "max_abs_dv_capped": 1.1476385593414307,
+   "max_abs_dx_raw": 1.1511720691583838,
+   "ulp_gt256": 200008,
+   "argmax_changed": false,
+   "rule4": {
+    "OK": 1,
+    "WARN": 0,
+    "IMPOSSIBLE": 0
+   }
+  },
+  {
+   "comparison": "xarm-d-r1-s1-vs-b-r1-r2-s1",
+   "position": 1025,
+   "sha_equal": false,
+   "max_abs_dv_capped": 2.5436049699783325,
+   "max_abs_dx_raw": 3.4702138936564637,
+   "ulp_gt256": 200043,
+   "argmax_changed": false,
+   "rule4": {
+    "OK": 1,
+    "WARN": 0,
+    "IMPOSSIBLE": 0
+   }
+  },
+  {
+   "comparison": "xarm-d-r1-s2-vs-b-r1-r2-s2",
+   "position": 1025,
+   "sha_equal": false,
+   "max_abs_dv_capped": 0.6574058532714844,
+   "max_abs_dx_raw": 0.9947263302631413,
+   "ulp_gt256": 199964,
+   "argmax_changed": false,
+   "rule4": {
+    "OK": 1,
+    "WARN": 0,
+    "IMPOSSIBLE": 0
+   }
+  },
+  {
+   "comparison": "xarm-d-r1-s3-vs-b-r1-r2-s3",
+   "position": 1025,
+   "sha_equal": false,
+   "max_abs_dv_capped": 1.6509318351745605,
+   "max_abs_dx_raw": 3.3545407070482014,
+   "ulp_gt256": 200031,
+   "argmax_changed": false,
+   "rule4": {
+    "OK": 1,
+    "WARN": 0,
+    "IMPOSSIBLE": 0
+   }
+  }
+ ],
+ "R4b_clean_decomposition_crossref": "records/w26a-crossref-clean-decompositions.json \u2014 arm A chunked rows == arm B 1024+cont rows for text 0 at 1024/1025 (4/4 reps each); arm D overrun rows (both classes) match neither",
+ "rule4_totals": {
+  "OK": 31,
+  "WARN": 0,
+  "IMPOSSIBLE": 0
+ },
+ "restoration": {
+  "on_card": "records/restore-verify.txt (VERIFY_FAILS=0; completion tokens=50 finish=stop; qwen35 inactive); records/pins-after.txt (6/6 prod pins); ddir diff clean (driver.log)",
+  "venus_readback": "records/venus-readback.txt \u2014 9/9 pins == production (534f6e73 3a111c8a ebe653e0 a390abcf 5133094f 00c66e64 / 7581042b 7c5804bf 4aa49897), unit active, ddir exactly 2 prod drop-ins, 0 stray .new, /v1/models ready"
+ },
+ "claim_class": "tested (scope: captured cells of arms D/D2 only; sequences API on pkg-kl-B; not the chat/production-program text path)",
+ "not_attempted": [
+  "kernel-level attribution of the differing rows (which launch regime the continuation epoch runs \u2014 inference from W25-B \u00a72 only)",
+  "chat/text re-confirm in this window (T arm skipped, named reason in PLAN \u00a72)",
+  "the token-family chain from these row differences (argmax preserved at captured positions)",
+  "cause of the truncated-session choice varying across restarts (issue_t_utc second-granularity cannot resolve it)"
+ ]
+}

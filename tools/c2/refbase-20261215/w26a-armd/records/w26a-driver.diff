@@ -1,0 +1,157 @@
+--- ../w24c-exp2-audit/bin/window_w23b.sh	2026-12-16 20:30:42.016051778 -0500
++++ bin/window_w26a.sh	2026-12-16 22:51:29.669078689 -0500
+@@ -1,5 +1,8 @@
+ #!/usr/bin/env bash
+-# window_w23b.sh — W23-B card window driver (RUNS ON CASPER). EXP-2 logit-hash ladder.
++# window_w26a.sh — W26-A card window driver (RUNS ON CASPER). EXP-2 arm D/D2: the
++# fresh-overrun multi-session logit capture (pre-registered ../PLAN.md). Derived from the
++# W24-C fixed driver ee134407...: PHASES -> preflight install arm-d arm-d2 restore; arm-a/b/c
++# removed; PIN_IDS4_1028 added. All other bytes identical (diff: records/w26a-driver.diff).
+ #
+ # Design pre-registered in ../w22b-logit-export/REPORT.md §4 (frozen design; verdict rules
+ # §4.5 are the scorer's, not this driver's). This driver stages, serves, captures and
+@@ -51,7 +54,7 @@
+ # - epoch grouping (arm B) is RECORDED, never gated: arrival skew can split an epoch and a
+ #   split is a measurement (REPORT §4.4).
+ set -u
+-PHASES="preflight install arm-a arm-b arm-c restore"
++PHASES="preflight install arm-d arm-d2 restore"
+ STOP_AFTER=all
+ if [ "${1:-}" = "--stop-after" ]; then STOP_AFTER=${2:?}; shift 2; fi
+ STAGE_CHECK=0
+@@ -114,6 +117,9 @@
+ PIN_IDS1_1026=47af825e803725e09688e918f04fef302293e744b96d814c69ac4ce66edf6cc8
+ PIN_IDS4_1024=8cf08441845be5ee7058fc156fd84aec3f141237a860cadb08fc831a4e692680
+ PIN_IDS4_1025=a17e6ee2f4cf95429ff8e84ba28e837e149c54f6304960bce35f5467cc7f4937
++# W26-A addition: ids4-1028 (lane build w26a-build-ids4-1028.py, receipt records/w26a-ids-build-receipt.json;
++# equivalence gate: every regenerated shipped file byte-identical to the W23-B pins)
++PIN_IDS4_1028=89d194a4fc5a9cc00521bdc034ff8810688d210bba520454e1571bf301a967ba
+ # tools
+ PIN_PROBE=6a743635334b55e3ff99030bdec948fa763fd8ed52e2de453c3a30061438f9b4
+ PIN_CAPTURE=b4a003df5dc51eb0b6e2aef1d011ed9e9c921ed5511045e5c9ed8bd3dfb5b552
+@@ -195,6 +201,7 @@
+   g=$(sha_of "$WORK/stage/ids1-1026.json");  [ "$g" = "$PIN_IDS1_1026" ]  || die "ids1-1026 pin $g"
+   g=$(sha_of "$WORK/stage/ids4-1024.json");  [ "$g" = "$PIN_IDS4_1024" ]  || die "ids4-1024 pin $g"
+   g=$(sha_of "$WORK/stage/ids4-1025.json");  [ "$g" = "$PIN_IDS4_1025" ]  || die "ids4-1025 pin $g"
++  g=$(sha_of "$WORK/stage/ids4-1028.json");  [ "$g" = "$PIN_IDS4_1028" ]  || die "ids4-1028 pin $g"
+   g=$(sha_of "$WORK/stage/kl_probe.py");     [ "$g" = "$PIN_PROBE" ]      || die "probe pin $g != $PIN_PROBE"
+   g=$(sha_of "$WORK/stage/kl_capture.py");   [ "$g" = "$PIN_CAPTURE" ]    || die "capture pin $g != $PIN_CAPTURE"
+   g=$(sha_of "$WORK/stage/registration_poll.py"); [ "$g" = "$PIN_POLL" ]  || die "poll pin $g != $PIN_POLL"
+@@ -205,7 +212,7 @@
+            "$PIN_MODELJSON" "$PIN_B_LLM" "$PIN_B_STORAGE" "$PIN_B_PREPARE" "$PIN_B_CONTROL" \
+            "$PIN_B_SERVICE" "$PIN_B_MODELJSON" "$PIN_DECK_A" "$PIN_DECK_B" "$PIN_DECK_C" \
+            "$PIN_IDS1_512" "$PIN_IDS1_1024" "$PIN_IDS1_1025" "$PIN_IDS1_1026" \
+-           "$PIN_IDS4_1024" "$PIN_IDS4_1025" "$PIN_PROBE" "$PIN_CAPTURE" "$PIN_POLL" \
++           "$PIN_IDS4_1024" "$PIN_IDS4_1025" "$PIN_IDS4_1028" "$PIN_PROBE" "$PIN_CAPTURE" "$PIN_POLL" \
+            "$PIN_RESTORE_VERIFY"; do
+     echo "$v" | grep -qE '^[0-9a-f]{64}$' || die "pin literal not 64 hex chars: $v"
+   done
+@@ -370,83 +377,40 @@
+   log "pkg-kl-B installed and verified"
+ }
+ 
+-# ------------------------------------------------------------------ arm A
+-arm-a() {
+-  MODEL_FOR_ARM=$MODEL_A
+-  start_arm deploy-w18d-kl.json a
+-  poll_ready 840 "$MODEL_A" "a-start"
+-  probe_arm "$MODEL_A" A
+-  for r in $(seq 1 "$REPS"); do
+-    restart_unit
+-    poll_ready 840 "$MODEL_A" "a-rep$r"
+-    multi_capture "a-r$r-s1" ids1-1025.json 1 1025
+-    multi_capture "a-r$r-s2" ids1-1026.json 1 1026
+-  done
+-  stop_arm
+-}
+-
+-# ------------------------------------------------------------------ arm B
+-arm-b() {
++# ------------------------------------------------------------------ arm D (W26-A)
++# The fresh-overrun cell W25-A could not capture: 4 CONCURRENT fresh sessions (thread
++# barrier), each position 0, ONE submission of ids4 per_session[k] (salted texts), depth
++# 1025 => 4x1025 = 4100 > 4096 epoch budget (D2: 4x1028 = 4112, aligned overrun, W25-A A4's
++# text-nondet geometry). Text nondet at this geometry is a committed record (W22-A 1025,
++# W25-A A4 1028); this arm measures the LOGIT rows across fresh restarts. Chunk structure
++# per rep is recorded by multi_capture's meta validation, never gated (a split epoch is a
++# measurement). Deck B drop-in held across the 4 reps; one fresh unit restart per rep.
++arm-d() {
+   MODEL_FOR_ARM=$MODEL_B
+-  start_arm deploy-w22b-kl-rows4-p4096.json b
+-  poll_ready 840 "$MODEL_B" "b-start"
+-  probe_arm "$MODEL_B" B
++  start_arm deploy-w22b-kl-rows4-p4096.json d
++  poll_ready 840 "$MODEL_B" "d-start"
++  probe_arm "$MODEL_B" D
+   for r in $(seq 1 "$REPS"); do
+     restart_unit
+-    poll_ready 840 "$MODEL_B" "b-rep$r"
+-    # round 1: four concurrent fresh sessions, one per salted text (ids4 per_session form)
+-    timeout 600 python3 "$WORK/stage/w22b-kl-multi.py" fresh "http://127.0.0.1:$PORT" \
+-      "$MODEL_FOR_ARM" "$WORK/stage/ids4-1024.json" "$WORK/kl/b-r$r-r1" 4 1024 \
+-      > "$LOG/kl-b-r$r-r1.log" 2>&1 || { tail -5 "$LOG/kl-b-r$r-r1.log" | tee -a "$LOG/driver.log"; die "capture b-r$r-r1 failed"; }
+-    sha256sum "$WORK/kl/b-r$r-r1".p*.bin "$WORK/kl/b-r$r-r1".p*.meta.json "$WORK/kl/b-r$r-r1.meta.json" >> "$RECORDS/kl-rep-shas.txt"
+-    for k in 0 1 2 3; do cp "$WORK/kl/b-r$r-r1.p$k.meta.json" "$RECORDS/" 2>/dev/null || true; done
+-    cp "$WORK/kl/b-r$r-r1.meta.json" "$RECORDS/b-r$r-r1.combined.json"
+-    # validate round 1 before continuing (handles + exact completed position)
+-    python3 - "$WORK/kl/b-r$r-r1.meta.json" <<'EOF' || die "arm B round-1 validation failed (b-r$r)"
+-import json, sys
+-meta = json.load(open(sys.argv[1]))
+-if meta.get("errors"): sys.exit("REFUSED: round-1 errors: %s" % json.dumps(meta["errors"])[:300])
+-if meta.get("ids_fmt") != "per_session": sys.exit("REFUSED: ids4 file not per_session")
+-for s in meta["sessions"]:
+-    if s["n_rows_total"] < 1: sys.exit("REFUSED: round-1 session %d returned 0 rows" % s["k"])
+-    if s["final_position"] != 1024: sys.exit("REFUSED: round-1 session %d final_position %r != 1024" % (s["k"], s["final_position"]))
+-print("round-1 ok: 4 sessions, final_position 1024, rows", [s["n_rows_total"] for s in meta["sessions"]])
+-EOF
+-    # round 2: same four sessions continued one token each (1-token-span path, rule 3)
+-    timeout 600 python3 "$WORK/stage/w22b-kl-multi.py" cont "http://127.0.0.1:$PORT" \
+-      "$MODEL_FOR_ARM" "$WORK/stage/ids4-1025.json" "$WORK/kl/b-r$r-r2" 4 1024 \
+-      --handles "$WORK/kl/b-r$r-r1.meta.json" --to-pos 1025 \
+-      > "$LOG/kl-b-r$r-r2.log" 2>&1 || { tail -5 "$LOG/kl-b-r$r-r2.log" | tee -a "$LOG/driver.log"; die "capture b-r$r-r2 failed"; }
+-    sha256sum "$WORK/kl/b-r$r-r2".p*.bin "$WORK/kl/b-r$r-r2".p*.meta.json "$WORK/kl/b-r$r-r2.meta.json" >> "$RECORDS/kl-rep-shas.txt"
+-    for k in 0 1 2 3; do cp "$WORK/kl/b-r$r-r2.p$k.meta.json" "$RECORDS/" 2>/dev/null || true; done
+-    cp "$WORK/kl/b-r$r-r2.meta.json" "$RECORDS/b-r$r-r2.combined.json"
+-    python3 - "$WORK/kl/b-r$r-r2.meta.json" <<'EOF' || die "arm B round-2 validation failed (b-r$r)"
+-import json, sys
+-meta = json.load(open(sys.argv[1]))
+-if meta.get("errors"): sys.exit("REFUSED: round-2 errors: %s" % json.dumps(meta["errors"])[:300])
+-for s in meta["sessions"]:
+-    if s["n_rows_total"] < 1: sys.exit("REFUSED: round-2 session %d returned 0 rows (1-token-span path produced nothing)" % s["k"])
+-    if s["final_position"] != 1025: sys.exit("REFUSED: round-2 session %d final_position %r != 1025" % (s["k"], s["final_position"]))
+-print("round-2 ok: 4 sessions, final_position 1025, rows", [s["n_rows_total"] for s in meta["sessions"]])
+-EOF
+-    log "arm B rep $r done"
++    poll_ready 840 "$MODEL_B" "d-rep$r"
++    multi_capture "d-r$r-fresh" ids4-1025.json 4 1025
++    log "arm D rep $r done"
+   done
+   stop_arm
+ }
+ 
+-# ------------------------------------------------------------------ arm C
+-arm-c() {
+-  MODEL_FOR_ARM=$MODEL_C
+-  start_arm deploy-w22b-kl-rows1-p4096.json c
+-  poll_ready 840 "$MODEL_C" "c-start"
+-  probe_arm "$MODEL_C" C
++# ------------------------------------------------------------------ arm D2 (W26-A)
++# Same geometry at depth 1028 (t_pre 4112 = 16-aligned overrun; W25-A A4's cell).
++arm-d2() {
++  MODEL_FOR_ARM=$MODEL_B
++  start_arm deploy-w22b-kl-rows4-p4096.json d2
++  poll_ready 840 "$MODEL_B" "d2-start"
++  probe_arm "$MODEL_B" D2
+   for r in $(seq 1 "$REPS"); do
+     restart_unit
+-    poll_ready 840 "$MODEL_C" "c-rep$r"
+-    multi_capture "c-r$r-d512"  ids1-512.json  1 512
+-    multi_capture "c-r$r-d1024" ids1-1024.json 1 1024
+-    multi_capture "c-r$r-d1025" ids1-1025.json 1 1025
+-    multi_capture "c-r$r-d1026" ids1-1026.json 1 1026
++    poll_ready 840 "$MODEL_B" "d2-rep$r"
++    multi_capture "d2-r$r-fresh" ids4-1028.json 4 1028
++    log "arm D2 rep $r done"
+   done
+   stop_arm
+ }
