@@ -315,3 +315,30 @@ H1 (`../h1-capture-attr/REPORT.md`) states: *"the reference is ~3.8× cheaper pe
    ticks. Either the tick frequency is not 100 MHz for this bundle or 6.25 s of work produced no
    dispatches. Worth an investigation on the capture procedure before further paired-window lanes
    compare device-busy seconds to harness seconds.
+
+## Correction 2026-12-17T13:26Z — §6's ratio column header is inverted for the busy row, and the 1.300× / 3,361.9-tok/s reference prefill figure used the total-phase denominator; the same-workload figures are 1.288× / 3,394.0 tok/s
+
+Filed by lane W34-A. The whole original report above is preserved verbatim; this block
+supersedes §6's "ours ÷ reference" column reading for the prefill rows and the 1.30× figure
+quoted in §8 ("1.30× in ours for prefill", "the 1.30× prefill advantage stands either way").
+
+1. **Header (§6 table).** The ratio column is headed "ours ÷ reference", but the busy row's
+   cell ("1.300× faster") is reference ÷ ours: 39.7276 / 30.5545 = 1.300. Ours ÷ reference on
+   that row is 0.769. (The tokens/s row's 1.300 — 4,371.2 / 3,361.9 — is ours ÷ reference and
+   equals the busy row's reciprocal because tokens = const/busy; the header describes one row
+   and not the other. The underlying fact both rows carry — our prefill device time is ~1.30×
+   the reference's — is correct as measured.)
+2. **Denominator (§6 table, §8 quotes).** The 39.7276 s reference prefill busy is the *total*
+   of the h1 capture's prefill phases: 39.352327 s of 4×33K (`prefill.by_phase.B_4x33K.busy_s`,
+   66 programs / 84,612 dispatches) **plus** 0.37528 s of c4_steady startup
+   (`A_startup_c4_steady`, 5 programs / 6,410 dispatches). Dividing the 133,560-token 4×33K
+   base by the total attributes 0.95% of a different workload's time to this one: the
+   reference's same-workload rate is **3,394.0 tok/s** (133,560 / 39.3523), not 3,361.9, and
+   the ratio is **1.288**, not 1.300 (device busy: 39.3523 / 30.5545 = 1.288; tokens/s:
+   4,371.2 / 3,394.0 = 1.288). §8's "stands either way" survives as direction; the number is
+   1.288.
+
+The FINAL report §4/§7 now carries the same-workload figures (39.3523 s subset, 3,394.0
+tok/s, 1.288) and states all three reference prefill numbers (subset 39.3523, full phase B
+39.374, total 39.7276); the 0.776 device-busy ratio (full phase B) is unchanged. Bound as
+figure `prefill_tput_ref_same_workload` in `records/final-report-figures-20261217.json`.

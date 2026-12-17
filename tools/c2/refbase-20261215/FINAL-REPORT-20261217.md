@@ -17,6 +17,12 @@ fails on drift; numbers composed by arithmetic from bound inputs are labelled **
 their formula. Claim classes follow AGENTS §7: `tested` (end-to-end measurement), `composed`,
 `derived`, `prose-bound`, `external-doc`.
 
+**Corrected 2026-12-17 by lane W34-A** after W33-C's independent verification: the advance-band
+launch-ledger row (§3), the per-stream baseline (§5), the reference prefill denominator (§4/§7),
+and the c4 published-figure explanation (§6); plus two new subsections (§6.1 hardware fp8, §6.2
+the rebase question). Each correction note sits in the section it corrects; the source reports
+carry matching dated correction blocks (`w4b-gemvgroup`, `w8a-combined`, `w2c-our-attr`).
+
 Production state this report describes (verified in `lean-kernel:docs/34-DEPLOYMENT-LEDGER.md`
 rows 20/21, and in the W10-A/W18-A deploy receipts cited in §Provenance):
 
@@ -64,7 +70,7 @@ rows 20/21, and in the W10-A/W18-A deploy receipts cited in §Provenance):
 | metric | old production (`113c95b7`, draft2) | final production (`534f6e73`, draft0) | reference (fair pool) | notes |
 |---|---|---|---|---|
 | 4×33K/256 aggregate decode, tok/s | 161.4 (W9-A arm-A median, draft2 deck) | **~167.59** (composed: 164.36 / 0.9807) | 157.40 | final column is a composed estimate, not one head-to-head window; +6.5% vs ref (1.0648) |
-| 4×33K/256 per-stream concurrent, tok/s | — (aggregate-only measurement) | ~41.78 (composed: 40.97 / 0.9807) | 39.37 | our undrafted-baseline per-stream 40.97 (W3-A comparison) |
+| 4×33K/256 per-stream concurrent, tok/s | — (aggregate-only measurement) | ~41.90 (composed: 41.09 / 0.9807) | 39.37 | our undrafted-baseline per-stream **41.09** (attnvar record: median of the 16 adjudicated cycles / 4); W3-A's "~40.97" is a single-session value — correction note in §5 |
 | 4×33K TTFT, s | 30.77-31.24 warm (four committed warm windows, W19-C) | same (rTTFT 0.9967 across the draft A/B) | 46.03 median (68 sessions) | wall ratio 0.671; device-busy ratio 0.776 |
 | c4_steady aggregate, tok/s | 218.8 | 226.1 (W17-A; **underpowered** spread flag) | 229.8 same-script / 235.1 published | final −1.6% vs same-script ref, −3.8% vs published; reference has no draft path |
 | prefill device busy, s (4×33K) | 30.555 (profiled on `113c95b7`, draft2 deck) | not re-profiled (fusions are decode-band) | 39.374 | ratio 0.776; ref prefill_capacity 2048 vs our 4096 |
@@ -97,7 +103,7 @@ unfair comparison:
 
 | lever | what it was | measured effect | artifact |
 |---|---|---|---|
-| **gemv group fusion (W4-B)** | attention-input GEMV group: 5 launches/visit → 1, across 48 layer visits; one new fused kernel `g_ink_attngrp8_t4_q8_r1` | advance-band t≤4 runtime launches 304 → 48; part of W8-A's −184 verify-band sites | `w4b-gemvgroup/`, `w8a-combined/build/ledger-final.txt` |
+| **gemv group fusion (W4-B)** | attention-input GEMV group: 5 launches/visit → 1, across 48 layer visits; one new fused kernel `g_ink_attngrp8_t4_q8_r1` | advance-band launch sites 304 → 112 (−192, static; correction note below); the fused kernel subsumes sink/conv work, so at 2≤t≤4 the band's runtime launches are 48 (the 64 `g_ink_bf16_proj` sites are guarded by `scf.if %w4sep` and launch only at t==1/t>4); part of W8-A's −184 verify-band sites | `w4b-gemvgroup/`, `w8a-combined/build/ledger-final.txt` |
 | **FK1-lite (W6-D)** | fused-kernel reduction 1 | verify-band sites −88; W8-A rT 0.9807 leg | `w6d-o1-impl/` |
 | **FK3-sound (W7-B)** | fused-kernel reduction 2 (sound form) | verify-band sites −96 | `w7b-fk3-sound/` |
 | **draft0 deck (W17-A → W18-A)** | deck `draft_depth 2` → 0 | +2.7% decode-wall at rows=4 (16/16, median rT 0.9730); drafter acceptance at rows=4 is 0.0000 (0/32,512), so the drafted path was pure cost | `w17a-draft-ab/`, `w18a-deck-deploy/`, ledger row 21 |
@@ -112,7 +118,20 @@ fail-closed reproductions of the lane numbers, PASS):
 | verify-band dispatch sites (launch+apply) | 5,158 | 4,974 | −184 = −88 (FK1-lite) − 96 (FK3) |
 | verify band t4-reachable walk | 1,979 | 1,795 | −184 |
 | whole-file strict kernel.launch | 8,239 | 7,863 | −376 |
-| advance band t≤4 runtime launches | 304 | 48 | gemv fusion (runtime figure) |
+| advance-band launch sites (`@llm_advance`, fusible) | 304 | 112 | −192 = −240 t4 sites + 48 fused (static) |
+
+**Correction (W34-A, 2026-12-17) — the advance-band row.** This table previously carried
+"advance band t≤4 runtime launches | 304 | 48". 304 → 48 is a *runtime* launch count at 2≤t≤4 —
+correct as such (the fused kernel subsumes the sink/conv work there, and the 64
+`g_ink_bf16_proj` sites are guarded by `scf.if %w4sep` = t==1 or t>4, so they do not launch;
+W8-A G2a t=2 GATE_PASS tested exactly that path) — but it is not a static count, and this table
+is static. Brace-matching `@llm_advance` in the committed programs (`113c95b7…` /
+`534f6e73…`) gives the static figure: pristine 240 t4-gemv + 64 bf16 = 304 sites; combined
+48 fused + 64 bf16 = 112 sites; delta **−192**, matching `ledger-final.txt`'s advance band
+(4,021 → 3,829). −256 is the t4-band replaced-site delta (240 → 48) and the 2≤t≤4 runtime
+delta; neither is the static ledger delta. Dated correction blocks:
+`w4b-gemvgroup/REPORT.md`, `w8a-combined/REPORT.md`; the counts are bound as figure
+`w8a_advance_fusible_counts`. The verify-band −184 and whole-file −376 rows are unaffected.
 
 Final file: **84,701 lines, 5,904,465 B** (W8-A REPORT; equals the live casper program per the
 W26-D audit).
@@ -128,7 +147,11 @@ W26-D audit).
   concurrent; spread 0.022-0.028 s). Its 29.84 s figure from the refwin window is the first three
   sessions only — the fourth (40.103 s) was pool-serialized; any all-four reading is ≥ 40.103 s.
 - **Ratios:** wall **0.671** point (30.884 / 46.031), range 0.668-0.679 → ours ~32-33% faster
-  wall. Device busy **30.555 / 39.374 = 0.776** → ~22.4% less device time. Decode time for the
+  wall. Device busy **30.555 / 39.374 = 0.776** → ~22.4% less device time. (The reference's
+  4×33K prefill busy is **39.3523 s** on the phase-B subset — h1 record
+  `prefill.by_phase.B_4x33K.busy_s` — and **39.374 s** on the full phase B; the total prefill
+  busy including the 0.3753 s c4 startup phase is **39.7276 s**. The 0.776 uses the full
+  phase-B figure, as W19-C and W2-C do.) Decode time for the
   256 generated tokens: reference median **6.478 s** vs our ~6.2 s (W3-A comparison table). (The
   device-busy pair
   matches W19-C's 0.776 exactly; the wall ratio is this report's composition over the same bound
@@ -146,7 +169,11 @@ W26-D audit).
 
 - **Baseline (attnvar arm A, tested):** stock `113c95b7…` on the undrafted deck, 4×33K/256/T=0,
   16 cold-start slots: aggregate median **164.36** tok/s (min 160.80, max 166.28). This is the
-  baseline every reference window compares against.
+  baseline every reference window compares against. Per-stream: **41.09** tok/s — record-derived
+  (median of the 16 adjudicated cycles / 4 = 164.36185/4 = 41.0905; the median of the 64
+  adjudicated sessions' per-session rates is 41.0905 — the two agree). W3-A's "~40.97"
+  per-stream figure is a single-session value (attnvar run `c02_A`, four sessions ≈ 40.97) and
+  is superseded as the baseline figure — see the correction note below.
 - **W8-A (tested, draft0 deck):** `534f6e73…` vs `113c95b7…` — median rT **0.9807**, **16/16**
   pairs favour B (P(X≥12|Bin(16,1/2)) = 0.0384): a **1.93%** decode-time cut.
 - **W9-A (tested, production draft2 deck):** same pair — median rT **0.9906**, **14/16** (bar met;
@@ -162,9 +189,15 @@ W26-D audit).
   2.7% decode-wall cut — the same ratio read as a time reduction).
 - **Final aggregate vs fair reference (composed):** 164.36 / 0.9807 = **167.59** tok/s;
   167.59 / 157.40 = **1.0648** → **~+6.5%** aggregate decode over the fair-pool reference;
-  per-stream ~41.78 vs 39.37 (ratio 1.061). Using the record-exact baseline (164.36185) instead
+  per-stream ~41.90 vs 39.37 (ratio 1.0643). Using the record-exact baseline (164.36185) instead
   of the published 164.36 moves the composed figure to 167.60 — a 0.006% sensitivity, far inside
   the ±2.5% within-session repeatability (trap 21).
+  **Correction (W34-A, 2026-12-17):** the per-stream figures were published as ~41.78 composed
+  from a 40.97 baseline (ratio 1.061). 40.97 is the `c02_A` single-session value; the
+  adjudicated baseline is **41.09** (record-derived: median of the 16 `a_by_cyc` cycles / 4;
+  the 64 adjudicated sessions' median = 41.0905). The composed final per-stream is **41.90**,
+  ratio **1.0643**. The aggregate figures (164.36 / 167.59 / 167.60 / 1.0648) are unaffected —
+  the aggregate baseline was always record-bound and the composition is a ratio.
 - **Per-step compute (profile captures, 4 rows/step):** ours **21.432 ms** busy / **1,982**
   launches / **50** kernels vs reference **22.558 ms** / **882** / **25**. Per token: **5.358** vs
   **5.6395** ms — the reference is **5.3%** more expensive per token (ratio 1.0525). Our quoted
@@ -188,7 +221,7 @@ W26-D audit).
 | **final `534f6e73` draft0 (W17-A)** | **226.1** | 222.8-237.7 | **6.59%** | **underpowered flag** (>5% spread); direction matches W4-A |
 | final `534f6e73` draft2 (W17-A) | 214.8 | 213.7-216.0 | 1.07% | drift control 218.3 (+1.63%) |
 | reference, same script (refwin, re-quoted by h1) | 229.8 | warmups 229.4 / 228.4 / 227.7 | — | no draft path |
-| reference, published | 235.1 | — | — | short-prompt shape (AGENTS trap on comparability) |
+| reference, published | 235.1 | — | — | published card figure; same script/shape/flags, different run/host — +2.3% vs our same-script 229.8 |
 
 Ratios: final/same-script-ref = 226.1/229.8 = **0.984** (−1.6%); final/published = **0.962**
 (−3.8%); old/same-script-ref = **0.952** (−4.8%, the campaign's opening record). The draft d0/d2
@@ -199,12 +232,71 @@ repeatability and is not claimed as a loss or a win; the published 235.1 is a di
 shape and is not comparable per AGENTS ("a number is only comparable to one taken with the same
 script, prompt shape and flags").
 
+**The 235.1-vs-229.8 gap, and the early "~6% under" framing (correction, W34-A 2026-12-17).**
+235.1 and 229.8 are the same script, prompt shape and flags (c4_steady, short prompt) run on
+different hosts/runs: 235.1 / 229.8 = **1.023**, a **+2.3%** card-vs-run spread — not a code
+difference. Any "~6% under" framing compares our numbers against the published card figure
+across that spread: old production 218.8 / 235.1 = 0.931 (**−6.9%**) and the 220.6 warmup /
+235.1 = 0.938 (**−6.2%**). Against the same-script denominator 229.8 the gaps are **−4.8%**
+(old production) and **−1.6%** (final draft0, underpowered). The published figure anchors no
+loss or win claim either way; the same-script pair is the comparison.
+
+### 6.1 Hardware fp8 on each host
+
+The reference comparison above is read against a format asymmetry that is hardware, not kernel
+choice. Verified facts (`research/FP8-EMULATION-AUDIT-20261213.md`; its isa-probe results
+re-verified 2026-12-17 with `lean-kernel:scripts/isa-probe.py`, identical to the 2026-12-13
+audit):
+
+| instruction class | gfx1201 (R9700, casper) | gfx1151 (APU, strix-play) |
+|---|---|---|
+| `v_cvt_f32_fp8` / `v_cvt_pk_fp8_f32` (e4m3 decode/encode) | yes | **no** |
+| `v_cvt_f32_bf8` / `v_cvt_pk_bf8_f32` | yes | **no** |
+| `v_cvt_f16_i16`, `v_cvt_f32_i32`, `v_cvt_pk_i16_f32`, `v_dot4_i32_i8`, `v_dot8_i32_i4` (int8) | yes | yes |
+
+* **gfx1151 has no fp8 instruction of any kind**; every e4m3 conversion there is a software
+  sequence. Measured cost in the ported `g_ink_attention_flash2_far` at 8,192-token prefill:
+  the bfe/cvt/bfi/perm decode core is **15.4-18.7%** of 943,765,319 wave-instructions, against
+  `v_wmma_f32_16x16x16_f16` at 4.01% — the decode costs about four times the matmul it feeds.
+* The audit's per-host verdict: **fp8 is right on the R9700** (one `v_cvt_f32_fp8` per element;
+  do not change casper for int8), **int8-or-f16 is right on gfx1151** (int8 keeps 8-bit storage
+  and uses `v_cvt_f16_i16`; fp8 is the expensive choice there).
+* **The reference program is f16 throughout** (no fp8 views;
+  `research/FP8-VS-F16-AND-THE-REBASE-20261213.md`): its KV arena is **32,768 B/position
+  against our fp8 16,384** — 2×. That costs the reference nothing at its own 262,144-context
+  single-session geometry (8.6 GB of KV), but it is a pool-accounting fact for our deck: at
+  4×192K the f16 arena is 25.8 GB against the live **32,256 MiB (31.5 GiB)** pool that also
+  holds weights. The FP8-VS-F16 analysis computed "does not fit" against a **28 GiB** pool —
+  that pool figure is stale (ledger rows 13-14 raised it to 32,256 MiB); at 31.5 GiB the fit is
+  **undetermined** without a weight-size measurement, and no record shows the reference deck
+  ever served at 4×192K on casper. Either way the asymmetry is format, not kernels: adopting
+  the reference program as-is would carry a 2× KV arena on our deck.
+
+### 6.2 The rebase question, answered on performance
+
+`research/FP8-VS-F16-AND-THE-REBASE-20261213.md` framed the rebase trade as open on kernel
+quality ("Unknown: whether the 106 differing bodies are better for our purpose or merely
+differently specialised") and structural on format: the reference's gains — **85 draft-path
+kernels** we lack (acceptance 0.55-0.69 against our 0.46), worth about **+13%** on their arm,
+at a default `draft_depth 3` — come with dropping the fp8 KV path our 4×192K deck depends on
+(§6.1's 2× arena). What survives a rebase for free, that document's own conclusion, is the
+measurement infrastructure (ladder, bridge, window drivers, ledger, proof method), not the
+program.
+
+The campaign then answered the question on performance, which is the only grade that counts
+here: W3-A at a fair pool has the reference **4.2% slower** (157.40 vs 164.36, ratio 0.9576 —
+inside the frozen [0.95, 1.05) band, direction unambiguous), and W2-A's REBASE-STANDS was the
+fixed-pool serialization artifact (§2). The draft regimes are opposite at our geometry: the
+reference's drafter is worth +13% to it, while at casper rows=4 ours accepts **0 / 32,512**
+proposals and costs +2.7% wall (§5). §9's verdict stands: **rebase dead.**
+
 ## 7. Total throughput
 
 Aggregate figures for the campaign's two workloads:
 
 - **4×33K concurrent decode (aggregate tok/s):** baseline 164.36 → final **~167.59** (composed)
-  vs fair reference **157.40**; per-stream ~40.97 → ~41.78 (composed) vs **39.37**.
+  vs fair reference **157.40**; per-stream 41.09 (record) → ~41.90 (composed) vs **39.37**
+  (ratio 1.0643).
 - **c4_steady (aggregate tok/s):** final **226.1** vs same-script reference **229.8** /
   published **235.1**; old production was 218.8.
 - **Prefill aggregate throughput (derived from the bound timings; labelled derived):**
@@ -212,8 +304,12 @@ Aggregate figures for the campaign's two workloads:
   - ours, wall basis: 133,560 / 30.884 s = **4,325 tok/s** (point; range 4,274-4,340 across the
     warm TTFT bounds 30.771-31.249 s) vs reference fair 133,560 / 46.031 s = **2,902 tok/s** →
     ratio **1.49**.
-  - ours, device-busy basis (W2-C side-by-side record): **4,371** tok/s (30.5545 s) vs reference
-    **3,362** tok/s (39.7276 s) → ratio **1.30**.
+  - ours, device-busy basis (W2-C side-by-side record, reference side corrected to the
+    same-workload phase): **4,371** tok/s (30.5545 s) vs reference **3,394** tok/s (39.3523 s —
+    the 4×33K phase of the h1 prefill busy) → ratio **1.288** (device busy 39.3523 / 30.5553 =
+    1.288). The w2c side-by-side record's 3,362 tok/s / 1.30 divided the reference's *total*
+    prefill busy (39.7276 s, which includes the 0.3753 s c4 startup phase) by the 4×33K token
+    count — a ~0.9% inflation; corrected in `w2c-our-attr/REPORT.md` (correction block).
 - **APU / strix-play (separate surface, §10):** the published record's four-stream steady target
   is 154.6 tok/s (stretch 172.8, ceiling 181.9) — a gfx1151 roofline, not a casper measurement.
 
@@ -315,7 +411,7 @@ shown):
 
 | source | sha256 (16) | what it binds | class |
 |---|---|---|---|
-| `tools/c2/attnvar-window-20261213/evidence/per_pair.json` | `8ebc03f78f7bfc76` | baseline 164.36 (a_by_cyc median), 160.80/166.28 | record-bound |
+| `tools/c2/attnvar-window-20261213/evidence/per_pair.json` | `8ebc03f78f7bfc76` | baseline 164.36 (a_by_cyc median), 160.80/166.28, per-stream 41.09 (median/4) | record-bound |
 | `tools/c2/attnvar-window-20261213/evidence/ANALYZER-OUTPUT.txt` | `dd3864d6821e23eb` | arm-A verdict text | record-bound |
 | `tools/c2/refbase-20261215/w2a-ref256-window/evidence/analysis.json` | `2d78b58d308edf3d` | W2-A 201.97 median, 1.2288 | record-bound |
 | `tools/c2/refbase-20261215/w3a-ref-fairpool/evidence/analysis.json` | `1ccc93b650ceb88e` | 157.40, 0.9576, verdict INCONCLUSIVE | record-bound |
@@ -326,14 +422,18 @@ shown):
 | `tools/c2/refbase-20261215/w17a-draft-ab/records/ANALYZER-OUTPUT.json` | `6922776d93dcce4c` | rT 0.9730, 0/32,512, 154/202, c4 arms | record-bound |
 | `tools/c2/refbase-20261215/c4-steady-ours-20261215.json` | `90c9e9d37e878f96` | 218.8, warmups, 229.8/235.1/0.952 comparison | record-bound |
 | `tools/c2/refbase-20261215/w4a-draft0-c4/summary.json` | `adfe2b48f6677c46` | W4-A 226.1, 219.9-232.8, 5.71% | record-bound |
-| `tools/c2/refbase-20261215/h1-capture-attr/evidence/analysis.json` | `a60e235d653df565` | ref step 22.558/882/25, phase B busy 39.374 | record-bound |
-| `tools/c2/refbase-20261215/w2c-our-attr/evidence/analysis.json` | `27628abac2ce069f` | our step 21.432/1,982, prefill 30.5545, families, drafted step | record-bound |
+| `tools/c2/refbase-20261215/h1-capture-attr/evidence/analysis.json` | `a60e235d653df565` | ref step 22.558/882/25, phase B busy 39.374, by_phase B_4x33K busy 39.352327 | record-bound |
+| `tools/c2/refbase-20261215/w2c-our-attr/evidence/analysis.json` | `27628abac2ce069f` | our step 21.432/1,982, prefill 30.5545, families, drafted step; §6 ratio header/denominator corrected by the W34-A block | record-bound |
 | `tools/c2/refbase-20261215/w19c-prefill-gap/records/w19c-headline-figures.json` | `e48d5ac1b9ae90e7` | warm TTFT bounds, 30.5553, 0.776, 33 epochs | record-bound (chained) |
 | `tools/c2/refwin-20261214/summary-mainline-20261215.json` | `26bfe53005ae360f` | ref TTFTs 29.843/29.841/40.103/29.839 | record-bound |
 | `tools/c2/refbase-20261215/w25a-exp2-window/records/w23b-exp2-verdict-20261217.json` | `61e1a4de9a27be6c` | EXP-2 72/72, max|Δ|=0 | record-bound |
 | `tools/c2/refbase-20261215/w24a-fp8-multipos/records/w24a-kl-verdict-20261217.json` | `ba214457322fff8f` | KL 0.0028233, band, top-1 | record-bound |
+| `tools/c2/refbase-20261215/w8a-combined/build/step0-pristine.loom` | `113c95b7adade76d` | brace-matched `@llm_advance` launch counts (pristine 304) — the file **is** program `113c95b7…` | record-bound (gitignored path; sha pinned in the record) |
+| `tools/c2/refbase-20261215/w8a-combined/build/casper-deployed.w8a-combined.loom` | `534f6e7353c0544f` | brace-matched `@llm_advance` launch counts (combined 112) — the file **is** program `534f6e73…` | record-bound (gitignored path; sha pinned in the record) |
+| `research/FP8-EMULATION-AUDIT-20261213.md` | `0937f2edb5bdfda7` | fp8 hardware asymmetry, emulation cost, per-host verdict (§6.1) | prose-bound (hashed in the record) |
+| `research/FP8-VS-F16-AND-THE-REBASE-20261213.md` | `3e44fbca14c120ac` | f16 geometry, pool arithmetic, rebase trade (§6.1/§6.2) | prose-bound (hashed in the record) |
 | `tools/c2/refwin-20261214/REPORT.md` | — | reference c4_steady 229.8 + warmups | prose-bound |
-| `tools/c2/refbase-20261215/w3a-ref-fairpool/REPORT.md` | — | baseline per-stream 40.97, TTFT ~31.1, decode_s ~6.2, wall 37.3, confounds | prose-bound |
+| `tools/c2/refbase-20261215/w3a-ref-fairpool/REPORT.md` | — | W2-A pairing 40.69/40.97 (the 40.97 baseline is superseded — single-session value), TTFT ~31.1, decode_s ~6.2, wall 37.3, confounds | prose-bound |
 | `tools/c2/refbase-20261215/w4e-launchcount/REPORT.md` | — | matched-function launch table | prose-bound |
 | `docs/BENCH-RECORD-20261206.md` | `613208e84d100833` | APU roofline + drafter tables | prose-bound (generated doc) |
 | `docs/DETERMINISM-BOUNDARY-20261217.md` | `272ceec7fbcfa28b` | scope sentence, mechanism chain | prose-bound |
@@ -363,6 +463,11 @@ dynamically.
    REPORT's analyzer produces was not committed for W9-A — the binder parses the text table.
 2. `w2c-our-attr` quotes the reference prefill busy as 39.7276 s (side-by-side) while
    `h1-capture-attr` phase B is 39.3738 s — two re-filters of the same bundle; the report binds
-   each figure to its own source and does not mix them.
+   each figure to its own source and does not mix them. (W34-A 2026-12-17: the same-workload
+   figure is `by_phase.B_4x33K.busy_s` 39.352327 s; FINAL §7 now uses it, and the w2c
+   3,362/1.30 pair is corrected in its REPORT's correction block.)
 3. The attnvar baseline's per-stream figure (~40.97) exists only as prose in W3-A's REPORT;
-   attnvar's committed records carry the aggregate only.
+   attnvar's committed records carry the aggregate only. (W34-A 2026-12-17: the per-stream
+   baseline is now record-derived — median of the 16 adjudicated `a_by_cyc` cycles / 4 =
+   41.09, matching the 64 adjudicated sessions' median 41.0905; the 40.97 prose survives only
+   as the W2-A pairing.)

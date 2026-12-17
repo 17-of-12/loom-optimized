@@ -111,3 +111,35 @@ of Python); loom-compile stops at 20 cascading errors, first-error hunting is ma
    every dispatch patch must be scoped to one copy or both — a maintenance hazard.
 5. `spill_traffic_lowering_count = 1` in every compile report including untouched kernels —
    toolchain artifact; do not chase it as a regression.
+## Correction 2026-12-17T13:26Z — the census "304 fusible → 48 fused, Δ −256" is the t4-band / 2≤t≤4 runtime figure; the static advance-band ledger delta is −192 (304 → 112)
+
+Filed by lane W34-A. The whole original report above is preserved verbatim; this block
+disambiguates the §"Census" paragraph above, which the FINAL report's launch-count ledger then
+consumed as a static count ("advance band t≤4 runtime launches 304 → 48").
+
+The census above is correct as written: pristine `@llm_advance` 240 t4 + 64 bf16 = 304 launch
+sites; patched 48 fused + 64 wrapped bf16; Δ = −256 counts the *t4-band replaced sites*
+(240 → 48). What the census does not state — and what the FINAL report's static table must not
+imply — is the status of the 64 bf16 sites in the patched program.
+
+Re-verified 2026-12-17 by brace-matching `@llm_advance` in the committed programs (pristine
+`113c95b7…` = `../w8a-combined/build/step0-pristine.loom`; combined `534f6e73…` =
+`../w8a-combined/build/casper-deployed.w8a-combined.loom`) and classifying every
+`kernel.launch` site by its enclosing `scf.if` guards:
+
+* pristine: 240 `g_mv_q8_0_k2304_t4_q8_r1` (all under `%le4_p*` t≤4 guards) + 64
+  `g_ink_bf16_proj` (unguarded) = **304** sites.
+* combined: 48 `g_ink_attngrp8_t4_q8_r1` (under `%le4_p*` guards) + 64 `g_ink_bf16_proj`,
+  **all 64 under `scf.if %w4sep_*` guards** (= ¬(t>1 ∧ t≤4), i.e. t==1 or t>4) + 0 t4 =
+  **112** sites.
+* static delta: 304 → 112 = **−192**, matching `../w8a-combined/build/ledger-final.txt`'s
+  advance band (launch 4,021 → 3,829).
+
+So **−256 / "304 → 48" stands as the t4-band figure and the 2≤t≤4 runtime launch count** — at
+2≤t≤4 the fused kernel subsumes the sink/conv work and the 64 bf16 sites do not launch (W8-A
+G2a t=2 GATE_PASS tested exactly that path, byte-identical) — but it is not the static
+launch-count ledger figure, and "t≤4" overstates the runtime band (t==1 still launches the 64
+bf16 sites). The FINAL report's table now carries 304 → 112 (−192, static). The verify-band
+−184 and whole-file −376 figures are unaffected. The counts are bound in
+`records/final-report-figures-20261217.json` (figure `w8a_advance_fusible_counts`, brace-matched
+from the two programs, fail-closed).

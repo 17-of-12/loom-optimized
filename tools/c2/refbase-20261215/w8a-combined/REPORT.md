@@ -130,3 +130,38 @@ Driver-side restore receipt: `evidence/w8a-casper-evidence/restore_receipt.json`
 - Missing tooling: a `patch(1)` pre-flight that rejects zero-context hunks when the target file's
   line count differs from the patch's a-side by anything but an explained offset — would have made
   the trap impossible rather than caught-it-after.
+## Correction 2026-12-17T13:26Z — the §3 ledger table's advance-band row "runtime band claim 304→48" is a runtime figure; the static figure is 304 → 112 (−192), and the premise flag's bf16 clause should read t==1 or t>4
+
+Filed by lane W34-A. The whole original report above is preserved verbatim; this block
+supersedes the reading of the §3 table's advance-band row and corrects one clause of the §3
+premise flag.
+
+Re-verified 2026-12-17 by brace-matching `@llm_advance` in the two committed programs
+(`build/step0-pristine.loom` = program `113c95b7…`; `build/casper-deployed.w8a-combined.loom`
+= program `534f6e73…`) and classifying every `kernel.launch` site by its enclosing `scf.if`
+guards:
+
+* pristine: 240 `g_mv_q8_0_k2304_t4_q8_r1` (all under `%le4_p*` t≤4 guards) + 64
+  `g_ink_bf16_proj` (unguarded) = **304** sites.
+* combined: 48 `g_ink_attngrp8_t4_q8_r1` (under `%le4_p*` guards) + 64 `g_ink_bf16_proj`,
+  **all 64 under `scf.if %w4sep_*` guards** (= ¬(t>1 ∧ t≤4), i.e. t==1 or t>4) + 0 t4 =
+  **112** sites.
+* static delta: 304 → 112 = **−192**, matching this window's own ledger advance band
+  (`build/ledger-final.txt`: launch 4,021 → 3,829; the w4b-only row already shows 3,829, so
+  the gemv fusion is the whole advance-band delta).
+
+Consequences, stated precisely:
+
+1. **"304→48" is the runtime launch count at 2≤t≤4**, where the fused kernel subsumes the
+   sink/conv work and the 64 bf16 sites are guarded out — G2a (t=2) GATE_PASS tested exactly
+   that path. It is correct as a runtime figure and wrong as a static ledger count; the FINAL
+   report's table now carries 304 → 112 (−192, static).
+2. **The premise flag's "the 64 bf16 sites stay for t>4" should read "t==1 or t>4"**: the
+   `scf.if %w4sep` condition is ¬(t>1 ∧ t≤4), and at t==1 all 64 bf16 sites still launch.
+3. The premise flag's **−256** ("1,982 − 256 − 88 − 96") is likewise the t4-band / 2≤t≤4
+   runtime delta (240 → 48), not a static count; the static advance-band delta is −192.
+4. The §3 table's verify-band rows (−184 = −88 FK1-lite − 96 FK3; walk 1,979 → 1,795) and the
+   whole-file −376 are correct and unaffected.
+
+The counts are bound in `records/final-report-figures-20261217.json` (figure
+`w8a_advance_fusible_counts`, brace-matched from the two programs, fail-closed).

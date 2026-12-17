@@ -43,6 +43,11 @@ SOURCES = {
     "w3a_tables":         "tools/c2/refbase-20261215/w3a-ref-fairpool/evidence/TABLES.txt",
     "w8a_analyzer":       "tools/c2/refbase-20261215/w8a-combined/evidence/ANALYZER-OUTPUT.txt",
     "w8a_ledger":         "tools/c2/refbase-20261215/w8a-combined/build/ledger-final.txt",
+    # W34-A: the two committed programs are brace-matched for the advance-band launch
+    # counts (the files ARE programs 113c95b7 / 534f6e73; gitignored path, sha pinned
+    # in the record — same pattern as w8a_ledger).
+    "w8a_pristine_program": "tools/c2/refbase-20261215/w8a-combined/build/step0-pristine.loom",
+    "w8a_combined_program": "tools/c2/refbase-20261215/w8a-combined/build/casper-deployed.w8a-combined.loom",
     "w9a_analyzer":       "tools/c2/refbase-20261215/w9a-combined-proddeck/evidence/ANALYZER-OUTPUT.txt",
     "w17a_json":          "tools/c2/refbase-20261215/w17a-draft-ab/records/ANALYZER-OUTPUT.json",
     "c4_ours_20261215":   "tools/c2/refbase-20261215/c4-steady-ours-20261215.json",
@@ -70,6 +75,9 @@ SOURCES = {
     "w2c_report":         "tools/c2/refbase-20261215/w2c-our-attr/REPORT.md",
     "bench_record":       "docs/BENCH-RECORD-20261206.md",
     "wall_time_model":    "docs/WALL-TIME-MODEL-20261211.md",
+    # W34-A: fp8/c4 explanation section sources
+    "fp8_emulation_audit": "research/FP8-EMULATION-AUDIT-20261213.md",
+    "fp8_vs_f16_rebase":  "research/FP8-VS-F16-AND-THE-REBASE-20261213.md",
 }
 
 # prose anchors: (source name, substring that must still exist in the file)
@@ -118,6 +126,19 @@ PROSE_ANCHORS = [
     ("h1_report",       "229.8"),
     ("w2c_report",      "50 kernels"),
     ("w2c_report",      "1.0525"),
+    # W34-A correction blocks must be present in the source reports
+    ("w8a_report",      "Correction 2026-12-17"),
+    ("w2c_report",      "Correction 2026-12-17"),
+    # W34-A: fp8/c4 explanation section anchors
+    ("fp8_emulation_audit", "gfx1151 has no fp8 instruction of any kind"),
+    ("fp8_emulation_audit", "fp8 is right"),
+    ("fp8_emulation_audit", "int8 or f16 is right"),
+    ("fp8_emulation_audit", "18.69"),
+    ("fp8_vs_f16_rebase", "32,768 B/position against our 16,384"),
+    ("fp8_vs_f16_rebase", "`draft_depth 3` by default"),
+    ("fp8_vs_f16_rebase", "85 draft-path kernels"),
+    ("fp8_vs_f16_rebase", "28 GiB pool"),
+    ("fp8_vs_f16_rebase", "rebases for free"),
 ]
 
 # tokens that must appear verbatim in FINAL-REPORT-20261217.md, per figure id
@@ -141,9 +162,11 @@ REPORT_TOKENS = {
     "final_agg_tok_s_composed":  ["167.59", "167.60"],
     "final_vs_ref_fair_ratio_composed": ["1.0648", "+6.5%"],
     "old_prod_to_final_ratio_composed": ["1.0375", "+3.75%", "+0.95%", "+2.77%"],
-    "baseline_per_stream_tok_s": ["40.97", "40.69"],
+    "baseline_per_stream_tok_s": ["41.09"],
+    "w2a_per_stream_pair":     ["40.69", "40.97"],
     "ref_fair_per_stream_tok_s": ["39.37"],
-    "final_per_stream_tok_s_composed": ["41.78", "1.061"],
+    "final_per_stream_tok_s_composed": ["41.90", "41.78", "1.061"],
+    "final_per_stream_vs_ref_ratio": ["1.0643"],
     "ref_fair_ttft_median_s":    ["46.03"],
     "ref_fair_decode_s_median":  ["6.478"],
     "ref_fair_wall_median_s":    ["52.5", "37.3", "55.3"],
@@ -163,8 +186,8 @@ REPORT_TOKENS = {
     "ref_ms_per_token":          ["5.6395", "1.0525", "5.3%"],
     "drafted_step":              ["2,114", "22.660", "132", "5.665", "within 0.5%"],
     "our_prefill_families":      ["36.9%", "26.6%", "16.2%"],
-    "w8a_launch_ledger":         ["5,158", "4,974", "8,239", "7,863", "1,979", "1,795",
-                                  "304 | 48"],
+    "w8a_launch_ledger":         ["5,158", "4,974", "8,239", "7,863", "1,979", "1,795"],
+    "w8a_advance_fusible_counts": ["304 | 112", "\u2212192"],
     "final_program_size":        ["84,701", "5,904,465"],
     "launch_count_ratios":       ["2.25\u00d7", "2.04\u00d7"],   # 2.25× 2.04×
     "w4e_function_table":        ["310 vs 48", "252 vs 53", "667 vs 196", "192 vs 96",
@@ -172,9 +195,11 @@ REPORT_TOKENS = {
     "prefill_tput_ours_tok_s":   ["4,325", "4,274-4,340"],
     "prefill_tput_ref_tok_s":    ["2,902", "1.49"],
     "prefill_tput_device_ours":  ["4,371", "3,362", "1.30"],
+    "prefill_tput_ref_same_workload": ["3,394", "1.288", "39.352"],
     "ttft_wall_ratio":           ["0.671", "0.668-0.679", "32-33%"],
     "c4_final_vs_ref_same_script": ["0.984", "1.6%"],
     "c4_final_vs_published":     ["0.962", "3.8%"],
+    "c4_published_vs_same_script": ["1.023", "2.3%", "6.9%", "6.2%"],
     "exp2_bit_identical_rows":   ["72/72"],
     "fp8_kl_mean":               ["0.0028233", "0.0028036", "0.70%"],
     "fp8_top1_agreement":        ["99.722", "359/360"],
@@ -184,6 +209,11 @@ REPORT_TOKENS = {
     "nth_refutation_pct":        ["5.783"],
     "o3_span_effect_ms":         ["0.039"],
     "attnvar_verdicts":          ["0.9983", "0.9945"],
+    "hw_fp8_asymmetry":          ["v_cvt_f32_fp8", "v_cvt_f16_i16"],
+    "fp8_emul_cost_pct":         ["15.4-18.7", "943,765,319", "4.01%"],
+    "ref_f16_kv_geometry":       ["32,768", "16,384", "262,144", "8.6 GB"],
+    "ref_deck_draft_geometry":   ["85 draft-path", "0.55-0.69", "draft_depth 3", "+13%"],
+    "ref_4x192k_f16_pool_fit":   ["25.8 GB", "32,256 MiB", "28 GiB"],
     "w17a_rttft_median":         ["0.9967"],
     "w9a_g1b_acceptance":        ["81.4%"],
     "w17a_gap_census_ms":        ["38.5-62.6"],
@@ -224,6 +254,72 @@ def parse_w3a_tables(txt: str):
 def parse_number(s: str):
     m = re.search(r"-?\d[\d,]*\.?\d*", s.replace(",", ""))
     return float(m.group(0)) if m else None
+
+
+# W34-A: brace-match a Loom root def and classify its kernel.launch sites.
+ADVANCE_TARGETS = ("@g_ink_bf16_proj", "@g_ink_attngrp8_t4_q8_r1",
+                   "@g_mv_q8_0_k2304_t4_q8_r1")
+
+
+def _def_body(text: str, root: str) -> str:
+    """Return the brace-matched body of `root ... { ... }` (first match)."""
+    pat = re.compile(r"(@%s\b[^\n{]*\{)" % re.escape(root.lstrip("@")))
+    for m in pat.finditer(text):
+        start = m.end() - 1
+        depth = 0
+        i = start
+        while i < len(text):
+            c = text[i]
+            if c == "{":
+                depth += 1
+            elif c == "}":
+                depth -= 1
+                if depth == 0:
+                    return text[start:i + 1]
+            i += 1
+    raise AssertionError("root not found: " + root)
+
+
+def advance_launch_counts(rel: str) -> dict:
+    """Count kernel.launch sites inside @llm_advance for the three gemv-fusion
+    kernels, and how many bf16 sites sit under an scf.if whose condition starts
+    with %w4sep (the combined program's t==1-or-t>4 guard).
+    W34-A correction: static site counts, fail-closed via SELF_CHECKS."""
+    body = _def_body((ROOT / rel).read_text(), "@llm_advance")
+    depth = 0
+    frames = []                      # (cond, body_depth)
+    counts = {t: 0 for t in ADVANCE_TARGETS}
+    bf16_total = 0
+    bf16_w4sep = 0
+    if_re = re.compile(r"scf\.if\s+(%\S+)\s*\{")
+    for line in body.splitlines():
+        code = line.split("//")[0]
+        m = if_re.search(code)
+        i = 0
+        while i < len(code):
+            c = code[i]
+            if c == "{":
+                depth += 1
+                if m and m.end() - 1 == i:
+                    frames.append((m.group(1), depth))
+            elif c == "}":
+                depth -= 1
+                while frames and frames[-1][1] > depth:
+                    frames.pop()
+            i += 1
+        if "kernel.launch" in code:
+            for t in ADVANCE_TARGETS:
+                if t in code:
+                    counts[t] += 1
+                    if t == "@g_ink_bf16_proj":
+                        bf16_total += 1
+                        if any(c.startswith("%w4sep") for c, _ in frames):
+                            bf16_w4sep += 1
+    return {"t4": counts["@g_mv_q8_0_k2304_t4_q8_r1"],
+            "fused": counts["@g_ink_attngrp8_t4_q8_r1"],
+            "bf16": counts["@g_ink_bf16_proj"],
+            "bf16_total": bf16_total,
+            "bf16_w4sep_guarded": bf16_w4sep}
 
 
 # ---------------------------------------------------------------- raw layer
@@ -281,6 +377,15 @@ def build_raw(inject=None):
         raise AssertionError("ledger row not found: " + prefix)
     pr = led_vals("pristine")
     co = led_vals("combined")
+    def led_advance(prefix):
+        for line in led.splitlines():
+            if line.startswith(prefix):
+                m = re.search(r"advance: launch=(\d+)", line)
+                assert m, "ledger advance row not found: " + prefix
+                return int(m.group(1))
+        raise AssertionError("ledger row not found: " + prefix)
+    raw["ledger_advance_pristine"] = led_advance("pristine")
+    raw["ledger_advance_combined"] = led_advance("combined")
     raw["ledger_verify_pristine"] = pr["sum"]
     raw["ledger_verify_combined"] = co["sum"]
     raw["ledger_launch_pristine"] = pr["file_launch"]
@@ -295,6 +400,10 @@ def build_raw(inject=None):
                   "combined whole-file strict launches: 7863 (= 8239 - 192 - 88 - 96) OK"):
         if probe not in led:
             raise AssertionError("ledger fail-closed line missing: " + probe)
+
+    # --- W34-A: advance-band fusible launch counts (brace-matched programs) ---
+    raw["advance_counts_pristine"] = advance_launch_counts(SOURCES["w8a_pristine_program"])
+    raw["advance_counts_combined"] = advance_launch_counts(SOURCES["w8a_combined_program"])
 
     # --- W17-A ---
     w17 = load_json(SOURCES["w17a_json"])
@@ -313,6 +422,12 @@ def build_raw(inject=None):
     h1 = load_json(SOURCES["h1_analysis"])
     raw["h1_ref_step"] = h1["rep_decode_step"]
     raw["h1_ref_prefill_busy_s"] = h1["phases"][1]["busy_s"]
+    # W34-A: the 4x33K phase subset and the c4 startup phase of the same capture
+    bp = h1["prefill"]["by_phase"]
+    if "B_4x33K" not in bp or "A_startup_c4_steady" not in bp:
+        raise AssertionError("h1 prefill.by_phase missing B_4x33K / A_startup_c4_steady")
+    raw["h1_ref_prefill_busy_4x33k_s"] = bp["B_4x33K"]["busy_s"]
+    raw["h1_ref_prefill_c4_startup_s"] = bp["A_startup_c4_steady"]["busy_s"]
     w2c = load_json(SOURCES["w2c_analysis"])
     raw["w2c_clean"] = w2c["clean_step"]
     raw["w2c_drafted"] = w2c["drafted_step"]
@@ -513,7 +628,10 @@ def derive(raw):
         {"ours_tok_s": sbs["ours"]["tokens_per_s"], "ref_tok_s": sbs["reference"]["tokens_per_s"],
          "ours_busy_s": sbs["ours"]["busy_s"], "ref_busy_s": sbs["reference"]["busy_s"]},
         "4,371 / 3,362", "record-bound",
-        "w2c side_by_side.prefill tokens_per_s (device-busy basis)", ["w2c_analysis"])
+        "w2c side_by_side.prefill tokens_per_s (device-busy basis). W34-A: the reference "
+        "side is superseded for the same-workload ratio by prefill_tput_ref_same_workload "
+        "(3,394); this figure stays as the side-by-side record's own rendering.",
+        ["w2c_analysis"])
     add("prefill_device_busy_s",
         {"ours": round(raw["w2c_prefill"]["busy_ms"] / 1000, 6),
          "ours_w19c": raw["w19"]["prefill_device_busy_s"],
@@ -566,12 +684,15 @@ def derive(raw):
         "precision. W17-A REPORT phrases its leg as a 2.7% decode-wall cut (time reduction "
         "1−rT)", ["w9a_analyzer", "w17a_json"])
     add("final_per_stream_tok_s_composed",
-        round(40.97 / rt8, 4), "41.78", "composed",
-        "baseline per-stream 40.97 (w3a REPORT prose) / w8a rT",
-        ["w3a_report", "w8a_analyzer"])
+        round(median(a.values()) / N_SESSIONS / rt8, 4), "41.90", "composed",
+        "baseline per-stream (record-exact median(a_by_cyc)/4 = 41.0905) / w8a rT; "
+        "supersedes the 40.97-based 41.78 (W34-A correction: 40.97 is the c02_A "
+        "single-session value)",
+        ["attnvar_per_pair", "w8a_analyzer"])
     add("final_per_stream_vs_ref_ratio",
-        round((40.97 / rt8) / raw["w3a_ref_ps"], 4), "1.061", "composed",
-        "final per-stream / W3-A ref per-stream median", ["w3a_tables", "w8a_analyzer"])
+        round((median(a.values()) / N_SESSIONS / rt8) / raw["w3a_ref_ps"], 4), "1.0643",
+        "composed", "final per-stream / W3-A ref per-stream median (39.37)",
+        ["attnvar_per_pair", "w8a_analyzer", "w3a_tables"])
 
     ttft_point = 30.884   # W10-A soak_r1 session 0 (committed run file)
     add("ttft_wall_ratio",
@@ -596,6 +717,23 @@ def derive(raw):
     add("prompt_tokens_4x33k", prompt_total, "133,560", "composed",
         "4 sessions × 33,390 prompt tokens (W2-A/W3-A workload definition)",
         ["w2a_analysis", "w3a_analysis"])
+    # W34-A: the reference side on the SAME workload (4x33K phase, not total prefill busy)
+    add("prefill_tput_ref_same_workload",
+        {"ref_busy_s": raw["h1_ref_prefill_busy_4x33k_s"],
+         "ref_tok_s": round(prompt_total / raw["h1_ref_prefill_busy_4x33k_s"], 1),
+         "ours_busy_s": raw["w19"]["prefill_device_busy_s"],
+         "ratio_tok_s": round(sbs["ours"]["tokens_per_s"]
+                              / (prompt_total / raw["h1_ref_prefill_busy_4x33k_s"]), 4),
+         "ratio_busy": round(raw["h1_ref_prefill_busy_4x33k_s"]
+                             / raw["w19"]["prefill_device_busy_s"], 4),
+         "superseded": {"ref_tok_s_total_phase": sbs["reference"]["tokens_per_s"],
+                        "ref_busy_s_total_phase": sbs["reference"]["busy_s"]}},
+        "3,394 (ratio 1.288)", "composed",
+        "133,560 / h1 by_phase B_4x33K.busy_s (39.352327 s). Supersedes the w2c "
+        "side-by-side 3,361.9/1.30, which divided the reference's TOTAL prefill busy "
+        "(39.7276 s, incl. the 0.37528 s c4 startup phase) by the 4x33K token count "
+        "(~0.9% inflation of the ratio).",
+        ["h1_analysis", "w2c_analysis", "w19c_headline"])
     add("prefill_tput_ours_tok_s",
         {"point": round(prompt_total / ttft_point, 1),
          "lo": round(prompt_total / raw["warm_ttft_max"], 1),
@@ -624,6 +762,22 @@ def derive(raw):
         "comparable)", ["w17a_json", "c4_ours_20261215"],
         deficit_pct=round((1 - c4["draft0"]["median"] /
                            cmp_["reference_published_235_1"]) * 100, 1))
+    # W34-A: the published-vs-same-script spread that makes the "~6% under" framing
+    # a cross-card comparison
+    add("c4_published_vs_same_script",
+        {"ratio": round(cmp_["reference_published_235_1"]
+                        / cmp_["reference_same_script_20261215"], 4),
+         "card_spread_pct": round((cmp_["reference_published_235_1"]
+                                   / cmp_["reference_same_script_20261215"] - 1) * 100, 1),
+         "old_vs_published_pct": round((1 - c4o["agg_tps"]
+                                        / cmp_["reference_published_235_1"]) * 100, 1),
+         "warmup_vs_published_pct": round((1 - max(c4o["warmup_agg_tps"])
+                                           / cmp_["reference_published_235_1"]) * 100, 1)},
+        "1.023 (+2.3%)", "composed",
+        "published 235.1 / same-script 229.8 = the card-vs-run spread; the '~6% under' "
+        "framings (old 218.8 and warmup 220.6 vs published 235.1) are cross-card "
+        "comparisons, not code results",
+        ["c4_ours_20261215"])
 
     # --- launch ledger / structure ---
     add("w8a_launch_ledger",
@@ -635,6 +789,32 @@ def derive(raw):
          "walk_combined": raw["ledger_walk_combined"]},
         "5,158→4,974 / 8,239→7,863 / 1,979→1,795", "record-bound",
         "W8-A build/ledger-final.txt fail-closed counts", ["w8a_ledger"])
+    # W34-A: the advance-band row, brace-matched from the committed programs
+    ac_p = raw["advance_counts_pristine"]
+    ac_c = raw["advance_counts_combined"]
+    add("w8a_advance_fusible_counts",
+        {"pristine_t4": ac_p["t4"], "pristine_fused": ac_p["fused"],
+         "pristine_bf16": ac_p["bf16"],
+         "pristine_bf16_w4sep_guarded": ac_p["bf16_w4sep_guarded"],
+         "pristine_total": ac_p["t4"] + ac_p["fused"] + ac_p["bf16"],
+         "combined_t4": ac_c["t4"], "combined_fused": ac_c["fused"],
+         "combined_bf16": ac_c["bf16"],
+         "combined_bf16_w4sep_guarded": ac_c["bf16_w4sep_guarded"],
+         "combined_total": ac_c["t4"] + ac_c["fused"] + ac_c["bf16"],
+         "delta": (ac_c["t4"] + ac_c["fused"] + ac_c["bf16"])
+                  - (ac_p["t4"] + ac_p["fused"] + ac_p["bf16"]),
+         "ledger_advance_pristine": raw["ledger_advance_pristine"],
+         "ledger_advance_combined": raw["ledger_advance_combined"],
+         "ledger_advance_delta": (raw["ledger_advance_combined"]
+                                  - raw["ledger_advance_pristine"])},
+        "304 → 112 (−192)", "record-bound",
+        "brace-matched @llm_advance kernel.launch sites in the two committed programs "
+        "(step0-pristine.loom = 113c95b7, casper-deployed.w8a-combined.loom = 534f6e73); "
+        "delta cross-checked against ledger-final.txt advance band (4021→3829). "
+        "W34-A correction: 304→48 was the 2≤t≤4 runtime figure (the 64 bf16 sites are "
+        "guarded by scf.if %w4sep = t==1 or t>4 and do not launch at 2≤t≤4); the static "
+        "ledger figure is 304→112, −192.",
+        ["w8a_pristine_program", "w8a_combined_program", "w8a_ledger"])
     add("final_program_size", {"lines": 84701, "bytes": 5904465}, "84,701 lines / 5,904,465 B",
         "prose-bound", "W8-A REPORT (equals live casper program per W26-D audit)",
         ["w8a_report"])
@@ -683,10 +863,53 @@ def derive(raw):
         "attnvar per_pair.json verdicts B/C medians (INCONCLUSIVE, not shipped)",
         ["attnvar_per_pair"])
 
+    # --- W34-A: fp8 hardware asymmetry and the rebase trade (research docs, prose-bound) ---
+    add("hw_fp8_asymmetry",
+        {"gfx1201_fp8_cvt": "all four (v_cvt_f32_fp8, v_cvt_pk_fp8_f32, v_cvt_f32_bf8, "
+                            "v_cvt_pk_bf8_f32)",
+         "gfx1151_fp8_cvt": "none", "int8_path": "supported on both"},
+        "see \u00a76.1", "prose-bound",
+        "FP8-EMULATION-AUDIT isa-probe table; re-verified 2026-12-17 with "
+        "lean-kernel:scripts/isa-probe.py (identical)", ["fp8_emulation_audit"])
+    add("fp8_emul_cost_pct",
+        {"core": 15.36, "with_perm": 18.69, "wmma": 4.01},
+        "15.4-18.7% vs wmma 4.01%", "prose-bound",
+        "audit \u00a73: flash2_far 8k-prefill wave-instruction shares (core without perm, "
+        "18.69 with)", ["fp8_emulation_audit"])
+    add("ref_f16_kv_geometry",
+        {"ref_b_per_pos": 32768, "ours_b_per_pos": 16384, "ratio": 2.0,
+         "ref_ctx": 262144, "ref_kv_gb_at_ctx": 8.6},
+        "see \u00a76.1", "prose-bound",
+        "FP8-VS-F16 \u00a71/\u00a72: the reference program is f16 throughout, arena 2x ours; "
+        "262,144 x 32,768 B = 8.6 GB at its own context", ["fp8_vs_f16_rebase"])
+    add("ref_deck_draft_geometry",
+        {"draft_kernels": 85, "acceptance": "0.55-0.69", "draft_depth_default": 3,
+         "draft_value_pct": 13},
+        "see \u00a76.2", "prose-bound",
+        "FP8-VS-F16 \u00a72: 85 draft-path kernels, acceptance 0.55-0.69 vs our 0.46, "
+        "draft_depth 3 default, worth ~+13% on their drafted arm", ["fp8_vs_f16_rebase"])
+    add("ref_4x192k_f16_pool_fit",
+        {"f16_arena_gb": 25.8, "live_pool_mib": 32256, "doc_pool_gib_stale": 28,
+         "fit": "undetermined at the live pool; the doc computed 'does not fit' at the "
+                "stale 28 GiB figure"},
+        "see \u00a76.1", "prose-bound",
+        "FP8-VS-F16 \u00a71 computed against a 28 GiB pool; the live pool is 32,256 MiB "
+        "(ledger rows 13-14); no weight-size measurement on record", ["fp8_vs_f16_rebase"])
+
     # --- prose-bound report figures (tokens rendered in the report) ---
-    add("baseline_per_stream_tok_s", 40.97, "40.97", "prose-bound",
-        "W3-A REPORT comparison prose ('39.37 vs 40.97'); W2-A's 40.69 is the reference's "
-        "3-stream rate under the fixed-pool artifact", ["w3a_report", "w2a_report"])
+    add("baseline_per_stream_tok_s", round(median(a.values()) / N_SESSIONS, 4), "41.09",
+        "record-bound",
+        "median of the 16 adjudicated arm-A cycles / 4 (per_pair.json a_by_cyc = "
+        "164.36185/4 = 41.0905); the median of the 64 adjudicated sessions' per-session "
+        "rates (runs/c*_A.summary.json, cycles 2-17) is 41.0905 — the two agree. "
+        "W34-A correction: W3-A's '~40.97' is the c02_A single-session value and is "
+        "superseded as the baseline figure (kept as w2a_per_stream_pair).",
+        ["attnvar_per_pair"])
+    add("w2a_per_stream_pair", 40.97, "40.69 vs 40.97", "prose-bound",
+        "W2-A fixed-pool artifact pairing (W2-A REPORT '40.69 vs 40.97'); W3-A REPORT's "
+        "'39.37 vs 40.97' — both quote the c02_A-era single-session value; retained only "
+        "as the W2-A pairing, superseded as the baseline by baseline_per_stream_tok_s",
+        ["w2a_report", "w3a_report"])
     add("our_prefill_device_bound", "98-99%", "98-99%", "prose-bound",
         "W19-C REPORT: wall prefill is 98-99% device-bound", ["w19c_report"])
     add("our_prefill_host_overlap_s", 0.17, "<=0.17 s", "prose-bound",
@@ -785,8 +1008,9 @@ SELF_CHECKS = [
     ("old_prod_to_final_ratio_composed","ratio", 1.0375,   0.00005),
     ("old_prod_to_final_ratio_composed","comp_w9_pct", 0.95, 0.005),
     ("old_prod_to_final_ratio_composed","comp_w17_pct", 2.77, 0.005),
-    ("final_per_stream_tok_s_composed", "value", 41.78,    0.005),
-    ("final_per_stream_vs_ref_ratio",   "value", 1.061,    0.0005),
+    ("final_per_stream_tok_s_composed", "value", 41.8991,  0.005),
+    ("final_per_stream_vs_ref_ratio",   "value", 1.0643,    0.0005),
+    ("baseline_per_stream_tok_s",       "value", 41.0905,   0.0005),
     ("ttft_wall_ratio",                 "point", 0.671,    0.0005),
     ("ttft_wall_ratio",                 "lo",    0.668,    0.0005),
     ("ttft_wall_ratio",                 "hi",    0.679,    0.0005),
@@ -807,6 +1031,28 @@ SELF_CHECKS = [
     ("w8a_launch_ledger",               "launch_combined", 7863, 0),
     ("w8a_launch_ledger",               "walk_pristine", 1979, 0),
     ("w8a_launch_ledger",               "walk_combined", 1795, 0),
+    # W34-A: advance-band fusible launch counts (brace-matched programs)
+    ("w8a_advance_fusible_counts",      "pristine_t4", 240, 0),
+    ("w8a_advance_fusible_counts",      "pristine_fused", 0, 0),
+    ("w8a_advance_fusible_counts",      "pristine_bf16", 64, 0),
+    ("w8a_advance_fusible_counts",      "pristine_bf16_w4sep_guarded", 0, 0),
+    ("w8a_advance_fusible_counts",      "pristine_total", 304, 0),
+    ("w8a_advance_fusible_counts",      "combined_t4", 0, 0),
+    ("w8a_advance_fusible_counts",      "combined_fused", 48, 0),
+    ("w8a_advance_fusible_counts",      "combined_bf16", 64, 0),
+    ("w8a_advance_fusible_counts",      "combined_bf16_w4sep_guarded", 64, 0),
+    ("w8a_advance_fusible_counts",      "combined_total", 112, 0),
+    ("w8a_advance_fusible_counts",      "delta", -192, 0),
+    ("w8a_advance_fusible_counts",      "ledger_advance_pristine", 4021, 0),
+    ("w8a_advance_fusible_counts",      "ledger_advance_combined", 3829, 0),
+    ("w8a_advance_fusible_counts",      "ledger_advance_delta", -192, 0),
+    # W34-A: same-workload prefill ratio and the published-vs-same-script spread
+    ("prefill_tput_ref_same_workload",  "ref_tok_s", 3394.0, 0.5),
+    ("prefill_tput_ref_same_workload",  "ratio_tok_s", 1.2879, 0.0005),
+    ("c4_published_vs_same_script",     "ratio", 1.0231, 0.0005),
+    ("c4_published_vs_same_script",     "card_spread_pct", 2.3, 0.05),
+    ("c4_published_vs_same_script",     "old_vs_published_pct", 6.9, 0.05),
+    ("c4_published_vs_same_script",     "warmup_vs_published_pct", 6.2, 0.05),
     ("launch_count_ratios",             "dynamic", 2.25,   0.005),
     ("launch_count_ratios",             "static_walk", 2.04, 0.005),
     ("exp2_bit_identical_rows",         "captured", 72,    0),
