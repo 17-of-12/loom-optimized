@@ -541,3 +541,31 @@ Scope note: no program (kernel/command/facts) changes — the deployed
 `casper-deployed.w8a-combined.loom` (sha 534f6e7353c0) is correct as deployed. The
 w26b-rowscale-overrun lane (W26-D, the 1152 rowscale constant) is unaffected and
 remains the next step on that lane.
+
+## Addendum 2026-12-17 — `patch_assume.py` blocker fixed, W26-B tool folded upstream
+
+The §Friction blocker (`patch_assume.py` can only patch the *first* `index.assume` line
+of a kernel, so `@g_row_scale_f16_tiles`' `multiple_of(%k_arg, 256)` fact was unreachable)
+is closed: `patch_assume.py` in this directory is now the W26-B fixed version
+(`w26b-rowscale-overrun/work/patch_assume_w26b.py`, sha256
+`8b172f0fee980ef15420abd9b22230ac28ea10b5efc49d46eeba364701752511`), folded upstream by
+the pi-dispatch tooling run closing investigation
+`dc1d2243-423c-4097-ba63-06309cfb7fe8`. Changes: every `index.assume` line of a kernel is
+collected; `--assume-var NAME` selects which one (must be a declared launch parameter);
+`--mode replace-multiple-of --multiple N` and `--mode replace-all --facts '…'` were added;
+all fail-closed refusals (missing kernel, undeclared assume-var, unsupported fact, empty
+or unchanged output, byte-parity of unedited lines) are kept. Regression proof, re-verified
+this run against `casper-deployed.w8a-combined.loom` (sha256
+`534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb`):
+
+* old 8-kernel command (`--mode strip-multiple-of`, no `--assume-var`) regenerates the
+  committed `nofact8.loom` **byte-identically** — sha256
+  `070cc4c76ed85f0f00ae896fa48789e73508a993f3c11904cd0408fc7de3dbb2`, 8 lines changed;
+  the pre-fold file produces the same hash, so default behaviour is unchanged;
+* `--kernel g_row_scale_f16_tiles` now works where the old tool refused: default pick
+  reaches the second assume line (`%k = index.assume %k_arg [range(%k_arg, 256, 65536),
+  multiple_of(%k_arg, 256)] : index`, line 43546); `strip-multiple-of` drops the fact,
+  `replace-multiple-of --multiple 4` yields the W26-D candidate fact, and
+  `replace-all --facts "range(%k_arg, 1152, 1152), multiple_of(%k_arg, 1)"` compiles the
+  exact-value variant — each touching exactly that one line; the old tool on the same
+target still exits 1 with `line 43545 unchanged by strip-multiple-of — refusing`.
