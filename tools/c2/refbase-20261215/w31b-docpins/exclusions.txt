@@ -1,0 +1,38 @@
+# exclusions.txt — claims W31-B's check_doc_pins.py deliberately does not check, each with a
+# reason. Formats: `path` (every claim in the document) or `path:line` (one claim); paths are
+# relative to the loom-optimized root, absolute, or repo-qualified (`lean-kernel:docs/x.md`). The
+# subject and its reason are separated by a TAB. Excluded claims are still printed as `EXCLUDED`
+# on every run and still appear in `--json`; an entry that matches no claim is reported as stale.
+# See RUNBOOK.md §5 — an exclusion is an argument on paper, never a silent pass.
+#
+# W31-B's own entries, both classes verified with sha256sum + SHA256SUMS before being written down:
+
+# W29-C's verification report (the artifact of the W29-C lane, not a living document). Its §table
+# re-recorded 28 hashes on 2026-12-17; six of them have since moved — `f764639` regenerated the
+# W28-B correlate tool and the w5 records (its `w28b-admit-map.md` row quoted `0901726d8e54…`, now
+# `a291997d3166…`; its `.json` row quoted `b0ed3ef33b09…`, now `558ce2b3f02a…`), `a895b5b` did the
+# same to W28-C's report, and this report's own hash moved to `272ceec7fbcf…` (SHA256SUMS), which is
+# row 133's "matches no file" failure. Rewriting another lane's completed verification record is not
+# W31-B's call; the same class in docs/DETERMINISM-BOUNDARY-20261217.md was fixed at source instead
+# (RUNBOOK.md §6). Remove this entry when W29-C re-issues its report against the current tree.
+tools/c2/refbase-20261215/w29c-verify/REPORT.md:86	TABLE	six hashes recorded 2026-12-17 that later commits regenerated (see the block above; verified by sha256sum + SHA256SUMS, W31-B)
+tools/c2/refbase-20261215/w29c-verify/REPORT.md:103	TABLE	six hashes recorded 2026-12-17 that later commits regenerated (see the block above; verified by sha256sum + SHA256SUMS, W31-B)
+tools/c2/refbase-20261215/w29c-verify/REPORT.md:104	TABLE	six hashes recorded 2026-12-17 that later commits regenerated (see the block above; verified by sha256sum + SHA256SUMS, W31-B)
+tools/c2/refbase-20261215/w29c-verify/REPORT.md:105	TABLE	six hashes recorded 2026-12-17 that later commits regenerated (see the block above; verified by sha256sum + SHA256SUMS, W31-B)
+tools/c2/refbase-20261215/w29c-verify/REPORT.md:106	TABLE	six hashes recorded 2026-12-17 that later commits regenerated (see the block above; verified by sha256sum + SHA256SUMS, W31-B)
+tools/c2/refbase-20261215/w29c-verify/REPORT.md:133	TABLE	six hashes recorded 2026-12-17 that later commits regenerated (see the block above; verified by sha256sum + SHA256SUMS, W31-B)
+
+# W30-C's closeout §1.1 table (rows 42-47) lists the six files of the Inkling package **as they are
+# on casper**, under `/opt/loom/Inkling-2-Mini-fp8kv/`. The same six (path, hash) pairs appear three
+# lines earlier in the `ssh austinsr@192.168.4.15 'cd /opt/loom/Inkling-2-Mini-fp8kv && sha256sum …'`
+# read-back (lines 26-31), which the checker resolves to `casper:/opt/loom/…` and skips as a path on
+# another host. The table cells repeat those hashes against bare paths that also exist locally under
+# `tmp/w15a/pkg-base/` and `tmp/ref-r9700/` — different packages with the same filenames — so the
+# local read is not what the rows claim (the same D3-class confusion the tool documents elsewhere).
+# Per-line rather than whole-document, because the rest of the closeout checks clean.
+tools/c2/refbase-20261215/w30c-closeout/CLOSEOUT-20261217.md:42	TABLE	path is inside the casper package (read back at :26-31); local same-name file is a different package
+tools/c2/refbase-20261215/w30c-closeout/CLOSEOUT-20261217.md:43	TABLE	path is inside the casper package (read back at :26-31); local same-name file is a different package
+tools/c2/refbase-20261215/w30c-closeout/CLOSEOUT-20261217.md:44	TABLE	path is inside the casper package (read back at :26-31); local same-name file is a different package
+tools/c2/refbase-20261215/w30c-closeout/CLOSEOUT-20261217.md:45	TABLE	path is inside the casper package (read back at :26-31); local same-name file is a different package
+tools/c2/refbase-20261215/w30c-closeout/CLOSEOUT-20261217.md:46	TABLE	path is inside the casper package (read back at :26-31); local same-name file is a different package
+tools/c2/refbase-20261215/w30c-closeout/CLOSEOUT-20261217.md:47	TABLE	path is inside the casper package (read back at :26-31); local same-name file is a different package

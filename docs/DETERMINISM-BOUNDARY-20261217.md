@@ -54,14 +54,17 @@ fanout. Each link is cited; nothing here is new measurement.
    accept order is the client's arrival race, so the deviating fingerprint rotates; with ordered
    submission the truncation is pinned to the last arrival. — W28-B REPORT §2-§3
    (`w28b-admit-logz/REPORT.md`; admit map `w28b-admit-logz/records/w5/w28b-admit-map.md` sha256
+   `a291997d316686931fbe3b86bb2bf5acbcca021ea98259cea672d23718bcfe29` — re-read and corrected
+   2026-12-17 by W31-B, see §4; the superseded value read
    `0901726d8e54e71092cded75014feef80b8691094709cebd4f4a1d5744569a48`; verdict
    `w28b-admit-logz/records/w5/w28b-verdict.json` sha256
    `d5af06ae410e0a91c8e32ca9a81eedee420268dc143bbf4e61ce6aa2a4a580b1`).
 6. **The overtake budget is not the lever in production.** The live deck
-   `deploy-inkling-4x192k-agent.json` sha256
+   `w18b-det-ablation-stage/decks/deckA-draft0-7581042b.json` sha256
    `7581042bd1cfc139c03dc9b773ee98dfe8985bfe3833eb2d7cfc94d46987d49e` sets
-   `"admission_overtakes": 0` (line 21; byte-copy
-   `w18b-det-ablation-stage/decks/deckA-draft0-7581042b.json`). The effective budgets, read from
+   `"admission_overtakes": 0` (line 21; the deployed file on casper is
+   `/home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.json` — W31-B corrected the name
+   on 2026-12-17, see §4). The effective budgets, read from
    the `admit` records in the committed captures (`w28b-admit-logz/records/w5/scan{A,C,B1,B2}/logz/*.stream`,
    recounted 2026-12-17): **0** in 40/40 live-deck records (arms A/C) and **4** — the default
    `rows` — in 32/32 key-absent-variant records (arms B1/B2; variant deck sha256
@@ -119,6 +122,7 @@ evidence, **not** proved against the binary's source — the deployed binary's p
 | W25-C §6/§7: control_state [1680,1700) readable "via the same hal.buffer readback" | **refuted as written** (W27-C §3/§5) | no observer exists; control_state is host memory, not a device hal.buffer; span/epoch telemetry dead in the deployed build — **that last clause superseded 2026-12-17** (W29-A `3c71693`): the deployed build *does* emit span/epoch — §1 item 6 and §7 below; the superseded marker lives in the correction block there. Dated correction block in `w25c-abi-v1-surface/REPORT.md` |
 | W22-A: "per-row epoch budget 1024 = 4096/4" | **corrected** (W26-C) | the 4096 budget is shared, not divided; packing fills span 0 first. Correction record `w22a-exact-bisect/records/w22a-exact-verdict-20261217.CORRECTION-20261217.json` |
 | W27-A §2.2: "non-uniform draw over the 4 admissible plans" | **not supported** once both lanes pooling 4×1025 are combined (χ²=3.60, p=0.308) | W27-A REPORT §2.2 |
+| **This document** §1 item 5 and §8 (`w28b-admit-logz/records/w5/w28b-admit-map.md` quoted as `0901726d8e54…`, its correlator `.json` as sha256_16 `b0ed3ef33b0943f0`) and §1 item 6 (the live deck named `deploy-inkling-4x192k-agent.json` paired with `7581042bd1cf…`) | **corrected in place** (W31-B, 2026-12-17, found by `tools/c2/refbase-20261215/w31b-docpins/check_doc_pins.py`) | the `.md` had been regenerated the same day by `f764639` (the W29-C D2 code fix): its sha256 is `a291997d316686931fbe3b86bb2bf5acbcca021ea98259cea672d23718bcfe29` and the `.json`'s is `558ce2b3f02a1916ae740736197c6d4ecd081329b425cc7ffa56ec547d213738` (`SHA256SUMS` lines 14837 and 14836) — the same `.md`/`.json` pairing confusion as D3 above. `7581042bd1cf…` is the sha256 of `w18b-det-ablation-stage/decks/deckA-draft0-7581042b.json` and of `w18a-deck-deploy/evidence/prod-deck.draft0.json` (SHA256SUMS 12940, 12935); `inkling:deploy/deploy-inkling-4x192k-agent.json` is a **different** deck (`56b20a1a755aff4abd47c8df4ab5f54121b32d7f6f9bd7bd69dc7b5aaa4ee697`), so §1 item 6 now names the committed path the way §8 row 181 already did |
 | **This document** §1 item 4 and §8: `w26a-armd/records/w26a-pairing.json` quoted as sha256 `6baf8d54e5aff8750bf2265195783c8a710cae638b3264dc675723153a38e3d1` | **corrected in place** (W29-C D1/D4, applied by lane W30-A 2026-12-17) | the file's actual sha256 — also the git blob and the `SHA256SUMS` entry — is `638eb9f5b5b9358a169847658056ea283d658a6bf0a3378566754a1c298ad027`; the quoted `6baf8d54…` string existed nowhere in the tree (W29-C §3 D1, `w29c-verify/REPORT.md`; investigation `81af7e4a-aac6-4cbe-97e8-37f3828af115`). All 14 other §8 rows verify exactly (W29-C C20) |
 
 ## 5. Mitigations, ranked (status per record)
@@ -185,7 +189,7 @@ program. Different hosts, different mechanisms; neither is evidence for the othe
 | W28-C patched packer (`w28c-fair-share/work/packing_proposed.c`) | `2664f17756d6b91c0f182491ac013158e21860039c3eda3533978d4d492fc9da` |
 | W28-C simulation record (`w28c-fair-share/records/w28c-fairsim-20261217T063248Z.json`) | `139d4a597355ddffc0ea7b281fcf641a09249ef6fa1eb43c4fbe1af6a3ce15d5` |
 | W28-B verdict (`w28b-admit-logz/records/w5/w28b-verdict.json`) | `d5af06ae410e0a91c8e32ca9a81eedee420268dc143bbf4e61ce6aa2a4a580b1` |
-| W28-B admit map (`w28b-admit-logz/records/w5/w28b-admit-map.md`; correlator map sha256_16 `b0ed3ef33b0943f0`) | `0901726d8e54e71092cded75014feef80b8691094709cebd4f4a1d5744569a48` |
+| W28-B admit map (`w28b-admit-logz/records/w5/w28b-admit-map.md`; correlator map `.json` sha256_16 `558ce2b3f02a1916` — both re-read 2026-12-17 by W31-B, see §4; W30-A's row paired the `.md` with `0901726d…` and the `.json` with `b0ed3ef3…`) | `a291997d316686931fbe3b86bb2bf5acbcca021ea98259cea672d23718bcfe29` |
 | W27-B verdict (`w27b-ordered-submit/records/w27b-verdict-20261217.json`) | `0325da707e2f2a2bcd2389e0335b5e23ce2bdfc795284af105256d8c00bac079` |
 | W25-A EXP-2 verdict (`w25a-exp2-window/records/w23b-exp2-verdict-20261217.json`) | `61e1a4de9a27be6c11d5b93f63a37821f2160d80ad1bb0d3b6d5af6105582d50` |
 | W22-A fp table rows4 (`w22a-exact-bisect/records/w22a-fp-table-rows4.json`) | `ad10a7f141515d459d5485e3f2c2a67c7780836c6245d213d909840abc5d0d8a` |
