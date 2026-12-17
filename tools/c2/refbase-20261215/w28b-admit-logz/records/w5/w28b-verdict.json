@@ -1,0 +1,74 @@
+{
+  "lane": "W28-B",
+  "window": "w28b-20261217T060700Z (scoring); w28b-20261217T055300Z (fingerprints, captures overwritten by path collision, see PLAN Amendment A3)",
+  "host": "casper 192.168.4.15, loom-serve-gfx12, GPU 1, inkling-4x192k-agent :8402",
+  "generated": "2026-12-17T06:20Z",
+  "production_state_after": {
+    "verify_fails": 0,
+    "receipt": "records/w5/driver.log restore-verify block (dropin 7c5804bf71b4..., needle 391, /v1/models ok)",
+    "driver_log_sha256_16": "b266283c9a06962d"
+  },
+  "claims": [
+    {
+      "id": "Q2-live-deck-sets-key",
+      "claim": "Production deck 7581042b sets \"admission_overtakes\": 0 (definition section, line 21); W27-B's 8192 deck (byte-copy of live deck) also sets 0; W27-A's p4096 control deck (context_capacity 16384, a DIFFERENT deck) does not set the key.",
+      "status": "tested",
+      "scope": "read of pinned byte-copies (w18b deckA-draft0-7581042b.json, w27b staging copy) + casper live-deck sha 7581042b preflight OK in both windows",
+      "artifact": "records/w5/driver.log preflight; PLAN.md reconciliation section"
+    },
+    {
+      "id": "Q2-admit-ground-truth",
+      "claim": "On the live deck every prepared record carries overtake_budget=0 (72/72 records across 18 rounds in the scoring window, all four arms).",
+      "status": "tested",
+      "scope": "SSE /logz/stream captures, 4 arms x 4-6 rounds, 4 concurrent 1025-token sessions per round",
+      "artifact": "records/w5/scan*/logz/*.stream; records/w5/w28b-admit-map.json (sha256_16 b0ed3ef33b0943f0)"
+    },
+    {
+      "id": "Q1-admit-mapping",
+      "claim": "ADMIT mapping on this build: prepared.request is accept order; row assignment is strict FIFO in accept order (acc_i -> row_i in 18/18 rounds, no rotation); the literal queue_rank, session and overtakes fields of prepared records read 0 in every record (placeholder or genuinely zero - indistinguishable from outside). Truncation shape is constant: row 3 (last accepted) gets first prefill span 1021 tokens + continuation span 4 (18/18 rounds, span records), epoch scheduled=4096 prefill_tokens=4096.",
+      "status": "tested",
+      "scope": "18 rounds, both decks, concurrent + stagger; span-record evidence per round",
+      "artifact": "records/w5/w28b-admit-map.md (rank prediction 18/18)"
+    },
+    {
+      "id": "Q1-prediction-rule",
+      "claim": "The truncated session is the LAST-ACCEPTED request (accept rank 3). Server-side: 18/18 (span evidence + accept order). Client-side: in stagger rounds with unambiguous clock pairing (arm C r1/r3/r4, arm B2 r1-r4) the fp-deviating session is s3 = acc3 = row 3 occupant; in concurrent rounds the clock link is ambiguous (sends within ~5 ms) and the fp-deviating session rotates with the arrival race (arm A: s1,s0,s3,s0,s0,s3; arm B1: s3,s3,s3,s0).",
+      "status": "tested",
+      "scope": "client CLOCK_MONOTONIC ns <-> server time_ns same basis (probed, records/logz clock files); fp families per session vs full-span baseline shas",
+      "artifact": "records/w5/w28b-admit-map.md; records/w5/scan*-fptable.txt"
+    },
+    {
+      "id": "stagger-determinism",
+      "claim": "Stagger-250ms 4x1025: 1 distinct fp, 6/6 pairwise agreement, on BOTH decks; truncated session s3 (last arrival) in 8/8 rounds; truncated text family sha 626ab98305e1... (matches W27-B's control-truncated family). Concurrent 4x1025: nondeterministic on BOTH decks (live: 3 fps/6 rounds; noovertake: 2 fps/4 rounds), truncation rotates across sessions.",
+      "status": "tested",
+      "scope": "windows T055300Z (fingerprints, all 4 arms) and T060700Z; N=6 (A) / N=4 (C,B1,B2)",
+      "artifact": "records/w5/scanA-fptable.txt (a1a1375d011b8de5), scanB1 (f92fe5cd96ba045b), scanB2/scanC (62265089abef018c); records/scan*-fptable.txt (window 4)"
+    },
+    {
+      "id": "noovertake-variant-noop",
+      "claim": "Removing \"admission_overtakes\" from the production deck (variant sha a54b7afb3ac1639b..., only that key removed from a byte-copy, installed via ExecStart swap, registered) produces NO observable behavioral difference on the deployed binary under this workload class: overtake_budget reads 0 (8/8 variant rounds), no head-skip rotation (acc_i->row_i 8/8), truncation shape and fp determinism structure identical to the live deck.",
+      "status": "tested",
+      "scope": "8 variant rounds across windows T055300Z (B1,B2) and T060700Z (B1,B2); caveat: admission latency is sub-ms (prepare_ns 0.16-0.91 ms), so queue depth >1 may never have occurred; the experiment cannot distinguish 'key-absent default = 0' from 'default = 4 but head-skip never fires at queue depth 1'",
+      "artifact": "records/w5/scanB1/logz/*.stream, records/w5/scanB2/logz/*.stream; work/stage/w28b-noovertake-deck.json (a54b7afb3ac1639b...)"
+    },
+    {
+      "id": "w27a-budget4-not-observed",
+      "claim": "W27-A's inference 'key absent => budget = rows = 4 => head-skip rotation queue[1],[2],[3],[0]' (source configuration.c:291 + offline packprobe) was NOT observed on the deployed binary in any W28-B variant round. W27-A's own evidence for it is source inference + offline emulator; all prior live observations (W22-A 4 truncation variants, W26-A, W27-B rotating sessions) are equally explained by the arrival race under strict FIFO.",
+      "status": "unsupported",
+      "scope": "deployed binary, live-deck geometry (rows 4, prefill 4096), key-absent deck, 8 rounds; NOT tested: the actual p4096 control deck file (context_capacity 16384) was not re-run this window, and queue depth >1 was not force-constructed",
+      "artifact": "records/w5/w28b-admit-map.md; PLAN.md reconciliation section"
+    },
+    {
+      "id": "telemetry-gap",
+      "claim": "The deployed build emits span/epoch records (1025 span + 257 epoch events per round stream) although the 0.3.1 checkout cited by W27-C has no call sites for them; and the prepared-record fields queue_rank/session/overtakes read 0 universally. Deployed binary telemetry diverges from the 0.3.1 source tree in both directions.",
+      "status": "tested",
+      "scope": "SSE captures, 18 rounds",
+      "artifact": "records/w5/scan*/logz/*.stream"
+    }
+  ],
+  "instrument_incidents": [
+    "Window T054000Z: one-shot GET /logz is snapshot-then-hold; ring 128 records evicts prepared before post-round capture. Fixed by SSE /logz/stream pre-started capture (Amendment A1).",
+    "Window T054500Z: killed driver child survived kill of ssh wrapper; second window ran concurrently and contaminated both. Production restored manually (dropin 7c5804bf verified). Fixed with setsid + explicit PID tracking.",
+    "Window T055300Z: captures written to one flat records/logz with arm-shared basenames; later arms overwrote earlier. Survivors identified by byte-count + stream identity match (A5,A6,B2x4). Fixed with per-arm dirs (Amendment A3); scoring window T060700Z re-ran all arms."
+  ]
+}
