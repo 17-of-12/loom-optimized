@@ -1,0 +1,14 @@
+W23-D venus run of W22-D bin/w22d-row-identity.py on the November anchors
+(invoked exactly as RUN-SHEET §5 invokes it for O1/O2, 2 inputs, npz->npz):
+$ python3 w22d-row-identity.py /home/austinsr/kl-arm/build/kl-a1.npz /home/austinsr/kl-arm/build/kl-f16-fresh.npz
+rows compared:        360  (positions 512..183999)
+full-row identical:   0/360
+vocab-only identical: 0/360   <-- verdict quantity (cols 0..200057)
+pad identical:        360/360   (sentinel 0x80644000 x6 on both sides)
+VERDICT: VOCAB DIVERGES at 360 position(s); first divergent pos 512; max |logit delta| 1.353e+01 at pos 58880.
+Instrument-generation stack drift is NON-zero: only December-internal comparisons (O3/O4/O5, M1) are valid; re-derive the band under the Dec instrument.
+(exit 1 = divergent rows, expected for fp8-vs-f16; the record's tested case reproduces byte-for-byte)
+
+position-set parity (the helper's exit-2 condition, checked before the windows):
+/home/austinsr/kl-arm/build/kl-a1.npz: 360 rows, == W22-D corpus capture position set {512*k:k=1..359}+{183999}: True
+/home/austinsr/kl-arm/build/kl-f16-fresh.npz: 360 rows, == W22-D corpus capture position set {512*k:k=1..359}+{183999}: True

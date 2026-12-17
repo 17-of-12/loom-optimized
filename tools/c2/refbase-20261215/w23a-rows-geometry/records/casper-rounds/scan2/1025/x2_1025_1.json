@@ -1,0 +1,46 @@
+{
+ "label": "x2_1025_1",
+ "model": "inkling-4x192k-agent",
+ "nsess": 2,
+ "max_new": 256,
+ "sampler": {
+  "temperature": 0.0,
+  "seed": 7,
+  "note": "temperature 0 pre-registered for the paired window; no campaign number claimed"
+ },
+ "prompts_sha": "5bb964de1a23e6c4a40f4bd3bc4e75d58cafd66d1d859aa056cabd40cd070079",
+ "aggregate_tok_s": 142.6423,
+ "decode_time_sum": 7.15,
+ "wall_s": 10.2,
+ "cached_tokens_all_zero": true,
+ "rows": [
+  {
+   "session": 0,
+   "ttft": 6.575,
+   "decode_s": 3.575,
+   "tokens": 256,
+   "prompt_tokens": 1025,
+   "content": "",
+   "reason": "The user has pasted a repeated sentence many times: \"The maintenance log records routine inspection of the cooling loop, the pump duty cycle and the pressure differential across the filter bank.\" Then \"Report 0 of four.\" and the text ends mid-sentence \"across the\".\n\nThis looks like a prompt-injection-ish or a benchmark task? Need infer intent. They say \"Report 0 of four.\" Possibly they want report 0 of four? The repeated text is likely a distractor / repeated token. Need answer based on content. There is no actual data beyond the repeated sentence. We should not hallucinate measurements. Need report that no numeric values are provided; the log only states routine inspection of cooling loop, pump duty cycle, pressure differential across filter bank. \"Report 0 of four\" maybe means report item 0 of four? Could be a task from a dataset where user asks to report \"0 of four\" and gives repeated sentence. Need be careful.\n\nNeed produce final answer. Since no actual values, say cannot report numeric readings; only qualitative statement. If forced to report 0 of four, report 0/4? Let's parse: \"Report 0 of four.",
+   "cached_tokens": 0,
+   "text_sha256": "ad60636fee70894d244ee68da45c71140b2f2361596b4540c43301ad6cc091eb",
+   "full_s": 10.15,
+   "tok_s": 71.3217,
+   "all_tok_s": 25.2217
+  },
+  {
+   "session": 1,
+   "ttft": 6.574,
+   "decode_s": 3.575,
+   "tokens": 256,
+   "prompt_tokens": 1025,
+   "content": "",
+   "reason": "The user pasted a repeated sentence many times: \"The maintenance log records routine inspection of the cooling loop, the pump duty cycle and the pressure differential across the filter bank.\" It starts with \"Report 1 of four.\" and ends mid-sentence \"across the\". This looks like a prompt-injection-ish or just a repeated text. Need infer task. They say \"Report 1 of four.\" Maybe they want a report? The repeated sentence is likely a test for summarization/repetition. Need answer appropriately: note the text is repeated and truncated; provide a concise report of the unique content. Need not invent data. We can say: Report 1 of four \u2014 maintenance log records routine inspection of cooling loop, pump duty cycle, and pressure differential across filter bank. No numeric values provided; cannot report measurements. Mention repetition doesn't add new information. Need be careful: user may expect four reports? They only gave Report 1 of four. We should not fabricate. Provide concise report.\n\nNeed final only. Ensure no claim of actual values. Could structure: Report 1 of four: scope, recorded items, status/data limitations. Mention repeated entries are duplicates. Since the",
+   "cached_tokens": 0,
+   "text_sha256": "16c21b81a31105f4a26915f9f1d7efee66886177d8f71ff3dff4aeb5dfbd0b68",
+   "full_s": 10.15,
+   "tok_s": 71.3206,
+   "all_tok_s": 25.2228
+  }
+ ]
+}

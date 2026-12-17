@@ -1,0 +1,31 @@
+host=casper
+date=2026-12-17T00:22:22Z
+--- df -PK (as W22-D shipped) ---
+df: invalid option -- 'K'
+--- df -k (fixed form) ---
+116188040 KB free on /
+--- unit ---
+active
+--- drop-in dir ---
+10-variant.conf
+20-stop-timeout.conf
+--- live production package shas (restore target) ---
+534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb  program/llm.loom
+3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54  program/prepare.loom
+ebe653e0ea884177987fd98058b2b06d8adfd22580d4d88effd8f0091b01a633  program/control.loom
+a390abcfc00a5cd0a2969751194f79bf064f8174d1ed045e985006a2cfd8832b  program/service.loom
+5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f  program/storage.loom
+00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607  model.json
+--- drop-in ExecStart (10-variant.conf) ---
+ExecStart=
+ExecStart=/opt/loom/venv03/bin/loom-serve --device=amdgpu://GPU-df296ae94fa9916a --pool_backing=elastic --memory_bytes=32256mib --parameter_idle_ms=0 --listen=0.0.0.0:8402 --model=/home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.json
+--- venv03 loom-serve ---
+-rwxrwxr-x 1 austinsr austinsr 2607256 Nov 21 18:59 /opt/loom/venv03/bin/loom-serve
+--- served models ---
+{"object":"list","data":[{"object":"model","id":"inkling-4x192k-agent","created":1797466319,"owned_by":"local","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"input_modalities":["text"],"output_modalities":["text"],"reasoning":true,"supported_reasoning_levels":["none","min
+--- listeners 8402/8405 ---
+LISTEN 0      64           0.0.0.0:8402       0.0.0.0:*   
+--- ss present / sudo -n / python ---
+/usr/bin/ss
+sudo -n ok
+Python 3.14.4

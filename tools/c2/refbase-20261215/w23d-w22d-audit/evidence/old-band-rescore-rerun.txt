@@ -1,0 +1,45 @@
+W23-D 2026-12-17 venus rerun of bin/analyze-old-band.py (F2 band re-score) — reproduced the
+recorded values exactly: KL(fp8||f16) mean 0.0028036 / p50 5.968e-05 / p95 0.014264 /
+p99 0.041315 / max 0.081331, top-1 359/360; reverse KL(f16||fp8) mean 0.0030428.
+
+n = 360 positions 512 .. 183999
+
+KL(fp8||f16) [Nov-26 dir, 0.0028036]
+  mean 0.0028036  median 5.968e-05  p95 0.014264  p99 0.041315  max 0.081331
+  W21-A n=1 value 0.004956: positions below it = 313/360  (percentile 86.9);  P(KL > obs) = 13.06%
+  W21-A n=1 value 0.005522: positions below it = 315/360  (percentile 87.5);  P(KL > obs) = 12.50%
+
+KL(f16||fp8) [Nov-22 band dir, 0.0030427]
+  mean 0.0030428  median 5.820e-05  p95 0.014849  p99 0.038391  max 0.161003
+  W21-A n=1 value 0.004956: positions below it = 313/360  (percentile 86.9);  P(KL > obs) = 13.06%
+  W21-A n=1 value 0.005522: positions below it = 313/360  (percentile 86.9);  P(KL > obs) = 13.06%
+
+top-1 agreement: 359 / 360
+
+depth profile (KL(fp8||f16)):
+  [   512,  1024): n=  1  mean 0.000004  median 3.887e-06  max 0.000004  top1 100.0%
+  [  1024,  2048): n=  2  mean 0.001461  median 1.461e-03  max 0.002910  top1 100.0%
+  [  2048,  4096): n=  4  mean 0.001249  median 1.026e-04  max 0.004789  top1 100.0%
+  [  4096,  8192): n=  8  mean 0.001430  median 4.801e-06  max 0.009323  top1 100.0%
+  [  8192, 16384): n= 16  mean 0.004981  median 1.260e-04  max 0.051615  top1 100.0%
+  [ 16384, 32768): n= 32  mean 0.001168  median 1.288e-05  max 0.014723  top1 96.9%
+  [ 32768, 65536): n= 64  mean 0.004302  median 1.261e-04  max 0.081331  top1 100.0%
+  [ 65536,131072): n=128  mean 0.001945  median 5.072e-05  max 0.074338  top1 100.0%
+  [131072,262144): n=105  mean 0.003320  median 4.129e-05  max 0.080315  top1 100.0%
+
+shallowest 12 positions (pos, KL(fp8||f16), KL(f16||fp8), top1):
+      512  3.887e-06  3.594e-06  True
+     1024  2.910e-03  2.875e-03  True
+     1536  1.172e-05  1.088e-05  True
+     2048  4.651e-07  4.338e-07  True
+     2560  4.789e-03  4.619e-03  True
+     3072  3.745e-07  3.402e-07  True
+     3584  2.048e-04  2.005e-04  True
+     4096  2.009e-04  2.187e-04  True
+     4608  8.822e-07  8.320e-07  True
+     5120  6.719e-06  6.066e-06  True
+     5632  1.904e-03  1.876e-03  True
+     6144  9.323e-03  9.897e-03  True
+
+W21-A depth-102 n=1: KL(B-fp8||C-f16)=0.004956, KL(C||B)=0.005522, top-1 0/1
+old record's position-512 row (nearest available depth): KL 3.887e-06 / 3.594e-06, top1 True

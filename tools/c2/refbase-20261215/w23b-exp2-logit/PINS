@@ -1,0 +1,62 @@
+# W23-B (EXP-2 logit-hash) lane PINS — 2026-12-17/18 staging.
+#
+# W22-B REPORT §4.7.1: "w22b/PINS from §1.5 (6 package files + 5a2d7b11 + the 2 new decks
+# + the 6 id files + kl_capture.py + kl_npz.py + kl-stats.py 60448f59… + w22b-rowdiff.py +
+# w22b-kl-multi.py)". This file is the venus master list; bin/w23b-stage-check.sh re-hashes
+# every source below BEFORE mirroring (fail closed) and writes the casper-side stage/PINS
+# subset. Every sha below was produced by sha256sum on venus on the staging date — the
+# receipts are records/w23b-stage-check-<date>.json (staged tree + driver), the ids-build
+# receipt (records/w23b-ids-build-receipt.json, gates G-id-1/G-id-2), and the selftest logs
+# quoted in REPORT.md. Do not transcribe shas from rendered text (W19-A lesson).
+#
+# ---- capture package: pkg-kl-B (the ONE package all three arms run; REPORT §1.5/§4.1)
+#      source: /home/user/projects/loom-optimized/tmp/w18d-20261217/pkg-kl-B
+9e5c760f9e3fee2a1b018844f11956528fa428823442a2e1b69c2c239792b159  pkg-kl-B/program/llm.loom      (534f6e73 + kl patch d2edf75)
+5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793  pkg-kl-B/program/storage.loom  (fp8 geometry, patched)
+aa8d5185fca6a0e05e67c29f482282ab16f4b9ac0881daf97fbc1ad2ec34b946  pkg-kl-B/program/prepare.loom  (shared support)
+3d9ac16a7ddc308f792a976df86b7ae89d38fd1353b1bf7f696d43525aca3af9  pkg-kl-B/program/control.loom  (shared support)
+b1c75c8e73e247da31266c75129bcfdb54f79f34e1766527727fd501185815f7  pkg-kl-B/program/service.loom  (shared support)
+ea19784b8eef95dc51fec8863ebc96aaa962bb6eb9de4093447e63ec203458d5  pkg-kl-B/model.json            (KL card; presets.sequence)
+# ---- production package (live; restore target; identical to W20-D §0)
+534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb  prod/program/llm.loom
+3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54  prod/program/prepare.loom
+ebe653e0ea884177987fd98058b2b06d8adfd22580d4d88effd8f0091b01a633  prod/program/control.loom
+a390abcfc00a5cd0a2969751194f79bf064f8174d1ed045e985006a2cfd8832b  prod/program/service.loom
+5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f  prod/program/storage.loom
+00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607  prod/model.json
+# ---- decks (content pins; staged filenames may differ)
+5a2d7b11b4a063a13e246daadfde59e778103ed7a0c38b891575cf5ec8c0b871  deck-A  w18d-kl-twoarm/bin/deploy-w18d-kl.json (name w18d-kl-seq; rows4/8192/p512)
+ff03baf4ae68154f5e85ebc26deefcff7f90822c48af063e5ea9fe9a1301ff9d  deck-B  bin/deploy-w22b-kl-rows4-p4096.json (name w22b-kl-rows4-p4096; rows4/16384/p4096)
+a39c458eb0e86c22bd0e761e07bb3adc710f997bef9d637a1230b28ddebfbbce  deck-C  bin/deploy-w22b-kl-rows1-p4096.json (name w22b-kl-rows1-p4096; rows1/16384/p4096, max_sessions 1)
+# ---- id files (built by bin/w23b-build-ids.py; receipt records/w23b-ids-build-receipt.json;
+#      gates G-id-1 (33375x4) + G-id-2 (pin-1025 local 1010 == service) PASS, tokenizers 0.21.0)
+57020d3107395bac6061ee9f95069e76910b50e19bc4fd18595d06dce0c3566b  ids1-512.json   (flat, base text 0)
+9a9a4956ddf078d19e6824ff2780f7e4b2fa6d1fe4b0baf8af0ac703f47d9253  ids1-1024.json  (flat, base text 0)
+3fc0a9a8684750aaed84e9ac7102d3618c45def0eda110a336980ceb3c531883  ids1-1025.json  (flat, base text 0)
+47af825e803725e09688e918f04fef302293e744b96d814c69ac4ce66edf6cc8  ids1-1026.json  (flat, base text 0)
+8cf08441845be5ee7058fc156fd84aec3f141237a860cadb08fc831a4e692680  ids4-1024.json  (per_session: 4 arrays, one per session)
+a17e6ee2f4cf95429ff8e84ba28e837e149c54f6304960bce35f5467cc7f4937  ids4-1025.json  (per_session: 4 arrays, one per session)
+f4a90017ffecf7332677437875a689112a9b057a092d43d04aad3631dc5e23db  w22b-base-ids.json (4 full 33375-token arrays; provenance)
+# ---- id-build inputs
+9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c  prompts_base.json  (w10a-deploy/evidence/casper-work/; the W22-B report's cited path w22a-exact-bisect/work/ does not exist on venus — same content, same sha)
+a45fdc4e7e66a035de236d2694742fed5645327051caace5f8312013a879f9b1  tokenizer.json     (w13a-p1-sequence/; == package tokenizer per W22-A PLAN; also /home/user/projects/inkling/work/kl/)
+1054c9b6c8e39cbb8d56c20bd49970d0865865b275887aa0c2bf50abbfba512b  pin-1025/prompts1.json (G-id-2 input; w22a-exact-bisect/work/scan/)
+# ---- tools (staged on casper)
+6a743635334b55e3ff99030bdec948fa763fd8ed52e2de453c3a30061438f9b4  kl_probe.py            (w15a-gates-window/bin)
+b4a003df5dc51eb0b6e2aef1d011ed9e9c921ed5511045e5c9ed8bd3dfb5b552  kl_capture.py          (w15a-gates-window/bin)
+06a414420630c85e107a93d70e890531fbefdc2f85c8ef6952ffbde51d307725  registration_poll.py   (tools/c2/windowlib)
+b8a4e2a2c0dc15bad626f78be6f715e6be697838d2891f123e655b7901384a25  w20d-restore-verify.sh (w20d-twin-kl-window/bin; called by STAGED path — W22-A rc=127 lesson)
+acf67b346fbb450349b88322706aac828ef84efc27e72d30068e53a044e45adb  w22b-kl-multi.py       (bin/; NEW this lane; selftest 35 PASS)
+# ---- tools (venus-only scoring)
+c7e2762d8dafa4ba750c2c1a3fee8c36cdd345f2268dfcf6cef03e2a9273ae65  w22b-rowdiff.py    (bin/; NEW; selftest 28 PASS; rule-4 sound-bound form — REPORT.md §Deviations)
+67ac4d5b07d9e3794df6fab922f7871eb4d9651f35a94191a5588a0be1339789  w23b-dedupe.py     (bin/; NEW; selftest PASS; records/w22b-row-dedupe.json aggregator §4.3.1)
+564a38a5ee57ae28266f8a022742d5cb7423e32b0b7698ffa880953afcbd4526  w23b-meta-convert.py (bin/; NEW; selftest PASS; multi-meta -> kl_capture-format position view)
+ab3196907cee7161cbad96d8fcca929ec91f57972259efeec5bf68522dbd614d  kl_npz.py          (w15a-gates-window/bin; consumes converted views)
+60448f596fe32efa9271106877391cf7976a3bb261e53858975ed3fe64052d83  kl-stats.py        (/home/user/projects/inkling/tools/; the W20-D scorer, same pin)
+e0dff77ea70fedee58024921b647ff0a1dad458d425d36ba186ecd2838779983  w23b-build-ids.py  (bin/; ids builder + gate receipts)
+940fee0dddaf4ef06d0e76990c51ad818519b4c6fbead51106f4a9b638f56dfd  w23b-stage-check.sh (bin/; pre-window venus dry check)
+b4f958fb6d276287dd0fd6f9ab042b1941cb532a47e0ffae42fb4283ec197324  window_w23b.sh     (bin/; casper driver; PIN_MULTI placeholder substituted at staging)
+# ---- production drop-ins + live deck (restore-verify checks these; unchanged by this window)
+7c5804bf71b47ffae61ea261207eb6ea41af7a128eaf6a99b898ee4077e0f302  ddir/10-variant.conf
+4aa498974491523557b84c12c82dd6ab6eacd6c771c2b08eb204ca8386d1514e  ddir/20-stop-timeout.conf
+7581042bd1cfc139c03dc9b773ee98dfe8985bfe3833eb2d7cfc94d46987d49e  live-deck /home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.json

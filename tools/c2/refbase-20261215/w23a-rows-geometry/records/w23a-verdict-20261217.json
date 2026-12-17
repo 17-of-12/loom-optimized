@@ -1,0 +1,49 @@
+{
+ "record": "w23a-rows-geometry-verdict",
+ "lane": "W23-A (implement-qwen4) — determinism follow-ups: rows=2 boundary move (2048 vs 2049) + rows=4 nsess=1/2 session axis",
+ "date_utc": "2026-12-17T00:05:42Z..2026-12-17T00:12:16Z (box clock; lane date 2026-12-17)",
+ "pre_registration": "tools/c2/refbase-20261215/w23a-rows-geometry/PLAN.md (frozen before any card round; staged facts in PLAN §2 are the only pre-file measurements)",
+ "window": {
+  "host": "casper GPU 1 (loom-serve-gfx12, :8402); only lane touching casper this round",
+  "work_dir": "/home/austinsr/w23a-20261217T000542Z",
+  "production": "program 534f6e73 + prepare 3a111c8a + control ebe653e0 + service a390abcf + storage 5133094f + model.json 00c66e64 + live deck 7581042b + drop-ins 7c5804bf/4aa49897 — all verified at preflight, mid-window, and end",
+  "attempt_1": "INVALID — driver defect: the cut_verify inline python unpacked 6 argv values into 5 names (ValueError), so every cut-verification failed and every arm was skipped; a second defect (skip logged but execution fell through) then ran 5 unvalidated B1 rounds on the production deck. Killed by PID mid-round-6; production state checked active on 7c5804bf before kill. Attempt-1 logs kept at records/attempt-1-driver-defect/. Its 5 B1 round files are EXCLUDED from all verdicts (arm ran without its pre-registered cut-verification step).",
+  "attempt_2": "both defects fixed (driver sha 20b9fd69d28a0655bcf5ce72fca26e6917aea999b82d64779699a5490e4b3498, as-run bytes also at casper $W/w23a-driver.sh). Window 1 (A-arms, rows=2 swap): 12/12 rounds valid, 0 refusals, 216 s incl. cut verify + deck install + needle. Window 2 (B-arms, as-is): 10/10 rounds valid, 0 refusals. Total 22/22 valid rounds, elapsed 387 s. Restore after window 1 + final w20d-restore-verify.sh from $STAGE (W22-A path bug fixed): VERIFY_FAILS=0.",
+  "rounds_total": "22/22 valid, 0 refusals; every round cold-restart + registration poll; cached_tokens==0 gated; achieved prompt_tokens == target in all 22 round files (2048x6, 2049x6, 1025x6 nsess=1, 1025x4 nsess=2); T=0 seed 7",
+  "rows2_field_acceptance": "rows=2 + max_sessions=2 deck ACCEPTED: registration ready (poll rows2-install) + needle 17x23 -> 391 on the rows=2 deck (records/casper-log/rows2-needle.json, records/casper-records/window1-deck.json); program pins unchanged across the swap (anti-tamper verify_prod)"
+ },
+ "exact_depth_method": "unchanged from W22-A: cut = decode(ids[:D-15]) of prompts_base.json 9beebe04 with tokenizer a45fdc4e (venv 0.23.3), round-trip asserted 4/4 prompts per depth; method identity re-proved by regenerating the 1025 cuts sha-identical to W22-A pins (prompts4 f76e7bf6, prompts1 1054c9b6 — asserted in bin/w23a-cut.py, fail closed). Service-side receipts per distinct text before rounds: /tokenize == D-15 AND usage.prompt_tokens == D (accept only ==): 2048 -> (2033,2048)x2, 2049 -> (2034,2049)x2, 1025 -> (1010,1025)x2 (records/casper-records/cutverify-*.json). Every round gated --pmin D --pmax D; per-round achieved prompt_tokens == D in all 22 files.",
+ "results": {
+  "A1_rows2_2048_nsess2": {"N": 6, "valid": 6, "achieved": 2048, "distinct_FP": 1, "repertoire": [6], "pairwise": "15/15 = 100%", "verdict": "none-observed", "role": "per-row-budget side (2048 == token_capacity/rows); window already slid (1024 boundary crossed far below)"},
+  "A2_rows2_2049_nsess2": {"N": 6, "valid": 6, "achieved": 2049, "distinct_FP": 2, "repertoire": [4, 2], "per_session": "[4,2],[4,2] — both sessions flip together per round (round-level correlated deviation, same signature class as W22-A rows=4@1025)", "fp_families": {"010c9fb2521f": ["x2_2049_2", "x2_2049_3", "x2_2049_5", "x2_2049_6"], "02486d153e0b": ["x2_2049_1", "x2_2049_4"]}, "pairwise": "7/15 = 46.7%", "verdict": "nondeterministic-observed", "role": "boundary-cross side (2049 > 2048)"},
+  "B1_rows4_1025_nsess1": {"N": 6, "valid": 6, "achieved": 1025, "distinct_FP": 1, "repertoire": [6], "pairwise": "15/15 = 100%", "verdict": "none-observed", "text_sha": "4628e9541f1a61af9554148dc57fffc67553da7410ed60d9b7063bfd89097c91", "role": "session-axis decider at the known-nondet depth (nsess=4 fans out: W22-A 4 FP/6)"},
+  "B2_rows4_1025_nsess2": {"N": 4, "valid": 4, "achieved": 1025, "distinct_FP": 1, "repertoire": [4], "per_session": "[4],[4]", "pairwise": "6/6 = 100%", "verdict": "none-observed", "role": "threshold at 2 active sessions"}
+ },
+ "boundary_verdict": {
+  "H_boundary_moves": "SUPPORTED — the nondeterminism boundary moves with the deck's rows exactly as token_capacity/rows: rows=4 -> 1024/1025 (W22-A), rows=2 -> 2048/2049 (this window: 2048 none-observed N=6, 2049 nondeterministic-observed 2 FP/6). The 2048-vs-2049 contrast isolates the per-epoch budget crossing from window-slide: at 2048 the 1024-token SWA window has long slid, and W22-A already refuted window-slide (rows=1@1025 det) and single-row epoch-crossing (rows=1@4097 det) as sufficient.",
+  "power_caveat": "A2 nondeterminism is a direct observation (no power argument). A1/B1/B2 none-observed power borrows the W20-A empirical repertoire (N=6 ~99.997%, N=4 ~99.85%) as in W22-A; the rows=2 and nsess=1/2 repertoires are unknown, and A2's observed [4,2] shape (deviation in 2/6 rounds) implies a none-observed arm sharing that rate would have had materially less power — the none-observed verdicts are observation statements about THESE rounds, not proofs of determinism."
+ },
+ "session_verdict": {
+  "B1": "nsess=1 on the rows=4 deck is deterministic AND its text is BYTE-IDENTICAL to the W22-A rows=1-deck deterministic 1025 text (4628e954..., same prompt cut, same seed, different deck): one active session computes identically on the rows=1 and rows=4 decks; the deck's rows field does not perturb single-session compute at 1025. The text appears nowhere in W22-A's rows=4@1025 (nsess=4) repertoire, replicating W22-A's cross-window forensics.",
+  "B2": "nsess=2 on the rows=4 deck is deterministic in 4 rounds, and BOTH session texts equal the W22-A nsess=4@1025 MAJORITY-branch texts (session0 ad60636f... = W22-A sess0 mult 5/6; session1 16c21b81... = W22-A sess1 mult 5/6). With 2 of 4 rows active the compute takes the majority branch every observed round; the minority branch (W22-A's 1/6 deviations) was not seen. Power caveat: if nsess=2 carried the same 1/6 per-round deviation rate, P(0 deviations in 4) ~ 0.48 — B2's none-observed does not exclude a LOW-RATE deviation at nsess=2; an N-escalation (~N=18) would be needed to bound it. Verdict per pre-registered rule stands: none-observed.",
+  "joint_rule": "Consistent with ALL observations across W22-A + W23-A: nondeterministic-observed iff depth > token_capacity/rows AND rows >= 2 AND nsess == rows (all deck rows active). rows=1@4097 (all-active, budget crossed) stays deterministic -> multi-row geometry required; rows=4@1025 with nsess=1 or 2 (budget crossed, rows idle) deterministic -> idle rows suppress the defect; rows=2@2049 all-active budget-crossed -> fanout. Untested corners: rows=2@nsess=1, rows=3, nsess=3@rows=4, rows>4 — the rule is a fit to 8 observations, not a theorem."
+ },
+ "forensics": {
+  "A_arms": "A1 texts (2 distinct, stable) and A2 texts (4 distinct) have no overlap with each other or with the W22-A rows=4@1025 repertoire (different depths/prompts; descriptive only — no prior repertoire exists at rows=2).",
+  "A2_signature": "round-level correlated deviation: within every round both sessions share one fp; the 6 rounds split [4,2] — same class as W22-A's rows=4@1025 per-round fp families, supporting a shared prefill/epoch-assembly state over per-session sampling noise."
+ },
+ "claim": {
+  "class": "tested",
+  "scope": "one window per arm, T=0 seed 7, cold-restart rounds, exact achieved depths (== target in all 22 round files); rows=2 deck 18c0c02b served via temp drop-in 183974f5 (live deck never written; program never written); production 534f6e73 + deck family throughout; pins re-verified at preflight, mid-window, end; depths other than 2048/2049/1025 untested at rows=2; nsess=3 untested; rows=3 untested; no claim about other programs/decks",
+  "records": [
+   "records/casper-rounds/scan2/2048/x2_2048_<1..6>.json, scan2/2049/x2_2049_<1..6>.json, scan1/1025/x1_1025_<1..6>.json, scan2/1025/x2_1025_<1..4>.json (22 round summaries, full texts)",
+   "records/casper-records/cutverify-{2048,2049,1025}.json (usage==D receipts)",
+   "records/w23a-fp-table-{rows2,b1,b2}.json + w23a-table-*.md (companion w22a_fp_table.py e82ad37c, unmodified)",
+   "records/casper-records/{preflight.json,pins-after.txt,window1-deck.json}",
+   "records/casper-log/ (driver.log, cutverify logs, per-round logs, poll logs, rows2-needle.json)",
+   "records/restore-verify.txt (VERIFY_FAILS=0) + records/venus-readback.txt (independent, 9 pins == production)",
+   "records/attempt-1-driver-defect/ (invalid first attempt: logs + skip files; its B1 rounds excluded)"
+  ]
+ },
+ "restore": "Window 1: drop-in swapped to rows=2 and restored byte-identical (7c5804bf) from sha-verified backup; live deck 7581042b never written (rows2 deck 18c0c02b left at its new path, unreferenced, as evidence); program files never written (anti-tamper verified at install and mid-window). Window 2: verify-only. End state: w20d-restore-verify.sh (b8a4e2a2, run from $STAGE) VERIFY_FAILS=0 — nine pins == production + ddir contents exactly the two production files + no stray .new + unit active + registration ready + needle 391 (completion tokens=50 finish=stop); qwen35 inactive/disabled throughout; GPU-1 page faults 85 == W17-A baseline; independent venus read-back records/venus-readback.txt."
+}
