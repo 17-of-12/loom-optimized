@@ -62,3 +62,36 @@ Original text above untouched.
 Unclear directions: none
 Surprising defaults: none
 Missing tooling: none
+
+---
+
+## Correction, 2026-12-17 (added by W26-C consolidation; the text above is unchanged)
+
+The **epoch-count correction** (headline bullet 5 and the table row "33 prefill epochs
+(token_capacity shared by 4 rows)") carries a mechanism misreading of `packing.c:15`; it is
+corrected here at source, per W24-B's pre-existing finding 1
+(`tools/c2/refbase-20261215/w24b-determinism-boundary/REPORT.md`, Pre-existing findings §1):
+
+- **The count survives; the mechanism text does not.** 4 × 33,390 = 133,560 tokens over a shared
+  4096-token epoch budget ⇒ ceil(133560/4096) = 33 epochs, and the ~0.15–0.17 s serialised
+  publish decomposition (4.6–5.2 ms/epoch) counts epochs, so it is unchanged. But
+  "epoch row budget = token_capacity shared by 4 rows ⇒ 1,024 tokens/session" reads
+  `token_capacity` as **divided** by `row_count`: `packing.c:15` is
+  `iree_host_size_t remaining = token_capacity;` — there is **no division by `row_count` anywhere
+  in `packing.c`** (`row_count` only sizes the output array). The 4096 budget is shared but not
+  divided; packing fills **span 0 first**, so a row can take more than 1024 tokens in an epoch if
+  capacity is left. The "1,024/session" figure is right only because 4 × 1024 = 4096 exactly —
+  the coincidence is what let the misreading stand (W24-B §1.2).
+- **Sharper still (W25-B):** the submitted epoch token count `t` is the **catalog capacity**
+  (`@catalog(@config @llm.tokens)` — a power of two ≤ 4096, plus the special entry 1), never the
+  raw row sum (`tools/c2/refbase-20261215/w25b-c1-contract/REPORT.md` §3,
+  `records/w25b-contract-matrix-20261217.json` sha
+  `315d3ef651cb072c4dbbc4a86c994b4dc684803752571234be20b0d06296191b`).
+- **Lineage note:** the 1023/1024/1025 boundary numbers that later lanes quoted as "W22-A/W23-A"
+  originate in this report's own epoch framing, not in their measurements (W24-B pre-existing
+  finding 1: "W19-C's epoch figure is wrong and is the origin of the W22-A/W23-A rule"). The
+  refined geometry rule — nondet iff nsess == rows ≥ 2 AND nsess·depth > 4096 under full
+  occupancy; boundary = the 4096 epoch budget — is recorded in
+  `tools/c2/refbase-20261215/w25a-alignment/records/w25a-alignment-verdict-20261217.json` sha
+  `f972d5983f1cb018af577001e3b49c802034aa7c267b49a3b29624293973f249`
+  (`verdict_on_hypotheses.H_overflow_continuation`), with the mechanism reading in W24-B §1.2.

@@ -120,3 +120,37 @@ keep regenerating defects — a shared, selftested `cut_verify`/`run_block` libr
    `/home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.w23a-rows2.json` (unreferenced,
    sha `18c0c02b…`), same treatment as W22-A's rows=1 deck — accumulating evidence files in a
    production-adjacent directory.
+---
+
+## Correction, 2026-12-17 (added by W26-C consolidation; the text above is unchanged)
+
+Interpretation 1's mechanism ("The boundary moves with `rows` exactly as `token_capacity/rows`")
+and Interpretation 3's joint rule (`depth > token_capacity/rows` AND `rows ≥ 2` AND
+`nsess == rows`) are numerical fits that **survive**, but their per-row-cap reading is a
+misreading of `packing.c:15`: `packing.c` contains no division by `row_count` (W24-B §1.2 — the
+4096 budget is shared, span 0 filled first; the "1024/row" figure is W19-C's epoch framing
+inherited through W22-A, corrected at source 2026-12-17). With nsess == rows — the only regime
+the rule claims — "depth > 4096/rows" is arithmetically identical to "nsess·depth > 4096", an
+epoch-budget overrun, which supplies the mechanism reading
+(`tools/c2/refbase-20261215/w25a-alignment/records/w25a-alignment-verdict-20261217.json` sha
+`f972d5983f1cb018af577001e3b49c802034aa7c267b49a3b29624293973f249`: `geometry_rule_W23A`
+"SURVIVES all 15 data points … which supplies the mechanism reading"; refined rule
+`H_overflow_continuation`: nondet iff nsess == rows ≥ 2 AND nsess·depth > 4096).
+
+The alignment mechanism W24-B proposed next (§2 C1, `multiple_of(t,16)` on multi-span epochs) is
+refuted, and with it any alignment reading of this lane's boundary: W25-A A4 (rows=4 depth 1028,
+raw sum 4112) is nondeterministic with a 16-aligned primary epoch, while A1/A2 (non-16 raw sums
+4092/4094, inside budget) are deterministic (same verdict record); and the submitted epoch token
+count is the catalog capacity (power of two), never the raw row sum, so the nondeterministic
+arms' primary epochs are 16-aligned by construction (W25-B §3-§4;
+`tools/c2/refbase-20261215/w25b-c1-contract/records/w25b-contract-matrix-20261217.json` sha
+`315d3ef651cb072c4dbbc4a86c994b4dc684803752571234be20b0d06296191b`).
+
+W24-B's pre-existing finding 2 ("the joint rule is contradicted by W22-A's own arms": rows=1@1025,
+rows=1@4097, rows=2@2048) is resolved by the refined rule: the two rows=1 arms fall outside its
+scope (rows ≥ 2 required), and rows=2@2048 does not overrun the shared 4096 budget (2 × 2048 =
+4096, no continuation epoch) — all three measured deterministic, as the refined rule predicts.
+
+Unaffected: the B1/B2 forensic identities (B1 == the rows=1 deck's 1025 text; B2 == the nsess=4
+majority-branch texts), the rows=2 boundary 2048/2049, the power caveats, and the restore
+receipts.

@@ -1,0 +1,98 @@
+{
+ "record": "w26c-fp8-l2-rule-v2-readjudication",
+ "lane": "W26-C (implement-qwen4) consolidation",
+ "date_utc": "2026-12-17T03:55:31Z",
+ "claim_class": "tested",
+ "scope": "re-adjudication of the committed W24-A corpus records under rule v2; no new measurement, no card, no service. Scope: corpus 184k / entropy corpus 030644e7 / December stack (prod 534f6e73 + d2edf75 vs twin a9a9bd03 + d2edf75) / n=360 / one window per arm. Not an equivalence proof.",
+ "inputs": {
+  "verdict": {
+   "path": "../w24a-fp8-multipos/records/w24a-kl-verdict-20261217.json",
+   "sha256": "ba214457322fff8f57b232c5192ed535ca695a3e6feadbd7cf477f810a059961"
+  },
+  "distribution": {
+   "path": "../w24a-fp8-multipos/records/m1-distribution-full.txt",
+   "sha256": "fcf4b96a7c738b422178f88414607cc1f467d97f52a2cdbf18e6094721e49504"
+  },
+  "band_rescore": {
+   "path": "../w24a-fp8-multipos/records/old-band-rescore.txt",
+   "sha256": "0b6d5116d4d21e07bf1db590f77f223c4bc8eb1c822b2d9e09e126442ca7e068"
+  }
+ },
+ "quantity": "KL(B-fp8 e4m3 global KV || C-f16 twin), nats, full vocab, position-aligned, fp8-first (F2 convention); corpus n=360; scorer 60448f59f6684767",
+ "v1_adjudication": {
+  "rule": "W22-D PLAN s6.3 (sha 9c59e708...), frozen 2026-12-17; rule 3 PASS band 0 < mean <= 0.0028036 AND top-1 >= 99% AND no non-finite; rule 4 FAIL mean > 0.0028036 OR top-1 < 99% OR non-finite OR max > 10*mean",
+  "verdict_of_record": "FAIL_AS_WRITTEN",
+  "triggers": [
+   "mean 0.0028232768 > 0.0028036 (+0.70%)",
+   "max 0.08637969 > 10*mean (0.028233)"
+  ],
+  "rule_defect": "rule 4 max clause is self-contradictory: the F2 reference band's own max 0.081331 = 29.0x its own mean 0.0028036 violates max > 10*mean; the mean clause is a point cap on a noisy statistic (bootstrap CI contains the band value)"
+ },
+ "v2_adjudication": {
+  "rule": "rule v2, L2-RULE-V2-AMENDMENT.md s2 (pre-registered 2026-12-17): C1 mean <= 0.00304; C2 top-1 >= 99.0%; C3 no non-finite; C4 max <= 1.25 x band_max = 0.10166375. Corpus-scale band-reproduction only.",
+  "clauses": [
+   {
+    "clause": "C1_mean",
+    "pass": true,
+    "statement": "mean 0.0028232768 <= 0.00304",
+    "margin": "7.1% below cap"
+   },
+   {
+    "clause": "C2_top1",
+    "pass": true,
+    "statement": "top-1 99.722% >= 99.0%",
+    "margin": "+0.722 pp"
+   },
+   {
+    "clause": "C3_nonfinite",
+    "pass": true,
+    "statement": "non-finite 0 == 0",
+    "margin": "0 of 72023040 per arm"
+   },
+   {
+    "clause": "C4_max",
+    "pass": true,
+    "statement": "max 0.08637969 <= 1.25x band_max 0.081331 = 0.10166375",
+    "margin": "15.0% below cap"
+   }
+  ],
+  "verdict": "PASS",
+  "mandatory_reporting": {
+   "v1_stricter_threshold_exceeded": true,
+   "v1_delta_pct": 0.7,
+   "bootstrap_ci95_mean": [
+    0.0019535,
+    0.0038257
+   ],
+   "band_reproduction_deltas_pct": {
+    "mean": 0.7,
+    "p50": -0.5,
+    "p95": -5.8,
+    "p99": 1.2,
+    "max": 6.2,
+    "reverse_mean": 0.6
+   },
+   "divergent_positions": [
+    29696
+   ]
+  },
+  "measured": {
+   "mean": 0.0028232768,
+   "p50": 5.938167e-05,
+   "p95": 0.01344251,
+   "p99": 0.04182463,
+   "max": 0.08637969,
+   "top1_agreement": "359/360 = 99.722%",
+   "nonfinite": 0,
+   "reverse_mean": 0.00306205
+  }
+ },
+ "both_adjudications_in": "lean-kernel:docs/34-DEPLOYMENT-LEDGER.md row 23",
+ "corrections_applied_to": [
+  "loom-optimized:tools/c2/refbase-20261215/w19c-prefill-gap/REPORT.md",
+  "loom-optimized:tools/c2/refbase-20261215/w22a-exact-bisect/REPORT.md",
+  "loom-optimized:tools/c2/refbase-20261215/w23a-rows-geometry/REPORT.md",
+  "loom-optimized:tools/c2/refbase-20261215/w24b-determinism-boundary/REPORT.md"
+ ],
+ "open": "window O (old-pair control) not runnable on the December stack (terminal registration rejection, code 3, W24-A report s2) \u2014 O1-O5 not_attempted; the +0.70% mean excess is reported, not attributed. Stop re-measuring fp8 quality on this stack (master-architect verdict 2026-12-17)."
+}

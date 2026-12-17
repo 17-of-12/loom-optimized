@@ -1,0 +1,19 @@
+{
+ "record": "w22a-exact-verdict-correction",
+ "corrects": "records/w22a-exact-verdict-20261217.json",
+ "original_sha256": "6f96a36c4db566f34e57ac2f0c8e97914906787fd1d89595ead3e7516119512d",
+ "original_untouched": true,
+ "date_utc": "2026-12-17T04:00:53Z",
+ "added_by": "W26-C (implement-qwen4) consolidation, 2026-12-17",
+ "superseded_text": ".exp1_verdict.discriminator: \"... the minimal nondeterministic configuration is multiple active rows AND per-row depth beyond the per-row epoch budget (1024 = 4096/4 at rows=4) ...\"",
+ "defect": "packing.c contains no division by row_count (packing.c:15 is 'remaining = token_capacity;'); the 4096 epoch budget is shared, not divided, and packing fills span 0 first (W24-B REPORT section 1.2). The '1024 = 4096/4' per-row reading is W19-C's epoch framing inherited by this lane (W19-C REPORT headline bullet 5, corrected at source 2026-12-17), not a property of the packer.",
+ "survives": "all 8 determinism observations of W22-A + W23-A; the boundary 1024/1025 (rows=4) and 2048/2049 (rows=2); the H1/H2 refutations (rows=1@1025 det, rows=1@4097 det); the EXP-1/EXP-2 method and receipts",
+ "refined_rule": "nondeterministic-observed iff nsess == rows >= 2 AND nsess*depth > 4096 (a continuation epoch exists; boundary = the 4096 epoch budget under full occupancy) - W25-A verdict_on_hypotheses.H_overflow_continuation; the same record reports geometry_rule_W23A SURVIVES all 15 data points",
+ "evidence": {
+  "w25a_alignment_verdict": "tools/c2/refbase-20261215/w25a-alignment/records/w25a-alignment-verdict-20261217.json sha f972d5983f1cb018af577001e3b49c802034aa7c267b49a3b29624293973f249 (A1 4x1023 det; A2 2x2047 det; A4 4x1028 aligned-overrun nondet)",
+  "w25b_contract_matrix": "tools/c2/refbase-20261215/w25b-c1-contract/records/w25b-contract-matrix-20261217.json sha 315d3ef651cb072c4dbbc4a86c994b4dc684803752571234be20b0d06296191b (t is the catalog capacity, never the raw row sum)",
+  "w24b_misreading": "tools/c2/refbase-20261215/w24b-determinism-boundary/REPORT.md section 1.2 + Pre-existing findings 1"
+ },
+ "claim_class": "tested",
+ "scope": "documentation correction bound to the committed W22-A/W25-A/W25-B records; no new measurement"
+}

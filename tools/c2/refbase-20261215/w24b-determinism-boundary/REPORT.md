@@ -354,3 +354,44 @@ dump step in §3, not more reasoning.
 5. **`w24b-determinism-boundary/` created by this report, uncommitted** (task says no git commit).
    The lane follows AGENTS.md §3 (report in the campaign tree) but no `records/*.json` is written
    because this lane measured nothing.
+
+---
+
+## Correction, 2026-12-17 (added by W26-C consolidation; the text above is unchanged)
+
+**§2 C1 (`multiple_of(t, 16)` contract on multi-span epochs — "best fit") is REFUTED**, by
+measurement, not argument:
+
+- **W25-A alignment probes** (`tools/c2/refbase-20261215/w25a-alignment/records/w25a-alignment-verdict-20261217.json`
+  sha `f972d5983f1cb018af577001e3b49c802034aa7c267b49a3b29624293973f249`,
+  `verdict_on_hypotheses.C1_A_task_alignment_multiple_of_16: REFUTED`): A1 rows=4 depth 1023
+  (raw sum 4092, t mod 16 = 12) **deterministic 6/6**; A2 rows=2 depth 2047 (raw sum 4094,
+  t mod 16 = 14) **deterministic 6/6**; A4 rows=4 depth 1028 (raw sum 4112, mod 16 = 0)
+  **nondeterministic** (3 fp families, 3/15 pairwise). "The mod-16 pattern of the previously
+  observed set {4098, 4100, 4104} was a coincidence of the tested depths, not the mechanism."
+- **W25-B contract deep-dive** (`tools/c2/refbase-20261215/w25b-c1-contract/REPORT.md`;
+  `records/w25b-contract-matrix-20261217.json` sha
+  `315d3ef651cb072c4dbbc4a86c994b4dc684803752571234be20b0d06296191b`): the submitted epoch token
+  count `t` is the **catalog capacity** (`@catalog(@config @llm.tokens)` — a power of two ≤ 4096,
+  plus 1), never the raw row sum. The host never submits the t=4100/4104/4098 shapes this
+  report's §1.4 table prices; the real shapes are (4096, rows) **plus a residual epoch**
+  (4,1)/(8,1)/(2,1)/(16,1) whose token counts sit below the flash2 kernels' 16-contracts
+  entirely — `%gemm = t ≥ 64` gates those kernels out of the executed set at those shapes
+  (W25-B §4). And the one genuinely broken fact in the program (`@g_row_scale_f16_tiles`,
+  `%k_arg = 1152` vs `multiple_of(%k_arg, 256)`, 48 call sites) is violated on **deterministic**
+  arms (t = 4096/2048/1024, measured 6/6 deterministic): an unenforced `index.assume` violation
+  is routine here and cannot by itself produce nondeterminism (W25-B §5(e)).
+
+**What survives:** §1.2's T-model misreading finding (confirmed — the same defect W19-C's
+"33 epochs of 1,024/session" text carries; W19-C corrected at source 2026-12-17); the M1
+epoch-shape model as the geometry reading, refined by W25-A to: nondet iff nsess == rows ≥ 2 AND
+nsess·depth > 4096 (a continuation epoch exists; boundary = the 4096 epoch budget under full
+occupancy); every measured determinism label in §1.4 (the t/spans decomposition of the boundary
+arms is corrected per W25-B: primary epoch = catalog capacity, residual in a second epoch); and
+the C2–C5 candidate list, which loses C1 and is otherwise untouched. The report's own
+discriminator "rows=4 nsess=3 depth 1365 → det, 1366 → nondet" (§2, C1-predictions) remains
+valid: the refined rule flips at 1366 (3 × 1366 = 4098 > 4096), the alignment axis is dead.
+
+Pre-existing finding 1 is confirmed and closed at source: the 1023/1024/1025 epoch numbers trace
+to W19-C's own report (`w19c-prefill-gap/REPORT.md` headline bullet 5 — correction block added
+2026-12-17), not to W22-A/W23-A measurement.

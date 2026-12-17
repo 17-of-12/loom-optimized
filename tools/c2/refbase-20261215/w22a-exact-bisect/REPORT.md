@@ -120,3 +120,41 @@ PyPI default wheel is a reworked 1.0.0 non-release binding with a different API.
 4. The w20d page-fault baseline (85) held; trap-46 CARD_FAULT never came close.
 5. The driver verify-path bug is a template copy error from `w21a-depth-driver.sh` (which staged
    the script at `$W/`); lanes reusing this driver must apply the one-line fix.
+---
+
+## Correction, 2026-12-17 (added by W26-C consolidation; the text above is unchanged)
+
+The discriminator text — "the minimal nondeterministic configuration is multiple active rows AND
+per-row depth beyond the **per-row epoch budget (1024 = 4096/4)**" (this report, EXP-1 verdict
+paragraph, and the same sentence in
+`records/w22a-exact-verdict-20261217.json` `.exp1_verdict.discriminator`, sha
+`6f96a36c4db566f34e57ac2f0c8e97914906787fd1d89595ead3e7516119512d`, left byte-unchanged; see the
+correction record beside it) — names a per-row budget mechanism that `packing.c` does not contain:
+there is no division by `row_count` in `packing.c` (W24-B §1.2 — the 4096 budget is shared, span 0
+filled first). The "1024 = 4096/4" reading is this lane's inheritance of W19-C's epoch framing
+(`w19c-prefill-gap/REPORT.md` headline bullet 5 — corrected at source 2026-12-17), not a property
+of the packer; W24-B pre-existing finding 1 names it as the origin of the W22-A/W23-A rule.
+
+**Every measurement survives; the mechanism reading is refined.** W25-A re-measured the boundary
+with aligned and non-aligned arms and kept all determinism labels of this report and W23-A
+(`tools/c2/refbase-20261215/w25a-alignment/records/w25a-alignment-verdict-20261217.json` sha
+`f972d5983f1cb018af577001e3b49c802034aa7c267b49a3b29624293973f249`):
+
+- A1 rows=4 depth 1023 (raw sum 4092, t mod 16 = 12): deterministic 6/6 — a non-16 raw sum is
+  deterministic inside budget.
+- A2 rows=2 depth 2047 (raw sum 4094, t mod 16 = 14): deterministic 6/6.
+- A4 rows=4 depth 1028 (raw sum 4112): **nondeterministic** (3 fp families, 3/15 pairwise) with a
+  16-aligned primary epoch — alignment does not protect.
+
+Refined rule (W25-A `verdict_on_hypotheses.H_overflow_continuation`, which this record also
+reports as `geometry_rule_W23A: SURVIVES all 15 data points`): nondeterministic-observed iff
+**nsess == rows ≥ 2 AND nsess·depth > 4096** — a continuation epoch exists; the boundary is the
+4096 epoch budget under full occupancy. With nsess == rows this is arithmetically identical to
+this report's "depth > 4096/rows", so all 8 observations of W22-A + W23-A stand under it. The
+submitted epoch token count is the catalog capacity (power of two), never the raw row sum (W25-B
+§3; `records/w25b-contract-matrix-20261217.json` sha
+`315d3ef651cb072c4dbbc4a86c994b4dc684803752571234be20b0d06296191b`), and the mod-16 alignment
+mechanism proposed later (W24-B §2 C1) is refuted by the same W25-A probes — see the correction
+block in `w24b-determinism-boundary/REPORT.md`.
+
+Machine correction record: `records/w22a-exact-verdict-20261217.CORRECTION-20261217.json`.
