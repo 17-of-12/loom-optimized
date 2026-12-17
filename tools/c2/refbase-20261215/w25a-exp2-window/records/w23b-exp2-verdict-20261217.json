@@ -1,0 +1,53 @@
+{
+ "lane": "W25-A window 2 (EXP-2 logit-hash window)",
+ "date": "2026-12-17",
+ "window": "20261217T015922Z (casper /home/austinsr/w23b-20261217T015922Z)",
+ "driver": "w24c-exp2-audit fixed driver, staged sha 2b8a2357854d0a9c637c9724255d92e35e170ecb884200323d9688a9ee05f63e (source ee134407…; D1/D3 fixes; RUN-SHEET-AUDIT §4 command set)",
+ "claim_class": "tested",
+ "scope": "casper GPU 1; pkg-kl-B installed over production for arms A/B/C only; production restored + verified (VERIFY_FAILS=0, independent read-back records/venus-readback.txt)",
+ "rows_planned_vs_captured": {"planned": 72, "captured": 72,
+  "arm_A": "24 = 4 reps x 2 captures x 3 chunk-rows (engine chunked 1025/1026-id submissions into 512/512/1 and 512/512/2; n_ids_sent full, final_position 1025/1026)",
+  "arm_B": "32 = 4 reps x (4 fresh 1024 rows + 4 cont rows at 1025)",
+  "arm_C": "16 = 4 reps x 4 depths (512/1024/1025/1026) x 1 row"},
+ "S_sets_dedupe": {
+  "S(A,512)": {"n_rows": 8, "n_distinct": 1},
+  "S(A,1024)": {"n_rows": 8, "n_distinct": 1},
+  "S(A,1025)": {"n_rows": 4, "n_distinct": 1},
+  "S(A,1026)": {"n_rows": 4, "n_distinct": 1},
+  "S(B,1024)": {"n_rows": 16, "n_distinct": 4, "note": "4 distinct = the 4 single-token-different salted texts; per-(session,rep) pairing: 8/8 cells bit-identical across the 4 fresh restarts (records/w25a-rep-pairing.json)"},
+  "S(B,1025)": {"n_rows": 16, "n_distinct": 4, "note": "same: cont rows, per-session pairing 8/8 identical"},
+  "S(C,512)": {"n_rows": 4, "n_distinct": 1},
+  "S(C,1024)": {"n_rows": 4, "n_distinct": 1},
+  "S(C,1025)": {"n_rows": 4, "n_distinct": 1},
+  "S(C,1026)": {"n_rows": 4, "n_distinct": 1}
+ },
+ "rowdiff": {
+  "pairs": 52, "position_comparisons": 80,
+  "max_abs_dv_all": 0.0, "max_abs_dx_all": 0.0,
+  "ulp": "every compared column =0 ULP (200058 columns x 80 comparisons); 0 columns >1 ULP",
+  "argmax_changes": 0, "first_differing_position": "none (all rows bit-identical within each cell)",
+  "rule4": {"OK": 80, "WARN": 0, "IMPOSSIBLE": 0, "literal_zone_deviations": 0},
+  "margins_nonvacuous": {"capped_min": 5.6795, "capped_max": 6.7359, "raw_min": 17.7871, "raw_max": 42.1683},
+  "pairs_detail": "arm A: 6 cross-rep pairs x {s1,s2} (positions 512/1024/1025 or 512/1024/1026) + 4 intra-process control pairs (s1 vs s2 same rep at 512/1024); arm B: 3 cross-rep pairs (r1 vs r2/r3/r4) x 2 rounds x 4 sessions; arm C: 3 cross-rep pairs x 4 depths"
+ },
+ "verdict_rules_W22B_4_5": {
+  "rule1_W21B_direct_confirmation": "NOT FIRED: |S(C,1025)|=1 (and 1024/512/1026 also 1); consistent with W22-A's unique text at rows1@1025",
+  "rule2_multiline_epoch_variation": "NOT FIRED in substance: |S(C,D)|=1 for all D holds, and the literal |S(B,1024)|=4>1 is text-identity (4 salted inputs), not rep variation — per-(session,rep) pairing shows 0 variation. Recorded as an interpretation deviation: the rule's antecedent assumed one text family per cell.",
+  "rule3_second_epoch_locus": "NOT FIRED: |S(B,1025)|=4=text-identity; the 1-token-span continuation epoch (t=4, 4 spans) is bit-reproducible across 4 fresh restarts",
+  "rule4_instrument": "PASS in sound form: 0 IMPOSSIBLE, 0 WARN, 0 literal-zone deviations over 80 comparisons; min capped margin 5.68 so the bound is non-vacuous",
+  "rule5_refusals": "none: 0 REFUSED captures, 0 zero-row stops, probe OK on all three arms",
+  "rule6_intraprocess_control": "arm A s1-vs-s2 at 512/1024 (same process, identical prefix): 4/4 pairs bit-identical; reported separately, never merged into S"
+ },
+ "overall": "EXP-2 verdict: every captured logit row is bit-identical across fresh restarts within its text family (72/72 rows, 80/80 position comparisons, Δ=0 at every ULP bucket). No sub-ULP compute variation detected in any captured cell. Rules 1-3 do not fire; the instrument check (rule 4) passes; no stop conditions (rule 5).",
+ "coverage_caveat": "No arm captured the known-nondeterministic cell itself: fresh multi-row OVERRUN submissions (rows4/nsess4, depth 1025/1028 fresh — the W22-A/W25-A text-fanout cells, which under W24-B M1 pack as unequal spans). Arm B exercised an explicit 1024+1-token continuation decomposition (aligned epoch1 + t=4 continuation), which is bit-reproducible; whether the fresh >share submission decomposition (unequal spans / different engine chunking) is the nondet locus is NOT_TESTED here. Highest-value follow-up: arm D = w22b-kl-multi.py fresh ids4-1025 (already staged, a17e6ee2…) on deck B (rows4/p4096), 4 concurrent sessions x 4 reps — direct logit-space test of the W22-A nondet cell; needs one more pkg-kl-B install window.",
+ "instrument_identity": {
+  "package": "pkg-kl-B (llm 9e5c760f, storage 5ca4b9c6, prepare aa8d5185, control 3d9ac16a, service b1c75c8e…6c75129, model.json ea19784b)",
+  "decks": {"A": "5a2d7b11 (w18d-kl-seq rows4/8192/p512)", "B": "ff03baf4 (rows4/16384/p4096)", "C": "a39c458e (rows1/16384/p4096 max_sessions 1)"},
+  "ids": {"ids1-512": "57020d31", "ids1-1024": "9a9a4956", "ids1-1025": "3fc0a9a8", "ids1-1026": "47af825e", "ids4-1024": "8cf08441", "ids4-1025": "a17e6ee2"},
+  "tools": {"kl_probe": "6a743635", "kl_multi": "acf67b34", "rowdiff": "c7e2762d", "dedupe": "67ac4d5b", "meta_convert": "564a38a5", "restore_verify": "b8a4e2a2"},
+  "chain_script": "497b231ef6df3a6c7a182039bebdc980a23289c0ca419d745a923a4f730bd796",
+  "stage_check": "w24c-stage-check.sh re-run this lane 2026-12-17T01:50Z: PASS (both negative tests fail closed; receipt w24c-exp2-audit/records/w24c-stage-check-20261217.json)"
+ },
+ "restore": "driver restore phase: 6 files reinstalled from preflight backups + pins verified + ddir diff clean + registration + 8-token completion; w20d-restore-verify.sh b8a4e2a2 VERIFY_FAILS=0 (needle 391, completion tokens=50 finish=stop); independent venus read-back: 9/9 pins == production, unit active, qwen35 inactive, no stray .new",
+ "timing": "chain 01:59:27Z -> 02:02:44Z = 197 s wall (preflight 0s, install 2s, arm-a 50s, arm-b 65s, arm-c 67s, restore 13s); far inside the ≤90 min budget"
+}

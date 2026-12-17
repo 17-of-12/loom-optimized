@@ -1,0 +1,39 @@
+{
+ "lane": "W25-A window 1 (alignment probes)",
+ "date": "2026-12-17",
+ "window": "20261217T014817Z (+A4 extension same host dir)",
+ "plan": "w25a-alignment/PLAN.md (frozen pre-round; §5 A4 appended 01:57Z after A1-A3b, before A4)",
+ "claim_class": "tested",
+ "scope": "casper GPU 1, production identity throughout (llm 534f6e73, live deck 7581042b, dropin 7c5804bf/4aa49897); rows=2 deck 18c0c02b via drop-in swap for A2 only, restored byte-identical",
+ "protocol": "exact cut ids[:D-15] (tokenizer a45fdc4e, base 9beebe04, venv tokenizers 0.23.3); per-text /tokenize==D-15 and usage.prompt_tokens==D (all exact: 22/22 rounds at target prompt_tokens); fresh restart per round; T=0 seed 7; 256 max tokens; fingerprint sha256(content+NUL+reason) session-sorted; verdict >=2 distinct in N = nondeterministic-observed",
+ "arms": {
+  "A1": {"deck": "rows4 live as-is", "depth": 1023, "t": 4092, "t_mod16": 12, "nsess": 4, "N": 6,
+         "distinct_fp": 1, "repertoire": [6], "pairwise": "15/15", "verdict": "none-observed",
+         "predictions": {"geometry_rule": "det (HIT)", "C1_A_alignment": "nondet (MISS)", "C2_unequal_spans": "det (HIT)"}},
+  "A2": {"deck": "rows2 18c0c02b swap", "depth": 2047, "t": 4094, "t_mod16": 14, "nsess": 2, "N": 6,
+         "distinct_fp": 1, "repertoire": [6], "pairwise": "15/15", "verdict": "none-observed",
+         "predictions": {"geometry_rule": "det (HIT)", "C1_A_alignment": "nondet (MISS)", "C2_unequal_spans": "det (HIT)"}},
+  "A3a": {"deck": "rows4 live as-is", "depth": 1024, "t": 4096, "t_mod16": 0, "nsess": 4, "N": 6,
+          "distinct_fp": 1, "repertoire": [6], "pairwise": "15/15", "verdict": "none-observed (control as predicted)"},
+  "A3b": {"deck": "rows4 live as-is", "depth": 1023, "t": 2046, "t_mod16": 14, "nsess": 2, "N": 4,
+          "distinct_fp": 1, "repertoire": [4], "pairwise": "6/6", "verdict": "none-observed (both readings predicted det)"},
+  "A4": {"deck": "rows4 live as-is", "depth": 1028, "t": 4112, "c_continuation": 16, "t_mod16": 0, "nsess": 4, "N": 6,
+         "distinct_fp": 3, "repertoire": [2, 2, 2], "pairwise": "3/15 = 20.0%", "verdict": "nondeterministic-observed",
+         "round_fps_in_order": ["aeeb9413ec8ec47d", "62a8395abd3481d2", "5185aac224650142", "62a8395abd3481d2", "aeeb9413ec8ec47d", "5185aac224650142"],
+         "predictions": {"geometry_rule": "nondet (HIT)", "C1_A_alignment": "det (MISS: t 16-aligned yet fans out)", "H_cont_aligned_continuation_safe": "det (MISS)"}},
+  "power_caveat": "none-observed arms borrow W20-A repertoire power (N=6 ~99.997% at the 1/6 rate); A4's observed 3-family fanout implies a none-observed verdict at a similar rate would have been impossible, so A1/A2/A3a/A3b none-observed are strong negatives, not power artifacts"
+ },
+ "verdict_on_hypotheses": {
+  "C1_A_task_alignment_multiple_of_16": "REFUTED at both discriminating arms (A1 t=4092 mod16=12 det; A2 t=4094 mod16=14 det) and by A4 (t=4112 mod16=0 nondet). The mod-16 pattern of the previously observed set {4098,4100,4104} was a coincidence of the tested depths, not the mechanism.",
+  "geometry_rule_W23A": "SURVIVES all 15 data points (7 new this window + 8 prior). With nsess==rows, 'depth > 4096/rows' is arithmetically identical to 'nsess*depth > 4096' = epoch-budget overrun, which supplies the mechanism reading.",
+  "H_overflow_continuation": "NEW refined rule consistent with every observation incl. A4: nondeterministic-observed iff nsess==rows>=2 AND nsess*depth > 4096 (a continuation epoch exists). Prior counter-set: rows1@4097 overruns but rows=1 -> det (single-row continuation path differs). Predicted next discriminator: rows=4 nsess=4 depth 1024 is det (no overrun) vs 1025 nondet (c=4) already bracket it; an aligned-length continuation at nsess<rows stays det (W23-A B2).",
+  "C2_unequal_spans": "not separately supported: A1/A2 have symmetric spans and were det, but so does every no-overrun arm; no arm in this window isolates span inequality from overrun."
+ },
+ "restore": "production drop-in restored byte-identical from sha-verified backup (trap-guarded); w20d-restore-verify.sh b8a4e2a2 run from $STAGE: VERIFY_FAILS=0 (both windows); independent venus read-back records/venus-readback.txt: 9/9 pins == production, unit active, ddir exactly 10-variant.conf 20-stop-timeout.conf, /v1/models ready",
+ "instrument": {
+  "driver": "81a50cbfdc3d2043e0ff50908d58cda341d14a9dd4152c1dc7fc027821f2a5fb",
+  "driver_a4": "6dd1e9f55f2e05e7317de0dc968204eab95baaa0055e517344e4661c645fb54a",
+  "fp_scorer": "e82ad37c60183b3d29c021ba8f9f557cd1c70d0eb627ec8aadfef14561c8af02",
+  "elapsed_s": {"window1": 405, "a4": "111 (01:56:34Z-01:58:25Z driver.log span)"}
+ }
+}
