@@ -45,7 +45,8 @@ fanout. Each link is cited; nothing here is new measurement.
    first differing captured position is the continuation-epoch output row; within a factorisation
    class rows are bit-identical across fresh restarts (3/3, 2/2, 4/4). — W26-A REPORT
    (`w26a-armd/REPORT.md`, pairing record `w26a-armd/records/w26a-pairing.json` sha256
-   `6baf8d54e5aff8750bf2265195783c8a710cae638b3264dc675723153a38e3d1`).
+   `638eb9f5b5b9358a169847658056ea283d658a6bf0a3378566754a1c298ad027` — corrected 2026-12-17,
+   W29-C D1; see §4).
 5. **Which session is truncated is chosen by admission order.** The deployed binary assigns rows
    strict FIFO by accept order (`acc_i → row_i` in 18/18 rounds, both decks, concurrent and
    stagger) and the **last-accepted** session is truncated in 18/18 rounds (span evidence: row 3
@@ -118,6 +119,7 @@ evidence, **not** proved against the binary's source — the deployed binary's p
 | W25-C §6/§7: control_state [1680,1700) readable "via the same hal.buffer readback" | **refuted as written** (W27-C §3/§5) | no observer exists; control_state is host memory, not a device hal.buffer; span/epoch telemetry dead in the deployed build. Dated correction block in `w25c-abi-v1-surface/REPORT.md` |
 | W22-A: "per-row epoch budget 1024 = 4096/4" | **corrected** (W26-C) | the 4096 budget is shared, not divided; packing fills span 0 first. Correction record `w22a-exact-bisect/records/w22a-exact-verdict-20261217.CORRECTION-20261217.json` |
 | W27-A §2.2: "non-uniform draw over the 4 admissible plans" | **not supported** once both lanes pooling 4×1025 are combined (χ²=3.60, p=0.308) | W27-A REPORT §2.2 |
+| **This document** §1 item 4 and §8: `w26a-armd/records/w26a-pairing.json` quoted as sha256 `6baf8d54e5aff8750bf2265195783c8a710cae638b3264dc675723153a38e3d1` | **corrected in place** (W29-C D1/D4, applied by lane W30-A 2026-12-17) | the file's actual sha256 — also the git blob and the `SHA256SUMS` entry — is `638eb9f5b5b9358a169847658056ea283d658a6bf0a3378566754a1c298ad027`; the quoted `6baf8d54…` string existed nowhere in the tree (W29-C §3 D1, `w29c-verify/REPORT.md`; investigation `81af7e4a-aac6-4cbe-97e8-37f3828af115`). All 14 other §8 rows verify exactly (W29-C C20) |
 
 ## 5. Mitigations, ranked (status per record)
 
@@ -187,7 +189,7 @@ program. Different hosts, different mechanisms; neither is evidence for the othe
 | W27-B verdict (`w27b-ordered-submit/records/w27b-verdict-20261217.json`) | `0325da707e2f2a2bcd2389e0335b5e23ce2bdfc795284af105256d8c00bac079` |
 | W25-A EXP-2 verdict (`w25a-exp2-window/records/w23b-exp2-verdict-20261217.json`) | `61e1a4de9a27be6c11d5b93f63a37821f2160d80ad1bb0d3b6d5af6105582d50` |
 | W22-A fp table rows4 (`w22a-exact-bisect/records/w22a-fp-table-rows4.json`) | `ad10a7f141515d459d5485e3f2c2a67c7780836c6245d213d909840abc5d0d8a` |
-| W26-A pairing (`w26a-armd/records/w26a-pairing.json`) | `6baf8d54e5aff8750bf2265195783c8a710cae638b3264dc675723153a38e3d1` |
+| W26-A pairing (`w26a-armd/records/w26a-pairing.json`) | `638eb9f5b5b9358a169847658056ea283d658a6bf0a3378566754a1c298ad027` |
 | W27-A k-table (`w27a-packing-order/records/k-table.json`) | `bb92e693b38b2445f73421af9baaa58a0bb16dc959bc34304dbb4ab36fbfa4d6` |
 | control truncated-family text fingerprint (not a file; the sha sessions share when truncated) | `626ab98305e1d77a40b89229a71e816e4a88b372bf774a492fac76cdc71ad1ca` |
 

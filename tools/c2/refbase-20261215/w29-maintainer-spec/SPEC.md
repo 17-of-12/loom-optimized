@@ -5,7 +5,9 @@ is deployed by this lane.** Sources: W28-A master-architect verdict
 (`../w28a-architect/REPORT.md`, verdicts A/C/D), W28-C fair-share lane
 (`../w28c-fair-share/REPORT.md` + record
 `records/w28c-fairsim-20261217T063248Z.json` sha256
-`139d4a597355ddffc0ea7b281fcf641a09249ef6fa1eb43c4fbe1af6a3ce15d5`), W27-C audit
+`139d4a597355ddffc0ea7b281fcf641a09249ef6fa1eb43c4fbe1af6a3ce15d5` — erratum 2026-12-17: the
+record's `inputs.reference_packing_c.pin` field names a path that does not exist; see
+`../w28c-fair-share/records/CORRECTIONS.md`; every other field re-verified by W29-C), W27-C audit
 (`../w27c-abi-audit/REPORT.md`), W27-B ordered-submission receipts
 (`../w27b-ordered-submit/REPORT.md`), W28-B ADMIT mapping (`../w28b-admit-logz/REPORT.md`), and
 the boundary document `loom-optimized:docs/DETERMINISM-BOUNDARY-20261217.md`.
@@ -64,6 +66,17 @@ and it removes the class of "was it set or defaulted" questions that produced th
 (W28-B §4; the budget question itself is now answered: the key-absent deck ran with budget 4 in
 force and behaved identically — the captures, not a deck diff, settle it).
 
+**Verification of the counts above (2026-12-17, W29-C + W30-A):** recounted directly from the
+committed captures by two further lanes — `admit.overtake_budget` 0 in 40/40 live-deck records and
+4 in 32/32 key-absent-variant records; `admit.overtakes` 0 in 72/72; the `prepared` placeholder
+tuple `(session, overtake_budget, queue_ns, queue_rank) = (0,0,0,0)` in 72/72; arm A alone holds
+6,150 `span` + 1,542 `epoch` records. W29-C filed the correlator gap (it never parses `admit`)
+as investigation `f6428f67-19b9-46dc-94d6-a00382d08b6b` (D2); a dated correction block in
+`../w28b-admit-logz/REPORT.md` (originals untouched) supersedes that report's §1 "server ground
+truth … 72/72 prepared records" wording (a placeholder reading — the live-deck number is right
+only because `admit` agrees) and its §3 "indistinguishable from outside" caveat (answered by the
+same captures). `lean-kernel:docs/50-OPEN-ITEMS.md` rows 393/394.
+
 Until the placeholder fields are fixed, per-row admission data must come from the `admit` records
 (not `prepared`) plus harness recomputation from the pinned packer (what W27-A/W28-C did).
 
@@ -82,8 +95,11 @@ Make the `acc_i → row_i` assignment contractual — a function of accept order
 of the overtake cursor's history — in the row-binding path
 (`inkling:reference/hrx-system/loom/src/loom/serve/service/text/session.c:26-52`,
 `request_admission.c:361-363`). **Measured status:** the deployed binary already assigns rows
-strict FIFO by accept order on the live deck (18/18 rounds, both decks; `overtake_budget: 0` in
-72/72 records — W28-B §2, `tested`), and the live deck sets `"admission_overtakes": 0` (line 21
+strict FIFO by accept order on the live deck (18/18 rounds, both decks; `admit.overtake_budget` 0
+in 40/40 live-deck records and 4 in 32/32 key-absent-variant records, `admit.overtakes` 0 in
+72/72 — recounted 2026-12-17 from the committed captures; W28-B §2's "`overtake_budget: 0` in
+72/72 records" reads the `prepared` placeholder and its correction block supersedes it —
+`tested`), and the live deck sets `"admission_overtakes": 0` (line 21
 of deck sha256 `7581042bd1cfc139c03dc9b773ee98dfe8985bfe3833eb2d7cfc94d46987d49e`). This item is
 therefore about making the binary's FIFO property independent of deck configuration and
 overtake history — hardening, not a behavior change on the current production deck. (Source
@@ -190,6 +206,21 @@ field untouched:
 the `admit`/`span` records already carry it on the deployed build, but the `prepared` placeholders
 must stop contradicting them), and the encoder-side `(4,4)` acceptance dependency above.
 
+**Ship-together caveat (added 2026-12-17, W29-C/W30-A; `lean-kernel:docs/50-OPEN-ITEMS.md` row
+397):** patch A **cannot ship alone**. (1) Its continuation plans (`(4,4)` at 4×1025, `(16,4)` at
+4×1028) are representable only once `control.loom` accepts the derived span count — W25-C's
+control.loom **patch #2** — and the unpatched control.loom rejects/remaps `(4,4)` silently (one of
+W25-C's two silent-remap cases). (2) The golden suite that would gate it **fails on the intended
+fix**: W25-C's suite passes 0 FAIL against the reference packer, **8** against patch A, **5**
+against variant B (captured in
+`../w28c-fair-share/tests/w25c-suite-with-{reference,proposed,variant-b}-packing.txt`; the 8 =
+T1 shape ×4 + T1 `next_row` ×3 + T4) — every moved line is an intended change. The re-derivation
+exists only as W28-C §8 prose and no golden file marks which lines are expected to move, so
+running the suite as-is reads a correct patch as a regression: apply the re-derivation as a
+reviewed line-by-line diff, and treat the suite's rc as a regression signal only for lines
+**outside** that re-derivation set. (The full W25-C ABI-surface patch remains the §8 non-goal;
+the dependency here is the encoder-side acceptance only, per the dependency note above.)
+
 ## 8. Non-goals (named by the architect, W28-A verdicts A/C — do not relitigate locally)
 
 - **No local SDK rebuild.** The deployed binary is not rebuildable from the host checkout (stale
@@ -212,7 +243,10 @@ must stop contradicting them), and the encoder-side `(4,4)` acceptance dependenc
    4×1025 concurrent round.
 2. §7 patch A: integrated against the real SDK source; 37-cell k table re-run on the integrated
    tree (k=1 everywhere); golden re-derivations applied (W28-C §8); verification protocol arms all
-   at 1 fingerprint; perf A/B within noise.
+   at 1 fingerprint; perf A/B within noise. The control.loom patch #2 dependency (or equivalent
+   encoder-side `(4,4)` acceptance) lands in the **same change set** (row 397), and the golden
+   suite is run knowing it fails 8 rows on the intended patch (0/8/5 ref/A/B) — its rc is
+   meaningful only for lines outside the W28-C §8 re-derivation set.
 3. §5 patcher: content-hash-keyed PINS, negative test (modified file at a non-default path) fails
    closed.
 4. §6: `--print-effective-config` (or equivalent) renders the live deck's effective values,

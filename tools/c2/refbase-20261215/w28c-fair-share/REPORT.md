@@ -10,6 +10,46 @@ files in `tests/`; no number in this report is typed by hand — every one is in
 
 ---
 
+## Correction, 2026-12-17 (lane W30-A, post W29-C) — pin-path erratum, ship-together precondition, one flagged direction claim
+
+Original text is untouched; this block amends the readings named below. Sources: W29-C independent
+verification (`../w29c-verify/REPORT.md`; this lane's artifacts all re-verified — R1/R2/R3/R4/R5,
+C1-C6 PASS), `lean-kernel:docs/50-OPEN-ITEMS.md` rows 397/399, and the W29-A flag already in
+`../w29-maintainer-spec/SPEC.md` §7.
+
+1. **Pin-path erratum (row 399; retraction of this lane's Friction item 1).** The §9 table's
+   "**equal to** `w25c-abi-v1-surface/sources/pinning`" and the record's
+   `inputs.reference_packing_c.pin` ("(== w25c-abi-v1-surface/sources/pinning)") name a path that
+   **does not exist**. The file whose sha256 is `75f0f1dd65d809b945f5ec5221789bd7ad26c1564511a4a301b7a099b4de525b`
+   is `w25c-abi-v1-surface/sources/packing.c`, and the pin is recorded twice inside the cited lane:
+   `w25c-abi-v1-surface/sources/PINS.md` (table row `loom/src/loom/serve/service/text/packing.c`,
+   checkout `casper:/home/austinsr/build/hrx-system` @ `54b42d1d…`) and
+   `w25c-abi-v1-surface/tests/source-pins.sha256` (line 5). So the "source agreement had to be
+   discovered" half of Friction 1 is **false** — it was a read away; what the lane actually paid
+   for was a filename. The record JSON is **not edited in place**: its sha256
+   `139d4a597355ddffc0ea7b281fcf641a09249ef6fa1eb43c4fbe1af6a3ce15d5` is committed (SHA256SUMS)
+   and cited by `../w29-maintainer-spec/SPEC.md`, `docs/DETERMINISM-BOUNDARY-20261217.md` §8 and
+   the w27a/w26b/w29c reports, and the same wrong string is emitted by `bin/mkrecords.py` line
+   204 — editing either side breaks W29-C R4's "regeneration is json-equal to the committed
+   record" property. Errata file: `records/CORRECTIONS.md`. Every other field of the record
+   re-verified by W29-C (R4/C4; the 37-cell table R6/C6; the 21/21 W27-A cross-check).
+2. **Ship-together precondition made explicit (row 397).** Patch A **cannot ship alone**: its
+   continuation plans (`(4,4)` at 4×1025, `(16,4)` at 4×1028) are representable only once
+   `control.loom` accepts the derived span count — W25-C's **control.loom patch #2** — and the
+   golden suite that would gate it **fails on the intended fix**: W25-C's suite passes 0 FAIL
+   against the reference packer, **8** against patch A and **5** against variant B (captured in
+   `tests/w25c-suite-with-{reference,proposed,variant-b}-packing.txt`; the 8 = T1 shape ×4 +
+   T1 `next_row` ×3 + T4). The re-derivation exists only as §8 prose; no golden file marks which
+   lines are expected to move, so running the suite as-is reads a correct patch as a regression.
+   `../w29-maintainer-spec/SPEC.md` §7/§9 now carries this as an explicit dated caveat.
+3. **Flagged direction claim (§7, not corrected here).** §7's prose says the padded-plan count
+   "falls 391 → 573 … in the direction of correctness", but the lane's own captured suite outputs
+   show the count *rising* 391 → 573. W29-A flagged this in SPEC §7 rather than letting either
+   document silently edit the other; the maintainer adjudicates at integration. The load-bearing
+   facts (epoch-count invariance 37/37 + 600/600, `ref_miss/prop_miss/bal_miss = 0`) are clean.
+
+---
+
 ## 0. What this lane set out to settle, and the one-line answer
 
 The task's open question was the **puzzle**: W26-A measured a *sequential* fill at 4×1025

@@ -6,6 +6,58 @@ Windows: scoring `w28b-20261217T060700Z` (18 rounds, all captures per-arm); fing
 `PLAN.md` with amendments A1-A3. Production restored and verified after every window
 (`VERIFY_FAILS=0`, drop-in `7c5804bf71b4…`, needle `391`, `records/w5/driver.log`).
 
+## Correction, 2026-12-17 (lane W30-A, post W29-C) — the effective budgets are in the `admit` records, not the `prepared` placeholders
+
+Original text is untouched; this block supersedes the readings named below. Source: W29-C
+independent verification (`../w29c-verify/REPORT.md` §3, discrepancy **D2**, filed as investigation
+`f6428f67-19b9-46dc-94d6-a00382d08b6b`; and **D3**, cosmetic), recounted directly from the
+committed captures `records/w5/scan{A,C,B1,B2}/logz/*.stream` by W30-A on 2026-12-17 (same numbers
+as W29-A commit `3c71693` and `lean-kernel:docs/50-OPEN-ITEMS.md` rows 393/394).
+
+1. **§1 — "Server ground truth on the live deck: `overtake_budget: 0` in 72/72 prepared records"
+   is a reading of a placeholder field.** In all 72 `prepared` records (all four arms) the tuple
+   `(session, overtake_budget, queue_ns, queue_rank)` reads `(0, 0, 0, 0)`, contradicting the
+   `admit` records of the same requests. The live-deck number is right only because `admit`
+   agrees: `admit.overtake_budget` is **0 in 40/40 live-deck records** (scanA 24 + scanC 16) and
+   **4 — the default `rows` — in 32/32 key-absent-variant records** (scanB1 16 + scanB2 16).
+   The fields that carry information in a `prepared` record are `request`, `row`, `time_ns`,
+   `appended_tokens`, `prepare_ns` (row 394).
+2. **§2 — "unwired placeholders in this build or the budget is genuinely 0; indistinguishable from
+   outside" is settled by this report's own captures** for three of the four fields: `admit` carries
+   the real `session` (1–4 per round), the real `overtake_budget` (0 live / 4 variant) and a
+   populated `queue_ns` (nonzero in 72/72). `queue_rank` reads 0 in **all 72** `admit` records of
+   all four arms — still indistinguishable (`unsupported`; row 393). The correlator
+   `bin/w28b-correlate.py` parses `prepared`, `request_begin`, `stream`, `snapshot`,
+   `text_activity`, `span`, `epoch` but **never `admit`** (D2) — the fix is a parse addition; no
+   published behavioural number moves, because `admit.overtakes` reads **0 in 72/72** and the
+   FIFO conclusion (`acc_i → row_i` 18/18) is unaffected.
+3. **§2 — D3 (cosmetic): the map sha256_16 `b0ed3ef33b0943f0` is the hash of
+   `w28b-admit-map.json`**, not of the `.md` this sentence cites; the `.md` is
+   `0901726d8e54e71092cded75014feef80b8691094709cebd4f4a1d5744569a48`. Both re-verified by
+   re-running the correlator (W29-C R7: rerun outputs byte-identical to both committed files).
+4. **§2 — the `span`/`epoch` parenthetical is confirmed, with counts:** the deployed build emits
+   the telemetry on the model-scoped ring — arm A alone holds **6,150 `span` + 1,542 `epoch`**
+   records; the whole scoring window holds 18,450 `span` + 4,626 `epoch` (counted 2026-12-17;
+   row 391; W29-A `3c71693`). W27-C's negative capture was the wrong ring/capture mode, not a
+   dead channel.
+5. **§3 — "`overtake_budget: 0` 8/8" reads the placeholder; the variant arms ran with budget 4 in
+   force**, and the stated caveat ("key absent ⇒ effective budget 0" vs "budget 4 but head-skip
+   never fires") is **answered by these captures**: budget 4 was in force (32/32 `admit` records)
+   and head-skip never fired (`admit.overtakes` 0 in 72/72). The reason is measured, not supposed:
+   `admit.prepare_ns` spans **155,010–967,654 ns** over all 72 records, so the queue never held
+   two entries (row 393). The behavioural conclusion of §3 stands unchanged — under this workload
+   class the key's presence is behaviorally irrelevant — but it is now a **measurement**
+   (`tested`), not a two-reading null result.
+6. **§4 — "Status of the budget-4-on-deployed-binary claim: unsupported" is refined:** budget 4
+   *was* on the deployed binary's variant arms (measured, 32/32 `admit` records), confirming
+   W27-A's source reading (default `rows`, `configuration.c:291`); the predicted *rotation*
+   consequence never fired because the queue never held two entries. The deploy-fix ranking
+   conclusion is unchanged: arrival order, not the budget, pins determinism.
+
+Note: the same "72/72 prepared records" sentence was copied into the W29-A correction block in
+`../w27a-packing-order/REPORT.md`; there too the live-deck number is correct (admit agrees at 0)
+but its source is the `admit` records, not the `prepared` placeholders.
+
 ## 1. The two deck facts, reconciled (task Q2)
 
 | deck | file | `admission_overtakes` | evidence |
