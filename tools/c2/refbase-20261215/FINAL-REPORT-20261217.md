@@ -228,9 +228,12 @@ Ratios: final/same-script-ref = 226.1/229.8 = **0.984** (−1.6%); final/publish
 ratio is 1.0526 (W17-A), direction-consistent with W4-A. **Caveats, stated:** both draft0 arms
 carry the analyzer's `underpowered` flag (spread > 5% of median), so 226.1 is a direction, not a
 decisive magnitude; the −1.6% gap to the same-script reference is inside the ±2.5% within-session
-repeatability and is not claimed as a loss or a win; the published 235.1 is a different prompt
-shape and is not comparable per AGENTS ("a number is only comparable to one taken with the same
-script, prompt shape and flags").
+repeatability and is not claimed as a loss or a win; the published 235.1 is the same script,
+prompt shape and flags on a different run/host — +2.3% above the same-script 229.8, a card-vs-run
+spread, not a shape difference (correction block below). **Correction (W35-A, 2026-12-17):** this
+caveat previously read "the published 235.1 is a different prompt shape and is not comparable per
+AGENTS" — stale wording that contradicted the correction block immediately below it, which
+establishes 235.1 and 229.8 as same script/shape/flags, different host and run.
 
 **The 235.1-vs-229.8 gap, and the early "~6% under" framing (correction, W34-A 2026-12-17).**
 235.1 and 229.8 are the same script, prompt shape and flags (c4_steady, short prompt) run on
@@ -264,13 +267,34 @@ audit):
 * **The reference program is f16 throughout** (no fp8 views;
   `research/FP8-VS-F16-AND-THE-REBASE-20261213.md`): its KV arena is **32,768 B/position
   against our fp8 16,384** — 2×. That costs the reference nothing at its own 262,144-context
-  single-session geometry (8.6 GB of KV), but it is a pool-accounting fact for our deck: at
-  4×192K the f16 arena is 25.8 GB against the live **32,256 MiB (31.5 GiB)** pool that also
-  holds weights. The FP8-VS-F16 analysis computed "does not fit" against a **28 GiB** pool —
-  that pool figure is stale (ledger rows 13-14 raised it to 32,256 MiB); at 31.5 GiB the fit is
-  **undetermined** without a weight-size measurement, and no record shows the reference deck
-  ever served at 4×192K on casper. Either way the asymmetry is format, not kernels: adopting
-  the reference program as-is would carry a 2× KV arena on our deck.
+  single-session geometry (8.6 GB of KV), but it is a pool-accounting fact for our deck.
+  **The 4×192K fit is determinable from committed records, and f16 does not fit** (correction,
+  W35-A 2026-12-17 — this section previously said the fit was "undetermined without a
+  weight-size measurement"; the weight set is on record and the arithmetic composes from bound
+  inputs — figure `ref_4x192k_pool_fit_arithmetic` in
+  `records/final-report-figures-20261217.json`). The live pool is **32,256 MiB =
+  33,822,867,456 B (31.5 GiB)** (ledger rows 13-14), and `memory_bytes` is a single budget
+  covering weights plus KV (`docs/FP8-RESULTS.md` lesson 2). The weight set is **17,384,951,808 B
+  (17.385 GB)** — first-touch `committed_bytes` from `/v1/status` (W19-C record figure
+  `weight_set_bytes`; `tools/c2/windowlib/WARM-PROBE.md` §3). The deck geometry is rows 4 ×
+  context_capacity 196,608 = **786,432 positions** (committed deck `ab5de9d3…`,
+  `w10a-deploy/evidence/preflight-inputs/prod-deck.json`; the live `7581042b…` deck keeps both
+  fields; the assumption is that capacity — not the observed 193,001 burst depth — sizes the
+  arena). f16 KV at capacity: 786,432 × 32,768 = **25,769,803,776 B (24.0 GiB, 25.8 GB)**;
+  weights + f16 KV = **43,154,755,584 B (40.19 GiB)** — over the pool by **9,331,888,128 B
+  (8.69 GiB)**: **f16 KV at 4×192K does not fit beside the recorded weight set**. fp8 KV at
+  capacity: 786,432 × 16,384 = **12,884,901,888 B (12.0 GiB)**; weights + fp8 KV =
+  **30,269,853,696 B (28.19 GiB) ≤ pool**, with 3,553,013,760 B (3.31 GiB) of headroom — and
+  the observed draft_depth-0 commit at 4×193,001 was 28.19 GiB (ledger row 13; the 30.43 GiB
+  figure in the same row is the draft_depth-2 case), consistent with a weights-plus-KV budget of
+  this size; the residual allocations (~0.2 GiB at burst depth) sit inside the 3.31 GiB
+  headroom, and the f16 deficit (8.69 GiB) is far larger than any residual. **fp8 is the only
+  format that fits at this geometry.** The FP8-VS-F16 analysis computed "does not fit" against a
+  **28 GiB** pool — that pool figure is stale (ledger rows 13-14 raised it to 32,256 MiB), but
+  its verdict stands on the live pool for the reason above, and no record shows the reference
+  deck ever served at 4×192K on casper. Either way the asymmetry is format, not kernels: adopting
+  the reference program as-is would carry a 2× KV arena that cannot be admitted at 4×192K on
+  this pool.
 
 ### 6.2 The rebase question, answered on performance
 
@@ -323,7 +347,8 @@ Stated plainly, because the campaign's job was to find out, not to win:
    norm 252 vs 53, attention-input GEMV 310 vs 48). Closing this is future work, not a campaign
    result.
 2. **c4_steady, same script.** 229.8 vs our 226.1 (−1.6%) — inside noise, but the point estimate
-   is against us; the published 235.1 is −3.8% (different prompt shape, not comparable).
+   is against us; the published 235.1 is −3.8% (same script/shape/flags, different run/host — the
+   +2.3% card-vs-run spread of §6).
 3. **Determinism surface.** Our end-to-end determinism holds *given a fixed epoch plan*; the
    concurrent-admission overrun path (which session's span gets truncated) is a host-scheduler
    property outside the proven boundary (DETERMINISM-BOUNDARY scope sentence). The reference
@@ -424,7 +449,10 @@ shown):
 | `tools/c2/refbase-20261215/w4a-draft0-c4/summary.json` | `adfe2b48f6677c46` | W4-A 226.1, 219.9-232.8, 5.71% | record-bound |
 | `tools/c2/refbase-20261215/h1-capture-attr/evidence/analysis.json` | `a60e235d653df565` | ref step 22.558/882/25, phase B busy 39.374, by_phase B_4x33K busy 39.352327 | record-bound |
 | `tools/c2/refbase-20261215/w2c-our-attr/evidence/analysis.json` | `27628abac2ce069f` | our step 21.432/1,982, prefill 30.5545, families, drafted step; §6 ratio header/denominator corrected by the W34-A block | record-bound |
-| `tools/c2/refbase-20261215/w19c-prefill-gap/records/w19c-headline-figures.json` | `e48d5ac1b9ae90e7` | warm TTFT bounds, 30.5553, 0.776, 33 epochs | record-bound (chained) |
+| `tools/c2/refbase-20261215/w19c-prefill-gap/records/w19c-headline-figures.json` | `e48d5ac1b9ae90e7` | warm TTFT bounds, 30.5553, 0.776, 33 epochs, `weight_set_bytes` 17,384,951,808 (§6.1) | record-bound (chained) |
+| `tools/c2/refbase-20261215/w10a-deploy/evidence/preflight-inputs/prod-deck.json` | `ab5de9d35b12f06e` | deck rows 4 × context_capacity 196,608 — the §6.1 pool-fit geometry | record-bound |
+| `docs/FP8-RESULTS.md` | `fb747aa4f3d6fa9c` | lesson 2: `memory_bytes` is a single pool budget covering weights plus KV (§6.1) | prose-bound |
+| `tools/c2/windowlib/WARM-PROBE.md` | `b0cbf9a2cc3d2130` | §3 first-touch `committed_bytes` 0 → 17384951808 (§6.1) | prose-bound |
 | `tools/c2/refwin-20261214/summary-mainline-20261215.json` | `26bfe53005ae360f` | ref TTFTs 29.843/29.841/40.103/29.839 | record-bound |
 | `tools/c2/refbase-20261215/w25a-exp2-window/records/w23b-exp2-verdict-20261217.json` | `61e1a4de9a27be6c` | EXP-2 72/72, max|Δ|=0 | record-bound |
 | `tools/c2/refbase-20261215/w24a-fp8-multipos/records/w24a-kl-verdict-20261217.json` | `ba214457322fff8f` | KL 0.0028233, band, top-1 | record-bound |

@@ -78,6 +78,10 @@ SOURCES = {
     # W34-A: fp8/c4 explanation section sources
     "fp8_emulation_audit": "research/FP8-EMULATION-AUDIT-20261213.md",
     "fp8_vs_f16_rebase":  "research/FP8-VS-F16-AND-THE-REBASE-20261213.md",
+    # W35-A: the 4x192K pool-fit arithmetic sources (§6.1)
+    "w10a_prod_deck":     "tools/c2/refbase-20261215/w10a-deploy/evidence/preflight-inputs/prod-deck.json",
+    "fp8_results":        "docs/FP8-RESULTS.md",
+    "w19w_warm_probe":    "tools/c2/windowlib/WARM-PROBE.md",
 }
 
 # prose anchors: (source name, substring that must still exist in the file)
@@ -139,6 +143,9 @@ PROSE_ANCHORS = [
     ("fp8_vs_f16_rebase", "85 draft-path kernels"),
     ("fp8_vs_f16_rebase", "28 GiB pool"),
     ("fp8_vs_f16_rebase", "rebases for free"),
+    # W35-A: pool-fit inputs must stay in their sources
+    ("fp8_results", "single pool budget covering weights plus KV"),
+    ("w19w_warm_probe", "17384951808"),
 ]
 
 # tokens that must appear verbatim in FINAL-REPORT-20261217.md, per figure id
@@ -214,6 +221,12 @@ REPORT_TOKENS = {
     "ref_f16_kv_geometry":       ["32,768", "16,384", "262,144", "8.6 GB"],
     "ref_deck_draft_geometry":   ["85 draft-path", "0.55-0.69", "draft_depth 3", "+13%"],
     "ref_4x192k_f16_pool_fit":   ["25.8 GB", "32,256 MiB", "28 GiB"],
+    # W35-A: the composed 4x192K pool-fit arithmetic, rendered in §6.1
+    "ref_4x192k_pool_fit_arithmetic": ["786,432", "25,769,803,776", "12,884,901,888",
+                                       "17,384,951,808", "43,154,755,584", "9,331,888,128",
+                                       "30,269,853,696", "33,822,867,456", "3,553,013,760",
+                                       "8.69 GiB", "28.19 GiB", "40.19 GiB", "3.31 GiB",
+                                       "17.385 GB", "24.0 GiB", "12.0 GiB"],
     "w17a_rttft_median":         ["0.9967"],
     "w9a_g1b_acceptance":        ["81.4%"],
     "w17a_gap_census_ms":        ["38.5-62.6"],
@@ -439,6 +452,18 @@ def build_raw(inject=None):
     w19 = load_json(SOURCES["w19c_headline"])
     raw["w19"] = {f["id"]: f.get("value") for f in w19["figures"]}
 
+    # --- W35-A: the 4x192K pool-fit inputs (weight set + deck geometry) ---
+    w19figs = {f["id"]: f for f in w19["figures"]}
+    if "weight_set_bytes" not in w19figs:
+        raise AssertionError("w19c record has no weight_set_bytes figure")
+    wsb = w19figs["weight_set_bytes"].get("value_bytes")
+    if not isinstance(wsb, int):
+        raise AssertionError("weight_set_bytes value_bytes is not an int: %r" % (wsb,))
+    raw["w19_weight_set_bytes"] = wsb
+    deck = load_json(SOURCES["w10a_prod_deck"])
+    raw["prod_deck"] = {"rows": deck["definition"]["rows"],
+                        "context_capacity": deck["definition"]["context_capacity"]}
+
     # --- warm TTFT windows (record-bound run files; w12a is prose-bound,
     #     its summary.json lives in an untracked work/ directory) ---
     def run_ttfts(src):
@@ -572,7 +597,9 @@ def derive(raw):
         "refwin REPORT result line", ["refwin_report", "h1_report"],
         warmups_text="229.4/228.4/227.7")
     add("c4_ref_published_tok_s", cmp_["reference_published_235_1"], "235.1", "record-bound",
-        "comparison.reference_published_235_1 (short-prompt shape, not comparable)",
+        "comparison.reference_published_235_1 (same script/shape/flags as the 229.8 same-script "
+        "run, different host and run — W34-A correction block; the +2.3% card-vs-run spread is "
+        "bound as c4_published_vs_same_script)",
         ["c4_ours_20261215"])
     add("c4_old_production_vs_ref_same_script", cmp_["ratio_ours_over_reference"], "0.952",
         "record-bound", "comparison.ratio_ours_over_reference",
@@ -758,8 +785,8 @@ def derive(raw):
                            cmp_["reference_same_script_20261215"]) * 100, 1))
     add("c4_final_vs_published",
         round(c4["draft0"]["median"] / cmp_["reference_published_235_1"], 4), "0.962",
-        "composed", "W17-A d0 median / published 235.1 (different prompt shape; not "
-        "comparable)", ["w17a_json", "c4_ours_20261215"],
+        "composed", "W17-A d0 median / published 235.1 (same script/shape/flags, different "
+        "run/host — cross-card comparison, not a code result)", ["w17a_json", "c4_ours_20261215"],
         deficit_pct=round((1 - c4["draft0"]["median"] /
                            cmp_["reference_published_235_1"]) * 100, 1))
     # W34-A: the published-vs-same-script spread that makes the "~6% under" framing
@@ -890,11 +917,47 @@ def derive(raw):
         "draft_depth 3 default, worth ~+13% on their drafted arm", ["fp8_vs_f16_rebase"])
     add("ref_4x192k_f16_pool_fit",
         {"f16_arena_gb": 25.8, "live_pool_mib": 32256, "doc_pool_gib_stale": 28,
-         "fit": "undetermined at the live pool; the doc computed 'does not fit' at the "
-                "stale 28 GiB figure"},
+         "fit": "determined (W35-A): f16 KV at 4x192K does not fit the live 32,256 MiB pool "
+                "beside the recorded 17.385 GB weight set (over by 8.69 GiB); fp8 fits "
+                "(28.19 GiB total) — see ref_4x192k_pool_fit_arithmetic for the composition"},
         "see \u00a76.1", "prose-bound",
         "FP8-VS-F16 \u00a71 computed against a 28 GiB pool; the live pool is 32,256 MiB "
-        "(ledger rows 13-14); no weight-size measurement on record", ["fp8_vs_f16_rebase"])
+        "(ledger rows 13-14). W35-A: the fit is no longer undetermined — the weight set is "
+        "recorded (w19c weight_set_bytes) and the arithmetic composes (next figure)",
+        ["fp8_vs_f16_rebase"])
+    # W35-A: the composed pool-fit arithmetic (replaces the "undetermined" verdict)
+    ws = raw["w19_weight_set_bytes"]
+    rows = raw["prod_deck"]["rows"]
+    ctx = raw["prod_deck"]["context_capacity"]
+    positions = rows * ctx
+    pool_bytes = 32256 * 1048576          # ledger rows 13-14: --memory_bytes=32256mib
+    f16_kv = positions * 32768            # FP8-VS-F16 §1: reference f16 B/position
+    fp8_kv = positions * 16384            # deployed fp8 B/position (16 planes x 1,024 B)
+    f16_tot = ws + f16_kv
+    fp8_tot = ws + fp8_kv
+    GiB = 2 ** 30
+    add("ref_4x192k_pool_fit_arithmetic",
+        {"positions": positions, "deck_rows": rows, "deck_context_capacity": ctx,
+         "weight_set_bytes": ws, "weight_set_gb": round(ws / 1e9, 3),
+         "f16_b_per_pos": 32768, "fp8_b_per_pos": 16384,
+         "f16_kv_bytes": f16_kv, "fp8_kv_bytes": fp8_kv,
+         "pool_mib": 32256, "pool_bytes": pool_bytes,
+         "f16_total_bytes": f16_tot, "f16_total_gib": round(f16_tot / GiB, 2),
+         "f16_over_pool_bytes": f16_tot - pool_bytes,
+         "f16_over_pool_gib": round((f16_tot - pool_bytes) / GiB, 2),
+         "fp8_total_bytes": fp8_tot, "fp8_total_gib": round(fp8_tot / GiB, 2),
+         "fp8_headroom_bytes": pool_bytes - fp8_tot,
+         "fp8_headroom_gib": round((pool_bytes - fp8_tot) / GiB, 2),
+         "fit": "f16 does not fit; fp8 is the only format that fits at 4x192K"},
+        "see \u00a76.1", "composed",
+        "positions = deck rows x context_capacity (prod-deck.json ab5de9d3: 4 x 196,608 = "
+        "786,432; the live 7581042b deck keeps both fields); weight set = w19c record figure "
+        "weight_set_bytes (first-touch committed_bytes, WARM-PROBE.md \u00a73: "
+        "17,384,951,808 B); KV = positions x B/position (32,768 f16 / 16,384 fp8, "
+        "FP8-VS-F16 \u00a71); pool = 32,256 MiB = 33,822,867,456 B (ledger rows 13-14); "
+        "memory_bytes covers weights plus KV (FP8-RESULTS lesson 2). Cross-check: fp8 total "
+        "28.19 GiB matches the observed draft_depth-0 commit at 4x193,001 (ledger row 13)",
+        ["w19c_headline", "w10a_prod_deck", "fp8_vs_f16_rebase", "fp8_results", "w19w_warm_probe"])
 
     # --- prose-bound report figures (tokens rendered in the report) ---
     add("baseline_per_stream_tok_s", round(median(a.values()) / N_SESSIONS, 4), "41.09",
@@ -1065,6 +1128,22 @@ SELF_CHECKS = [
     ("attnvar_verdicts",                "B", 0.9983,       0.00005),
     ("attnvar_verdicts",                "C", 0.9945,       0.00005),
     ("prompt_tokens_4x33k",             "value", 133560,   0),
+    # W35-A: the composed 4x192K pool-fit arithmetic
+    ("ref_4x192k_pool_fit_arithmetic",  "positions", 786432, 0),
+    ("ref_4x192k_pool_fit_arithmetic",  "deck_rows", 4, 0),
+    ("ref_4x192k_pool_fit_arithmetic",  "deck_context_capacity", 196608, 0),
+    ("ref_4x192k_pool_fit_arithmetic",  "weight_set_bytes", 17384951808, 0),
+    ("ref_4x192k_pool_fit_arithmetic",  "f16_kv_bytes", 25769803776, 0),
+    ("ref_4x192k_pool_fit_arithmetic",  "fp8_kv_bytes", 12884901888, 0),
+    ("ref_4x192k_pool_fit_arithmetic",  "pool_bytes", 33822867456, 0),
+    ("ref_4x192k_pool_fit_arithmetic",  "f16_total_bytes", 43154755584, 0),
+    ("ref_4x192k_pool_fit_arithmetic",  "f16_total_gib", 40.19, 0.005),
+    ("ref_4x192k_pool_fit_arithmetic",  "f16_over_pool_bytes", 9331888128, 0),
+    ("ref_4x192k_pool_fit_arithmetic",  "f16_over_pool_gib", 8.69, 0.005),
+    ("ref_4x192k_pool_fit_arithmetic",  "fp8_total_bytes", 30269853696, 0),
+    ("ref_4x192k_pool_fit_arithmetic",  "fp8_total_gib", 28.19, 0.005),
+    ("ref_4x192k_pool_fit_arithmetic",  "fp8_headroom_bytes", 3553013760, 0),
+    ("ref_4x192k_pool_fit_arithmetic",  "fp8_headroom_gib", 3.31, 0.005),
 ]
 
 

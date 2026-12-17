@@ -19,11 +19,14 @@ fp8 supporting hardware on the r9700 and using int8 on strix halo for the kv cac
    `534f6e73` (record `tools/c2/refbase-20261215/w17d-fp8-kv-quality/records/monolith-kv-addresser-census.txt`).
    The other 40 visits (SWA) and the drafter read an **f16** ring and carry **zero** `f8E4M3`. So the byte saving
    is 0.50× on the fp8 path and 1.00× on the f16 path.
-2. **On the R9700 our kernels are measurably faster than the reference's f16 ones, but the margin is single-digit, not
-   2×.** Same shape, both sides profiled: **21.432 ms** device-busy/step for ours vs **22.558 ms** for theirs at
+2. **On the R9700 our program is measurably faster per step than the reference's f16 program — the margin is
+   single-digit, not 2×, and it is a program-level win, not a blanket kernel win** (W35-A wording fix: the pure
+   attention core is a tie, and we launch 2.25× the dispatches). Same shape, both sides profiled: **21.432 ms**
+   device-busy/step for ours vs **22.558 ms** for theirs at
    4×33,390/256 — **5.3 % cheaper per token** (5.3581 vs 5.6395 ms/token, `w2c-our-attr` `verdict.ratio_reference_over_ours
-   = 1.0525`). The attention family is 7.844 vs 9.651 ms (**−1.807 ms**, 8.0 % of their step) and the MoE family 6.477
-   vs 8.909 (**−2.432 ms**), while our fp8 global reader itself is 5.2152 ms vs their 6.8524 ms
+   = 1.0525`). The win sits in MoE (6.477 vs 8.909 ms, **−2.432 ms**); the pure attention core is a **0.55 % tie**
+   (7.546 vs 7.505 ms, corrected pairing — the raw family rows 7.844 vs 9.651 are not like-for-like, §2); launch
+   count is **1,982 vs 882** against us. Our fp8 global reader itself is 5.2152 ms vs their 6.8524 ms
    (`inkling_attn_tile`, 96 launches at 71.4 µs/call). See §2 for what is and is not like-for-like.
 3. **On the APU we have determined why the fp8 is slow, and it is a documented number, not an open question**:
    gfx1151 has **no fp8 instruction at all** (`scripts/isa-probe.py`, §3), so every e4m3 decode is a software
@@ -45,7 +48,7 @@ fp8 supporting hardware on the r9700 and using int8 on strix halo for the kv cac
 | package | KV format | bytes / position | evidence |
 |---|---|---|---|
 | R9700 reference `loom-fun-staging/unsloth-Inkling-2-Mini-loom-r9700`, program `540ca170…` | **f16** (only 2 `f8E4M3` in the entire program dir, both in `program/lib/inkling/nvfp4.loom` — weight decode, not KV) | **32,768** = 8 planes × 4,096 B, page 262,144 B | `tmp/ref-r9700/program/storage.loom:31-34` (quoted verbatim below); this lane: `grep -rc f8E4M3 tmp/ref-r9700/program/` → `nvfp4.loom:2`, all other files 0 |
-| casper `534f6e73…` (deployed 2026-12-15 20:47, ledger row 20) | **fp8 e4m3** on the 8 global visits; **f16** on the 40 SWA visits + drafter | **16,384** fp8 (16 planes × 1,024 B) for global visits; the 40 SWA visits keep a separate f16 ring (`1040×8×32×4×f16` = 4.25 MB/row/visit) | `tmp/w10a-deploy/storage.loom:51-53` (`%kv_position_bytes 2048` f16 → `/2` in the fp8 addresser), the 25 `@g_kv_offset8` sites in the 13 fp8 defs, 0 `f8E4M3` in the 16 SWA/drafter defs |
+| casper `534f6e73…` (deployed 2026-12-15 20:47, ledger row 20) | **fp8 e4m3** on the 8 global visits; **f16** on the 40 SWA visits + drafter | **16,384** fp8 (16 planes × 1,024 B) for global visits; the 40 SWA visits read an f16 ring — a K+V pair of `1040×8×32×4×f16` planes, 2,129,920 B each, 4,259,840 B ≈ 4.06 MiB per row per visit (the program's `%plane_sz` constant, `534f6e73` llm.loom:23123-23126) | `tmp/w10a-deploy/storage.loom:51-52` (`%kv_position_bytes 1024` × `%plane_count 16`; W17-D: 2 planes × 1,024 B per global visit), the 25 `@g_kv_offset8` sites in the 13 fp8 defs, 0 `f8E4M3` in the 16 SWA/drafter defs (`w26c-swa-f16-ring-assertion-20261217.json`) |
 | strix-play `bad80905…` (live, ledger row 19) | **fp8 e4m3** (header comment: "16 planes (K and V per attention layer) of pool x 1024 bytes (fp8 E4M3 KV heads x head_dim)") | **16,384** B/position | this lane, ssh to strix-play (output in §3); `lean-kernel:docs/34-DEPLOYMENT-LEDGER.md:469` |
 
 ```
@@ -60,13 +63,23 @@ Byte accounting (settled in `w17d-fp8-kv-quality/REPORT.md` §1): the reference'
 i.e. 2,048 elements per plane; our program states the same content as **16 planes × 1,024 B** (2 planes per visit ×
 8 visits), and the reference's own fp8 Port A patch halves element width, not plane count (`w2d-porta-impl/CHANGES.md:31
 32768→16384`). So the f16→fp8 halving is real and identical on both sides — it just applies to the **global** visits on
-casper. Scaling: at 4×33,390 the fp8 path reads 8 × 33,390 × 2,048 B per row; the f16 path for the same row reads
-40 × 33,390 × 4,096 B. The 40 f16 SWA reads are **2.4× the bytes** of the 8 fp8 reads at that shape.
+casper. Scaling at 4×33,390, per row (**W35-A correction** — this paragraph previously charged the SWA reads the full
+context and printed a "2.4×" ratio; both were wrong): the paged global KV — the only path fp8 touches — reads at most
+33,390 × 16,384 = **547,061,760 B (0.51 GiB)** per row in our program vs 33,390 × 32,768 = **1,094,123,520 B
+(1.02 GiB)** for the reference's f16 arena: **exactly 2.0× on the dominant paged path**. The 40 SWA visits read an
+f16 ring in **both** programs, bounded by the 1,024-token window, not the 33,390 context (AGENTS §4: the window is
+structurally 1024; `w26c-swa-f16-ring-assertion-20261217.json`: decode n_keys bounds 1024/1028 over the 1040-slot
+ring): ≤ 1,024 keys × 4,096 B (K+V, 2,048 B per key per plane) = ≤ 4,194,304 B ≈ **4.0 MiB per row per visit**,
+≤ 160 MiB per row across the 40 visits. So at 33K depth the global visits dominate the positions read (33,390 vs
+≤ 1,024 per visit) and fp8 halves the bytes of the dominant paged KV — the total per-row KV read is ≈ 714.8 MB ours
+vs ≈ 1,261.9 MB reference f16, a **1.77×** ratio, not 2.4×, and the saving is zero on the SWA visits. At the
+400-token short context (`c4_steady`) the paged read is 400 × 16,384 = 6,553,600 vs 400 × 32,768 = 13,107,200 B per
+row and the SWA window is already ≤ 400 keys, so fp8 saves little total KV traffic there.
 
 Their own published r9700 numbers (all f16 KV, `tmp/ref-r9700/REPORT.md:116-131`, "AMD Radeon AI PRO R9700 (gfx1201,
 32 GB) / Session 1: named-machine run, 2026-11-25", programs `540ca170…`): decode short **106.4**, 2k **97.6**, 32k
 **83.1**, prefill 32k **3205.0**, 4 streams **235.1**. Shape caveat the campaign learned the hard way
-(`FINAL-REPORT-20261217.md:235`, AGENTS "compare a reference number with its own harness"): their 235.1 is
+(`FINAL-REPORT-20261217.md:238`, AGENTS "compare a reference number with its own harness"): their 235.1 is
 `c4_steady.py` with a **short** prompt; our same-script number is 218.8/226.1, and our *per-stream* 4×33K number
 (41.09) is not comparable to their single-stream 83.1. The APU record in `docs/BENCH-RECORD-20261206.md:11-14`
 (generated, `gate/derive.py`) is a **gfx1151** roofline (four-stream steady 181.9 / 154.6 / 172.8) and must not be
@@ -102,7 +115,9 @@ its attention-input projection `inkling_gemv_attn_group` (48 launches, 2.1461 ms
 
 * **attention core** (their `inkling_attn_tile` + `attn_prep` + `attn_post` = 7.505 ms vs our
   `g_ink_attn_split_span_l1` 5.2152 + `g_ink_attn_split_swa_span` 1.989 + `g_ink_attn_combine_l1` 0.3416 = 7.546 ms):
-  **we are 0.041 ms (+0.55 %) *slower* on the pure attention math** despite reading 2.4× fewer bytes at that shape.
+  **we are 0.041 ms (+0.55 %) *slower* on the pure attention math** even though the paged global reads carry half the
+  bytes at that shape (33,390 × 16,384 vs 33,390 × 32,768 B per row, §1) — and the 40 SWA visits read the same
+  window-bounded f16 ring in both programs, so the format saving does not land on the attention core at all.
 * **attention-input GEMV**: their 48-launch grouped kernel 2.1461 ms vs our 310 launches 2.4092 ms (2.1459 + 0.6845 +
   0.4138 + 0.2412 + …) — W4-B built our grouped version and measured it at **−0.2011 ms (−0.88 % of the 22.8522 ms
   reference step)**, `tools/c2/refbase-20261215/w4b-gemvgroup/REPORT.md`.
@@ -238,14 +253,14 @@ the kind W4-E/H1 produced for casper — that is lever 5 in §6.
 | measurement | result | source |
 |---|---|---|
 | fp8 program, previous lineage (`113c95b7`), 184,000 positions | top-1 **99.72 %**, KL mean **0.00304** | `lean-kernel:docs/23-EQUIVALENCE-METRICS.md` ("Correction, 2026-12-10"), re-quoted `docs/FP8-RESULTS.md:273` |
-| current program `534f6e73`, **360 positions** | KL mean **0.0028233** vs band 0.0028036 (**+0.70 %**), top-1 **99.722 %** (359/360), non-finite 0 / 72,023,040, rule v2 **PASS** | `tools/c2/refbase-20261215/w24a-fp8-multipos/records/w24a-kl-verdict-20261217.json`, sha `ba214457…` (quoted `FINAL-REPORT-20261217.md:375`) |
+| current program `534f6e73`, **360 positions** | KL mean **0.0028233** vs band 0.0028036 (**+0.70 %**), top-1 **99.722 %** (359/360), non-finite 0 / 72,023,040, rule v2 **PASS** | `tools/c2/refbase-20261215/w24a-fp8-multipos/records/w24a-kl-verdict-20261217.json`, sha `ba214457…` (quoted `FINAL-REPORT-20261217.md:394`) |
 | current program, **1 position** | KL mean **0.004956**, top-1 **0/1** → **FAIL** | `w20d-twin-kl-window/records/w20d-kl-verdict-20261216.json` (both directions scored: 0.004956 / 0.005522; both exceed 0.00304) |
 | error model (Port A fp8 pair, transferable with §1 caveats) | attention output rel L2 **0.023-0.027** per global visit; **V-dominated** (0.0248 from V vs 0.0094 from K); window-size independent (4 keys = 1024 keys); agrees with the published r9700 figure 3.825e-2 in class and order | `w17d-fp8-kv-quality/REPORT.md` §2 (C3/C4/C5) + `records/w17d-analysis.json` |
 | the 2026-11-21 promotion itself | KL **not measured** ("structural, not an omission": server exposed no logprobs) | `docs/FP8-RESULTS.md:12,145` |
 
 Two honest caveats: the n=1 FAIL and the 360-position PASS are the same program and instrument, so the small sample
 disagrees with the large one at 1.6× the band; and W24-A's own scope line says this is band-reproduction adjudication,
-**not** an f16-equivalence proof (`FINAL-REPORT-20261217.md:377`). The r9700-quality-only state is also an
+**not** an f16-equivalence proof (`FINAL-REPORT-20261217.md:398`). The r9700-quality-only state is also an
 infrastructure gap in the sense this programme cares about: `loom-optimized` has **no findings surface of its own** —
 `ls docs/` shows 62 files and no `50-OPEN-ITEMS.md`; the programme's queue lives in
 `lean-kernel:docs/50-OPEN-ITEMS.md`, which `loom-optimized` lanes write to only via a report (this file's own
@@ -314,6 +329,7 @@ format × host × size quality matrix.
 | "the reference uses **q8_0 int8** for KV: 4,096 B/head-token" | the reference uses **f16** KV (32,768 B = 8 planes × 4,096 B); q8_0/int8 in that package is **weight** quantisation, not KV | `tmp/ref-r9700/program/storage.loom:31-34` (pasted §1); `w2d-porta-impl/CHANGES.md` hunk table |
 | "we use int8 on strix halo for the KV cache" | strix-play serves **fp8** (`bad80905…`, 336 `f8E4M3`); int8 exists only on the pre-rebase lineage and never ran on the current program | §3, four verified sources |
 | APU program `c8ab834b…` vs `46c16286…` (two 2026-12-06 records, 198,287 B apart) | W4-D used the **local copy** (`tmp/reproduce/apu/llm.loom`, 326 sites); the deployed program is now `bad80905…` (336); `46c16286…` remains unreconciled and is tracked in `docs/50` | `w4d-apu-census` §1a, `lean-kernel:docs/34…:469` |
+| (W35-A, self-correction of this file as committed by W34-B) §1/§2 printed "the 40 f16 SWA reads are 2.4× the bytes of the 8 fp8 reads" and a "4.25 MB/row/visit" ring | the 40 SWA visits read a **1,024-window-bounded** f16 ring in both programs, not 33,390 keys: the byte saving is **2.0× on the paged global path** (33,390 × 16,384 = 547,061,760 vs 33,390 × 32,768 = 1,094,123,520 B per row) and **zero on the SWA visits**; total per-row read ≈ 714.8 vs ≈ 1,261.9 MB = 1.77×. The ring is a K+V pair of 1040×8×32×4×f16 planes (2,129,920 B each = 4,259,840 B ≈ 4.06 MiB/row/visit), not "4.25 MB" | this lane's read of `534f6e73` (llm.loom:23103 n_keys bound, :23123-23126 `%plane_sz`/K+V rings), `w26c-swa-f16-ring-assertion-20261217.json`, `w17d-fp8-kv-quality/REPORT.md` §1; corrected §0/§1/§2 |
 
 ---
 

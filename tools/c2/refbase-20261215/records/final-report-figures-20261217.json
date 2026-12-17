@@ -1,6 +1,6 @@
 {
   "schema": "final-report-figures/1",
-  "generated_utc": "2026-12-17T13:31:37+00:00",
+  "generated_utc": "2026-12-17T14:48:25+00:00",
   "generator": "tools/c2/refbase-20261215/bind_final_report.py",
   "report": "tools/c2/refbase-20261215/FINAL-REPORT-20261217.md",
   "note": "Every figure of FINAL-REPORT-20261217.md, re-derived from the committed sources below. record-bound = read from a record JSON; prose-bound = a quoted substring must still exist in the named committed doc; composed = arithmetic over bound inputs (formula in derivation); external-doc = other tree, cited not hashed. --check re-derives and re-hashes everything; --selftest runs planted-drift negative controls.",
@@ -42,7 +42,10 @@
     "bench_record": "613208e84d1008336d9ac636c90ba6a893ac51c46f1a35c1801c46d2a7c1ec19",
     "wall_time_model": "76ee92d3b2da3457f0a5f81ae76074e9f20629d506f2b99e0e81ae46f6ccfec8",
     "fp8_emulation_audit": "0937f2edb5bdfda74880837f0a20fe3a8bc2610ae97f4190e4341658b76dce1f",
-    "fp8_vs_f16_rebase": "3e44fbca14c120accf5bf7256d0ccb0575526a9868e0ecd269db696df2033189"
+    "fp8_vs_f16_rebase": "3e44fbca14c120accf5bf7256d0ccb0575526a9868e0ecd269db696df2033189",
+    "w10a_prod_deck": "ab5de9d35b12f06e55db515117e9be94a0a3677991d9d9b9ec20caef4efcdbed",
+    "fp8_results": "fb747aa4f3d6fa9c8e2bbf0f4ddbb3399133f0491f040e6ef2f4b8b7478fd991",
+    "w19w_warm_probe": "b0cbf9a2cc3d213007895ca1228b24343c7f76d57deaa6b5b14059ca22c906d6"
   },
   "figures": [
     {
@@ -269,7 +272,7 @@
       "value": 235.1,
       "reported": "235.1",
       "status": "record-bound",
-      "derivation": "comparison.reference_published_235_1 (short-prompt shape, not comparable)",
+      "derivation": "comparison.reference_published_235_1 (same script/shape/flags as the 229.8 same-script run, different host and run \u2014 W34-A correction block; the +2.3% card-vs-run spread is bound as c4_published_vs_same_script)",
       "sources": [
         "c4_ours_20261215"
       ]
@@ -690,7 +693,7 @@
       "value": 0.9617,
       "reported": "0.962",
       "status": "composed",
-      "derivation": "W17-A d0 median / published 235.1 (different prompt shape; not comparable)",
+      "derivation": "W17-A d0 median / published 235.1 (same script/shape/flags, different run/host \u2014 cross-card comparison, not a code result)",
       "sources": [
         "w17a_json",
         "c4_ours_20261215"
@@ -976,13 +979,48 @@
         "f16_arena_gb": 25.8,
         "live_pool_mib": 32256,
         "doc_pool_gib_stale": 28,
-        "fit": "undetermined at the live pool; the doc computed 'does not fit' at the stale 28 GiB figure"
+        "fit": "determined (W35-A): f16 KV at 4x192K does not fit the live 32,256 MiB pool beside the recorded 17.385 GB weight set (over by 8.69 GiB); fp8 fits (28.19 GiB total) \u2014 see ref_4x192k_pool_fit_arithmetic for the composition"
       },
       "reported": "see \u00a76.1",
       "status": "prose-bound",
-      "derivation": "FP8-VS-F16 \u00a71 computed against a 28 GiB pool; the live pool is 32,256 MiB (ledger rows 13-14); no weight-size measurement on record",
+      "derivation": "FP8-VS-F16 \u00a71 computed against a 28 GiB pool; the live pool is 32,256 MiB (ledger rows 13-14). W35-A: the fit is no longer undetermined \u2014 the weight set is recorded (w19c weight_set_bytes) and the arithmetic composes (next figure)",
       "sources": [
         "fp8_vs_f16_rebase"
+      ]
+    },
+    {
+      "id": "ref_4x192k_pool_fit_arithmetic",
+      "value": {
+        "positions": 786432,
+        "deck_rows": 4,
+        "deck_context_capacity": 196608,
+        "weight_set_bytes": 17384951808,
+        "weight_set_gb": 17.385,
+        "f16_b_per_pos": 32768,
+        "fp8_b_per_pos": 16384,
+        "f16_kv_bytes": 25769803776,
+        "fp8_kv_bytes": 12884901888,
+        "pool_mib": 32256,
+        "pool_bytes": 33822867456,
+        "f16_total_bytes": 43154755584,
+        "f16_total_gib": 40.19,
+        "f16_over_pool_bytes": 9331888128,
+        "f16_over_pool_gib": 8.69,
+        "fp8_total_bytes": 30269853696,
+        "fp8_total_gib": 28.19,
+        "fp8_headroom_bytes": 3553013760,
+        "fp8_headroom_gib": 3.31,
+        "fit": "f16 does not fit; fp8 is the only format that fits at 4x192K"
+      },
+      "reported": "see \u00a76.1",
+      "status": "composed",
+      "derivation": "positions = deck rows x context_capacity (prod-deck.json ab5de9d3: 4 x 196,608 = 786,432; the live 7581042b deck keeps both fields); weight set = w19c record figure weight_set_bytes (first-touch committed_bytes, WARM-PROBE.md \u00a73: 17,384,951,808 B); KV = positions x B/position (32,768 f16 / 16,384 fp8, FP8-VS-F16 \u00a71); pool = 32,256 MiB = 33,822,867,456 B (ledger rows 13-14); memory_bytes covers weights plus KV (FP8-RESULTS lesson 2). Cross-check: fp8 total 28.19 GiB matches the observed draft_depth-0 commit at 4x193,001 (ledger row 13)",
+      "sources": [
+        "w19c_headline",
+        "w10a_prod_deck",
+        "fp8_vs_f16_rebase",
+        "fp8_results",
+        "w19w_warm_probe"
       ]
     },
     {
