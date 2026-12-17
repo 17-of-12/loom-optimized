@@ -1,0 +1,116 @@
+# W24-C fix parity — W23-B driver vs the W24-C fixed copy (2026-12-17T01:34:15Z)
+
+$ diff -u w23b-exp2-logit/bin/window_w23b.sh w24c-exp2-audit/bin/window_w23b.sh
+--- w23b-exp2-logit/bin/window_w23b.sh	2026-12-16 19:19:54.878952835 -0500
++++ w24c-exp2-audit/bin/window_w23b.sh	2026-12-16 20:30:42.016051778 -0500
+@@ -57,6 +57,14 @@
+ STAGE_CHECK=0
+ if [ "${1:-}" = "--stage-check" ]; then STAGE_CHECK=1; shift; fi
+ 
++# W24-C fix (defect D3): free-space gate, adopted from the W23-D fix for the W22-D `df -PK`
++# blocker (w23d-w22d-audit D1: GNU coreutils rejects `df -PK`, the probe returned an empty
++# string and the gate died with a bogus "insufficient disk"). W23-B's driver shipped no
++# probe at all, so a window would stop production and only meet an out-of-root at
++# install_file's sha compare, with the service down. `df -k` is accepted on both hosts and a
++# non-numeric probe now names itself. Threshold = W22-D/W23-D's 4 GiB.
++MIN_FREE_KB=${MIN_FREE_KB:-4194304}
++
+ TS=${TS:-$(date -u +%Y%m%dT%H%M%SZ)}
+ WORK=${WORK:-/home/austinsr/w23b-$TS}
+ PKG=/opt/loom/Inkling-2-Mini-fp8kv
+@@ -258,7 +266,8 @@
+ # multi_capture <label> <ids-file> <nsess> <depth> — fresh-mode w22b-kl-multi.py wrapper:
+ # timeout, log, sha record, meta validation (final_position == depth, >=1 row per session,
+ # zero-row stop), chunk structure recorded. Arm B's cont round is inline in arm_b (it needs
+-# round-1 handles) and does the same validation inline.
++# round-1 handles) and does the same validation inline. (W24-C D1: this comment named
++# arm_b; the function is arm-b, the name the PHASES table uses.)
+ multi_capture() { # <label> <ids-file> <nsess> <depth>
+   local label=$1 ids=$2 nsess=$3 depth=$4
+   timeout 600 python3 "$WORK/stage/w22b-kl-multi.py" fresh "http://127.0.0.1:$PORT" \
+@@ -294,7 +303,26 @@
+ }
+ 
+ phase() { [ "$STOP_AFTER" = all ] || [ "$STOP_AFTER" = "$1" ] || return 1; }
+-do_phase() { local p=$1; if phase "$p" || [ "$STOP_AFTER" = all ]; then log "PHASE $p START"; "$p"; log "PHASE $p DONE"; fi; }
++# W24-C fix (defect D1, blocker). W23-B's source declares
++#   PHASES="preflight install arm-a arm-b arm-c restore"      (dashes)
++# but defines the arm phases as arm_a / arm_b / arm_c (underscores), and do_phase invokes the
++# phase NAME as the command. With `set -u` and no `set -e`, `arm-a` resolves to nothing: bash
++# prints "bash: arm-a: command not found" (rc 127), do_phase then logs "PHASE arm-a DONE" and
++# the arm is skipped in silence -- so every documented arm command
++# (`bash window_w23b.sh --stop-after arm-a|arm-b|arm-c`) would be a no-op and the window would
++# end "WINDOW COMPLETE" with zero captures. This is the W19-A / W22-D D1 class W23-B's report
++# cites as learned from, and `--stage-check` cannot see it because that mode returns before the
++# dispatcher. Fixed two ways so the class cannot recur: (a) the functions are named exactly as
++# the phases -- the convention W20-D's executed driver and both W23-D fixed drivers use
++# (`arm-b()`, `arm-c()`, `arm-ofp8()`) -- and (b) do_phase refuses any phase that names no
++# function, and check_phases() validates the whole table from BOTH the --stage-check path and
++# the dispatcher, so a name drift fails closed instead of being logged away.
++check_phases() { local p; for p in $PHASES; do
++  declare -F "$p" > /dev/null || die "PHASES lists '$p' but no function '$p' is defined"
++done; }
++do_phase() { local p=$1; if phase "$p" || [ "$STOP_AFTER" = all ]; then
++  declare -F "$p" > /dev/null || die "PHASE $p names no function (PHASES/function-name mismatch)"
++  log "PHASE $p START"; "$p"; log "PHASE $p DONE"; fi; }
+ 
+ # ------------------------------------------------------------------ preflight
+ preflight() {
+@@ -305,6 +333,12 @@
+     || die "production model not served at preflight"
+   sudo -n systemctl is-active "$UNIT" > /dev/null || die "sudo -n systemctl unavailable"
+   verify_prod_pins
++  # W24-C fix (defect D3) -- see the MIN_FREE_KB declaration for the provenance
++  local free_kb
++  free_kb=$(df -k "$WORK" 2>/dev/null | awk 'NR==2 {print $4}')
++  case "$free_kb" in ''|*[!0-9]*) die "disk probe failed: df -k $WORK -> '$free_kb'" ;; esac
++  [ "$free_kb" -ge "$MIN_FREE_KB" ] || die "insufficient disk: $free_kb KB free < $MIN_FREE_KB"
++  log "disk ok: $free_kb KB free"
+   sudo -n ls "$DDIR" > "$LOG/ddir-before.txt"
+   grep -q '^10-variant.conf$' "$LOG/ddir-before.txt" || die "10-variant.conf missing from drop-in dir"
+   local f
+@@ -337,7 +371,7 @@
+ }
+ 
+ # ------------------------------------------------------------------ arm A
+-arm_a() {
++arm-a() {
+   MODEL_FOR_ARM=$MODEL_A
+   start_arm deploy-w18d-kl.json a
+   poll_ready 840 "$MODEL_A" "a-start"
+@@ -352,7 +386,7 @@
+ }
+ 
+ # ------------------------------------------------------------------ arm B
+-arm_b() {
++arm-b() {
+   MODEL_FOR_ARM=$MODEL_B
+   start_arm deploy-w22b-kl-rows4-p4096.json b
+   poll_ready 840 "$MODEL_B" "b-start"
+@@ -401,7 +435,7 @@
+ }
+ 
+ # ------------------------------------------------------------------ arm C
+-arm_c() {
++arm-c() {
+   MODEL_FOR_ARM=$MODEL_C
+   start_arm deploy-w22b-kl-rows1-p4096.json c
+   poll_ready 840 "$MODEL_C" "c-start"
+@@ -457,6 +491,7 @@
+ # ------------------------------------------------------------------ main
+ if [ "$STAGE_CHECK" = 1 ]; then
+   log "STAGE-CHECK mode (no systemctl/sudo/curl; pin verification only)"
++  check_phases                    # W24-C fix (D1): the dry check now covers the dispatch table
+   verify_stage
+   log "STAGE-CHECK OK: all staged pins verified"
+   exit 0
+
+changed lines: 45
+
+# pin-literal set (all 64-hex tokens, sorted) — must be identical
+w23b-exp2-logit/bin/window_w23b.sh 25 set-hash 674b2b7420015210
+w24c-exp2-audit/bin/window_w23b.sh 25 set-hash 674b2b7420015210
+
+w23b source sha  b4f958fb6d276287dd0fd6f9ab042b1941cb532a47e0ffae42fb4283ec197324
+w24c fixed sha   ee1344078111202bfb98b45ec1f2115adcde91378eef1f3f8e63a18816c5d46e
+w24c staged sha  2b8a2357854d0a9c637c9724255d92e35e170ecb884200323d9688a9ee05f63e  (PIN_MULTI substituted)

@@ -1,0 +1,37 @@
+# casper (192.168.4.15) read-only read-back — W24-C, 2026-12-17T01:06:43Z
+$ ssh -o BatchMode=yes austinsr@192.168.4.15 'date -u; hostname; systemctl is-active loom-serve-gfx12; ...'
+Thu Dec 17 01:06:43 AM UTC 2026
+casper
+7.0.0-38-generic
+active
+--- /opt/loom/Inkling-2-Mini-fp8kv ---
+534f6e7353c0544fc96d3b1200fc232909f9dd7820dfca15aacb51800d251bbb  /opt/loom/Inkling-2-Mini-fp8kv/program/llm.loom
+3a111c8a5efd8251e3546dd8dddf53d927873cef95058952f89bd7c6502e4d54  /opt/loom/Inkling-2-Mini-fp8kv/program/prepare.loom
+ebe653e0ea884177987fd98058b2b06d8adfd22580d4d88effd8f0091b01a633  /opt/loom/Inkling-2-Mini-fp8kv/program/control.loom
+a390abcfc00a5cd0a2969751194f79bf064f8174d1ed045e985006a2cfd8832b  /opt/loom/Inkling-2-Mini-fp8kv/program/service.loom
+5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f  /opt/loom/Inkling-2-Mini-fp8kv/program/storage.loom
+00c66e6404d2d52c8c2129be9322c1033777cf9a868d72c7dbc2e5afb0768607  /opt/loom/Inkling-2-Mini-fp8kv/model.json
+--- drop-ins ---
+7c5804bf71b47ffae61ea261207eb6ea41af7a128eaf6a99b898ee4077e0f302  /etc/systemd/system/loom-serve-gfx12.service.d/10-variant.conf
+4aa498974491523557b84c12c82dd6ab6eacd6c771c2b08eb204ca8386d1514e  /etc/systemd/system/loom-serve-gfx12.service.d/20-stop-timeout.conf
+--- live deck ---
+7581042bd1cfc139c03dc9b773ee98dfe8985bfe3833eb2d7cfc94d46987d49e  /home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.json
+--- listeners ---
+LISTEN 0      64           0.0.0.0:8402       0.0.0.0:*   
+--- sudo -n ---
+sudo -n OK
+--- disk ---
+115306220 KB free (975659008 KB total)
+--- unit ---
+0 Wed 2026-12-16 20:03:49 EST 2774857 
+--- running ExecStart (ps) ---
+2774857 /opt/loom/venv03/bin/loom-serve --device=amdgpu://GPU-df296ae94fa9916a --pool_backing=elastic --memory_bytes=32256mib --parameter_idle_ms=0 --listen=0.0.0.0:8402 --model=/home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.json
+2776725 bash -c date -u; hostname; uname -r; systemctl is-active loom-serve-gfx12; echo "--- /opt/loom/Inkling-2-Mini-fp8kv ---"; sha256sum /opt/loom/Inkling-2-Mini-fp8kv/program/llm.loom /opt/loom/Inkling-2-Mini-fp8kv/program/prepare.loom /opt/loom/Inkling-2-Mini-fp8kv/program/control.loom /opt/loom/Inkling-2-Mini-fp8kv/program/service.loom /opt/loom/Inkling-2-Mini-fp8kv/program/storage.loom /opt/loom/Inkling-2-Mini-fp8kv/model.json; echo "--- drop-ins ---"; sha256sum /etc/systemd/system/loom-serve-gfx12.service.d/10-variant.conf /etc/systemd/system/loom-serve-gfx12.service.d/20-stop-timeout.conf; echo "--- live deck ---"; sha256sum /home/austinsr/draft195/arm-docs/deploy-inkling-4x192k-agent.json; echo "--- listeners ---"; ss -ltn 2>/dev/null | grep -E ":(8402|8405)\b" || echo none; echo "--- sudo -n ---"; sudo -n true && echo "sudo -n OK"; echo "--- disk ---"; df -k /home/austinsr | awk "NR==2{print \$4\" KB free (\" \$2 \" KB total)\"}"; echo "--- unit ---"; systemctl show loom-serve-gfx12 --no-pager -p ExecMainPID -p ExecMainStartTimestamp -p NRestarts --value | tr "\n" " "; echo; echo "--- running ExecStart (ps) ---"; pgrep -af "loom-serve --device" | head -2; echo "--- /v1/models ---"; curl -s --max-time 10 http://127.0.0.1:8402/v1/models | head -c 200; echo; echo "--- window dirs on host ---"; ls -dt /home/austinsr/w22*  /home/austinsr/w23* 2>/dev/null | head -6
+--- /v1/models ---
+{"object":"list","data":[{"object":"model","id":"inkling-4x192k-agent","created":1797469429,"owned_by":"local","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"input_modaliti
+--- window dirs on host ---
+/home/austinsr/w22d-o-20261217T004104Z
+/home/austinsr/w22d-m-20261217T004104Z
+/home/austinsr/w23a-20261217T000542Z
+/home/austinsr/w23a-20261217T000314Z
+/home/austinsr/w22a-20261216T230232Z

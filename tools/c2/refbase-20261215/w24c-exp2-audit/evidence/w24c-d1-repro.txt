@@ -1,0 +1,26 @@
+# W24-C D1 — minimal repro of the W23-B phase-dispatch defect (2026-12-17T01:34:49Z)
+# exactly the W23-B constructs: set -u (no -e), PHASES with dashes, arm_a/arm_b/arm_c,
+# do_phase invoking "$p" as a command (window_w23b.sh:53-54,297,340,355,404).
+
+--- W23-B shape (as shipped) ---
+$ bash w24c-d1-a.sh
+LOG PHASE arm-a START
+w24c-d1-a.sh: line 12: arm-a: command not found
+LOG PHASE arm-a DONE
+LOG WINDOW COMPLETE (stop_after=arm-a)
+rc=0
+
+
+--- W24-C shape (fixed: function names match PHASES + declare -F guard) ---
+$ bash w24c-d1-b.sh
+LOG PHASE arm-a START
+LOG   [arm_a body ran]
+LOG PHASE arm-a DONE
+LOG WINDOW COMPLETE (stop_after=arm-a)
+rc=0
+
+--- same fixed file, run to arm-b with the drift reintroduced (arm-b -> arm_b): the guard must refuse ---
+$ bash w24c-d1-c.sh   # STOP_AFTER=arm-b, arm-b() renamed to arm_b()
+LOG PHASE arm-b START
+FAIL-CLOSED: PHASE arm-b names no function
+rc=1

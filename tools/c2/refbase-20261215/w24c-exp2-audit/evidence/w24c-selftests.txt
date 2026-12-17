@@ -1,0 +1,74 @@
+# W24-C selftest re-run — 2026-12-17T01:36:21Z
+# audited lane: /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w23b-exp2-logit
+# interpreters: python3 (Python 3.14.4), /home/user/projects/loom-optimized/tmp/w15a/tok-venv/bin/python3 (tokenizers 0.21.0)
+
+## 1. the four --selftest tools (system python3, the interpreter W23-B's stage-check uses)
+#    kl_npz.py has no --selftest interface (its CLI is 'prefix out'), so it is
+#    exercised instead on a real capture from the W20-D window it is a pin of.
+w22b-rowdiff.py --selftest
+  cmd: python3 w22b-rowdiff.py --selftest
+  | e2e main_diff writes json with 1 position                      PASS 
+  | 
+  | SELFTEST PASS: all w22b-rowdiff checks green
+  RESULT rc=0 PASS
+w22b-kl-multi.py --selftest
+  cmd: python3 w22b-kl-multi.py --selftest
+  | cont: missing --handles refused                                PASS 
+  | 
+  | SELFTEST PASS: all w22b-kl-multi checks green
+  RESULT rc=0 PASS
+w23b-dedupe.py --selftest
+  cmd: python3 w23b-dedupe.py --selftest
+  | bin/meta sha mismatch refused                                  PASS 
+  | 
+  | SELFTEST PASS: all w23b-dedupe checks green
+  RESULT rc=0 PASS
+w23b-meta-convert.py --selftest
+  cmd: python3 w23b-meta-convert.py --selftest
+  | refusal: bin length vs n_rows_total                            PASS 
+  | 
+  | SELFTEST PASS: all w23b-meta-convert checks green
+  RESULT rc=0 PASS
+kl_npz.py (w15a scorer, ab319690) on a real capture: w20d-twin-kl-window/work/B1
+  cmd: python3 kl_npz.py /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w20d-twin-kl-window/work/B1 /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w24c-exp2-audit/work/kl_npz-w20d-B1.npz
+  | wrote /home/user/projects/loom-optimized/tools/c2/refbase-20261215/w24c-exp2-audit/work/kl_npz-w20d-B1.npz: 1 positions 102..102
+  RESULT rc=0 PASS
+
+## 2. the same pure selftests under the tokenizers venv (proves they are interpreter-independent)
+w23b-dedupe.py --selftest (tok-venv)
+  cmd: python3 w23b-dedupe.py --selftest
+  | bin/meta sha mismatch refused                                  PASS 
+  | 
+  | SELFTEST PASS: all w23b-dedupe checks green
+  RESULT rc=0 PASS
+w23b-meta-convert.py --selftest (tok-venv)
+  cmd: python3 w23b-meta-convert.py --selftest
+  | refusal: bin length vs n_rows_total                            PASS 
+  | 
+  | SELFTEST PASS: all w23b-meta-convert checks green
+  RESULT rc=0 PASS
+
+## 3. w23b-build-ids.py — no --selftest exists; re-run the build and diff every output
+  cmd: tok-venv/python3 w23b-build-ids.py --base ... --outdir work/ids-rebuild
+  |   57020d3107395bac6061ee9f95069e76910b50e19bc4fd18595d06dce0c3566b  ids1-512.json
+  |   9a9a4956ddf078d19e6824ff2780f7e4b2fa6d1fe4b0baf8af0ac703f47d9253  ids1-1024.json
+  |   3fc0a9a8684750aaed84e9ac7102d3618c45def0eda110a336980ceb3c531883  ids1-1025.json
+  |   47af825e803725e09688e918f04fef302293e744b96d814c69ac4ce66edf6cc8  ids1-1026.json
+  |   8cf08441845be5ee7058fc156fd84aec3f141237a860cadb08fc831a4e692680  ids4-1024.json
+  |   a17e6ee2f4cf95429ff8e84ba28e837e149c54f6304960bce35f5467cc7f4937  ids4-1025.json
+  input base_sha256: MATCH 9beebe042a47214ee81a1ae586a2431e685d7bb2376d9e469d021e94f53b111c
+  input tokenizer_sha256: MATCH a45fdc4e7e66a035de236d2694742fed5645327051caace5f8312013a879f9b1
+  input tokenizers_version: MATCH 0.21.0
+  input python: MATCH 3.14.4
+  output ids1-1024.json: MATCH 9a9a4956ddf0
+  output ids1-1025.json: MATCH 3fc0a9a86847
+  output ids1-1026.json: MATCH 47af825e8037
+  output ids1-512.json: MATCH 57020d310739
+  output ids4-1024.json: MATCH 8cf08441845b
+  output ids4-1025.json: MATCH a17e6ee2f4cf
+  output w22b-base-ids.json: MATCH f4a90017ffec
+  gate G-id-1: MATCH PASS (counts [33375, 33375, 33375, 33375])
+  gate G-id-2: MATCH PASS (pin-1025 local count 1010 == service 1010)
+  RESULT PASS (rebuild reproduces every shipped id byte-for-byte)
+
+W24-C SELFTESTS: ALL PASS

@@ -1,0 +1,70 @@
+{
+  "lane": "W24-A (implement-qwen4)",
+  "date": "2026-12-17",
+  "ts": "20261217T004104Z",
+  "windows": {
+    "M": {"status": "COMPLETE", "phases": ["preflight", "arm-b", "arm-c", "arm-d", "restore"], "occupancy": "2026-12-17T00:41:32Z..00:48:38Z (~7 min, budget 120)"},
+    "O": {"status": "FAILED-AT-ARM-OFP8", "preflight": "PASS", "arm_ofp8": "FAIL: terminal registration rejection, code 3 (verbatim below); stop reason per PLAN §8 -> restore, report", "arm_of16": "not_attempted (same November-generation construction vs December support; predicted identical rejection; untested)", "restore": "VERIFIED after manual drop-in removal + unit restart (see D8 deviation)", "occupancy_total_incl_O": "00:41:32Z..01:04:03Z (~22.5 min)"}
+  },
+  "window_O_failure_verbatim": "registration=failed after 3.0s (model w18d-kl-seq) — TERMINAL rejection; error code 3, message: \"weight policy for 'output.weight' requires 259275168 bytes, reflected parameter has 492106752\" (poll log /home/austinsr/w22d-o-20261217T004104Z/log/poll-start-ofp8-20261217T004104Z.log; pulled to work/w22d-o-20261217T004104Z/log/)",
+  "window_O_interpretation": "The November-generation arm programs (ofp8 = 3037bff8+d2edf75 llm ca67f6e9; of16 = 6ed9429d-reconstruction+d2edf75 llm 2a89f076) are terminally rejected by the December support weight policy on output.weight. Same decks + same support registered for arms b/c/d minutes earlier, so the variable is the program generation, not the deck or the host. W22-D proved compile gates but no arm was ever registration-tested on a card (lane had none). Window O as constructed (November program + December support) is not executable on the December stack; a follow-up needs generation-paired support files or a registration smoke test before dispatch. O1/O2/O3/O4/O5 therefore NOT COMPUTABLE.",
+  "gates_plan_6_1": {
+    "gate1_reproduction": {"B1_row_sha": "588ca82f5cd7a9e5a47bd71b07fe570f0d16b0301d72b6ad23e6f9fdb2eaa858", "expected": "588ca82f…", "match": true, "C1_row_sha": "7f81b1b96680495e9220789634d99bfdafc0b1f3ea211f0ae6393d3911ab223f", "expected_c": "7f81b1b9…", "match_c": true},
+    "gate2_depth102_floor": {"C1_vs_C2": "byte-identical 1/1 (row sha; full .bin sha 7f81b1b9… identical); KL 0.000000"},
+    "gate3_corpus_floor": {"C1corpus_vs_C2corpus": "byte-identical 360/360 across cold restart (full .bin sha 1795621c56d2f06c110669c55f70faea259eb3c0a21191bbccab60796874b800 identical); KL 0.000000"},
+    "gate4_armD_floor": {"D1_vs_D2": "byte-identical 1/1 (full .bin sha 588ca82f… identical); KL 0.000000"},
+    "gate5_probe": "PROBE OK on all three served arms: 1 row(s), 800256 B each, pad 0x80644000 x6, body NaN 0, inf 0, finite 200058/200058",
+    "gate6_restore": "production pins + drop-ins + registration + completion verified by both windows' restore phases; independent venus read-back: 6/6 shas == production pins, ddir == {10-variant.conf, 20-stop-timeout.conf}, single :8402 listener, /v1/models == ['inkling-4x192k-agent'], completion finish=length 8 tokens, 0 GPU page faults in window (last: 2026-11-28), loom-serve-qwen35 inactive (untouched), casper-gpu-api active (untouched)"
+  },
+  "M1_verdict": {
+    "quantity": "KL(B-corpus ‖ C1-corpus), KL(fp8 534f6e73+kl ‖ f16 twin), nats, full vocab, 360 positions {512·k: k=1..359} ∪ {183999}, corpus 184k ids, entropy corpus 030644e7, December stack, deck w22d-kl-corpus (dbddd637)",
+    "mean": 0.0028232768,
+    "p50": 5.938167e-05, "p95": 0.01344251, "p99": 0.04182463, "max": 0.08637969, "min": 1.027646e-08,
+    "top1_agreement": "359/360 = 99.722%", "divergent_position": 29696,
+    "non_finite_logits": {"B-corpus": 0, "C1-corpus": 0, "of_each": 72023040},
+    "bootstrap_95CI_mean": [0.0019535, 0.0038257], "bootstrap": "10000 resamples over positions, seed 20261217",
+    "reverse_KL_CnormB": {"mean": 0.00306205, "p95": 0.01507412, "max": 0.1607101},
+    "rule_application_plan_6_3": {
+      "rule2_suspicious": false,
+      "rule3_pass": "NOT MET: mean 0.0028233 > 0.0028036 (primary, stricter) by +0.70%; top-1 and non-finite conditions met",
+      "rule4_fail": "MET twice: (a) mean > 0.0028036; (b) max 0.08638 > 10×mean 0.028233",
+      "continuity_threshold_0_00304": "mean 0.0028233 WITHIN (+/-: below by 7.1%)",
+      "verdict": "FAIL against the pre-registered primary threshold 0.0028036 (stricter-threshold rule, PLAN §1); marginal: bootstrap CI contains the band value and the continuity threshold",
+      "plan_rule4_max_clause_defect": "the November band itself (max 0.081331 = 29× its mean 0.0028036) violates rule 4's max clause; the clause is unsatisfiable by any distribution resembling the reference band and cannot be a meaningful discriminator at corpus scale (reported, not resolved)"
+    },
+    "comparison_to_band_F2": {
+      "nov_old_pair_band": {"mean": 0.0028036, "p50": 5.968e-05, "p95": 0.014264, "p99": 0.041315, "max": 0.081331, "top1": "359/360", "reverse_mean": 0.0030428},
+      "dec_new_pair_this_window": {"mean": 0.0028233, "p50": 5.938e-05, "p95": 0.013443, "p99": 0.041825, "max": 0.086380, "top1": "359/360", "reverse_mean": 0.0030621},
+      "reading": "the corpus-scale distribution of the December new pair reproduces the November old-pair band at every reported statistic within +6.2%/-5.8% (mean +0.70%, p50 -0.5%, p95 -5.8%, p99 +1.2%, max +6.2%, reverse +0.6%)"
+    },
+    "w21a_n1_value": {"value": 0.004956, "percentile_in_new_corpus_dist": 86.7, "percentile_in_nov_band": 86.9, "reading": "W21-A's FAIL compared a single-row draw (position 102, different prompt) to a distribution MEAN band; the same value sits at the 86.7th percentile of the same pair's corpus row distribution — an ordinary upper-tail row, not an anomalous scale effect. PLAN §6.3: the n=1 value's percentile rank within the corpus distribution is not a verdict quantity (different prompt); reported descriptively."}
+  },
+  "M2_armD_inertness": {
+    "D1_row_sha": "588ca82f5cd7a9e5a47bd71b07fe570f0d16b0301d72b6ad23e6f9fdb2eaa858",
+    "B1_row_sha": "588ca82f5cd7a9e5a47bd71b07fe570f0d16b0301d72b6ad23e6f9fdb2eaa858",
+    "result": "D1 == B1 byte-identical (full .bin too); D2 == D1 == B1",
+    "reading_plan_5_3": "span_l1 is inert on the December stack: the reader-def-revert (f16-form span_l1 def over fp8 pool) changed no captured row. span_l1 is CLEARED as a cause of the W21-A FAIL. Per §6.4 the 'span_l1 live' row of the localization table does not apply; the writer-side bisect (§5.4) is NOT implicated by this result.",
+    "scope": "depth 102 + this probe; D-corpus not in scope (PLAN §6.3-M2)"
+  },
+  "localization_table_6_4": "NOT TRAVERSABLE: O1/O2/O4/O5 require window-O captures (FAILED). What is established without window O: span_l1 cleared (D1==B1); the December new pair's corpus distribution matches the November old-pair band within a few percent at every statistic — so any residual fp8-vs-f16 excess at corpus scale is bounded by the band itself; the writer-side bisect remains the pre-registered next step only if a future window localizes to sconvt.",
+  "instrument_identity": {
+    "patcher": "2a7fba05039e3c51… (w22d-audit-pins.py, 80 checks PASS re-run this lane: evidence/w24a-audit-pins-rerun.txt)",
+    "capture_kernel_hsaco_all_arms": "21fb85736770…",
+    "support_shared": {"prepare": "aa8d5185…", "control": "3d9ac16a…", "service": "b1c75c8e…", "model.json": "ea19784b…"},
+    "decks": {"deck102": "5a2d7b11…", "deckcorpus": "dbddd637…"},
+    "drivers": "W23-D fixed copies (window_w22d-multi.sh / window_w22d-oldpair.sh, D1 df-k fix only; pin literals audited byte-identical)",
+    "november_anchors": {"kl-a1.npz": "e9a43ff7efef106c142f604b04ce00bdea55e4abfc14f0d0b582275d0a674694", "kl-f16-fresh.npz": "46ca61a7543b426dec2fc6bc7d0e76d477522b09cf550a8af9c4732ac00b862c"},
+    "band_reference_note": "PLAN §1: primary threshold 0.0028036 (fresh record, F2), continuity 0.00304 (original C=64 run); verdict uses the stricter; F3 discrepancy recorded as finding. Old band re-scored this lane: records/old-band-rescore.txt reproduces F2 exactly (mean 0.0028036, p50 5.968e-05, p95 0.014264, p99 0.041315, max 0.081331, top-1 359/360; reverse 0.0030428)."
+  },
+  "claim": {
+    "class": "tested",
+    "scope": "corpus 184k / entropy corpus 030644e7 / December stack (production 534f6e73 + d2edf75 vs twin a9a9bd03 + d2edf75) / one window per arm / depth-102 reproduction + corpus distribution + arm-D inertness probe; NOT an L2 content-level equivalence proof (PLAN §9)",
+    "verdict": "FAIL vs primary threshold 0.0028036 (+0.70%, marginal; within continuity 0.00304 and within bootstrap CI); span_l1 cleared; W21-A n=1 FAIL shown to be an n=1/scope artifact (86.7th percentile of the same pair's corpus distribution); window O not executable as constructed"
+  },
+  "ledger": "no row added: verdict is FAIL per the pre-registered rules (W21-A precedent: FAIL -> no row). Row 23 remains the next unassigned number.",
+  "deviations_from_run_sheet_audit": [
+    "D7 (sheet defect, fixed in lane copy): RUN-SHEET-AUDIT §4 staging loop scp destination '$H:/home/austinsr/$w/stage/$d/$f' double-nests (w already ends in /pkg-X); corrected to $win (window only) in work/stage-both.sh; PINS matched venus mirrors after fix",
+    "D8 (driver defect, workaround not code change): restore() uses 'systemctl start', a no-op on an active unit; after a terminal registration failure the unit stays ACTIVE on the arm deck, so driver restore could not bring production back until manual 'sudo systemctl restart' + manual drop-in removal (stop_arm never ran). Re-ran --stop-after restore afterwards: VERIFIED. restore() should use restart-or-stop-then-start and remove any stale 30-w22d-kl.conf"
+  ],
+  "skipped": ["window O arm-of16 (not_attempted)", "window O all captures (OF1, OF-corpus, OF16, OF16-corpus): not_attempted", "O1/O2 row-identity: not computable", "writer-side bisect: not in this lane (PLAN §5.4)"]
+}
