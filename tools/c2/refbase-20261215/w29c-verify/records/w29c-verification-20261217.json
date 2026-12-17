@@ -1,0 +1,543 @@
+{
+ "record": "w29c-verification-20261217",
+ "lane": "W29-C (implement-halogen) - independent verification of the determinism closure records",
+ "date_utc": "2026-12-17",
+ "authored_by": "W29-C implementing session (pi)",
+ "card": null,
+ "service": null,
+ "scratch": [
+  "/tmp/w29c-20261217T063759Z",
+  "/tmp/w29c-build2",
+  "/tmp/w29c-patchcheck2",
+  "/tmp/rb_{ref,prop,bal}_{O1,O2}",
+  "/tmp/w29c-fairsim-rerun.txt",
+  "/tmp/w29c-mkrecords-stdout.txt",
+  "/tmp/w29c_new_record",
+  "/tmp/w29c-packprobe-rerun.txt",
+  "/tmp/w29c-kverify.txt"
+ ],
+ "files_modified_in_repo": [],
+ "commands": [
+  {
+   "cmd": "cp -r tools/c2/refbase-20261215/w28c-fair-share <scratch>/ ; rm -f work/fairsim work/build/*.o ; bash work/build.sh"
+  },
+  {
+   "cmd": "./fairsim  (both copies) ; diff -q against tests/fairsim-output.txt"
+  },
+  {
+   "cmd": "g++ -std=c++11 -O1/-O2 -Iwork/include build/suite.cc + each packing variant -> suite_ref/suite_prop/suite_bal ; stdout diffed against tests/*.txt"
+  },
+  {
+   "cmd": "python3 bin/mkrecords.py (scratch) -> records/w28c-fairsim-20261217T064005Z.json ; compared to committed record"
+  },
+  {
+   "cmd": "patch -p1 --dry-run / patch -p1 < patch/packing.c.patch and patch/packing_variant_b.c.patch on the pinned 75f0f1dd source"
+  },
+  {
+   "cmd": "python3 <scratch>/vk/kverify_geompart.cc compiled -> /tmp/w29c-kverify.txt (independent k recompute, 37 cells)"
+  },
+  {
+   "cmd": "python3 w28b-admit-logz/bin/w28b-correlate.py records/w5 <scratch>/w28b-map-rerun.{json,md} ; diff vs committed"
+  },
+  {
+   "cmd": "direct re-parse of records/w5/*/logz/*.stream (18 captures), records/w5/*/x4_*.json (18 rounds), w27b records (32 rounds, 2 trees), w25a/w22a fingerprint tables"
+  },
+  {
+   "cmd": "tools/c2/refbase-20261215/w27a-packing-order/work/packprobe (copied to scratch) ; diff vs records/packprobe-all-cursors.txt"
+  },
+  {
+   "cmd": "python3 gate/derive.py --check"
+  }
+ ],
+ "checks": [
+  {
+   "id": "C1",
+   "lane": "w28c-fair-share",
+   "claim": "work/build.sh reproduces work/fairsim from the committed sources",
+   "result": "PASS",
+   "method": "cp -r lane -> /tmp/w29c-build2, delete work/fairsim + *.o, bash work/build.sh",
+   "evidence": "recompiled sha256 99256f7c187412b1cf219f044471186257c89939a68ed5b681a0f8882697508f == committed work/fairsim (cmp silent)"
+  },
+  {
+   "id": "C2",
+   "lane": "w28c-fair-share",
+   "claim": "fairsim stdout == tests/fairsim-output.txt",
+   "result": "PASS",
+   "method": "./fairsim > out.txt (638 lines) from the recompiled binary and from the scratch copy",
+   "evidence": "both stdout sha256 24b7c534d0b4e3aa551e3ff476e9f83e63d64858b6d2b247bd0bf294f511b5d4 == committed tests file; diff -q silent"
+  },
+  {
+   "id": "C3",
+   "lane": "w28c-fair-share",
+   "claim": "the three W25-C suite outputs (reference / proposed / variant-b packing) match the committed tests/*.txt",
+   "result": "PASS",
+   "method": "recompiled build/suite_{ref,prop,bal} at -O1 and -O2 from work/packing_*.c + build/suite.cc; captured stdout",
+   "evidence": "suite_ref stdout sha256 c2eb4cd19a6c890cbbf717d5932506d046c57e617df3c18476e810ecf2cee50e == tests/w25c-suite-with-reference-packing.txt; suite_prop 7e891359db7ecdc56d84a8cce686cd0386fa25612004ef88630ff4bf4e9768a8 == tests/w25c-suite-with-proposed-packing.txt; suite_bal a8b0fad9b8cbbe72f85e537e6516f44594244a52152724fecf99ece374ca7524 == tests/w25c-suite-with-variant-b-packing.txt. Binaries rebuilt at -O1 and -O2 (/tmp/rb_{ref,prop,bal}_{O1,O2}) agree with each other and with build/suite_* in the scratch copy"
+  },
+  {
+   "id": "C4",
+   "lane": "w28c-fair-share",
+   "claim": "bin/mkrecords.py regenerates the 37-cell record",
+   "result": "PASS",
+   "method": "python3 bin/mkrecords.py in the scratch copy -> records/w28c-fairsim-20261217T064005Z.json",
+   "evidence": "json-equal to the committed records/w28c-fairsim-20261217T063248Z.json apart from generated_utc (064005Z vs 063248Z); stdout headline cells=37, k>1 deployed 20, proposed 0, variant-b 2, w27a cells compared=21 agreeing=21, rule predicted 36/37"
+  },
+  {
+   "id": "C5",
+   "lane": "w28c-fair-share",
+   "claim": "patch/packing.c.patch and patch/packing_variant_b.c.patch apply byte-identically to the pinned packing.c (75f0f1dd65d8...)",
+   "result": "PASS",
+   "method": "fresh dir, copy w25c-abi-v1-surface/sources/packing.c (sha 75f0f1dd65d809b945f5ec5221789bd7ad26c1564511a4a301b7a099b4de525b), patch -p1 --dry-run then apply",
+   "evidence": "patch A result 2664f17756d6b91c0f182491ac013158e21860039c3eda3533978d4d492fc9da == work/packing_proposed.c; patch B result 96eec32160f177c2f4f732095e665b396754dea4c1f9c5861b437ee5e7781fd3 == work/packing_variant_b.c; both dry-runs clean"
+  },
+  {
+   "id": "C6",
+   "lane": "w28c-fair-share",
+   "claim": "37-cell k-table: k recomputed independently for all 37 cells; epochs_ref == epochs_proposed in all 37; patch A k=1 in 37/37; variant B k=8 in exactly 2 cells",
+   "result": "PASS",
+   "method": "independent verifier (scratch vk/kverify_geompart.cc, brute-force permutation geometry) + reparse of tests/fairsim-output.txt and the record",
+   "evidence": "record: ref k>1 in 20 cells, k==1 in 17 (values {1:17,2:4,3:2,4:11,8:3}); prop k==1 in 37/37; bal k==8 in exactly ['rows8 8x600 cap4096 span4 [span-limited]','rows8 8x4096 cap4096 span4 [span-limited, deep]'], else 1; ref.epochs==prop.epochs for 37/37; k_rule_w27a matches measured ref k in 36/37 (documented chunk==prompt exception)"
+  },
+  {
+   "id": "C7",
+   "lane": "w28b-admit-logz",
+   "claim": "w28b-admit-map.md / .json are the output of bin/w28b-correlate.py over records/w5",
+   "result": "PASS",
+   "method": "python3 bin/w28b-correlate.py records/w5 <scratch>.json <scratch>.md",
+   "evidence": "rerun json sha256 b0ed3ef33b0943f0f8d5d3eb82cf5d80406e6ab157717acaacd5fd504ce564b9 == committed (also == the sha256_16 quoted in DETERMINISM-BOUNDARY); rerun md 0901726d8e54e71092cded75014feef80b8691094709cebd4f4a1d5744569a48 == committed md"
+  },
+  {
+   "id": "C8",
+   "lane": "w28b-admit-logz",
+   "claim": "row assignment is strict FIFO acc_i -> row_i in 18/18 rounds with 4 prepared records per round",
+   "result": "PASS",
+   "method": "re-parsed all 18 round captures (scanA 6, scanC 4, scanB1 4, scanB2 4) directly from records/w5/*/logz/*.stream",
+   "evidence": "18/18 rounds: 4 prepared records and rows == (0,1,2,3) in time order; 72/72 prepared records; 72/72 admit records pair 1:1 with prepared records"
+  },
+  {
+   "id": "C9",
+   "lane": "w28b-admit-logz",
+   "claim": "truncation shape constant: row 3 first prefill span 1021 + continuation 4, epoch scheduled=prefill=4096, in 18/18 rounds",
+   "result": "PASS",
+   "method": "re-extracted prefill spans per round from the raw captures",
+   "evidence": "exactly ONE distinct span set across all 18 rounds: ((0,1025),(1,1025),(2,1025),(3,1021),(3,4)); matches the geometry the W28-C reference packer predicts for 4x1025/cap4096 ({0:1025,1:1025,2:1025,3:1021})"
+  },
+  {
+   "id": "C10",
+   "lane": "w28b-admit-logz",
+   "claim": "stagger arms have 1 distinct fingerprint; concurrent arms do not",
+   "result": "PASS",
+   "method": "recomputed fingerprints from the raw round JSONs for both windows and compared with the committed *-fptable.txt/json",
+   "evidence": "scoring window w5: A 6 files/6 valid/3 distinct [3,2,1] 4/15; C 4/4/1 [4] 6/6; B1 4/4/2 [3,1] 3/6; B2 4/4/1 [4] 6/6 - all four match the committed tables exactly. Earlier window records/: A 6/6/4 [3,1,1,1] 3/15; C 4/4/1 [4] 6/6; B1 4/4/3 [2,1,1] 1/6; B2 4/4/1 [4] 6/6 - also match. Stagger arms (C live-deck, B2 variant-deck) = 1 fp, 6/6 in both windows"
+  },
+  {
+   "id": "C11",
+   "lane": "w28b-admit-logz",
+   "claim": "the truncation in the stagger rounds is the last-accepted session and its text family is 626ab98305e1... (W27-B's control-truncated family)",
+   "result": "PASS",
+   "method": "compared s0..s3 text_sha256 in the stagger rounds (both windows) against W27-B's family map and W27-B's own arm-A records",
+   "evidence": "all 8 stagger rounds (w5 scanC x4, scanB2 x4) carry s0 ad60636f / s1 16c21b81 / s2 b72e9333 / s3 626ab983; W27-B arm A s3 set is {212782b979, 626ab98305} and 626ab983 appears exactly in arm-A rounds 3 and 5 (its truncated rounds); the family sha in the W27-B and W28-B records is byte-identical (626ab98305e1d77a40b89229a71e816e4a88b372bf774a492fac76cdc71ad1ca)"
+  },
+  {
+   "id": "C12",
+   "lane": "w28b-admit-logz",
+   "claim": "the key-absent (noovertake) variant deck behaves identically to the live deck (no head-skip)",
+   "result": "PASS with correction",
+   "method": "re-parsed every capture's `prepared` AND `admit` records per arm",
+   "evidence": "behavior: acc_i->row_i 8/8 variant rounds and 4/4 live stagger rounds; prepared records are byte-identical in shape. Correction: the captures also contain a separate `admit` event (72 records) that W28-B's correlator never reads - `admit.overtake_budget` is 0 in the 40 live-deck arms (scanA 24, scanC 16) and 4 in the 32 variant-deck arms (scanB1 16, scanB2 16). The variant deck therefore did NOT run with budget 0: it ran with budget 4, so the question W28-B \u00a73 left open ('key absent => budget 0' vs 'budget 4 but head-skip never fires') is answered by W28-B's own artifacts in favour of 'absent => 4'. `admit.overtakes` reads 0 in 72/72, so the no-head-skip observation itself stands"
+  },
+  {
+   "id": "C13",
+   "lane": "w27b-ordered-submit",
+   "claim": "verdict 0325da70...: arm A 3 distinct fps (not 4); stagger arms 1 fp each; s3 truncated family matches control's truncated family",
+   "result": "PASS",
+   "method": "recomputed arm tables from records/rounds-by-depth/*/**/x4_*.json and records/casper-rounds/*/*.json; compared with the 5 committed fp tables + family map",
+   "evidence": "A: 6 files, 3 distinct, repertoire [2,2,2], 3/15 - matches table and verdict; B250 6/[6]; B1000 6/[6]; BEG 4/[4]; C8192 6/[6] all match. The two round trees are byte-identical for all 32 files. Family map s3 for B250/B1000 = 626ab98305e1d77a... which is present in arm A's s3 set ({212782b979, 626ab98305}) exactly in the rounds where the control truncates s3"
+  },
+  {
+   "id": "C14",
+   "lane": "w27a-packing-order",
+   "claim": "records/packprobe-all-cursors.txt is the output of work/packprobe; k-table.json agrees with W28-C",
+   "result": "PASS",
+   "method": "executed the committed work/packprobe binary (copied to scratch, sha 8b9f180244ef8c490f91c4c651db49577a19a6c573d3b5a8b48ddb49b1f365bd)",
+   "evidence": "stdout sha256 490c8599f117d50a4452cde4f8e1f9e51022d6abf12d1ee63c534212e6b44d99 == committed packprobe-all-cursors.txt (byte-identical). W28-C's record reports w27a_crosscheck cells compared=21 agreeing=21; mkrecords rerun reproduces the same 21/21"
+  },
+  {
+   "id": "C15",
+   "lane": "w26a-armd",
+   "claim": "records/w26a-pairing.json: 12 cells, 4 differ, and the REPORT table matches it",
+   "result": "PASS",
+   "method": "enumerated every cell/verdict/repo sha from the JSON and compared with REPORT.md's table and w26a-verdict-summary.json",
+   "evidence": "12 cells / 4 differ = D s0@1025 (fb1af6228e11 x3 vs 903bf48ade69), D s2@1025 (ee0fd09585c1 x3 vs 285c7d98392f), D2 s1@1028 (8c7763e45163 x2 vs 68ce42caba17 x2), D2 s2@1028 (8c83801311ce x2 vs 8be3981780e5 x2); identical cells D s1@1025, D s3@1025, D s0@1021, D s2@1021, D2 s0@1028, D2 s3@1028, D2 s1@1012, D2 s2@1012 - all shas match the report. rowdiff/* rule4 totals = OK 31 / WARN 0 / IMPOSSIBLE 0 (3+3+5+3+3+4+3+3+1+1+1+1), and the four max|dv| figures in the table (1.27684 / 0.599149 / 3.0047 / 6.67324) match w26a-verdict-summary.json to the digit"
+  },
+  {
+   "id": "C16",
+   "lane": "w25a-alignment",
+   "claim": "w25a tables a1..a4 match the raw fingerprints; A4 [2,2,2]/3 fps and the verdict's round_fps list agree",
+   "result": "PASS",
+   "method": "recomputed distinct fps per arm from records/w25a-round-fingerprints.json; compared to the 5 table md/json files and the verdict",
+   "evidence": "a1 1023/4sess 6 [6]; a2 2047/2 6 [6]; a3a 1024/4 6 [6]; a3b 1023/2 4 [4]; a4 1028/4 3 [2,2,2] - all match. verdict A4 round_fps_in_order == the raw fp sequence ['aeeb9413ec8ec47d','62a8395abd3481d2','5185aac224650142','62a8395abd3481d2','aeeb9413ec8ec47d','5185aac224650142']"
+  },
+  {
+   "id": "C17",
+   "lane": "w22a-exact-bisect",
+   "claim": "W28-C's 4x1026 cell (sum_ready 4104, '[W22-A, the 2-deviant rounds]') corresponds to W22-A raw",
+   "result": "PASS (arithmetic + records; no pack plan in W22-A)",
+   "method": "w22a-fp-table-rows4.json 1026 cell + verdict; 4x1026=4104 arithmetic",
+   "evidence": "W22-A rows4 1026: 4 files / 4 valid / 3 distinct fp, repertoire [2,1,1], 1/6; per-session families show rounds 2 and 3 each deviating in two sessions (s0 and s3 in one, s1 and s3 in the other) while s2 never deviates - matches W28-C's label and DETERMINISM-BOUNDARY \u00a77's 'rounds 2-3 each deviated in two sessions'. W22-A captured no pack plan, so the grant shape itself cannot be cross-checked from W22-A; W28-C's number is the arithmetic sum plus its own simulation"
+  },
+  {
+   "id": "C18",
+   "lane": "gate",
+   "claim": "gate/derive.py --check passes in loom-optimized",
+   "result": "PASS",
+   "method": "python3 gate/derive.py --check",
+   "evidence": "'derive: registries and rendering match the records' (exit 0). Consistent with the refbase note that the w2* lanes are not registered in gate/{claims,measurements,receipts}.json"
+  },
+  {
+   "id": "C19",
+   "lane": "production pins",
+   "claim": "the six production pins + model.json cited in the task resolve to real files with those hashes",
+   "result": "PASS",
+   "method": "resolved each 8-hex prefix against SHA256SUMS (92a89e3e8109ff62...) and the tree",
+   "evidence": "deck 7581042b (w18a-deck-deploy/evidence/prod-deck.draft0.json, 2 copies), program 534f6e73 (w10a-deploy/evidence/casper-work/llm.loom.candidate, 3 copies), control ebe653e0 (4), prepare 3a111c8a (evidence/programs/prepare.loom, 5), storage 5133094f (12), service a390abcf (3), model.json 00c66e64 (3). All present and matching"
+  },
+  {
+   "id": "C20",
+   "lane": "docs/DETERMINISM-BOUNDARY-20261217.md",
+   "claim": "the \u00a78 artifact-pin table W29-A publishes matches the tree (the doc is W29-A's live draft; checked as the citation surface for these records)",
+   "result": "PASS with 1 error",
+   "method": "recomputed sha256 for all 15 rows of the doc's \u00a78 table (c98c57d0a1a3de7b... current revision)",
+   "evidence": "14/15 resolve exactly. WRONG: 'W26-A pairing (w26a-armd/records/w26a-pairing.json) | 6baf8d54e5aff8750bf2265195783c8a710cae638b3264dc675723153a38e3d1' - the file (and its git blob, and SHA256SUMS line 14361) is 638eb9f5b5b9358a169847658056ea283d658a6bf0a3378566754a1c298ad027; the string 6baf8d54 appears nowhere else in the repo"
+  }
+ ],
+ "discrepancies": [
+  {
+   "id": "D1",
+   "severity": "minor",
+   "where": "docs/DETERMINISM-BOUNDARY-20261217.md \u00a78 (revision c98c57d0a1a3de7b..., 2026-12-17 01:50)",
+   "finding": "W26-A pairing artifact hash is wrong: doc says 6baf8d54e5aff8750bf2265195783c8a710cae638b3264dc675723153a38e3d1, actual file hash is 638eb9f5b5b9358a169847658056ea283d658a6bf0a3378566754a1c298ad027 (also the git blob hash and the SHA256SUMS line 14361 entry). 6baf8d54 is not present anywhere in the tree.",
+   "action": "filed as an investigation",
+   "investigation_id": "81af7e4a-aac6-4cbe-97e8-37f3828af115"
+  },
+  {
+   "id": "D2",
+   "severity": "substantive",
+   "where": "tools/c2/refbase-20261215/w28b-admit-logz (bin/w28b-correlate.py, REPORT.md \u00a72/\u00a73)",
+   "finding": "the correlator reads `prepared`, `request_begin`, `stream`, `snapshot`, `text_activity`, `span` and `epoch` but never `admit`. The `admit` records carry the real session ids (1-4, while prepared.session is 0 everywhere) and the real budget: overtake_budget 0 for the 40 live-deck admits and 4 for the 32 key-absent-variant admits. W28-B therefore reports 'overtake_budget: 0 in 8/8 variant records' and leaves open whether the key absent means budget 0 or 4; its own captures answer it (4). W29-A's doc already uses the admit values (0 live / 4 variant, 32/32) and is correct; W28-B's REPORT wording is what lags.",
+   "action": "filed as an investigation",
+   "investigation_id": "f6428f67-19b9-46dc-94d6-a00382d08b6b"
+  },
+  {
+   "id": "D3",
+   "severity": "cosmetic",
+   "where": "w28b-admit-logz/REPORT.md \u00a72 vs records/w5/",
+   "finding": "'From records/w5/w28b-admit-map.md (... map sha256_16 b0ed3ef33b0943f0)': b0ed3ef33b0943f0 is the hash of w28b-admit-map.json, not of the .md (0901726d8e54e710...). Both verified by re-running the correlator. DETERMINISM-BOUNDARY's current revision labels the two correctly.",
+   "action": "no action beyond noting"
+  },
+  {
+   "id": "D4",
+   "severity": "cosmetic",
+   "where": "w26a-armd vs the task's fact list",
+   "finding": "the task lists 'w26a-armd/ (records/w26a-pairing.json etc)'; the path exists but the 8-hex hash W29-A's earlier revision quoted for it no longer matches (see D1). Nothing in the W26-A lane itself is inconsistent: every number in w26a-armd/REPORT.md that is machine-checkable (12 cells, 4 differ, rule-4 OK 31/WARN 0/IMPOSSIBLE 0, the four max|dv| values) reproduces from the records.",
+   "action": "covered by D1",
+   "investigation_id": "81af7e4a-aac6-4cbe-97e8-37f3828af115 (covered)"
+  }
+ ],
+ "artifacts_verified": [
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/REPORT.md",
+   "sha256": "d71090b845d085582a8556bd1cec81e5a632219fa13c37720bee831fc8c669ac"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/work/fairsim.cc",
+   "sha256": "4f94f96ed9ae1c54b2cdeb2519b7575d1014c8eafc9dabf2d724b8b3bb02b662"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/work/build.sh",
+   "sha256": "e196eada4f9da980383f4f4c2c0348dd89455e6701dd31094015fbdd993d0f3e"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/work/fairsim",
+   "sha256": "99256f7c187412b1cf219f044471186257c89939a68ed5b681a0f8882697508f"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/work/packing_ref.c",
+   "sha256": "75f0f1dd65d809b945f5ec5221789bd7ad26c1564511a4a301b7a099b4de525b"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/work/packing_proposed.c",
+   "sha256": "2664f17756d6b91c0f182491ac013158e21860039c3eda3533978d4d492fc9da"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/work/packing_variant_b.c",
+   "sha256": "96eec32160f177c2f4f732095e665b396754dea4c1f9c5861b437ee5e7781fd3"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/patch/packing.c.patch",
+   "sha256": "a38d5456a5903a7554f8247b71234b1a0488161c6420863f43b7f984023f2958"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/patch/packing_variant_b.c.patch",
+   "sha256": "3c27b28a31b786b032f5f7ccbff3f093c9ec166fddb4455906e9ab1324e271c4"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/bin/mkrecords.py",
+   "sha256": "804ad5de3a29b0352a45d9fe6b60128f71f1f1a17d5ada4fcf8c3f92b1abf4bc"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/tests/fairsim-output.txt",
+   "sha256": "24b7c534d0b4e3aa551e3ff476e9f83e63d64858b6d2b247bd0bf294f511b5d4"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/tests/w25c-suite-with-reference-packing.txt",
+   "sha256": "c2eb4cd19a6c890cbbf717d5932506d046c57e617df3c18476e810ecf2cee50e"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/tests/w25c-suite-with-proposed-packing.txt",
+   "sha256": "7e891359db7ecdc56d84a8cce686cd0386fa25612004ef88630ff4bf4e9768a8"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/tests/w25c-suite-with-variant-b-packing.txt",
+   "sha256": "a8b0fad9b8cbbe72f85e537e6516f44594244a52152724fecf99ece374ca7524"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28c-fair-share/records/w28c-fairsim-20261217T063248Z.json",
+   "sha256": "139d4a597355ddffc0ea7b281fcf641a09249ef6fa1eb43c4fbe1af6a3ce15d5"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28b-admit-logz/PLAN.md",
+   "sha256": "ec6f790907a337fcb8e14d5c19a8b7073242d95d3c9a81d8939134b84bc66642"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28b-admit-logz/REPORT.md",
+   "sha256": "ee8c7b4734706f3ef00bebba0d6fbad14f4fd4563d301efc4023413022b5acfc"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28b-admit-logz/bin/w28b-correlate.py",
+   "sha256": "54250c50fce65779d2238277798216d9fd8b6688a1b72270e2b5d413a884cc43"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28b-admit-logz/records/w5/w28b-admit-map.json",
+   "sha256": "b0ed3ef33b0943f0f8d5d3eb82cf5d80406e6ab157717acaacd5fd504ce564b9"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28b-admit-logz/records/w5/w28b-admit-map.md",
+   "sha256": "0901726d8e54e71092cded75014feef80b8691094709cebd4f4a1d5744569a48"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28b-admit-logz/records/w5/w28b-verdict.json",
+   "sha256": "d5af06ae410e0a91c8e32ca9a81eedee420268dc143bbf4e61ce6aa2a4a580b1"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28b-admit-logz/records/w28b-admit-map.json",
+   "sha256": "a0f5b344b3d3a64abf6addd435b960c4033fbfa26974d7efc626c3080bac0e16"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w28b-admit-logz/work/stage/w28b-noovertake-deck.json",
+   "sha256": "a54b7afb3ac1639b04bbc6c66747ae5c4cdf20a2b2677951156e1e1401b5c825"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27b-ordered-submit/PLAN.md",
+   "sha256": "e20102cfbb11898bcae0de746f15dc1ddebbead1c210cfe270f5abc06dc0ffd5"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27b-ordered-submit/records/w27b-verdict-20261217.json",
+   "sha256": "0325da707e2f2a2bcd2389e0335b5e23ce2bdfc795284af105256d8c00bac079"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27b-ordered-submit/records/w27b-family-map.json",
+   "sha256": "e85a55e41dce55c169a8b905e21d6019ab7147c034e635bbc39c738bae484515"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27b-ordered-submit/records/w27b-fp-table-A.json",
+   "sha256": "70c2999d1fbd4689c57129b7eb138c0c3330baf544ddb1957e0bbfa007a9a848"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27b-ordered-submit/records/w27b-fp-table-B250.json",
+   "sha256": "8c9c518ebeb3e96e6aceda53c7167edaf0561de6c1b9936c8c0e77e962774067"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27b-ordered-submit/records/w27b-fp-table-B1000.json",
+   "sha256": "199a694002040d8c3a4d1579842bac607f9f6174ebc4867c3eba54bf6e218742"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27b-ordered-submit/records/w27b-fp-table-BEG.json",
+   "sha256": "078cc201ecdc9e75f21d4604141cdaedac5e84847d9a9c3759fc75dd973f5532"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27b-ordered-submit/records/w27b-fp-table-C8192.json",
+   "sha256": "b2d27c33e579f17c514bfc4c40796886825db3635d5a8c9a5fe7ea621da0db38"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27b-ordered-submit/work/w27b-prefill8192-deck.json",
+   "sha256": "46d72f310cb7c52cd68711ea39b163972fd3dfe141a522d4e780f3c7138affbc"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27a-packing-order/REPORT.md",
+   "sha256": "f0e4c47a24854589e97ef82b42b6283f9a6ef78842090cab2ac5b9bb2c0ec13e"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27a-packing-order/records/k-table.json",
+   "sha256": "bb92e693b38b2445f73421af9baaa58a0bb16dc959bc34304dbb4ab36fbfa4d6"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27a-packing-order/records/packprobe-all-cursors.txt",
+   "sha256": "490c8599f117d50a4452cde4f8e1f9e51022d6abf12d1ee63c534212e6b44d99"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27a-packing-order/work/packprobe.c",
+   "sha256": "1f4b5aabba35308465560bfe185971d2a8fb454767be6c2d9eceeb8f5dd39665"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w27a-packing-order/work/packprobe",
+   "sha256": "8b9f180244ef8c490f91c4c651db49577a19a6c573d3b5a8b48ddb49b1f365bd"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w26a-armd/REPORT.md",
+   "sha256": "61769ac2531f3ae929dc68624a8f5a0820dc4893582a7975aa49d0e75963e015"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w26a-armd/records/w26a-pairing.json",
+   "sha256": "638eb9f5b5b9358a169847658056ea283d658a6bf0a3378566754a1c298ad027"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w26a-armd/records/w26a-verdict-summary.json",
+   "sha256": "2599493e9b8fef9279a865f106e3caacac46cf8e3145a17bd991f62b5d26a7a3"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w25a-alignment/records/w25a-alignment-verdict-20261217.json",
+   "sha256": "f972d5983f1cb018af577001e3b49c802034aa7c267b49a3b29624293973f249"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w25a-alignment/records/w25a-round-fingerprints.json",
+   "sha256": "0b96734385488d8fc7e0a0aa7166b0d8b9270e91e8481ba7a65c2358383456be"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w25a-alignment/records/w25a-fp-table-a4.json",
+   "sha256": "ad7253fb55e803e1fec268ddcf33f06eb1919f40e6902aa402fa35f7807be0a5"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w22a-exact-bisect/records/w22a-fp-table-rows4.json",
+   "sha256": "ad10a7f141515d459d5485e3f2c2a67c7780836c6245d213d909840abc5d0d8a"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w22a-exact-bisect/records/w22a-fp-table-rows1.json",
+   "sha256": "bcfb314822ba2577df23eec17a2ba5259ff60c72e9997dec1c1151b213f9ba2f"
+  },
+  {
+   "path": "SHA256SUMS",
+   "sha256": "92a89e3e8109ff625f92a6b78cbbe250696a930112d27e48ecd7800dc88df091"
+  },
+  {
+   "path": "docs/DETERMINISM-BOUNDARY-20261217.md",
+   "sha256": "c98c57d0a1a3de7b5fce3d6123ca6bd1df68967abbbca279a216d766a5b3bebd"
+  },
+  {
+   "path": "/tmp/w29c-20261217T063759Z/w28c-fair-share/work/fairsim",
+   "sha256": "99256f7c187412b1cf219f044471186257c89939a68ed5b681a0f8882697508f",
+   "note": "scratch: recompiled fairsim (g++ -std=c++11 -O2)"
+  },
+  {
+   "path": "/tmp/rb_ref_O1",
+   "sha256": "7173d87bb66ef7b7971810cf311e4176e3504fb3b2fa4722e2a3f6481a85a223",
+   "note": "scratch: recompiled suite_ref (-O1)"
+  },
+  {
+   "path": "/tmp/rb_prop_O1",
+   "sha256": "35727301f37e3ed787eab2731fb013d18016e339e6342a769d4c14c2c9f2e21a",
+   "note": "scratch: recompiled suite_prop (-O1)"
+  },
+  {
+   "path": "/tmp/rb_bal_O1",
+   "sha256": "462fb359f2a46890e18c0120fef74cb0ad8b852f9cc156c1e999c4c54f10939e",
+   "note": "scratch: recompiled suite_bal (-O1)"
+  },
+  {
+   "path": "/tmp/rb_ref_O2",
+   "sha256": "63e899c1dd75be86d2109a03db95512bf29f638251d0ec6798816614a7c63b87",
+   "note": "scratch: recompiled suite_ref (-O2)"
+  },
+  {
+   "path": "/tmp/rb_prop_O2",
+   "sha256": "de335557cbafd047436e78039a7ec06f02fe6136f775551fc867c94dbc05e18f",
+   "note": "scratch: recompiled suite_prop (-O2)"
+  },
+  {
+   "path": "/tmp/rb_bal_O2",
+   "sha256": "5a46fcc419a5dec561a0f313a017a9b08a55ef49e1a7d87a4577518c1f9fa45c",
+   "note": "scratch: recompiled suite_bal (-O2)"
+  },
+  {
+   "path": "/tmp/w29c-fairsim-rerun.txt",
+   "sha256": "24b7c534d0b4e3aa551e3ff476e9f83e63d64858b6d2b247bd0bf294f511b5d4",
+   "note": "scratch: fairsim rerun stdout"
+  },
+  {
+   "path": "/tmp/w29c-mkrecords-stdout.txt",
+   "sha256": "4d481988ece7ec246bbd8565d7c3292ab7650884d1b2275d7e318fc7038c998f",
+   "note": "scratch: mkrecords.py stdout (rerun)"
+  },
+  {
+   "path": "/tmp/w29c_new_record",
+   "sha256": "c138fb419d89ce1d4ffa8035cdcd50d346693ce3eb57b9ac14615267f68129d8",
+   "note": "scratch: regenerated record"
+  },
+  {
+   "path": "/tmp/w29c-20261217T063759Z/vk/kverify",
+   "sha256": "c97caf6aecbbb8f264622b544002952b296ddda19372dc5f6d12c6078f28ca17",
+   "note": "scratch: independent k verifier binary"
+  },
+  {
+   "path": "/tmp/w29c-20261217T063759Z/vk/kverify_geompart.cc",
+   "sha256": "e4a8b486b6c01601602cff6f26e70360e7d9eb56191bde063ed47526a9ffe9bd",
+   "note": "scratch: independent k verifier source"
+  },
+  {
+   "path": "/tmp/w29c-20261217T063759Z/w28b-map-rerun.json",
+   "sha256": "b0ed3ef33b0943f0f8d5d3eb82cf5d80406e6ab157717acaacd5fd504ce564b9",
+   "note": "scratch: W28-B correlator rerun json"
+  },
+  {
+   "path": "/tmp/w29c-20261217T063759Z/w28b-map-rerun.md",
+   "sha256": "0901726d8e54e71092cded75014feef80b8691094709cebd4f4a1d5744569a48",
+   "note": "scratch: W28-B correlator rerun md"
+  },
+  {
+   "path": "/tmp/w29c-packprobe-rerun.txt",
+   "sha256": "490c8599f117d50a4452cde4f8e1f9e51022d6abf12d1ee63c534212e6b44d99",
+   "note": "scratch: W27-A packprobe rerun output"
+  },
+  {
+   "path": "tools/c2/refbase-20261215/w25c-abi-v1-surface/tests/source-pins.sha256",
+   "sha256": "038811a6a8f48225b4a1b64318554c525bb584441196fa87c937844a238277e5",
+   "note": "W25-C source pins (includes packing.c 75f0f1dd...)"
+  },
+  {
+   "path": "/tmp/w29c-build2/work/fairsim",
+   "sha256": "99256f7c187412b1cf219f044471186257c89939a68ed5b681a0f8882697508f",
+   "note": "fairsim recompiled from source via work/build.sh (2026-12-17T02:05Z run)"
+  },
+  {
+   "path": "/tmp/w29c-build2/out.txt",
+   "sha256": "24b7c534d0b4e3aa551e3ff476e9f83e63d64858b6d2b247bd0bf294f511b5d4",
+   "note": "fairsim stdout from the recompiled binary == tests/fairsim-output.txt"
+  },
+  {
+   "path": "/tmp/w29c-patch-A/loom/src/loom/serve/service/text/packing.c",
+   "sha256": "2664f17756d6b91c0f182491ac013158e21860039c3eda3533978d4d492fc9da",
+   "note": "pinned packing.c (75f0f1dd) after patch/packing.c.patch == work/packing_proposed.c (2026-12-17T02:14Z re-run)"
+  },
+  {
+   "path": "/tmp/w29c-patch-B/loom/src/loom/serve/service/text/packing.c",
+   "sha256": "96eec32160f177c2f4f732095e665b396754dea4c1f9c5861b437ee5e7781fd3",
+   "note": "pinned packing.c (75f0f1dd) after patch/packing_variant_b.c.patch == work/packing_variant_b.c (2026-12-17T02:14Z re-run)"
+  }
+ ],
+ "gate": "gate/derive.py --check: registries and rendering match the records (exit 0)",
+ "not_verified": [
+  "the binary the captures came from (no build-id/commit link - W27-C \u00a76)",
+  "W22-A pack plans (not captured in that lane)",
+  "anything in the inference-service configs"
+ ]
+}
