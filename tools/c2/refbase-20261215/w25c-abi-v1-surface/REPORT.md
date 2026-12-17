@@ -171,6 +171,32 @@ each epoch via the same hal.buffer readback the pending 3-arm window already pla
 [1676] and [1700][4], and folds the 5-word record into the per-run fingerprint. Runs
 with different padding then hash apart instead of silently comparing as identical.
 
+### Readback channel — REFUTED 2026-12-17 (W27-C audit; correction block filed by lane W29-A)
+
+The §6 mechanism above ("via the same hal.buffer readback the pending 3-arm window already plans
+for") and the §7 step-3 readback are **refuted as written** by the W27-C audit
+(`../w27c-abi-audit/REPORT.md` §3, §5; verdict statuses pasted there): the claimed channel does
+not exist. The proposal chain ends at W16-C REPORT §6 — an unexecuted proposal with no window
+record — and the mechanism class is wrong anyway: `control_state` is **host memory** inside
+loom-serve, not a device `hal.buffer`. Verified absence: no SDK debug/export/introspection API
+for control_state (grep of the serve tree: 0 hits); no HTTP route, log line, or capture channel
+carries it (`capture.c` copies **device** residual ranges; `/v1/observe` is a request-completion
+WebSocket). The deployed build also emits **no** per-span/epoch records (zero call sites outside
+telemetry.c/h in the matching source; live capture negative over 83 batches / 4 active requests).
+Verdict table (W27-C §5): "W25-C §6/§7 readback channel exists — **refuted**"; "design C (patch
+deploy + field readback) — **unsupported**, blocked pending SDK wiring". Only gdb-attach-class
+operator tooling could read the fields (freezes all threads; not recommended on a live service).
+
+What survives: the **patch itself** (W27-C §2 — byte-identical rerun `56c8c7ba…`, 5 gates + 2
+negative controls pass, [1680,1700) free across both production sources). What dies is the
+**observation plan**: per-epoch (requested, granted, padding) has no window-grade channel with
+the patch or without it. What the deployed service does expose is `/logz` epoch-level aggregates
+(`epoch_tokens` vs requested proves truncation happened, not which span shorted); per-span data
+remains indirect (W26-A logit-row split, W27-B fingerprints), or harness-side recomputation from
+ADMIT records + the pinned packer (W27-A REPORT §3.1 — the route W27-A/W28-C actually used).
+Deploy of `control.loom.patched` is a named non-goal of the 2026-12-17 master-architect verdict
+(`../w28a-architect/REPORT.md` verdict C); see also `../w29-maintainer-spec/SPEC.md` §8.
+
 ## 7. Deploy plan (pending operator approval — live service)
 
 Rides the pending 3-arm maintenance window as a control.loom text swap:
@@ -208,3 +234,9 @@ Rides the pending 3-arm maintenance window as a control.loom text swap:
   full-row` shape.
 - Suggested next lane: wire the [1680,1700) readback into the w6b harness fingerprint
   (harness-side change, no program work).
+- SUPERSEDED 2026-12-17 (lane W29-A, W27-C audit): the "wire the [1680,1700) readback" item above
+  is not executable as written — no observer of control_state exists on the deployed build or in
+  the SDK source (see the correction block under §6 and `../w27c-abi-audit/REPORT.md` §3/§5). The
+  harness-side route to per-epoch grants is recomputation from `/logz` ADMIT records + the pinned
+  packer (W27-A REPORT §3.1), which is what W27-A and W28-C did; the SDK-side wiring is maintainer
+  item 1 in `../w29-maintainer-spec/SPEC.md`.

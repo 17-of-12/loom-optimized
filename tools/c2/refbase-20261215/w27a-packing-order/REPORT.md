@@ -4,6 +4,59 @@ Date: 2026-12-18. Card: none. Service touched: **none** (read-only analysis; no 
 Predecessors read: `w22a-exact-bisect`, `w23a-rows-geometry`, `w25a-alignment`, `w25b-c1-contract`,
 `w25c-abi-v1-surface`, `w26a-armd`, `w26b-rowscale-overrun`, `w27b-ordered-submit` (PLAN + decks).
 
+## Correction, 2026-12-17 (lane W29-A, post W28-B/W28-C) — the deployed-deck premise is refuted; the k rule carries one measured exception
+
+Original text is untouched; this block supersedes the claims named below. Evidence: W28-B
+(`../w28b-admit-logz/REPORT.md`, scoring window `w28b-20261217T060700Z`; verdict record
+`../w28b-admit-logz/records/w5/w28b-verdict.json` sha256
+`d5af06ae410e0a91c8e32ca9a81eedee420268dc143bbf4e61ce6aa2a4a580b1`) and W28-C
+(`../w28c-fair-share/REPORT.md`; record `../w28c-fair-share/records/w28c-fairsim-20261217T063248Z.json`
+sha256 `139d4a597355ddffc0ea7b281fcf641a09249ef6fa1eb43c4fbe1af6a3ce15d5`). Also
+`lean-kernel:docs/50-OPEN-ITEMS.md` row 377 (same refutation, filed while W28-B was being written up).
+
+1. **REFUTED — "the deployed p4096 control deck does not set `admission_overtakes` ⇒ default
+   `rows` (=4) ⇒ head-skip rotation queue[1],[2],[3],[0]"** (§0 item 3; §1.1 "budget default" row;
+   §1.4 prediction 3; §3.2 "(new) deck `admission_overtakes: 0`" row; §3.4 knob row; the §5 table's
+   fix ranking). Measured on the deployed binary:
+   - The live production deck (sha256
+     `7581042bd1cfc139c03dc9b773ee98dfe8985bfe3833eb2d7cfc94d46987d49e`, byte-copy
+     `../w18b-det-ablation-stage/decks/deckA-draft0-7581042b.json`) **sets** `"admission_overtakes": 0`
+     (definition, line 21); server ground truth `overtake_budget: 0` in **72/72** prepared records.
+   - The "p4096 control deck" this report measured was a **different deck** (`context_capacity`
+     16384), not a live-deck copy; both earlier facts are true of their own decks (W28-B §1).
+   - The deployed binary assigns rows **strict FIFO by accept order** (`acc_i → row_i` in 18/18
+     rounds, both decks, concurrent and stagger — no rotation ever observed) and the
+     **last-accepted** session is truncated in 18/18 rounds (span evidence: row 3 gets 1021 + a
+     4-token continuation). Head-skip was never observed.
+   - A key-absent variant of the live deck (sha256
+     `a54b7afb3ac1639b04bbc6c66747ae5c4cdf20a2b2677951156e1e1401b5c825`) behaves identically across
+     8 rounds: under this workload class (admission latency 0.16-0.91 ms) the key's presence is
+     behaviorally irrelevant — null-result scope caveat in W28-B §3 (queue depth > 1 may never
+     have occurred).
+   - The live observations this report cited (W22-A's four truncation variants, W26-A, W27-B's
+     rotating sessions) are **equally explained by the arrival race under strict FIFO**, which
+     W28-B now measures directly. Consequently the ranked fix "(a) set `admission_overtakes: 0`"
+     is **already in production and is not what pins determinism** — arrival order does (stagger
+     250 ms/1 s ⇒ 1 fingerprint on both decks, W27-B B1/B2; W28-B arms C/B2).
+   - The **source** facts survive: the C default is `rows`
+     (`inkling:reference/hrx-system/loom/src/loom/serve/server/configuration.c:291`) and a non-zero
+     budget head-skips (`inkling:reference/hrx-system/loom/src/loom/serve/service/text/admission.c:9-16`).
+     The refutation is of the deployed-deck premise and the predicted binary behavior, not of the
+     code reading.
+
+2. **k-formula refinement (W28-C §4a).** This report's rule — "k=1 if Σ active-row tokens ≤
+   `token_capacity`, else k = number of active rows" — was scored against all 37 geometries
+   W28-C simulated: it predicts **36/37**. The single exception is a `chunk_size` cell:
+   `rows4 4×1025 cap4096 chunk1024` — the rule's else-branch says 4, the deployed packer measures
+   k=1, because `chunk_size` == the prompt length pins every row's grant to the same value and the
+   visit order cannot change the assignment (record `rule_check.exceptions`). This report's 23-cell
+   table is unaffected: the 21 cells it shares with W28-C agree **21/21** (record
+   `w27a_crosscheck`), and the `active rows` (not `min(rows, span_capacity)`) reading is confirmed
+   by the rows2/rows8 cells.
+
+Boundary consolidation: `loom-optimized:docs/DETERMINISM-BOUNDARY-20261217.md`; maintainer handoff
+`../w29-maintainer-spec/SPEC.md`.
+
 ## 0. Answer, in six lines
 
 1. **The packer is not the variable.** `loom_serve_pack_spans`

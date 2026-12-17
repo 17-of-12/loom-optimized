@@ -55,6 +55,19 @@ closed — k=1, so det-in-4/4 is the prediction, not a power caveat; the §4.2 E
 overflow cells. All other content of this report stands. Filed as investigation
 `d3ad1c2d-bcf8-4f82-8547-0bc06ab26a0c`.
 
+**W28-C supplement (2026-12-17, lane W29-A).** The corrected rule above was scored against all 37
+geometries W28-C simulated (`../w28c-fair-share/REPORT.md` §4a; record
+`../w28c-fair-share/records/w28c-fairsim-20261217T063248Z.json` sha256
+`139d4a597355ddffc0ea7b281fcf641a09249ef6fa1eb43c4fbe1af6a3ce15d5`, field `rule_check`): it
+predicts **36/37**. The single exception is a `chunk_size` cell — `rows4 4×1025 cap4096 chunk1024`:
+the rule's else-branch says 4, the deployed packer measures k=1, because `chunk_size` == the prompt
+length pins every row's grant to the same value and the visit order cannot change the assignment.
+The erratum's own "a `chunk_size`/`prefill_capacity` cap can lower it further" already anticipated
+this cell; W28-C scores it as the formula's only deviation across 37 cells, machine-readably in
+`rule_check.exceptions`. The `active rows` (not `min(rows, span_capacity)`) reading is confirmed by
+the rows2/rows8 cells. Consolidated statement: `loom-optimized:docs/DETERMINISM-BOUNDARY-20261217.md`
+§2/§4.
+
 ---
 
 ## 1. The `@g_row_scale_f16_tiles` violation
