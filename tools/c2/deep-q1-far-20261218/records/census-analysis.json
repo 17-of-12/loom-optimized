@@ -1,0 +1,100 @@
+{
+ "derived_band_per_far_page": {
+  "claim_status": "inferred from measured totals under the stated model; band width 0.35%",
+  "equation": "10728*P_FAR - 24*P_NEAR = 11462736",
+  "model": "X = F + nF*P_FAR + nN*P_NEAR with F identical in both runs (evidence: every delta=0 mnemonic is a per-wave count, multiple of 1536, incl. pm/pl/po stores)",
+  "p_far_band": [
+   1068.49,
+   1072.24
+  ],
+  "p_near_upper_bound": 1677.12
+ },
+ "exact_per_loop_fits": {
+  "ds_load_b64": {
+   "c_far": 16,
+   "c_near": 0,
+   "check_far": "172032 = 10752*16",
+   "check_r8": "384 = 24*16"
+  },
+  "ds_load_u16": {
+   "c_far": 16,
+   "c_near": 0,
+   "check_far": "172032 = 10752*16",
+   "check_r8": "384 = 24*16"
+  },
+  "ds_store_b64": {
+   "c_far": 6,
+   "c_near": 0,
+   "check_far": "64512 = 10752*6",
+   "check_r8": "144 = 24*6",
+   "note": "wave0 staging stores (16 code + 2 scale = 18/page) averaged over 3 waves"
+  },
+  "global_load_b64": {
+   "c_far": 6,
+   "c_near": 16,
+   "check_far": "89088 = 1536*16 + 10752*6",
+   "check_r8": "25104 = 1560*16 + 24*6"
+  },
+  "global_load_d16_b16": {
+   "c_far": 0,
+   "c_near": 16,
+   "check_far": "24576 = 1536*16",
+   "check_r8": "24960 = 1560*16"
+  },
+  "method": "count = n_visits_far*c_F + n_visits_near*c_N; R8 gives 1 eq, FAR run confirms; idle waves contribute 0 to these (verified: fits are exact integers)",
+  "s_barrier": {
+   "c_far": 2,
+   "c_near": 0,
+   "check_far": "21504 = 10752*2",
+   "check_r8": "48 = 24*2"
+  },
+  "structural_reading": "FAR page = LDS-staged path (wave0 stages codes+scales, 2 barriers, all waves read LDS; 0 global 16-bit loads). NEAR page = direct global (16 b64 + 16 d16_b16 per wave, no LDS). The LDS path is real in hsaco 5a417466; the old l1-reader note 'no ds_read/ds_write' referred to the older program generation (0d5b2b20/17b5011f)."
+ },
+ "inputs_measured": {
+  "page_visit_types_far": {
+   "far": 10752,
+   "near": 1536
+  },
+  "page_visit_types_r8": {
+   "far": 24,
+   "near": 1560
+  },
+  "r8_idle_waves": 744,
+  "r8_source": "tools/c2/kvint8-apu-port-20261217/work/opt2/runs/q1/scaleout/plugin-out/instruction-mix.log dispatch 11 (re-parsed this lane; equals records/l1-scaleout.json arms.scaleout.q1_wave_instructions)",
+  "same_hsaco": "5a417466b92fb5eac594e3234723b26f70f5525698f8e43ccf5d7df1923b7426",
+  "wave_instructions_far": 14119296,
+  "wave_instructions_r8": 2656560,
+  "wave_page_visits_far": 12288,
+  "wave_page_visits_r8_active": 1584,
+  "waves_both_runs": 1536
+ },
+ "issue_vs_memory": {
+  "dequant_sequence_per_page": "v_cvt_f32_i32_e32 128 + v_bfe_i32 96 + v_ashrrev_i32_e32 32 = 256 instr/wave-page (i8->f32 software decode, largest single block)",
+  "dram_caveat": "fixture codes region is 16 MiB; a real 192K-context arena is GiB-scale and DRAM-resident, a regime this fixture cannot price",
+  "family_share_far": {
+   "control": "16.8%",
+   "global": "1.2%",
+   "lds": "3.6%",
+   "scalar": "9.7%",
+   "vector": "68.8%"
+  },
+  "family_share_r8": {
+   "control": "14.3%",
+   "global": "3.4%",
+   "lds": "0.4%",
+   "scalar": "20.3%",
+   "vector": "61.6%"
+  },
+  "global_bytes_per_wave_page_far_estimate": "167232 executions * (4..16 B/lane) * 32 lanes / 12288 ~ 2.4 KB (derived from lane widths, not a byte counter)",
+  "s_waitcnt_per_wave_page_far": 29.53,
+  "verdict": "From instruction counts the FAR loop is ISSUE/ALU-dominated (vector+scalar = 78.5% of executions; global = 1.2%). Memory-dominance on silicon is NOT determinable here: the emulator has no cycle/cache/DRAM model; s_waitcnt (29.5/wave-page) is the only stall-side signal. Do not overclaim."
+ },
+ "measured": {
+  "naive_per_active_wave_page_r8": 1677.12,
+  "naive_per_wave_page_far": 1149.03,
+  "note_naive": "includes per-wave fixed overhead once per 8 pages (FAR) / 2 pages (R8); not a pure page cost",
+  "per_wave_far": 9192.25,
+  "per_wave_r8": 1729.53,
+  "total_ratio_far_over_r8": 5.3149
+ }
+}
