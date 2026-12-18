@@ -1,0 +1,12 @@
+# attempt 1 — 2026-12-18 11:41:43Z — FAILED BEFORE ANY REQUEST (fail-closed sha gate; script bug, not a box fault)
+# work/deploy/soak_int8so.py sha256 110113d83ede7afeb7b8810bd20892dcf1ea6b47e61223ea32bfedfdad76ea76
+# line 102 built 'sha256sum <path> | cut -d -f1' (lost the quoted space); GNU cut: 'the delimiter must be a single character' (rc=1);
+# sh() captured the cut error text, live_sha became 'cut:', assertion aborted. Live llm.loom was and is 7f5aefe6 (ssh sha256sum read-back before attempt-1, between 11:39:50Z and 11:41:43Z — timestamp not captured — and again after the fix at 11:42:22Z).
+# fixed line 102 -> cut -d' ' -f1 ; fixed script sha256 2ad418bab8e5d2b4d59d076d382c3c2c15dcd51ac7ba31cd813c7f76a62d071a ; no other line changed.
+--- attempt-1 raw output:
+live program sha cut: != expected 7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe
+--- end attempt-1
+--- attempt 2 — launched 2026-12-18T11:42:30Z — fixed script sha256 2ad418bab8e5d2b4d59d076d382c3c2c15dcd51ac7ba31cd813c7f76a62d071a
+round 1: sessions 4/4 wall=804.1s decode_ms_tok=117.57050000000001 agg=1.273 tok/s degraded=False units=True pid_same=True reg=True faults_delta=0 probe=True
+round 2: sessions 4/4 wall=819.0s decode_ms_tok=117.605 agg=1.25 tok/s degraded=False units=True pid_same=True reg=True faults_delta=0 probe=True
+SOAK PASS /home/austinsr/kvint8so-deploy-soak.json
