@@ -3,6 +3,10 @@
 Lane: kvint8-apu-port-20261217 / opt4. Scope: q1 only, this directory.
 Input pin: `../base.loom` = `out/llm.int8so.loom` sha256
 `7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe` (verified at start).
+**Label note (2026-12-18):** this lane's "base" arm is opt2's **scale-out** program
+(`7f5aefe6…` / hsaco `5a417466…`, the deployed `llm.int8so.loom`) — NOT opt2's unoptimised
+base (`5ade575f…` / hsaco `42cad520…`, `work/opt2/runs/q1/base/`). Every per-arm program
+pin for `records/compare_*.json` is in `records/PROVENANCE.md`.
 No card, no service, no git. All compiles SDK 0.3.0 (`/home/austinsr/loom-0.3.0/.venv/bin/loom-compile`),
 target gfx1151, `--root=@g_ink_attn_split_span_q1`. Emulator: gfx1151 preset, fixture
 `../opt2/runs/q1/scaleout` (sha-pinned copy; arena sha `9a057f7c…` identical to opt2's).
@@ -18,7 +22,9 @@ target gfx1151, `--root=@g_ink_attn_split_span_q1`. Emulator: gfx1151 preset, fi
 | v_all (p1+s+c) | b627af7ac9 | 6a6cc70cc76d860b | 2,628,384 | −1.06% | PASS |
 
 All arms: outputs **bit-identical** (pm `076e47e1b935`, pl `b7d14e3f7ec2`, po `070dbc718158`),
-oracle deltas identical to opt2 base (pm 1.749e-08 / pl 4.519e-06 / po 1.665e-07),
+oracle deltas identical to opt2 **scaleout** (pm 1.749e-08 / pl 4.519e-06 / po 1.665e-07 —
+`work/opt2/runs/q1/scaleout/compare.json`; opt2's unoptimised base `5ade575f` reports
+different pm/po: 1.767e-08 / 1.861e-07, `work/opt2/runs/q1/base/compare.json`),
 sentinel_ok + inactive_exact + n_active=33 in all four compares (`records/compare_*.json`).
 
 **Candidate: p1 alone.** It is the controller's quick experiment, re-verified here
@@ -136,7 +142,7 @@ This is a design note, not a claim.
 - `records/apply_{p1,s,c,v_all}.json` — per-op site records
 - `compile/{base,p1,s,c,v_all}.{hsaco,report.json}` (+ `p1-recompile` determinism)
 - `runs/{base,p1,s,v_all}/` — spec, fixture copies, plugin-out mixes, bridge logs;
-  `records/compare_*.json`, `records/mix_table.json`
+  `records/compare_*.json` (per-arm program pins in `records/PROVENANCE.md`), `records/mix_table.json`
 - IR dumps: `irdump/ir` (base, prior session), `irdump/{s,c}/ir` (this session, 72 passes each)
 
 ## Friction
