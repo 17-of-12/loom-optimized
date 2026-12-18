@@ -40,6 +40,7 @@ Variants (measurement table in REPORT.md):
 """
 import argparse
 import kvint8_scaleout
+import kvint8_opt5
 import hashlib
 import json
 import os
@@ -589,6 +590,8 @@ VARIANTS = {
                      "q24_near_interleave", "q24_far_sharepos", "scale_out"],
     "all_scaleout_p1": ["q1_vecstage", "q1_near_interleave", "q1_far_sharepos",
                         "q24_near_interleave", "q24_far_sharepos", "scale_out", "q1_pdepth1"],
+    "all_scaleout_nc": ["q1_vecstage", "q1_near_interleave", "q1_far_sharepos",
+                        "q24_near_interleave", "q24_far_sharepos", "scale_out", "q1_near_lds_nc"],
     "all": ["q1_vecstage", "q1_near_interleave", "q1_far_sharepos",
             "q24_near_interleave", "q24_far_sharepos"],
 }
@@ -598,7 +601,7 @@ TOUCHED = {
     "q1_fallback": [Q1], "q24_near_interleave": [Q2, Q4],
     "q24_far_sharepos": [Q2, Q4],
     "q1_all": [Q1], "q24_all": [Q2, Q4],
-    "all": [Q1, Q2, Q4], "all_scaleout": [Q1, Q2, Q4], "all_scaleout_p1": [Q1, Q2, Q4], "current": [],
+    "all": [Q1, Q2, Q4], "all_scaleout": [Q1, Q2, Q4], "all_scaleout_p1": [Q1, Q2, Q4], "all_scaleout_nc": [Q1, Q2, Q4], "current": [],
 }
 
 
@@ -636,6 +639,9 @@ def apply_variant(name, in_path, out_path):
             log.extend(slog)
         elif step == "q1_pdepth1":
             q1_pdepth1(Body(lines, Q1), log)
+        elif step == "q1_near_lds_nc":
+            lines, rep = kvint8_opt5.apply_steps(lines, ["nc"])
+            log.append(dict(transform="q1_near_lds_nc", report=rep))
 
     # --- verification -----------------------------------------------------
     new_defs = {nm: (s, e) for nm, s, e in find_defs(lines)}
@@ -732,6 +738,9 @@ def optimize_text(text, variant="all"):
             log.extend(slog)
         elif step == "q1_pdepth1":
             q1_pdepth1(Body(lines, Q1), log)
+        elif step == "q1_near_lds_nc":
+            lines, rep = kvint8_opt5.apply_steps(lines, ["nc"])
+            log.append(dict(transform="q1_near_lds_nc", report=rep))
     new_defs = {nm: (s, e) for nm, s, e in find_defs(lines)}
     old_defs = {nm: (s, e) for nm, s, e in find_defs(src_lines)}
     touched = TOUCHED[variant]

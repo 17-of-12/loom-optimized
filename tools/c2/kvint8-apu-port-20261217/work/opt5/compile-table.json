@@ -1,0 +1,74 @@
+{
+ "pin_program_sha256": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+ "compiler": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile (SDK 0.3.0), --target=amdgpu:gfx1151 --root=@g_ink_attn_split_span_q1",
+ "arms": {
+  "base": {
+   "source": "variants/base.loom",
+   "source_sha256": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+   "hsaco": "compile/base.hsaco",
+   "hsaco_sha256": "5a417466b92fb5eac594e3234723b26f70f5525698f8e43ccf5d7df1923b7426",
+   "gate": {
+    "vgpr_raw": 88,
+    "vgpr_rounded": 96,
+    "occupancy_percent": 100,
+    "tier_current": 16,
+    "tier_best": 16,
+    "spill_count": 0,
+    "limiting_resource": "max_waves",
+    "lds_units": 4352,
+    "lds_rounded_units": 5120,
+    "lds_independent_tier": 16,
+    "static_body_icount": 2461
+   }
+  },
+  "n": {
+   "source": "variants/q1_near_lds_scales.loom",
+   "source_sha256": "c1d008d8e0bb6416284c2c9c0d0dcc3beeb7f34f367a964d84c1dec243172bbe",
+   "hsaco": "compile/n.hsaco",
+   "hsaco_sha256": "ae3dbf56c137deb76f37fe5bbd8768cc942d2916dc854288ff2d4bd3b7902adb",
+   "gate": {
+    "vgpr_raw": 74,
+    "vgpr_rounded": 96,
+    "occupancy_percent": 100,
+    "tier_current": 16,
+    "tier_best": 16,
+    "spill_count": 0,
+    "limiting_resource": "max_waves",
+    "lds_units": 4352,
+    "lds_rounded_units": 5120,
+    "lds_independent_tier": 16,
+    "static_body_icount": 2273
+   }
+  },
+  "nc": {
+   "source": "variants/q1_near_lds_scales_codes.loom",
+   "source_sha256": "bc158bb3d6d6b327b080de16a627bf128324a45f7fd11f228070ab07070bc77b",
+   "hsaco": "compile/nc.hsaco",
+   "hsaco_sha256": "30b015a8e2929127cd80108aba1a2d3caac02f1deb90ca39829e017ed12fd24e",
+   "gate": {
+    "vgpr_raw": 66,
+    "vgpr_rounded": 72,
+    "occupancy_percent": 100,
+    "tier_current": 16,
+    "tier_best": 16,
+    "spill_count": 0,
+    "limiting_resource": "max_waves",
+    "lds_units": 4352,
+    "lds_rounded_units": 5120,
+    "lds_independent_tier": 16,
+    "static_body_icount": 2057
+   },
+   "recompile_determinism": {
+    "hsaco": "compile/nc-recompile.hsaco",
+    "hsaco_sha256": "30b015a8e2929127cd80108aba1a2d3caac02f1deb90ca39829e017ed12fd24e",
+    "identical_to_first": true
+   },
+   "q2_scope_proof": {
+    "q2_base_hsaco_sha256": "5c507b0e32075307a5bf6dfc09eeaacf5a225b0e732b8045ac88c6db53839f2c",
+    "q2_nc_hsaco_sha256": "5c507b0e32075307a5bf6dfc09eeaacf5a225b0e732b8045ac88c6db53839f2c",
+    "identical": true
+   }
+  }
+ },
+ "gate_verdict": "all three arms: occupancy 100%, tier 16/16, spill 0, LDS 4352 B (rounded 5120, tier 16), limiting max_waves; nc additionally rounds VGPR 96->72. No gate regression; no LDS increase (NEAR staging reuses the FAR slabs)."
+}
