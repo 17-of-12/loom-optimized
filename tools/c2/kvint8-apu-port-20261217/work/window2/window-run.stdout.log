@@ -1,16 +1,26 @@
-=== [2026-12-18T09:11:08Z] run.sh done (rc=0) ===
+=== [2026-12-18T09:45:17Z] run.sh done (rc=0) ===
 analyze.py kvint8so-20261218
-records: /home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/window2/records/records.jsonl (12 records)
+records: /home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/window2/records/records.jsonl (50 records)
 scheme: prereg-v2
 
-round records: S1=0  S2=0
+round records: S1=15  S2=0
 
 GATES
-[G1_SHA] PASS — no measured rounds yet (pre-registration ebad0bf48827 (2026-12-18T09:10:50Z): 0 round records, 0 predate it)
-[G2_PAIRING] PASS — 0 complete valid pairs (16 required); 0 orphan pair index/indices none
+[G1_SHA] FAIL — 15 round records checked; pre-registration 25ce1bba15f7 (2026-12-18T09:11:39Z): 15 round records, 0 predate it; S1/8: read-back None != arm pin 5ade575ff7f7
+[G2_PAIRING] FAIL — 7 complete valid pairs (16 required); 1 orphan pair index/indices 8
 [G3_POOL] PASS — pool data absent in the records available so far — evaluated when both arms have rounds
-[G4_RESTORE] PASS — no measured round yet — any restore evidence present is reported
+[G4_RESTORE] FAIL — 0 restore/verify-live record(s) at or after the last round 2026-12-18T09:45:07Z; 0 verified
 
-SERIES S1: no valid pairs yet (0 measured rounds is the expected state for a pre-registration/rehearsal-only tree)
+SERIES S1 (decision) — single-row 127K decode (385,000 chars -> 139,761 tokens, max_tokens 256): warm prefix then measured decode; candidate int8 5ade575f vs production fp8 bad80905, 16 adjacent pairs
+  pair  A ms/tok   B ms/tok      d ms      ratio 1-B/A
+     1     23.230      21.465      1.766      0.07600
+     2     23.367      21.488      1.879      0.08041
+     3     23.527      21.516      2.012      0.08551
+     4     23.371      21.520      1.852      0.07922
+     5     23.520      21.500      2.020      0.08587
+     6     23.383      21.484      1.898      0.08119
+     7     23.473      21.480      1.992      0.08487
+  {"P1": true, "P2": false, "a_median_ms": 23.383, "b_median_ms": 21.488, "bar": 0.01, "d_median_ms": 1.899, "drift": {"A_first_half": 23.367, "A_second_half": 23.428, "B_first_half": 21.488, "B_second_half": 21.492}, "gain_pct": 8.121, "k": 8, "median_pair_ratio": 0.08121, "n": 7, "p_one_sided": 0.007812, "ratio": 0.08121, "sign_neg": 0, "sign_pos": 7, "sign_ties": 0}
+  bar note: bar: 0.01 (no bar-decision.json; the default stands)
 
-VERDICT: INSUFFICIENT
+VERDICT: FAIL-GATES
