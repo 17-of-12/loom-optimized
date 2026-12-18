@@ -1,0 +1,27 @@
+=== [2026-12-18T12:54:29Z] run.sh done (rc=0) ===
+analyze.py kvint8so-rev-20261218
+records: /home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/window_rev/records/records.jsonl (61 records)
+scheme: prereg-v2
+
+round records: S1=16  S2=0
+
+GATES
+[G1_SHA] PASS — 16 round records checked; pre-registration 6a598d879b21 (2026-12-18T12:17:57Z): 16 round records, 0 predate it
+[G2_PAIRING] PASS — 8 complete valid pairs (8 required); 0 orphan pair index/indices none
+[G3_POOL] PASS — pool data absent in the records available so far — evaluated when both arms have rounds
+[G4_RESTORE] FAIL — 0 restore/verify-live record(s) at or after the last round 2026-12-18T12:54:19Z; 0 verified
+
+SERIES S1 (decision) — single-row 127K decode (385,000 chars -> 139,761 tokens, max_tokens 256): warm prefix then measured decode; A=production scale_out 7f5aefe6 vs B=old int8 5ade575f, 8 adjacent pairs, B served and rounded FIRST then A (reversed vs window2)
+  pair  A ms/tok   B ms/tok      d ms      ratio 1-B/A
+     1     21.500      23.246     -1.746     -0.08121
+     2     21.633      23.852     -2.219     -0.10256
+     3     21.543      23.629     -2.086     -0.09683
+     4     21.484      23.379     -1.895     -0.08818
+     5     21.504      23.332     -1.828     -0.08501
+     6     21.484      23.375     -1.891     -0.08800
+     7     21.488      23.840     -2.352     -0.10943
+     8     21.676      23.297     -1.621     -0.07479
+  {"P1": false, "P2": false, "a_median_ms": 21.502, "b_median_ms": 23.377, "bar": 0.01, "d_median_ms": -1.893, "drift": {"A_first_half": 21.521, "A_second_half": 21.496, "B_first_half": 23.504, "B_second_half": 23.354}, "gain_pct": -8.804, "k": 9, "median_pair_ratio": -0.08811, "n": 8, "p_one_sided": 1.0, "ratio": -0.08804, "sign_neg": 8, "sign_pos": 0, "sign_ties": 0}
+  bar note: bar: 0.01 (no bar-decision.json; the default stands)
+
+VERDICT: FAIL-GATES
