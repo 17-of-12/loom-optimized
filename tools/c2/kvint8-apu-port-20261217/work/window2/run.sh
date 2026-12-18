@@ -111,7 +111,7 @@ run() {
   fi
 
   for i in $(seq 1 "$PAIRS"); do
-    run "pair $i" pair --index "$i" "${TOP[@]}" || {
+    run "pair $i" pair --series S1 --index "$i" "${TOP[@]}" || {
       echo "pair $i failed — stopping the schedule (analyze.py counts what exists)" | tee -a "$LOG"
       break
     }

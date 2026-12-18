@@ -4,7 +4,7 @@
  "window": "kvint8so-20261218",
  "campaign": "tools/c2/kvint8-apu-port-20261217",
  "created_utc": "2026-12-18T09:09:49Z",
- "written_utc": "2026-12-18T09:10:49Z",
+ "written_utc": "2026-12-18T09:11:38Z",
  "authored_before_any_request_in_this_window": true,
  "card_action": "none (this task is card-free prep; the window has NOT been run)",
  "host": "strix-play",
@@ -980,7 +980,7 @@
   "follows": "tools/c2/kvint8-apu-port-20261217/work/window (kvint8apu-20261218, w1: fp8 bad80905 vs int8 5ade575f, CONFIRMED +8.084% at 127K, 16/16) and work/opt2 scale_out emulator study; window2 compares deployed int8 5ade575f (A) vs scale_out 7f5aefe6 (B)"
  },
  "date": "2026-12-18",
- "status": "prepared, probe-verified; pre-registration commit pending",
+ "status": "amended pre-registration committed; measurement pending",
  "prompt_set": {
   "schema": "prompt-set/1",
   "pinned_utc": "2026-12-18T22:56:00Z",
@@ -1189,11 +1189,9 @@
  },
  "amendments": [
   {
-   "amendment": "amendment-1 (2026-12-18T07:0xZ): driver chat_one field repair before any valid measured round",
-   "reason": "The first pair attempt (index 1, 2026-12-18T06:53Z) recorded A warm and A round as INVALID: driver.chat_one emitted completion_tokens/cached_tokens but analyze.round_valid reads completion/cached/gen_s/ttft_s, and its ssh Box.stream lost per-chunk timestamps so gen_s/ttft_s were None. No valid measured round exists; the records from that aborted attempt are archived at records/records-pre-amendment1.jsonl. driver.chat_one now streams on the box with per-chunk timestamps and writes the fields analyze.round_valid recomputes (completion, cached, prompt, ttft_s, gen_s, decode_ms_tok). No decision rule, threshold, prompt, arm pin or validity criterion changed."
-  },
-  {
-   "amendment": "amendment-2 (2026-12-18T07:19Z): repair ssh-mode poll_registration (was polling localhost from venus and hanging restore) and invalid dmesg baseline (rc=255 from old ssh invocation); no measurement/threshold/rule change"
+   "amendment": "amendment-1 (2026-12-18T09:11:38Z): run.sh pair invocation fixed to pass --series S1 before any valid measured round",
+   "reason": "The pre-registered run.sh loop called `driver.py pair --index $i` without the required `--series S1`, so pair 1 exited rc=2 with usage error. No valid measured round exists (records contain only init/preflight/capture/restore/verify from the aborted runner; removed before re-init). run.sh now passes --series S1; driver.py, prompts, arms, thresholds, statistic and decision rule unchanged.",
+   "aborted_runner_records": "records from the aborted runner archived at records/aborted-runner-pre-amendment1.jsonl; no measured rounds in it"
   }
  ]
 }
