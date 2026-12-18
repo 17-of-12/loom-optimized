@@ -616,6 +616,16 @@ def poll_registration(box, model, timeout=600, interval=5):
     """C3: the ONE shared poller (windowlib/registration_poll.py). rc 0 ready, 10 terminal
     rejection (the error block is captured, not waited out), 1 timeout, 2 usage."""
     t0 = time.time()
+    if box.mode == "ssh":
+        remote = box_path_for("windowlib/registration_poll.py")
+        if not box.exists(remote):
+            return 2, "poller not staged on the box at %s" % remote, 0.0, \
+                {"poller": remote, "via": "ssh"}
+        cmd = ("python3 %s --url %s --timeout %d --interval %d %s"
+               % (_q(remote), _q(box.url), int(timeout), int(interval),
+                  ("--model " + _q(model)) if model else "--model-any"))
+        rc, out = box.run(cmd, timeout=timeout + 120)
+        return rc, out.strip(), round(time.time() - t0, 1), {"poller": remote, "via": "ssh"}
     if os.path.exists(POLLER):
         cmd = ["python3", POLLER, "--url", box.url, "--timeout", str(timeout),
                "--interval", str(interval)]
@@ -627,11 +637,6 @@ def poll_registration(box, model, timeout=600, interval=5):
         except Exception as exc:                                    # noqa: BLE001
             return 1, "poller failed: %s" % str(exc)[:200], round(time.time() - t0, 1), \
                 {"poller": POLLER, "via": "local"}
-    if box.mode == "ssh":
-        remote = box_path_for("windowlib/registration_poll.py")
-        rc, out = box.run("test -f %s && echo present" % _q(remote), timeout=30)
-        return (1, "poller not staged on the box at %s" % remote, 0.0,
-                {"poller": remote, "via": "ssh", "check_rc": rc})
     return 2, "no poller at %s (contract C3: stage windowlib/registration_poll.py)" % POLLER, \
         0.0, {"poller": None, "via": None}
 
