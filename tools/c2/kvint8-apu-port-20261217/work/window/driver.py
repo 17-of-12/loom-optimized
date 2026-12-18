@@ -595,7 +595,16 @@ def serve_exec(box, deck, model, mem, label, probe_only=False, timeout=2700):
     if origin == "local-piped":
         with open(script) as fh:
             body = fh.read()
-        return box.run("bash -s %s" % args, stdin=body, timeout=timeout)
+        # serve_deck.sh resolves its sibling windowlib/registration_poll.py from the directory
+        # it is run in; piping the bytes over ssh makes that directory $HOME, and the tool then
+        # aborts with "shared poller missing". Point it at the one shared poller through the
+        # environment variable the tool documents (staged copy on the box, else the repo copy
+        # staged to a temporary path is the caller's problem, recorded as serve_rc).
+        env = ""
+        poller = box_path_for("windowlib/registration_poll.py")
+        if box.exists(poller):
+            env = "WINDOW_REGISTRATION_POLL=%s " % _q(poller)
+        return box.run(env + "bash -s %s" % args, stdin=body, timeout=timeout)
     return box.run(_serve_cmd(box, deck, model, mem, label, probe_only), timeout=timeout)
 
 
