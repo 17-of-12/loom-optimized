@@ -1,0 +1,36 @@
+{
+ "record_type": "serve-correctness",
+ "arm": "B",
+ "program_sha256": "5ade575ff7f7adbe235d2c7d117479f1b0f9f295d4a8247488b2a4ca27045a59",
+ "status": "PASS",
+ "utc": "2026-12-18T06:39:15Z",
+ "producer": "driver.py cmd_serve",
+ "access": {
+  "mode": "ssh",
+  "host": "strix-play",
+  "url": "http://127.0.0.1:8402",
+  "ssh": "ssh -o BatchMode=yes austinsr@192.168.6.143",
+  "local_hostname": "austinsr-Venus-series",
+  "verified_by": "ssh austinsr@192.168.6.143"
+ },
+ "probe": {
+  "rc": 0,
+  "ok": true,
+  "content": "17 x 23 -> 391 (serve_deck internal completion probe before restore)",
+  "tail": "backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-kvint8-b.20261218T063839Z\n         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-kvint8-b.20261218T063839Z\n--- new serve ExecStart:\nExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-kvint8.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402\n--- new guard ExecStart:\nExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-kvint8 --interval 20 --min-mem-available-gib 10\nregistration=ready after 12.2s (model inkling-apu-pool64-kvint8; compilation: commands=289 kernels=4642 errors=0)\nready t=12s\nstatus ctx/commands/kernels/errors/pool_limit_bytes: 196608 289 4642 0 68719476736\ncompletion probe: 17 x 23 -> '391'\nprobe-only: arm served and verified; restoring the pre-kvint8-b units\nOK-PROBE: inkling-apu-pool64-kvint8 loaded, verified (registration ready + completion 391), production restored\nREVERTING to the pre-kvint8-b units"
+ },
+ "evidence": [
+  {
+   "probe": {
+    "rc": 0,
+    "ok": true,
+    "content": "17 x 23 -> 391 (serve_deck internal completion probe before restore)",
+    "tail": "backups: /home/austinsr/deploy-backups/loom-serve-apu.service.pre-kvint8-b.20261218T063839Z\n         /home/austinsr/deploy-backups/loom-pool-guard-apu.service.pre-kvint8-b.20261218T063839Z\n--- new serve ExecStart:\nExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-kvint8.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402\n--- new guard ExecStart:\nExecStart=/usr/bin/python3 /home/austinsr/loom03/tools/loom-pool-guard.py --base http://127.0.0.1:8402 --unit loom-serve-apu --model inkling-apu-pool64-kvint8 --interval 20 --min-mem-available-gib 10\nregistration=ready after 12.2s (model inkling-apu-pool64-kvint8; compilation: commands=289 kernels=4642 errors=0)\nready t=12s\nstatus ctx/commands/kernels/errors/pool_limit_bytes: 196608 289 4642 0 68719476736\ncompletion probe: 17 x 23 -> '391'\nprobe-only: arm served and verified; restoring the pre-kvint8-b units\nOK-PROBE: inkling-apu-pool64-kvint8 loaded, verified (registration ready + completion 391), production restored\nREVERTING to the pre-kvint8-b units"
+   },
+   "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-kvint8.json",
+   "deck_sha256": "4081293080fe716d471a2d770fc29cec5fd8b3508f0212a310726cba9af748bf",
+   "model": "inkling-apu-pool64-kvint8",
+   "restore_verified": true
+  }
+ ]
+}

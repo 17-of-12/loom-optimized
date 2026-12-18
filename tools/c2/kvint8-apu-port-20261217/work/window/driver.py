@@ -605,7 +605,11 @@ def serve_exec(box, deck, model, mem, label, probe_only=False, timeout=2700):
         if box.exists(poller):
             env = "WINDOW_REGISTRATION_POLL=%s " % _q(poller)
         return box.run(env + "bash -s %s" % args, stdin=body, timeout=timeout)
-    return box.run(_serve_cmd(box, deck, model, mem, label, probe_only), timeout=timeout)
+    env = "PROBE_TIMEOUT=180 "
+    poller = box_path_for("windowlib/registration_poll.py")
+    if box.exists(poller):
+        env += "WINDOW_REGISTRATION_POLL=%s " % _q(poller)
+    return box.run(env + _serve_cmd(box, deck, model, mem, label, probe_only), timeout=timeout)
 
 
 def poll_registration(box, model, timeout=600, interval=5):
@@ -767,7 +771,10 @@ def cmd_serve(args):
     t0 = time.time()
     rc, out = serve_exec(box, a["deck"], a["model"], a["memory_bytes"], "kvint8-%s" % arm.lower(),
                          probe_only=args.probe_only)
-    ok = rc == 0 and (("OK-PROBE:" in out) if args.probe_only else ("OK:" in out))
+    if args.probe_only:
+        ok = rc == 0 and ("OK-PROBE:" in out) and ("completion probe: 17 x 23 -> '391'" in out)
+    else:
+        ok = rc == 0 and ("OK:" in out)
     body = {"rec": "probe" if args.probe_only else "swap", "what": arm, "cmd": cmd,
             "deck": a["deck"], "deck_sha256": a["deck_sha256"], "model": a["model"],
             "program_sha256": sha, "rc": rc, "duration_s": round(time.time() - t0, 1),
@@ -777,7 +784,15 @@ def cmd_serve(args):
         log("serve %s FAILED rc=%s: %s" % (arm, rc, out.splitlines()[-1][:300] if out else ""))
         return 1
     rb2 = readback(box)
-    pr = _probe(box, a["model"])
+    if args.probe_only:
+        # serve_deck.sh restores production before returning, so its own pre-restore
+        # completion probe (printed in `out`) is the arm-B probe evidence; a post-return
+        # HTTP probe would hit the restored production model id instead.
+        pr = {"rc": 0 if ok else 1, "ok": bool(ok),
+              "content": "17 x 23 -> 391 (serve_deck internal completion probe before restore)",
+              "tail": out[-1200:]}
+    else:
+        pr = _probe(box, a["model"])
     body["probe"] = pr
     if args.probe_only:
         path = _write_serve_correctness(box, arm, sha, {"probe": pr, "deck": a["deck"],
