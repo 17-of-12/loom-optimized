@@ -99,7 +99,7 @@ def round_verdict(pid_before,before):
                      v["registration_ready"],v["compile_errors_zero"],comp.get("ok")])
     return v
 def main():
-    live_sha=sh("sha256sum %s | cut -d" " -f1" % PROGRAM_PATH)[1].split()[0]
+    live_sha=sh("sha256sum %s | cut -d' ' -f1" % PROGRAM_PATH)[1].split()[0]
     if live_sha != PROGRAM_SHA:
         raise SystemExit("live program sha %s != expected %s" % (live_sha, PROGRAM_SHA))
     doc=json.load(open(PROMPTS))
