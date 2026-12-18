@@ -5,6 +5,70 @@ is appended per lane). All numbers below are read back from the files/commands c
 
 ---
 
+## 2026-12-17c — W1 serving-writer L1 emulator exactness: `g_ink_sconv1_dyn_kv_prep_store`
+
+**Claim: `tested`** (L1 emulator, gfx1151 preset; not gfx1151 hardware). Scope and artifact hashes:
+`records/l1-writer-w1-int8.json`.
+
+**Pins.** Program `out/llm.int8.loom` sha `adf6f0d0c40d737715011d25c8fa4cd7153b4e2778a5988dc87d9b77deb89748`
+(unchanged by this lane — read only). Kernel body L42404–42664, extracted to
+`work/l1-writer-w1/kernel-body.txt` sha `c3ea879c295b139da2c31e0947b914308f835bec3d5912b4fb3b0fc1840c9213`.
+Compiled hsaco sha `b8981ac713605bf4b41ab21348b0557c2fca8dce3d3f4d9c1e01c97799bb1dcc`
+(SGPR 44 / VGPR 52, 16/16 resident subgroups, 0 spills; compile report sha in the record).
+
+**Method.** Five launch configurations over one 4 MiB poison-filled arena (role `rw`: staged from
+`arena_in.raw`, copied back): fresh t0, fresh t2 with special blocks, in-place advance (at_fork=false,
+reader=write ring), at_fork advance (reader=read ring), cross-page pool=64. Ring bases staged with two
+different deterministic f32 patterns (read-base vs write-base) so the `g_gdn_slots` reader selection is
+observable. Weights/dyn zero ⇒ `kres = kx3` exactly; K amplitude grid ±3.0/±1.5 ⇒ `kf0 ≥ 2.5298 > 1` for
+every head ⇒ `kf = 1.0` exactly ⇒ K path band-free. V path carries `rsqrtf<afn>`: the oracle bands vm
+±8 ulp and rsqrt a further ±16 ulp (9×13 candidates/head) and **requires** every (head,block) codes AND
+scale bytes invariant across the band — it held (recorded per run). t=2 specials: zero-amax block
+(kh6,kblk2), mixed ±127/±1 block (kh3,kblk0), tiny-scale clamp block (kh7,kblk1: kconv ±2⁻¹⁷ →
+dd=f32(2⁻¹⁷)/127 → f16 subnormal k=1 → q=±128.0 → clamp → ±127; without the clamp `fptosi(±128)`
+wraps to 0x80).
+
+**Result: 5/5 runs rc=0, whole-arena byte-exact PASS.** 4 194 304 bytes compared per run;
+0 differing bytes; 0 unexpected non-poison bytes; per run 2048 K/V codes + 128 scale bytes match,
+0 mismatch. Margins: K quotient min-distance-to-.5 = 0.492249, K f16 midpoint ≥ 0.2185 steps,
+V quotient 0.454575, V f16 midpoint ≥ 0.0166 steps (tripwires 1e-3 / 0.1 / 0.005).
+
+**Device observations (read back from `arena_out.raw`, run1/run4).** Tiny-block K codes `[127,129]`
+unsigned = ±127 signed — **clamp fired**; tiny-block scale bytes `0100` = f16 0x0001 — **device
+preserves f16 subnormals** (the oracle's IEEE assumption held; codes are ±127 under either policy,
+so the KV payload is subnormal-policy-independent). Zero block: codes `[0]`, scale `0000`. Mixed block:
+`{±1, ±127}`. 0 poison bytes left in the K codes region.
+
+**Negative controls (both FAIL, as required).** `k_scale_bit`: one flipped expected K-scale byte →
+exactly 1 differing byte (`arena[0x42880] exp=0x09 got=0x08`) → FAIL. `v_plane_shift`: expected V codes
+moved to the wrong slot → 2048 differing bytes → FAIL. Records + shas in `records/l1-writer-w1-int8.json`.
+
+**Not proved.** gfx1151 hardware; geometries/inputs beyond the five runs and the recorded band
+assertions; the verify-path writer (separately proved, `records/l1-writer-{A,B,C}.json`); end-to-end
+serving (this is L1, single dispatch).
+
+### Friction
+- Unclear directions: the task brief's W1 contract was truncated ("It writes code offsets…"); the ring
+  layout (3×4096 B f32 slots, `knew=[kold[1],kold[2],kx3]`) and offset helpers had to be re-derived from
+  the kernel body. The old `inkling/.../dispatch-check` template's ring arithmetic (1024 B slots — the
+  old program's int8/e4m3 layout) does NOT carry over and silently produced 24 488 phantom diff bytes on
+  the first oracle run; caught fail-closed, fixed (slots are float-element slices of the pattern, i.e.
+  4096 B each).
+- Surprising defaults: numpy slice-assignment with an out-of-range base silently yields an empty slice —
+  the first oracle's ring-region checks for the in-place run were vacuous (reader base folded onto the
+  writer base) instead of erroring. The full-arena comparison caught it; region slices alone would not.
+- Missing tooling: none — the gfx1151 bridge harness covered the `rw` arena role (stage + copy-back)
+  without modification. Disclosure: one oracle stdout redirect briefly landed in `/tmp/oracle-clean.log`
+  against the scratch rule; removed below, no artifact depended on it (the record binds
+  `comparison-clean.json`).
+
+### Pre-existing findings
+- The old dispatch-check NOTES (inkling tree) describe the PRE-int8-v2 contract (V e4m3, 1024 B ring
+  slots); any future port must re-derive ring/offset arithmetic from the live program, not that template.
+- `MASTER-PLAN.md` §5 literal-S2-text contradiction persists (carried from earlier lanes; unchanged).
+
+---
+
 ## 2026-12-17b — FIX storage fork: add cache-region geometry declaration (review B1)
 
 **Scope.** Storage lane only: `patch_storage_int8.py` + `out/storage.int8.loom` + records. No git, no
@@ -163,3 +227,114 @@ per-position structure. See `records/l1-reader-int8.json` → `pending`.
 - The q1 program's staged-LDS design is invisible in the compiled artifact (backend
   lowered it to global loads): any future LDS-occupancy claim about q1 must be made
   against the program IR, not the HSACO.
+
+## 2026-12-17d — G6 instruction-mix proof: `g_ink_attention_flash2_far` base fp8 vs int8 (+ r1/q1 reuse)
+
+Record: `records/g6-instruction-mix.json` (built by `work/g6-mix/build_record.py`).
+
+### Files + shas
+| artifact | sha256 |
+|---|---|
+| `work/g6-mix/compile/fp8__g_ink_attention_flash2_far.hsaco` (from `s52-restore-20261212/programs/patched.loom` `bad80905…`, `loom-compile --target=amdgpu:gfx1151 --format=amdgpu-hsaco --root=@g_ink_attention_flash2_far --compile-report=details`) | `b7dd6dc7beb9b3bebb3b6527e9b3880cd4fc9b321eb3d76aa9a858e7bef39aea` |
+| `work/g6-mix/compile/int8__g_ink_attention_flash2_far.hsaco` (from `out/llm.int8.loom` `adf6f0d0…`, same flags) | `3aecc00165e54a87e9aeed0ed0b5345a6a4535902a9a5267d0b5de83cfb45224` |
+| both equal the hashes in `records/l1-compile.json` (`input:`/`output:` `g_ink_attention_flash2_far`) — the compiles reproduce the lane's pinned binaries | |
+| `work/g6-mix/runs/fp8-t128/` (Dec-6 far fixture inputs copied: `q.raw 81b6a21a… info.raw 021b7080… tiles.raw 7186c614… origins.raw 1a2169d2… arena.raw 1e16e56d…`) | spec `37248b07d2a4b41e35a3264b455e6b612babcdfd444ffa9b09749de4045973d1` |
+| `work/g6-mix/runs/int8-t128/` (same q/info/tiles/origins; `arena.raw` generated per the int8 layout at pool 1280: codes `(plane·1280+pos)·1024`, scales `1280·16384+plane·1280·64+pos·64`, rng 20261217) | `8abd5f9568cd779046328754399bef9a9b395af00aab511db1feb431f1b09805`, spec `5edca2d7307f067cb64c00b5568ed58e1945d98eab31c7d9a6f6bd9615bf347e` |
+
+### Fixture / args
+Both arms launched with **identical index args** `tokens=128, layer=0, context=1280, pool=1280`,
+`grid=[8,8,1] workgroup=[768,1,1]` (= t/16 × 8 KV heads, matches the far launch signature in BOTH
+programs), 13 args total. Bridge runs on venus gfx1151 (`QUAL=/home/austinsr/rocjitsu-venus
+PRESET=gfx1151 HARNESS=…/harness-gfx1151 run_bridge.sh`), both **rc=0**,
+`harness: ok kernel=g_ink_attention_flash2_far grid=[8,8,1] block=[768,1,1] args=13`; plugin
+snapshot at `runs/<arm>/plugin-out/instruction-mix.log`; outputs written back
+(`out.raw 1572864`, `far_m.raw 12288`, `far_l.raw 12288`, `far_end.raw 512`).
+Shape caveat: this is the task-sanctioned **tokens=128** shape, not 8,192 — see *Pending*.
+
+### Per-arm totals + decisive mnemonics (far t128)
+| | base fp8 | int8 |
+|---|---:|---:|
+| plugin log | `work/g6-mix/runs/fp8-t128/plugin-out/instruction-mix.log` | `work/g6-mix/runs/int8-t128/plugin-out/instruction-mix.log` |
+| dispatch | grid `[6144,8,1]` = 8×8 wgs × 768 thr, 64 wgs, 24 waves/wg | same |
+| **wave-instructions** | **2,431,761** | **2,476,816** (+45,055, +1.85%) |
+| families scalar/vector/matrix/lds/global/control | 939,803 / 699,165 / 24,576 / 65,344 / 151,496 / 551,377 | 939,008 / 668,120 / 24,576 / 65,344 / 199,120 / 580,648 |
+
+Decisive mnemonics (static = `llvm-objdump` count in the compiled hsaco; measured = plugin executions at t128):
+
+| mnemonic | fp8 static | fp8 measured | int8 static | int8 measured |
+|---|---:|---:|---:|---:|
+| `v_bfe_u32` (fp8/pack decode) | 192 | 64,512 | 160 | 49,152 |
+| `v_cvt_f16_f32_e32` (f32→f16 pack) | 192 | 64,512 | 160 | 49,152 |
+| `v_bfi_b32` (fp8 bit-splice) | 64 | 22,776 | **0** | **0** |
+| `v_perm_b32` | 56 | 24,824 | 24 | 9,728 |
+| `v_pk_mul_f16` / `v_pk_add_f16` (int8 code×scale dequant) | 0 / 0 | 0 / 0 | 0 / 0 | 7,680 / 7,680 |
+| `v_cvt_f16_i16` / `v_cvt_f32_i32` / `v_cvt_pk_i16_f32` (G6-predicted) | 0 | 0 | 0 | 0 |
+| `v_mov_b32_e32` | 116 | 62,631 | 254 | 113,608 |
+| `scratch_load_b32` | 0 | 0 | 85 | 32,936 |
+| `v_mul_f32_e32` | 194 | 43,098 | 192 | 72,900 |
+| `global_load_b32` / `ds_load_b128` / `s_waitcnt` | 14/64/108 | 110,592/49,152/163,872 | 14/64/182 | 110,592/49,152/191,112 |
+
+Corroboration at the r1/q1 shapes (existing l1-reader logs, analysed in place — this also covers the
+"same comparison for q1" ask): r1 `g_ink_attn_split` 736,512 → 703,104 (**−4.5%**),
+`v_bfi_b32` 12,288→0, `v_perm_b32` 12,288→0, replaced by `v_bfe_i32` 18,432 (0→18,432);
+q1 `g_ink_attn_split_span_q1` 2,930,432 → 2,722,864 (**−7.1%**), `v_bfi_b32` 101,376→0,
+`v_pk_mul_f16`/`v_pk_add_f16` 0→101,376 each, `v_perm_b32` stays 101,376.
+
+### Interpretation
+* **The fp8 software-decode signature is removed.** Its canonical forms are a paired
+  `v_bfe_u32`+`v_cvt_f16_f32_e32` (exactly equal counts in every fp8 artifact — far
+  64,512/64,512, static 192/192; r1/q1 in pure pack form `v_bfi_b32`+`v_perm_b32`) and the
+  `v_bfi_b32` bit-splice itself. In the int8 far the `v_bfi_b32` is **gone (64→0 static,
+  22,776→0 measured)** — acceptance's key item — and `v_perm_b32` drops 56→24 static /
+  24,824→9,728 measured. In the r1 int8 kernel the whole pack family goes 12,288→0.
+* **What replaced it, and its cost.** Direct f16 multiply on the packed form
+  (`v_pk_mul_f16`+`v_pk_add_f16`, 7,680 measured in far, 101,376 in q1 int8), a larger
+  `v_mov_b32_e32` (+51k in far) and 32,936 `scratch_load_b32` (register shuffling — the int8
+  far still needs the same 238→209-vGPR dataflow), plus 27,240 extra `s_waitcnt`. The fp8
+  residue in the int8 far (49,152 paired bfe+cvt) is the **Q staging f32→f16 pack**, which the
+  int8 patch keeps by design (only KV e4m3 sites were transformed; `global_load_b32` matches
+  the q buffer byte-for-byte in both arms).
+* **Totals.** r1 −4.5%, q1 −7.1% (pure decode readers). At far t128 the int8 arm measures
+  **+1.85%** (2,431,761→2,476,816): far's budget is dominated by Q staging and control, and
+  the int8 static code carries ~7% more instructions per hot-loop body (2,393 vs 2,336
+  disasm lines) while the hot path runs fewer packed-decode instances (49,152 vs 64,512).
+  The G6 acceptance wording expects "total wave-instructions down" — for **far at t128 it is
+  slightly up**, and the per-gain belongs to the pure-decode kernels; stated plainly rather
+  than smoothed.
+* **U5 settled:** `v_cvt_f16_i16` / `v_cvt_f32_i32` / `v_cvt_pk_i16_f32` measure **zero in
+  every int8 artifact**; the gfx1151 backend lowers int8→float via `v_bfe_i32` (r1: 18,432)
+  and the f16 `v_pk_*` forms, matching the plan's fallback assumption (f32-sitofp lowering),
+  not its primary expectation.
+* **Scaling with shape:** the removed fp8 instruction count is a pure function of decoded
+  elements — static 192−160=32 paired decodes per unrolled far body + the `v_bfi_b32`/`v_perm_b32`
+  forms; measured it scales with keys decoded per workgroup (t×24×128 elements: r1 12,288
+  splices per 8 tokens → 101,376 per 1056-token q1 window → 22,776 per 128-token far). The
+  true 8,192-token mix needs a pair compiled at pool ≥ 8,192.
+
+### Pending
+* **True 8k shape:** MASTER-PLAN G6 names `tools/c2/flash2-pgring-20261213/run-8k-base/` as the
+  fixture — that directory does not exist in this checkout, and the pair's far binaries are
+  pool=1280-compiled (max representable prefill 1,280), so t8192 requires a fresh pair compile at
+  pool≥8192 (~100 MB q fixture per arm). Not run; recorded as pending rather than approximated.
+* Output **equality** between arms at t128 is not claimed (the int8 arm decodes the fp8 fixture
+  bytes as int8 codes+the fp8 bytes; the task scopes G6 to the instruction mix, not outputs).
+
+### Friction
+- **The pre-registered G6 fixture is missing.** `tools/c2/flash2-pgring-20261213/run-8k-base/` is
+  cited by MASTER-PLAN but absent from the tree (and no `flash2-pgring-20261213` campaign dir
+  exists); the task text also points at an `arm_f_small`-era fixture whose pool (1280) matches our
+  far binary exactly, but whose existence pre-dates the pool parameterisation now recorded per-root
+  in `records/l1-compile.json`. Reconstructing the shape from the launch signature worked; a
+  committed per-root fixture-manifest for far would have saved the archaeology.
+- **Per-root pool values are only reconstructible from binary sizes/specs** (far 1280, r1 128, q1
+  1056): the compile record stores no `--config`, so cross-checking "which hsaco is THE base"
+  depends on sha-matching archived compiles. An explicit `config_value` field in
+  `records/l1-compile.json` would close this class of question.
+- No other friction; the bridge flock honoured concurrent lanes and every compile/run was
+  timeout-wrapped.
+
+### Pre-existing findings
+- `tools/c2/flash2-pgring-20261213/` (G6's pre-registered 8k fixture) referenced by MASTER-PLAN
+  but not present in the checkout — filed in this section (candidate for the investigations queue).
+- `records/l1-compile.json` omits the `--config`/pool value used per root (the same
+  `patched.loom` compiles at different pool values per root); documented above.
