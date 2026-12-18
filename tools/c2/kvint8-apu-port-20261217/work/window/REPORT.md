@@ -8,7 +8,7 @@ broken and fixed. Committed state: `9425dcdc` (+ `72120cba`), 2026-12-18.
 
 | file | bytes | sha256 (12) | class | source |
 |---|---|---|---|---|
-| `driver.py` | 96,752 | `4d6603d4a551` | ported + adapted, and INVENTED parts flagged | `tools/c2/s52-window-20261212/driver.py` (`fe857fdd29e3`) + the additions in §3 |
+| `driver.py` | 97,395 | `7d22e90614f7` | ported + adapted, and INVENTED parts flagged | `tools/c2/s52-window-20261212/driver.py` (`fe857fdd29e3`) + the additions in §3 |
 | `plan.json` | 81,450 | `3eb61f143dd3` | the window plan (`c2-window-plan/1`, `plan_version: prereg-v2`) | derived: every section names the record it came from |
 | `analyze.py` | 34,789 | `e8dfc4126573` | copied byte-for-byte | `tools/c2/s52-window-20261212/analyze.py` |
 | `commonbd.py` | 8,747 | `d6a1a820118f` | copied byte-for-byte | `tools/c2/s52-window-20261212/commonbd.py` |
@@ -40,8 +40,11 @@ rewritten) because no upstream copy exists. The split is recorded in
 | NEEDLE4X192 | `prompts/needle-4x192k.json` | 2,147,779 | `c013f49f06de` | inherited (the plan previously claimed it was a byte-copy of `s52-window-20261212/needle-4x192k.json`, which does not exist — corrected) |
 | — | `prompts/shortprompts.json` | 9,589 | `30b2a41c8534` | built (byte-copy of s52's; its declared `prompt_sha256` verified) |
 
-All 56 prompt shas in `plan.json` (prompt_set, quality.prompt_keys, measurement.series,
-copied_records, seed source) now match a file on disk; five of them were re-pinned this session
+All eight prompt files match the pins that name them (verified by `make_prompts.py --check`
+and by `records/prompt-check.json`); the other 64-hex values in `plan.json` (48 more, across
+prompt_set / arms / measurement.series / copied_records) are citations to files the plan names by
+path, and the three copies this window holds itself are recorded with source + sha in
+`plan.json copied_records` — each verified against the file it names. five of them were re-pinned this session
 because the previous pins had been recorded in `/tmp` scratch and the shipped files end in a
 trailing newline the pins did not account for (documented in
 `plan.json prompt_set.previous_pins_kept_for_audit` + `amendment`).
@@ -76,14 +79,14 @@ trailing newline the pins did not account for (documented in
    referenced that file but it had never existed); `readback` accepts a sha only if it appears
    in the register, so a frozen number always has a committed file behind it.
 
-## 4. Records (`records/`, 25 files + `restore/`)
+## 4. Records (`records/`, 31 files + `restore/`)
 
 Written this session by the commands in §5: `plan-check.json`, `prompt-check.json`,
 `order-source.json`, `provenance.json`, `request-manifest.json`, `round1-plan.json`,
 `dab-recipe.json`, `seeded_expected.json`, `staged-schedule.json`, `budget.json`,
 `rejection-rules.json`, `command-plan.json`, `abort-test.json`, `model-inspect-status.json`,
 `model-inspect.json`, `dry-run-*` (6), `GATE.txt`, `baseline.json`, `records.jsonl` (76 lines),
-`state.json`, `frozen-register.json`, `driver_s52.py.bak` (+ `s52-window-20261212.jsonl` and its
+`state.json` (79 lines in `records.jsonl`), `frozen-register.json`, `driver_s52.py.bak` (+ `s52-window-20261212.jsonl` and its
 `.meta.json`, both byte-copies with their source sha recorded), `restore/loom-serve-apu.service`,
 `restore/loom-pool-guard-apu.service`.
 
@@ -105,7 +108,7 @@ bound to the exact records it came from).
 | `--mode ssh --dump-insp` | rc 0 → `records/model-inspect-status.json` (arm A/B inspect read over ssh) |
 | `--mode ssh preflight` | **PASS** (98 plan checks, both arms verified on the box) |
 | `--mode ssh capture` | rc 0 → `records/restore/loom-serve-apu.service`, `loom-pool-guard-apu.service` |
-| `--mode ssh --abort-test` | rc 0 → `records/abort-test.json`, exit path ran, `analyze.py` output emitted |
+| `--mode ssh --abort-test` | rc 0 → `records/abort-test.json`: `serve_rc: 1, measured_rounds_run: 0`. **The serve step itself fails** — `serve_deck.sh` aborts with `shared poller missing at /home/austinsr/windowlib/registration_poll.py`; the window is not staged on the box at `host_info.staged_dir` (`/home/austinsr/kvint8-apu-port-20261217/` does not exist there, only the NFS repo copy does). `serve_exec` now passes `WINDOW_REGISTRATION_POLL` when a staged poller exists, and otherwise records the tool's own error instead of inventing a pass. The exit path fired and `analyze.py` ran (`G4_RESTORE PASS — no measured round yet`) |
 | `bash run.sh --dry-run` | rc 0 |
 | `python3 analyze.py --records <s52 data/records.jsonl> --plan <s52 plan.json>` | rc 0 — `analyze.py s52-window-20261212 / records: … (187 records) / scheme: prereg-v2` (the copied records reproduce the reference window's analysis) |
 | `bash run.sh --json` | rc 2 — **`run.sh` has no `--json` mode** (it is s52's orchestrator, copied byte-for-byte). The plan's `dry_run.how` claimed it; corrected to `run.sh --dry-run` and the difference documented in `plan.json dry_run.run_sh_note` |
