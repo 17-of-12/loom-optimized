@@ -38,6 +38,12 @@
   (A 7f5aefe6..., B 5ade575f...), 0 rounds predate precommit 6a598d87 (2026-12-18T12:17:57Z).
 - G2_PAIRING PASS — 8 complete valid pairs (8 required), 0 orphan indices.
 - G3_POOL PASS — pool fields absent from round records (telemetry gap carried from window2/3).
+  Cross-check with the amendment-3 G3-fixed analyzer (another agent's window2 working-tree copy,
+  run read-only against a scratch copy of this window's records): arm A committed median
+  27,081,981,952 B, arm B 27,081,981,952 B, 0 B values outside +/-5% (memory_bytes 64gib seen) —
+  G3 PASS with values; receipt records/G3-crosscheck-g3fixed.txt. The frozen pre-registration
+  analyzer (byte-copy s52) reads flat pool keys only and passes by absence; its GATE.txt remains
+  the official pre-registered gate output.
 - G4_RESTORE PASS — 4 restore/verify-live records at/after the last round 12:54:19Z, 4 verified.
 
 ## Restore / production state after the window

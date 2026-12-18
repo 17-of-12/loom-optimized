@@ -36,12 +36,15 @@ order (B=old int8 5ade575f first, A=production scale_out 7f5aefe6 second), same 
   36 min, 16 measured rounds all valid, every G1 read-back equals the arm pin. **No amendments**
   (contrast window2, which needed two).
 - Gates (records/GATE.txt): G1 PASS (0 rounds predate precommit), G2 PASS (8/8, 0 orphans),
-  G3 PASS (pool telemetry gap), G4 PASS (4 verified restore records after last round).
+  G3 PASS (flat-key reader gap; cross-checked PASS with values via the G3-fixed analyzer — see caveats), G4 PASS (4 verified restore records after last round).
 - Restore: trap "already-production OK 7f5aefe6f9d1" + verify-live PASS; independent ssh read-back:
   llm 7f5aefe6, unit 7f0f25a9, active/active, ready, probe 391, dmesg 15 = baseline.
 
 ## What I could not determine / caveats
-- G3 pool fields absent (telemetry gap carried from window2/3) — PASS by absence, same as before.
+- G3 pool fields absent from the frozen analyzer's view (flat-key reader vs nested retained data).
+  Cross-checked with another agent's amendment-3 G3-fixed analyzer (window2 working tree, run
+  read-only against a scratch copy): both arms committed median 27,081,981,952 B, 0 values outside
+  +/-5% -> G3 PASS with values (records/G3-crosscheck-g3fixed.txt). Frozen GATE.txt stays official.
 - The byte-copy analyzer's prereg VERDICT line says NO-SIGN for this window: its vocabulary assumes
   A=control-slower (gain positive = A wins); reversed mapping makes sign_neg=8 the winner signature.
   Expected and pre-documented in the plan; not this window's acceptance criterion.
@@ -77,4 +80,6 @@ order (B=old int8 5ade575f first, A=production scale_out 7f5aefe6 second), same 
    n=16 uses the plan's hardcoded 13.
 4. Warm rounds are structurally invalid (cached=0, ttft ~91s > 65.1): all 16 warm records here, as
    in window3 (32/32).
-5. Round records carry no pool fields (G3 evaluates on absent data) — telemetry gap from window2/3.
+5. analyze.py (byte-copy s52): pool_committed() reads flat pool keys only while driver records the
+   nested retained.committed_bytes — G3 passes by absence (fixed by another agent's amendment-3 in
+   the window2/3 working trees; cross-check receipt in this window's records/G3-crosscheck-g3fixed.txt).
