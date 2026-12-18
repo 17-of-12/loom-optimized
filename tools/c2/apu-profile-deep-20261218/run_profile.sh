@@ -4,6 +4,7 @@
 # production from the reused script's EXIT trap and verify.
 set -euo pipefail
 export D=/home/austinsr/apu-profile-deep-20261218
+export WD=/home/austinsr/apu-profile-deep-20261218  # window.sh uses WD for its D
 export MODEL=inkling-apu-pool64-d3-rebased
 export DECK=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json
 export DECK_SHA=6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07
