@@ -16,10 +16,10 @@ target gfx1151, `--root=@g_ink_attn_split_span_q1`. Emulator: gfx1151 preset, fi
 | arm | source sha256 (12) | hsaco sha (16) | wave instr | Δ% | L1 |
 |---|---|---|---|---|---|
 | base | 7f5aefe6f9d1 | 5a417466b92fb5ea | 2,656,560 | — | PASS |
-| **p1** (pdepth 3→1) | 7170303753 | 0e9142c2779a9e1d | **2,628,504** | **−1.06%** | PASS |
-| s (scaleflat) | 97881376fe | 4dea9f97b98604fc | 2,656,560 | **0.00%** | PASS |
-| c (codeflat) | fbbc527e31 | **5a417466b92fb5ea (= base)** | (= base, code-identical) | 0.00% | n/a (not run: same code object as base) |
-| v_all (p1+s+c) | b627af7ac9 | 6a6cc70cc76d860b | 2,628,384 | −1.06% | PASS |
+| **p1** (pdepth 3→1) | 71703037531c | 0e9142c2779a9e1d | **2,628,504** | **−1.06%** | PASS |
+| s (scaleflat) | 97881376fe13 | 4dea9f97b98604fc | 2,656,560 | **0.00%** | PASS |
+| c (codeflat) | fbbc527e31e2 | **5a417466b92fb5ea (= base)** | (= base, code-identical) | 0.00% | n/a (not run: same code object as base) |
+| v_all (p1+s+c) | b627af7ac941 | 6a6cc70cc76d860b | 2,628,384 | −1.06% | PASS |
 
 All arms: outputs **bit-identical** (pm `076e47e1b935`, pl `b7d14e3f7ec2`, po `070dbc718158`),
 oracle deltas identical to opt2 **scaleout** (pm 1.749e-08 / pl 4.519e-06 / po 1.665e-07 —

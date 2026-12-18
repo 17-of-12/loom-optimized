@@ -15,11 +15,11 @@ scaleout:q1  (12 fields vs report json + hsaco sha)            OK  all match
 scaleout:q2  (12 fields vs report json + hsaco sha)            OK  all match
 scaleout:q4  (12 fields vs report json + hsaco sha)            OK  all match
 
-provenance q1 expected==got (normalised)                       OK  expected [92, 100, '16', 4352] got [92, 100, 16, 4352] ok=True (types differ: expected tier is str, got tier is int)
+provenance q1 expected==got (raw, types included)              OK  expected [92, 100, 16, 4352] got [92, 100, 16, 4352] ok=True
   provenance matches table base:q1 row                         OK  [92, 100, 16, 4352] vs table base row vgpr=92 occ=100 tier=16 lds=4352
-provenance q2 expected==got (normalised)                       OK  expected [120, 75, '12', 0] got [120, 75, 12, 0] ok=True (types differ: expected tier is str, got tier is int)
+provenance q2 expected==got (raw, types included)              OK  expected [120, 75, 12, 0] got [120, 75, 12, 0] ok=True
   provenance matches table base:q2 row                         OK  [120, 75, 12, 0] vs table base row vgpr=120 occ=75 tier=12 lds=0
-provenance q4 expected==got (normalised)                       OK  expected [172, 50, '8', 0] got [172, 50, 8, 0] ok=True (types differ: expected tier is str, got tier is int)
+provenance q4 expected==got (raw, types included)              OK  expected [172, 50, 8, 0] got [172, 50, 8, 0] ok=True
   provenance matches table base:q4 row                         OK  [172, 50, 8, 0] vs table base row vgpr=172 occ=50 tier=8 lds=0
 gate block == scaleout q1 row                                  OK  gate [88, 100, 16, 0, 16] vs row vgpr=88 occ=100 tier=16 spill=0 best=16
 gate.rounded_vgpr_le_96 ok and value==row.vgpr_rounded         OK  gate {'ok': True, 'value': 96} row 96
@@ -32,7 +32,7 @@ opt2 base q1 wave instructions 2,788,584                       OK  regex /2,788,
 opt4 p1 wave instructions 2,628,504                            OK  regex /2,628,504/ found in opt4 REPORT.md
 opt4 -1.06% vs scaleout                                        OK  regex /1\.06/ found in opt4 REPORT.md
 opt4 p1 program sha 71703037 quoted in opt4 REPORT.md          OK  grep in work/opt4/REPORT.md
-p1 sha quoted in opt4 REPORT.md is a prefix of out/llm.int8p1.loom OK  REPORT.md quotes ['7170303753'] (10-char short form); full sha verified elsewhere
+p1 sha quoted in opt4 REPORT.md is a prefix of out/llm.int8p1.loom OK  REPORT.md quotes ['71703037531c'] (full sha verified elsewhere)
 opt4/records/apply_p1.json output_sha256 == out/llm.int8p1.loom OK  apply_p1 71703037531c75f4 (input 7f5aefe6f9d1)
 opt4/records/apply_p1.json input_sha256 == scaleout 7f5aefe6   OK  p1 was derived from the scaleout program, as claimed
 opt4 p1 program sha matches out/llm.int8p1.loom and this session's repro OK  71703037... reproduced by gen --opt-variant all_scaleout_p1

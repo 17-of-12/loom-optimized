@@ -117,13 +117,11 @@ say("")
 # ---- table self-consistency: provenance rows and the q1 gate block
 for prow in TABLE["provenance"]["rows"]:
     exp, got = prow["expected"], prow["got"]
-    norm_exp = [str(x) for x in exp]
-    norm_got = [str(x) for x in got]
-    check("provenance %s expected==got (normalised)" % prow["kernel"],
-          prow["ok"] and norm_exp == norm_got,
-          "expected %s got %s ok=%s (types differ: expected tier is str, got tier is int)"
-          % (exp, got, prow["ok"]))
+    check("provenance %s expected==got (raw, types included)" % prow["kernel"],
+          prow["ok"] and exp == got,
+          "expected %s got %s ok=%s" % (exp, got, prow["ok"]))
     base = TABLE["results"]["base:%s" % prow["kernel"]]
+    norm_exp = [str(x) for x in exp]
     check("  provenance matches table base:%s row" % prow["kernel"],
           norm_exp == [str(base["vgpr"]), str(base["occupancy_percent"]),
                        str(base["resident_tier"]), str(base["lds_bytes"])],
@@ -172,7 +170,7 @@ check("opt4 p1 program sha 71703037 quoted in opt4 REPORT.md",
 quoted = re.findall(r"71703037[0-9a-f]*", rep4)
 check("p1 sha quoted in opt4 REPORT.md is a prefix of out/llm.int8p1.loom",
       bool(quoted) and sha(os.path.join(ROOT, "out", "llm.int8p1.loom")).startswith(quoted[0]),
-      "REPORT.md quotes %s (10-char short form); full sha verified elsewhere" % quoted[:1])
+      "REPORT.md quotes %s (full sha verified elsewhere)" % quoted[:1])
 apply_p1 = json.load(open(os.path.join(ROOT, "work", "opt4", "records", "apply_p1.json")))
 check("opt4/records/apply_p1.json output_sha256 == out/llm.int8p1.loom",
       apply_p1["output_sha256"] == sha(os.path.join(ROOT, "out", "llm.int8p1.loom")),

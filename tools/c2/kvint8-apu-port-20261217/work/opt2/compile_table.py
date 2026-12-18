@@ -127,14 +127,16 @@ def main():
     # ---- provenance: base must reproduce the pinned compile table --------
     # task pins: q1 VGPR 92/occ100/tier16/LDS4352; q2 120/occ75/tier12;
     # q4 172/occ50/tier8
-    pinned = {"q1": (92, 100, "16", 4352), "q2": (120, 75, "12", 0),
-              "q4": (172, 50, "8", 0)}
+    # tiers are ints (loom-compile reports emit current_tier as int); keep
+    # expected and got the same type so consumers can raw-compare
+    pinned = {"q1": (92, 100, 16, 4352), "q2": (120, 75, 12, 0),
+              "q4": (172, 50, 8, 0)}
     prov_ok, prov_rows = True, []
     for rk, (v, o, t, lds) in sorted(pinned.items()):
         e = results.get("base:%s" % rk, {})
         row_ok = (e.get("rc") == 0 and e.get("vgpr") == v
                   and e.get("occupancy_percent") == o
-                  and str(e.get("resident_tier")) == t
+                  and e.get("resident_tier") == t
                   and (e.get("lds_bytes") or 0) == lds)
         prov_ok = prov_ok and row_ok
         prov_rows.append(dict(kernel=rk, expected=[v, o, t, lds],
@@ -158,7 +160,7 @@ def main():
                     limiting=q1.get("limiting_resource"),
                     vgpr_raw=q1.get("vgpr"),
                     vgpr_granularity=q1.get("vgpr_granularity"))
-        ok = (q1.get("occupancy_percent") == 100 and str(q1.get("resident_tier")) == "16"
+        ok = (q1.get("occupancy_percent") == 100 and q1.get("resident_tier") == 16
               and q1.get("spill_count") == 0
               and (q1.get("limiting_resource") or "").endswith("max_waves")
               and rounded is not None and rounded <= 96)
