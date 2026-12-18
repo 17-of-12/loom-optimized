@@ -46,7 +46,8 @@ The postmortem's two Correction sections retract the drafter-state attribution; 
 | 2026-12-07 | strix-play | **rebased program `c8ab834b…`**, depth 0 vs depth 3, D32/D132 single stream | **SHIP, composite 1.2737**: D32 35.98 -> 45.86 tok/s (**+19.8 %**), D132 25.83 -> 35.0 tok/s (**+35.4 %**); 4/4 blocks, 8/8 records, 0 voids; no 4×192K shape run | `tools/c2/apu-deployed-d3-decode-20261207/REPORT.md` |
 | 2026-12-08 | strix-play | d3 capacity/liveness at 4×60K, 6 rounds × 4 sessions | **ADMIT**: max committed 28.847 GiB vs registered 48.0, `cached` 0.047 -> 3.327 GiB and flat rounds 3-6, 0 guard restarts, no code 8; d3 adopted (ledger row 18) | `tools/c2/apu-d3-exhaustion-20261208/` |
 | 2026-12-16 | casper | rows=4 draft gate / PASS_DRAFT0 window | at rows=4 the SDK's `rows>1` draft gate suppresses proposals, so `draft_depth 2` issued 32,512 proposals / 0 accepted and cost +2.7 % wall (16/16 pairs, median rT 0.9730); casper live deck moved `draft_depth 2 -> 0` (ledger row 21); drafter alive at rows=1 (acceptance 0.7624) | `tools/c2/refbase-20261215/w17a-draft-ab/REPORT.md`, `w17b-gate-forensics/REPORT.md`, ledger row 21 |
-| 2026-12-18 | strix-play | current int8 scale_out `7f5aefe6` at 4×192K, d3 deck, two soak rounds | **PASS**: medians 117.57 / 117.61 ms/tok per stream (~8.5 tok/s each, ~32.7 tok/s aggregate); `cached` 0.006 / 0.051 GiB, committed 40.6 / 57.0 GiB under the 64 GiB limit — no 21 GiB retention. **No paired d0 arm** at 4×192K on this program yet; acceptance counters were not captured by the soak. | `tools/c2/kvint8-apu-port-20261217/records/soak-int8so-20261218.json` |
+| 2026-12-18 | strix-play | current int8 scale_out `7f5aefe6` at 4×192K, d3 deck, two soak rounds | **PASS**: medians 117.57 / 117.61 ms/tok per stream (~8.5 tok/s each, ~32.7 tok/s aggregate); `cached` 0.006 / 0.051 GiB, committed 40.6 / 57.0 GiB under the 64 GiB limit — no 21 GiB retention. **Paired d0 arm added later the same day (next row): LOSS, d3 ~5.9% slower**; acceptance counters were not captured by the soak. | `tools/c2/kvint8-apu-port-20261217/records/soak-int8so-20261218.json` |
+| 2026-12-18 | strix-play | current int8 scale_out `7f5aefe6`, 4×192K paired d0 vs d3 (4 pairs, cached decode) | **LOSS, no deep-context uplift**: A d0 mean 114.072 ms/tok vs B d3 120.499 ms/tok; 4/4 pairs positive, median delta +5.877%; d3 pool committed 40.597 vs 32.654 GiB; draft accepted 31–34 per 1,020 decode tokens (proposed denominator absent). Keep d3 only where measured to win (single-stream 32K/132K); adaptive depth open. | `tools/c2/draft-deep-20261218/RESULTS.md` |
 
 ## What is live now, and how to check rather than trust this page
 
@@ -57,10 +58,11 @@ The postmortem's two Correction sections retract the drafter-state attribution; 
 
 ## Open questions, stated so they can be closed
 
-- **4×192K on the current program:** no paired d0-vs-d3 has been run since the rebase + int8 work.
-  The old pre-rebase 4×192K arm (`4632583b`, 2026-12-03) had acceptance collapse to **0.74 %**
-  (22 accepted / 2,985 proposed) and d3 was ~4 % slower than d0; that is a shape warning, not a
-  result for `7f5aefe6`.
+- **4×192K on the current program — RESOLVED (2026-12-18):** paired d0 vs d3 on `7f5aefe6`
+  (`tools/c2/draft-deep-20261218/RESULTS.md`) is **LOSS**: d3 is 4/4 pairs slower, median delta
+  +5.877% (A d0 mean 114.072 vs B d3 120.499 ms/tok), d3 pool committed 40.597 vs 32.654 GiB,
+  draft accepted 31–34 per 1,020 decode tokens (proposed denominator absent). Drafting gives no
+  deep-context uplift; it remains a single-stream 32K/132K win.
 - **Acceptance denominator:** `/metrics` schema 2 exports `draft_accepted_inputs` but not
   `draft_proposed_tokens`; testing acceptance at depth needs an explicit proposed counter or an
   output/step-level derivation, not a fabricated rate.
