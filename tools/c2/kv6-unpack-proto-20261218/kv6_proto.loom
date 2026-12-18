@@ -1,0 +1,260 @@
+// kv6_proto.loom — 6-bit g16 KV bit-plane pack/unpack micro-prototype for gfx1151.
+//
+// Layout (per 16-dim group = 12 bytes, 4-byte aligned at group offset g*12):
+//   bytes 0..7  low4 nibbles:  byte i (i=0..7): low nibble = code i, high nibble = code i+8
+//   bytes 8..11 high2 bits:    byte j (j=0..3): bits[1:0]=code j, bits[3:2]=code j+4,
+//                              bits[5:4]=code j+8, bits[7:6]=code j+12   (little-endian)
+//   decode: u = low4 | (high2 << 4), u in 0..63; value = (u - 32) * f16_scale
+//   signed quantization code q in [-31,31], u = q + 32 (offset binary; u=32 is zero),
+//   scale d = f16(amax/31) per 16-dim group.
+//
+// Prototype memory model (grid: workgroups(heads, positions, 1)):
+//   group_id = (position * heads + head) * 8 + group        (group in 0..7)
+//   packed  : 12 B at group_id * 12
+//   scales  : f16 at group_id * 2
+//   out / values_in : 16 f32 at group_id * 64
+//   udbg (pack only) : 16 i8 at group_id * 16
+//
+// Roots: g_kv6_decode (1 lane = 1 group), g_kv6_decode_block32 (1 lane = 2 groups),
+//        g_kv6_pack (encode: f32 -> u codes + packed + scale), g_kv8_decode (int8 control).
+func.def inline @g_kv6_decode_group(%packed: buffer, %scales: buffer, %p_origin: offset, %s_origin: offset) -> (vector<16xf32>) {
+  %m0f0f = vector.splati 252645135 : vector<2xi32>
+  %m0303 = vector.splati 50529027 : vector<1xi32>
+  %w4 = vector.splati 4 : vector<2xi32>
+  %h2 = vector.splati 2 : vector<1xi32>
+  %h4 = vector.splati 4 : vector<1xi32>
+  %h6 = vector.splati 6 : vector<1xi32>
+  %four8 = vector.splati 4 : vector<16xi8>
+  %c32f = vector.splatf 32.0 : vector<16xf32>
+  %off8 = index.constant 8 : offset
+  // low4 plane: bytes 0..7 as 2 x i32.
+  %lo_view = buffer.view %packed[%p_origin] : buffer -> view<2xi32>
+  %lo_words = vector.load %lo_view[0] : view<2xi32> -> vector<2xi32>
+  %lo_masked = vector.andi %lo_words, %m0f0f : vector<2xi32>
+  %lo07 = vector.bitcast %lo_masked : vector<2xi32> to vector<8xi8>
+  %lo_hi_shifted = vector.shrui %lo_words, %w4 : vector<2xi32>
+  %lo_hi_masked = vector.andi %lo_hi_shifted, %m0f0f : vector<2xi32>
+  %hi815 = vector.bitcast %lo_hi_masked : vector<2xi32> to vector<8xi8>
+  %low4 = vector.concat<0> %lo07, %hi815 : vector<8xi8>, vector<8xi8> -> vector<16xi8>
+  // high2 plane: bytes 8..11 as 1 x i32; four shifted 2-bit masks.
+  %h_origin = index.add %p_origin, %off8 : offset
+  %hi_view = buffer.view %packed[%h_origin] : buffer -> view<1xi32>
+  %hi_word = vector.load %hi_view[0] : view<1xi32> -> vector<1xi32>
+  %hb0 = vector.andi %hi_word, %m0303 : vector<1xi32>
+  %hb1s = vector.shrui %hi_word, %h2 : vector<1xi32>
+  %hb1 = vector.andi %hb1s, %m0303 : vector<1xi32>
+  %hb2s = vector.shrui %hi_word, %h4 : vector<1xi32>
+  %hb2 = vector.andi %hb2s, %m0303 : vector<1xi32>
+  %hb3s = vector.shrui %hi_word, %h6 : vector<1xi32>
+  %hb3 = vector.andi %hb3s, %m0303 : vector<1xi32>
+  %hb0v = vector.bitcast %hb0 : vector<1xi32> to vector<4xi8>
+  %hb1v = vector.bitcast %hb1 : vector<1xi32> to vector<4xi8>
+  %hb2v = vector.bitcast %hb2 : vector<1xi32> to vector<4xi8>
+  %hb3v = vector.bitcast %hb3 : vector<1xi32> to vector<4xi8>
+  %high2 = vector.concat<0> %hb0v, %hb1v, %hb2v, %hb3v : vector<4xi8>, vector<4xi8>, vector<4xi8>, vector<4xi8> -> vector<16xi8>
+  // u = low4 | (high2 << 4); value = (u - 32) * scale.
+  %high2_shifted = vector.shli %high2, %four8 : vector<16xi8>
+  %u = vector.ori %low4, %high2_shifted : vector<16xi8>
+  %uf = vector.uitofp %u : vector<16xi8> to vector<16xf32>
+  %centered = vector.subf %uf, %c32f : vector<16xf32>
+  %sv = buffer.view %scales[%s_origin] : buffer -> view<1xf16>
+  %s16 = view.load %sv[0] : view<1xf16> -> f16
+  %d = scalar.extf %s16 : f16 to f32
+  %dv = vector.splat %d : vector<16xf32>
+  %values = vector.mulf %centered, %dv : vector<16xf32>
+  func.return %values : vector<16xf32>
+}
+
+kernel.def export("g_kv6_decode") @g_kv6_decode(%heads: index, %positions: index) {
+  %c1 = index.constant 1 : index
+  %c8 = index.constant 8 : index
+  kernel.launch.config workgroups(%heads, %positions, %c1) workgroup_size(%c8, %c1, %c1) : index
+} launch(%heads_arg: index, %positions_arg: index, %packed: buffer, %scales: buffer, %out: buffer) {
+  %heads = index.assume %heads_arg [range(%heads_arg, 1, 64)] : index
+  %positions = index.assume %positions_arg [range(%positions_arg, 1, 4096)] : index
+  %c8 = index.constant 8 : index
+  %h = kernel.workgroup.id<x> : index
+  %p = kernel.workgroup.id<y> : index
+  %lane = kernel.workitem.id<x> : index
+  %g = index.assume %lane [range(%lane, 0, 7)] : index
+  %phi0 = index.mul %p, %heads : index
+  %phi1 = index.add %phi0, %h : index
+  %base8 = index.mul %phi1, %c8 : index
+  %gid = index.add %base8, %g : index
+  %b12 = index.constant 12 : offset
+  %p_origin = index.scale %gid, %b12 : index, offset -> offset
+  %b2 = index.constant 2 : offset
+  %s_origin = index.scale %gid, %b2 : index, offset -> offset
+  %values = func.call @g_kv6_decode_group(%packed, %scales, %p_origin, %s_origin) : (buffer, buffer, offset, offset) -> (vector<16xf32>)
+  %b64 = index.constant 64 : offset
+  %o_origin = index.scale %gid, %b64 : index, offset -> offset
+  %ov = buffer.view %out[%o_origin] : buffer -> view<16xf32>
+  vector.store %values, %ov[0] : vector<16xf32>, view<16xf32>
+  kernel.return
+}
+
+kernel.def export("g_kv6_decode_block32") @g_kv6_decode_block32(%heads: index, %positions: index) {
+  %c1 = index.constant 1 : index
+  %c4 = index.constant 4 : index
+  kernel.launch.config workgroups(%heads, %positions, %c1) workgroup_size(%c4, %c1, %c1) : index
+} launch(%heads_arg: index, %positions_arg: index, %packed: buffer, %scales: buffer, %out: buffer) {
+  %heads = index.assume %heads_arg [range(%heads_arg, 1, 64)] : index
+  %positions = index.assume %positions_arg [range(%positions_arg, 1, 4096)] : index
+  %c4 = index.constant 4 : index
+  %h = kernel.workgroup.id<x> : index
+  %p = kernel.workgroup.id<y> : index
+  %lane = kernel.workitem.id<x> : index
+  %b = index.assume %lane [range(%lane, 0, 3)] : index
+  %phi0 = index.mul %p, %heads : index
+  %phi1 = index.add %phi0, %h : index
+  // block id within position-head slab: blocks_per_ph = 4 (128 dims / 32).
+  %base4 = index.mul %phi1, %c4 : index
+  %bid = index.add %base4, %b : index
+  %b24 = index.constant 24 : offset
+  %p_origin = index.scale %bid, %b24 : index, offset -> offset
+  // scales: block b covers groups 2b, 2b+1 -> scale bytes phi*16 + b*4, +2 for group B.
+  %b16 = index.constant 16 : offset
+  %b4 = index.constant 4 : offset
+  %off2 = index.constant 2 : offset
+  %off12 = index.constant 12 : offset
+  %s_a = index.scale %phi1, %b16 : index, offset -> offset
+  %s_b_add = index.scale %b, %b4 : index, offset -> offset
+  %s_origin = index.add %s_a, %s_b_add : offset
+  %va = func.call @g_kv6_decode_group(%packed, %scales, %p_origin, %s_origin) : (buffer, buffer, offset, offset) -> (vector<16xf32>)
+  %p_origin_b = index.add %p_origin, %off12 : offset
+  %s_origin_b = index.add %s_origin, %off2 : offset
+  %vb = func.call @g_kv6_decode_group(%packed, %scales, %p_origin_b, %s_origin_b) : (buffer, buffer, offset, offset) -> (vector<16xf32>)
+  %wide = vector.concat<0> %va, %vb : vector<16xf32>, vector<16xf32> -> vector<32xf32>
+  %b128 = index.constant 128 : offset
+  %o_origin = index.scale %bid, %b128 : index, offset -> offset
+  %ov = buffer.view %out[%o_origin] : buffer -> view<32xf32>
+  vector.store %wide, %ov[0] : vector<32xf32>, view<32xf32>
+  kernel.return
+}
+
+kernel.def export("g_kv6_pack") @g_kv6_pack(%heads: index, %positions: index) {
+  %c1 = index.constant 1 : index
+  %c8 = index.constant 8 : index
+  kernel.launch.config workgroups(%heads, %positions, %c1) workgroup_size(%c8, %c1, %c1) : index
+} launch(%heads_arg: index, %positions_arg: index, %values_in: buffer, %packed: buffer, %scales: buffer, %udbg: buffer) {
+  %heads = index.assume %heads_arg [range(%heads_arg, 1, 64)] : index
+  %positions = index.assume %positions_arg [range(%positions_arg, 1, 4096)] : index
+  %c8 = index.constant 8 : index
+  %h = kernel.workgroup.id<x> : index
+  %p = kernel.workgroup.id<y> : index
+  %lane = kernel.workitem.id<x> : index
+  %g = index.assume %lane [range(%lane, 0, 7)] : index
+  %phi0 = index.mul %p, %heads : index
+  %phi1 = index.add %phi0, %h : index
+  %base8 = index.mul %phi1, %c8 : index
+  %gid = index.add %base8, %g : index
+  %zero_f = scalar.constant 0.0 : f32
+  %one_f = scalar.constant 1.0 : f32
+  %c31_f = scalar.constant 31.0 : f32
+  // load 16 f32 values; amax -> d32 = amax/31 -> d16 = fptrunc(d32).
+  %b64 = index.constant 64 : offset
+  %v_origin = index.scale %gid, %b64 : index, offset -> offset
+  %vv = buffer.view %values_in[%v_origin] : buffer -> view<16xf32>
+  %v = vector.load %vv[0] : view<16xf32> -> vector<16xf32>
+  %abs = vector.absf %v : vector<16xf32>
+  %amax = vector.reduce<maxnumf> %abs, %zero_f : vector<16xf32>, f32
+  %d32 = scalar.divf %amax, %c31_f : f32
+  %d16 = scalar.fptrunc %d32 : f32 to f16
+  %dscale = scalar.extf %d16 : f16 to f32
+  %b2 = index.constant 2 : offset
+  %s_origin = index.scale %gid, %b2 : index, offset -> offset
+  %sv = buffer.view %scales[%s_origin] : buffer -> view<1xf16>
+  view.store %d16, %sv[0] : f16, view<1xf16>
+  // denom = dscale when nonzero else 1.0 (all-zero group -> codes 0, u = 32).
+  %is_nz = scalar.cmpf one, %dscale, %zero_f : f32
+  %denom = scf.select %is_nz, %dscale, %one_f : f32
+  %denom_v = vector.splat %denom : vector<16xf32>
+  %qf = vector.divf %v, %denom_v : vector<16xf32>
+  %qr = vector.roundevenf %qf : vector<16xf32>
+  %lo31_f = scalar.constant -31.0 : f32
+  %hi31_f = scalar.constant 31.0 : f32
+  %lo31_v = vector.splat %lo31_f : vector<16xf32>
+  %hi31_v = vector.splat %hi31_f : vector<16xf32>
+  %qmax = vector.maximumf %qr, %lo31_v : vector<16xf32>
+  %qc = vector.minimumf %qmax, %hi31_v : vector<16xf32>
+  %qi = vector.fptosi %qc : vector<16xf32> to vector<16xi8>
+  %c32i = vector.splati 32 : vector<16xi8>
+  %u = vector.addi %qi, %c32i : vector<16xi8>
+  %b16 = index.constant 16 : offset
+  %u_origin = index.scale %gid, %b16 : index, offset -> offset
+  %uv = buffer.view %udbg[%u_origin] : buffer -> view<16xi8>
+  vector.store %u, %uv[0] : vector<16xi8>, view<16xi8>
+  // low4 plane bytes 0..7: byte i = (u[i] & 15) | ((u[i+8] & 15) << 4).
+  %b12 = index.constant 12 : offset
+  %p_origin = index.scale %gid, %b12 : index, offset -> offset
+  %m15 = vector.splati 15 : vector<16xi8>
+  %m3 = vector.splati 3 : vector<16xi8>
+  %s2i = vector.splati 2 : vector<16xi8>
+  %s4i = vector.splati 4 : vector<16xi8>
+  %s6i = vector.splati 6 : vector<16xi8>
+  %a = vector.andi %u, %m15 : vector<16xi8>
+  %bsh = vector.shli %a, %s4i : vector<16xi8>
+  %brot = vector.shuffle<[8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7]> %bsh : vector<16xi8>
+  %cbytes = vector.ori %a, %brot : vector<16xi8>
+  %cw = vector.bitcast %cbytes : vector<16xi8> to vector<4xi32>
+  %cw0 = vector.extract %cw[0] : vector<4xi32> -> i32
+  %cw1 = vector.extract %cw[1] : vector<4xi32> -> i32
+  %cw01 = vector.from_elements %cw0, %cw1 : vector<2xi32>
+  %pv = buffer.view %packed[%p_origin] : buffer -> view<2xi32>
+  vector.store %cw01, %pv[0] : vector<2xi32>, view<2xi32>
+  // high2 plane bytes 8..11: byte j = t[j] | t[j+4]<<2 | t[j+8]<<4 | t[j+12]<<6,
+  // t = (u >> 4) & 3  (the HIGH two bits of u; u <= 63 so shrui is exact).
+  %off8 = index.constant 8 : offset
+  %u_hi = vector.shrui %u, %s4i : vector<16xi8>
+  %t = vector.andi %u_hi, %m3 : vector<16xi8>
+  %t2 = vector.shli %t, %s2i : vector<16xi8>
+  %t4 = vector.shli %t, %s4i : vector<16xi8>
+  %t6 = vector.shli %t, %s6i : vector<16xi8>
+  %t2r = vector.shuffle<[4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3]> %t2 : vector<16xi8>
+  %t4r = vector.shuffle<[8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7]> %t4 : vector<16xi8>
+  %t6r = vector.shuffle<[12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]> %t6 : vector<16xi8>
+  %f1 = vector.ori %t, %t2r : vector<16xi8>
+  %f2 = vector.ori %f1, %t4r : vector<16xi8>
+  %hw16 = vector.ori %f2, %t6r : vector<16xi8>
+  %hww = vector.bitcast %hw16 : vector<16xi8> to vector<4xi32>
+  %hw0 = vector.extract %hww[0] : vector<4xi32> -> i32
+  %h_origin = index.add %p_origin, %off8 : offset
+  %hv = buffer.view %packed[%h_origin] : buffer -> view<1xi32>
+  view.store %hw0, %hv[0] : i32, view<1xi32>
+  kernel.return
+}
+
+kernel.def export("g_kv8_decode") @g_kv8_decode(%heads: index, %positions: index) {
+  %c1 = index.constant 1 : index
+  %c8 = index.constant 8 : index
+  kernel.launch.config workgroups(%heads, %positions, %c1) workgroup_size(%c8, %c1, %c1) : index
+} launch(%heads_arg: index, %positions_arg: index, %codes: buffer, %scales: buffer, %out: buffer) {
+  %heads = index.assume %heads_arg [range(%heads_arg, 1, 64)] : index
+  %positions = index.assume %positions_arg [range(%positions_arg, 1, 4096)] : index
+  %c8 = index.constant 8 : index
+  %h = kernel.workgroup.id<x> : index
+  %p = kernel.workgroup.id<y> : index
+  %lane = kernel.workitem.id<x> : index
+  %g = index.assume %lane [range(%lane, 0, 7)] : index
+  %phi0 = index.mul %p, %heads : index
+  %phi1 = index.add %phi0, %h : index
+  %base8 = index.mul %phi1, %c8 : index
+  %gid = index.add %base8, %g : index
+  %b16 = index.constant 16 : offset
+  %c_origin = index.scale %gid, %b16 : index, offset -> offset
+  %cv = buffer.view %codes[%c_origin] : buffer -> view<16xi8>
+  %c = vector.load %cv[0] : view<16xi8> -> vector<16xi8>
+  %cf = vector.sitofp %c : vector<16xi8> to vector<16xf32>
+  %b2 = index.constant 2 : offset
+  %s_origin = index.scale %gid, %b2 : index, offset -> offset
+  %sv = buffer.view %scales[%s_origin] : buffer -> view<1xf16>
+  %s16 = view.load %sv[0] : view<1xf16> -> f16
+  %d = scalar.extf %s16 : f16 to f32
+  %dv = vector.splat %d : vector<16xf32>
+  %values = vector.mulf %cf, %dv : vector<16xf32>
+  %b64 = index.constant 64 : offset
+  %o_origin = index.scale %gid, %b64 : index, offset -> offset
+  %ov = buffer.view %out[%o_origin] : buffer -> view<16xf32>
+  vector.store %values, %ov[0] : vector<16xf32>, view<16xf32>
+  kernel.return
+}

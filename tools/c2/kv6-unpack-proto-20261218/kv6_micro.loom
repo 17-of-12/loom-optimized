@@ -1,0 +1,57 @@
+// kv6_micro.loom — three micro-probes run under the emulator to isolate the
+// high2-chain miscompile seen in kv6_debug (vector<1xi32> bitcast to 4xi8,
+// the 0x03030303 mask splat, and 4-way i8 concat).
+kernel.def export("probe_bitcast_1xi32") @probe_bitcast_1xi32(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %iv = buffer.view %in[%zero] : buffer -> view<1xi32>
+  %w = vector.load %iv[0] : view<1xi32> -> vector<1xi32>
+  %r = vector.bitcast %w : vector<1xi32> to vector<4xi8>
+  %ov = buffer.view %out[%zero] : buffer -> view<4xi8>
+  vector.store %r, %ov[0] : vector<4xi8>, view<4xi8>
+  kernel.return
+}
+
+kernel.def export("probe_mask_splat") @probe_mask_splat(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %m0303 = vector.splati 50462976 : vector<1xi32>
+  %iv = buffer.view %in[%zero] : buffer -> view<1xi32>
+  %w = vector.load %iv[0] : view<1xi32> -> vector<1xi32>
+  %r = vector.andi %w, %m0303 : vector<1xi32>
+  %ov = buffer.view %out[%zero] : buffer -> view<1xi32>
+  vector.store %r, %ov[0] : vector<1xi32>, view<1xi32>
+  kernel.return
+}
+
+kernel.def export("probe_concat4_i8") @probe_concat4_i8(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %off4 = index.constant 4 : offset
+  %off8 = index.constant 8 : offset
+  %off12 = index.constant 12 : offset
+  %v0 = buffer.view %in[%zero] : buffer -> view<4xi8>
+  %v1 = buffer.view %in[%off4] : buffer -> view<4xi8>
+  %v2 = buffer.view %in[%off8] : buffer -> view<4xi8>
+  %v3 = buffer.view %in[%off12] : buffer -> view<4xi8>
+  %a = vector.load %v0[0] : view<4xi8> -> vector<4xi8>
+  %b = vector.load %v1[0] : view<4xi8> -> vector<4xi8>
+  %c = vector.load %v2[0] : view<4xi8> -> vector<4xi8>
+  %d = vector.load %v3[0] : view<4xi8> -> vector<4xi8>
+  %r = vector.concat<0> %a, %b, %c, %d : vector<4xi8>, vector<4xi8>, vector<4xi8>, vector<4xi8> -> vector<16xi8>
+  %ov = buffer.view %out[%zero] : buffer -> view<16xi8>
+  vector.store %r, %ov[0] : vector<16xi8>, view<16xi8>
+  kernel.return
+}

@@ -1,0 +1,370 @@
+// ops_probe.loom — which vector ops does gfx1151 (loom-compile 0.3.0) accept?
+// One root per probe; each kernel: 1x1x1 grid, 64 lanes, in/out buffers.
+// Probe list (see REPORT.md "op support" table for verdicts):
+//   probe_concat_i8        vector.concat<0> on vector<8xi8> x2 -> vector<16xi8>
+//   probe_concat_i32       vector.concat<0> on vector<2xi32> x2 -> vector<4xi32>
+//   probe_concat_i8_var4   vector.concat<0> variadic: 4x vector<4xi8> -> vector<16xi8>
+//   probe_interleave_i8    vector.interleave<0> 2x vector<8xi8> -> vector<16xi8>
+//   probe_deinterleave_i8  vector.deinterleave<0> vector<16xi8> -> 2x vector<8xi8>
+//   probe_from_elements_i8 vector.from_elements 16x i8 -> vector<16xi8>
+//   probe_table_lookup     vector.table.lookup 64xf32 table, 16xi8 indices -> 16xf32
+//   probe_bitcast_i32_i8   vector.bitcast vector<2xi32> -> vector<8xi8>
+//   probe_arith_i8         vector.shrui/shli/andi/ori on vector<8xi8>
+//   probe_uitofp_i8_f32    vector.uitofp vector<8xi8> -> vector<8xf32>
+//   probe_sitofp_i8_f32    vector.sitofp vector<8xi8> -> vector<8xf32>
+//   probe_f16_scale_path   view<1xf16> load, scalar.extf, splat, subf, mulf
+//   probe_roundevenf       vector.roundevenf vector<8xf32>
+//   probe_minimumf         vector.minimumf vector<8xf32> x2
+//   probe_reduce_maxnumf   vector.reduce<maxnumf> vector<8xf32>, f32 -> f32
+kernel.def export("probe_concat_i8") @probe_concat_i8(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %off16 = index.constant 16 : offset
+  %va = buffer.view %in[%zero] : buffer -> view<8xi8>
+  %vb = buffer.view %in[%off16] : buffer -> view<8xi8>
+  %a = vector.load %va[0] : view<8xi8> -> vector<8xi8>
+  %b = vector.load %vb[0] : view<8xi8> -> vector<8xi8>
+  %r = vector.concat<0> %a, %b : vector<8xi8>, vector<8xi8> -> vector<16xi8>
+  %ov = buffer.view %out[%zero] : buffer -> view<16xi8>
+  vector.store %r, %ov[0] : vector<16xi8>, view<16xi8>
+  kernel.return
+}
+
+kernel.def export("probe_concat_i32") @probe_concat_i32(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %off8 = index.constant 8 : offset
+  %va = buffer.view %in[%zero] : buffer -> view<2xi32>
+  %vb = buffer.view %in[%off8] : buffer -> view<2xi32>
+  %a = vector.load %va[0] : view<2xi32> -> vector<2xi32>
+  %b = vector.load %vb[0] : view<2xi32> -> vector<2xi32>
+  %r = vector.concat<0> %a, %b : vector<2xi32>, vector<2xi32> -> vector<4xi32>
+  %ov = buffer.view %out[%zero] : buffer -> view<4xi32>
+  vector.store %r, %ov[0] : vector<4xi32>, view<4xi32>
+  kernel.return
+}
+
+kernel.def export("probe_concat_i8_var4") @probe_concat_i8_var4(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %off4 = index.constant 4 : offset
+  %off8 = index.constant 8 : offset
+  %off12 = index.constant 12 : offset
+  %v0 = buffer.view %in[%zero] : buffer -> view<4xi8>
+  %v1 = buffer.view %in[%off4] : buffer -> view<4xi8>
+  %v2 = buffer.view %in[%off8] : buffer -> view<4xi8>
+  %v3 = buffer.view %in[%off12] : buffer -> view<4xi8>
+  %a = vector.load %v0[0] : view<4xi8> -> vector<4xi8>
+  %b = vector.load %v1[0] : view<4xi8> -> vector<4xi8>
+  %c = vector.load %v2[0] : view<4xi8> -> vector<4xi8>
+  %d = vector.load %v3[0] : view<4xi8> -> vector<4xi8>
+  %r = vector.concat<0> %a, %b, %c, %d : vector<4xi8>, vector<4xi8>, vector<4xi8>, vector<4xi8> -> vector<16xi8>
+  %ov = buffer.view %out[%zero] : buffer -> view<16xi8>
+  vector.store %r, %ov[0] : vector<16xi8>, view<16xi8>
+  kernel.return
+}
+
+kernel.def export("probe_interleave_i8") @probe_interleave_i8(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %off16 = index.constant 16 : offset
+  %va = buffer.view %in[%zero] : buffer -> view<8xi8>
+  %vb = buffer.view %in[%off16] : buffer -> view<8xi8>
+  %a = vector.load %va[0] : view<8xi8> -> vector<8xi8>
+  %b = vector.load %vb[0] : view<8xi8> -> vector<8xi8>
+  %r = vector.interleave<0> %a, %b : vector<8xi8>, vector<8xi8> -> vector<16xi8>
+  %ov = buffer.view %out[%zero] : buffer -> view<16xi8>
+  vector.store %r, %ov[0] : vector<16xi8>, view<16xi8>
+  kernel.return
+}
+
+kernel.def export("probe_deinterleave_i8") @probe_deinterleave_i8(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %off8 = index.constant 8 : offset
+  %iv = buffer.view %in[%zero] : buffer -> view<16xi8>
+  %r = vector.load %iv[0] : view<16xi8> -> vector<16xi8>
+  %lo, %hi = vector.deinterleave<0> %r : vector<16xi8> -> vector<8xi8>, vector<8xi8>
+  %ov0 = buffer.view %out[%zero] : buffer -> view<8xi8>
+  %ov1 = buffer.view %out[%off8] : buffer -> view<8xi8>
+  vector.store %lo, %ov0[0] : vector<8xi8>, view<8xi8>
+  vector.store %hi, %ov1[0] : vector<8xi8>, view<8xi8>
+  kernel.return
+}
+
+kernel.def export("probe_from_elements_i8") @probe_from_elements_i8(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %off1 = index.constant 1 : offset
+  %off2 = index.constant 2 : offset
+  %off3 = index.constant 3 : offset
+  %off4 = index.constant 4 : offset
+  %off5 = index.constant 5 : offset
+  %off6 = index.constant 6 : offset
+  %off7 = index.constant 7 : offset
+  %off8 = index.constant 8 : offset
+  %off9 = index.constant 9 : offset
+  %off10 = index.constant 10 : offset
+  %off11 = index.constant 11 : offset
+  %off12 = index.constant 12 : offset
+  %off13 = index.constant 13 : offset
+  %off14 = index.constant 14 : offset
+  %off15 = index.constant 15 : offset
+  %e0 = buffer.view %in[%zero] : buffer -> view<1xi8>
+  %e1 = buffer.view %in[%off1] : buffer -> view<1xi8>
+  %e2 = buffer.view %in[%off2] : buffer -> view<1xi8>
+  %e3 = buffer.view %in[%off3] : buffer -> view<1xi8>
+  %e4 = buffer.view %in[%off4] : buffer -> view<1xi8>
+  %e5 = buffer.view %in[%off5] : buffer -> view<1xi8>
+  %e6 = buffer.view %in[%off6] : buffer -> view<1xi8>
+  %e7 = buffer.view %in[%off7] : buffer -> view<1xi8>
+  %e8 = buffer.view %in[%off8] : buffer -> view<1xi8>
+  %e9 = buffer.view %in[%off9] : buffer -> view<1xi8>
+  %e10 = buffer.view %in[%off10] : buffer -> view<1xi8>
+  %e11 = buffer.view %in[%off11] : buffer -> view<1xi8>
+  %e12 = buffer.view %in[%off12] : buffer -> view<1xi8>
+  %e13 = buffer.view %in[%off13] : buffer -> view<1xi8>
+  %e14 = buffer.view %in[%off14] : buffer -> view<1xi8>
+  %e15 = buffer.view %in[%off15] : buffer -> view<1xi8>
+  %v0 = view.load %e0[0] : view<1xi8> -> i8
+  %v1 = view.load %e1[0] : view<1xi8> -> i8
+  %v2 = view.load %e2[0] : view<1xi8> -> i8
+  %v3 = view.load %e3[0] : view<1xi8> -> i8
+  %v4 = view.load %e4[0] : view<1xi8> -> i8
+  %v5 = view.load %e5[0] : view<1xi8> -> i8
+  %v6 = view.load %e6[0] : view<1xi8> -> i8
+  %v7 = view.load %e7[0] : view<1xi8> -> i8
+  %v8 = view.load %e8[0] : view<1xi8> -> i8
+  %v9 = view.load %e9[0] : view<1xi8> -> i8
+  %v10 = view.load %e10[0] : view<1xi8> -> i8
+  %v11 = view.load %e11[0] : view<1xi8> -> i8
+  %v12 = view.load %e12[0] : view<1xi8> -> i8
+  %v13 = view.load %e13[0] : view<1xi8> -> i8
+  %v14 = view.load %e14[0] : view<1xi8> -> i8
+  %v15 = view.load %e15[0] : view<1xi8> -> i8
+  %r = vector.from_elements %v0, %v1, %v2, %v3, %v4, %v5, %v6, %v7, %v8, %v9, %v10, %v11, %v12, %v13, %v14, %v15 : vector<16xi8>
+  %ov = buffer.view %out[%zero] : buffer -> view<16xi8>
+  vector.store %r, %ov[0] : vector<16xi8>, view<16xi8>
+  kernel.return
+}
+
+kernel.def export("probe_table_lookup") @probe_table_lookup(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %off256 = index.constant 256 : offset
+  %tv = buffer.view %in[%zero] : buffer -> view<64xf32>
+  %table = vector.load %tv[0] : view<64xf32> -> vector<64xf32>
+  %iv = buffer.view %in[%off256] : buffer -> view<16xi8>
+  %codes = vector.load %iv[0] : view<16xi8> -> vector<16xi8>
+  %r = vector.table.lookup %table[%codes] : vector<64xf32>, vector<16xi8> -> vector<16xf32>
+  %ov = buffer.view %out[%zero] : buffer -> view<16xf32>
+  vector.store %r, %ov[0] : vector<16xf32>, view<16xf32>
+  kernel.return
+}
+
+kernel.def export("probe_bitcast_i32_i8") @probe_bitcast_i32_i8(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %iv = buffer.view %in[%zero] : buffer -> view<2xi32>
+  %w = vector.load %iv[0] : view<2xi32> -> vector<2xi32>
+  %r = vector.bitcast %w : vector<2xi32> to vector<8xi8>
+  %ov = buffer.view %out[%zero] : buffer -> view<8xi8>
+  vector.store %r, %ov[0] : vector<8xi8>, view<8xi8>
+  kernel.return
+}
+
+kernel.def export("probe_arith_i8") @probe_arith_i8(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %iv = buffer.view %in[%zero] : buffer -> view<8xi8>
+  %v = vector.load %iv[0] : view<8xi8> -> vector<8xi8>
+  %m15 = vector.splati 15 : vector<8xi8>
+  %s4 = vector.splati 4 : vector<8xi8>
+  %shr = vector.shrui %v, %s4 : vector<8xi8>
+  %lo = vector.andi %shr, %m15 : vector<8xi8>
+  %shl = vector.shli %lo, %s4 : vector<8xi8>
+  %r = vector.ori %lo, %shl : vector<8xi8>
+  %ov = buffer.view %out[%zero] : buffer -> view<8xi8>
+  vector.store %r, %ov[0] : vector<8xi8>, view<8xi8>
+  kernel.return
+}
+
+kernel.def export("probe_uitofp_i8_f32") @probe_uitofp_i8_f32(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %iv = buffer.view %in[%zero] : buffer -> view<8xi8>
+  %v = vector.load %iv[0] : view<8xi8> -> vector<8xi8>
+  %r = vector.uitofp %v : vector<8xi8> to vector<8xf32>
+  %ov = buffer.view %out[%zero] : buffer -> view<8xf32>
+  vector.store %r, %ov[0] : vector<8xf32>, view<8xf32>
+  kernel.return
+}
+
+kernel.def export("probe_sitofp_i8_f32") @probe_sitofp_i8_f32(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %iv = buffer.view %in[%zero] : buffer -> view<8xi8>
+  %v = vector.load %iv[0] : view<8xi8> -> vector<8xi8>
+  %r = vector.sitofp %v : vector<8xi8> to vector<8xf32>
+  %ov = buffer.view %out[%zero] : buffer -> view<8xf32>
+  vector.store %r, %ov[0] : vector<8xf32>, view<8xf32>
+  kernel.return
+}
+
+kernel.def export("probe_f16_scale_path") @probe_f16_scale_path(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %sv = buffer.view %in[%zero] : buffer -> view<1xf16>
+  %s16 = view.load %sv[0] : view<1xf16> -> f16
+  %d = scalar.extf %s16 : f16 to f32
+  %dv = vector.splat %d : vector<16xf32>
+  %c32 = vector.splatf 32.0 : vector<16xf32>
+  %sub = vector.subf %dv, %c32 : vector<16xf32>
+  %r = vector.mulf %sub, %dv : vector<16xf32>
+  %ov = buffer.view %out[%zero] : buffer -> view<16xf32>
+  vector.store %r, %ov[0] : vector<16xf32>, view<16xf32>
+  kernel.return
+}
+
+kernel.def export("probe_roundevenf") @probe_roundevenf(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %iv = buffer.view %in[%zero] : buffer -> view<8xf32>
+  %v = vector.load %iv[0] : view<8xf32> -> vector<8xf32>
+  %r = vector.roundevenf %v : vector<8xf32>
+  %ov = buffer.view %out[%zero] : buffer -> view<8xf32>
+  vector.store %r, %ov[0] : vector<8xf32>, view<8xf32>
+  kernel.return
+}
+
+kernel.def export("probe_minimumf") @probe_minimumf(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %off32 = index.constant 32 : offset
+  %va = buffer.view %in[%zero] : buffer -> view<8xf32>
+  %vb = buffer.view %in[%off32] : buffer -> view<8xf32>
+  %a = vector.load %va[0] : view<8xf32> -> vector<8xf32>
+  %b = vector.load %vb[0] : view<8xf32> -> vector<8xf32>
+  %r = vector.minimumf %a, %b : vector<8xf32>
+  %ov = buffer.view %out[%zero] : buffer -> view<8xf32>
+  vector.store %r, %ov[0] : vector<8xf32>, view<8xf32>
+  kernel.return
+}
+
+kernel.def export("probe_reduce_maxnumf") @probe_reduce_maxnumf(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %iv = buffer.view %in[%zero] : buffer -> view<8xf32>
+  %v = vector.load %iv[0] : view<8xf32> -> vector<8xf32>
+  %neg_big = scalar.constant -3.4028235e38 : f32
+  %r = vector.reduce<maxnumf> %v, %neg_big : vector<8xf32>, f32
+  %ov = buffer.view %out[%zero] : buffer -> view<1xf32>
+  view.store %r, %ov[0] : f32, view<1xf32>
+  kernel.return
+}
+kernel.def export("probe_shuffle_i8") @probe_shuffle_i8(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %iv = buffer.view %in[%zero] : buffer -> view<16xi8>
+  %v = vector.load %iv[0] : view<16xi8> -> vector<16xi8>
+  %r = vector.shuffle<[8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7]> %v : vector<16xi8>
+  %ov = buffer.view %out[%zero] : buffer -> view<16xi8>
+  vector.store %r, %ov[0] : vector<16xi8>, view<16xi8>
+  kernel.return
+}
+
+kernel.def export("probe_bitcast_i8_i32") @probe_bitcast_i8_i32(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %iv = buffer.view %in[%zero] : buffer -> view<16xi8>
+  %v = vector.load %iv[0] : view<16xi8> -> vector<16xi8>
+  %r = vector.bitcast %v : vector<16xi8> to vector<4xi32>
+  %ov = buffer.view %out[%zero] : buffer -> view<4xi32>
+  vector.store %r, %ov[0] : vector<4xi32>, view<4xi32>
+  kernel.return
+}
+
+kernel.def export("probe_from_elements_i32") @probe_from_elements_i32(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %iv = buffer.view %in[%zero] : buffer -> view<2xi32>
+  %w = vector.load %iv[0] : view<2xi32> -> vector<2xi32>
+  %w0 = vector.extract %w[0] : vector<2xi32> -> i32
+  %w1 = vector.extract %w[1] : vector<2xi32> -> i32
+  %r = vector.from_elements %w0, %w1 : vector<2xi32>
+  %ov = buffer.view %out[%zero] : buffer -> view<2xi32>
+  vector.store %r, %ov[0] : vector<2xi32>, view<2xi32>
+  kernel.return
+}

@@ -1,0 +1,227 @@
+selftest:
+  [PASS] fwh_matches_sylvester_H8: max|fwh-H@v|=1.192e-07 (tol 1e-6)
+  [PASS] fwh_orthonormal_and_self_inverse_n32: | ||Hx||-||x|| |=1.502e-07, |H(Hx)-x|=3.576e-07
+  [PASS] fwh_orthonormal_and_self_inverse_n128: | ||Hx||-||x|| |=1.452e-07, |H(Hx)-x|=3.576e-07
+  [PASS] rotate_extent8_matches_blockwise_hadamard: 16 blocks x 8: max|rotate-H@block/sqrt(n)|=2.384e-07
+  [PASS] rotate_extent8_self_inverse: max|r(r(x))-x|=2.384e-07
+  [PASS] rotate_extent32_matches_blockwise_hadamard: 4 blocks x 32: max|rotate-H@block/sqrt(n)|=2.384e-07
+  [PASS] rotate_extent32_self_inverse: max|r(r(x))-x|=2.384e-07
+  [PASS] rotate_extent64_matches_blockwise_hadamard: 2 blocks x 64: max|rotate-H@block/sqrt(n)|=2.384e-07
+  [PASS] rotate_extent64_self_inverse: max|r(r(x))-x|=2.384e-07
+  [PASS] rotate_extent128_matches_blockwise_hadamard: 1 blocks x 128: max|rotate-H@block/sqrt(n)|=2.384e-07
+  [PASS] rotate_extent128_self_inverse: max|r(r(x))-x|=3.576e-07
+  [PASS] scale_f16_roundtrip_exact_vs_numpy: exact vs numpy float16 cast on 4096 values and idempotent, max|f16(x)-x|=3.902e-03
+  [PASS] scale_f16_scalar_matches_vector: scalar and vectorised f16 encoders agree on 64 values
+  [PASS] scale_f16_overflow_saturates_to_dtype_max: d=1e9 -> stored s=65504 (dtype max 65504)
+  [PASS] scale_bf16_bits_match_ml_dtypes: 4096 f32 values, byte-exact vs ml_dtypes.bfloat16: 4096/4096 equal (0 mismatched)
+  [PASS] scale_bf16_value_matches_ml_dtypes: widened values identical to ml_dtypes.bfloat16 .astype(float32)
+  [PASS] scale_bf16_known_patterns: 1->0x3F80(want 0x3F80); 1.5->0x3FC0(want 0x3FC0); 2->0x4000(want 0x4000); -3->0xC040(want 0xC040); 0.25->0x3E80(want 0x3E80); 0.75->0x3F40(want 0x3F40)
+  [PASS] scale_bf16_tie_rounds_to_even: f32 0x40198000 (2.3984375) -> bf16 0x401A (RTNE picks the even pattern 0x401A = 2.40625)
+  [PASS] scale_bf16_max_f32_becomes_inf: f32 max -> bf16 inf (bf16 max finite 3.38953e+38)
+  [PASS] scale_bf16_scalar_matches_vector: scalar and vectorised bf16 encoders agree on 64 values
+  [PASS] scale_bf16_ml_dtypes_available: ml_dtypes 0.7.0
+  [PASS] scale_e4m3fn_table_matches_ml_dtypes_all_256: all 256 bytes byte-identical to ml_dtypes.float8_e4m3fn; max finite 448/-448, NaN at [127, 255]
+  [PASS] scale_e4m3fn_specials(448,1.0,2^-9,-448,0)_and_saturate: 448~448; 1~1; 0.00195312~0.00195312; -448~-448; 0~0; encode(448)==0x7E:True; encode(1e9)==0x7E (saturating, no inf):True
+  [PASS] scale_e4m3fn_all_magnitudes_roundtrip: encode/decode byte-exact for all 127 finite magnitudes
+  [PASS] scale_e4m3fn_relative_error_bound: 200000 normal-range magnitudes [2^-6, 448]: max relative error 0.0588223 <= 1/16 = 0.0625 (3-bit mantissa, RTNE)
+  [PASS] scale_e4m3fn_subnormal_abs_error_bound: 50000 subnormal magnitudes: max absolute error 0.000976554 <= half the subnormal ulp 2^-10 = 0.000976562 (relative error there reaches 1.0, which is the format, not a bug)
+  [PASS] scale_e4m3fn_scalar_matches_vector: scalar and vectorised e4m3fn encoders agree on 64 values
+  [PASS] scale_e8m0_decode_is_power_of_two(E-127): decode(E)==2^(E-127) for E in 0,1,100,126,127,128,200,254; decode(0)=5.87747e-39 decode(127)=1 decode(254)=1.70141e+38
+  [PASS] scale_e8m0_E255_is_reserved_NaN: decode(255)=NaN (the format has no infinity); table length 256
+  [PASS] scale_e8m0_ceil_exact_on_powers_of_two: 1->E127(want 127); 2->E128(want 128); 0.5->E126(want 126); 4->E129(want 129); 0.25->E125(want 125)
+  [PASS] scale_e8m0_ceil_rule_non_powers: 1.5->E128(want 128); 3->E129(want 129); 1->E128(want 128); 0.75->E127(want 127); 31->E132(want 132); 0.6->E127(want 127)
+  [PASS] scale_e8m0_clamp_high_and_low: 2^200 -> 2^127 (E=254 clamp: 1.70141e+38); 2^-200 -> 2^-127 (E=0 clamp: 5.87747e-39; undershoots, so codes clip there)
+  [PASS] scale_e8m0_ceil_never_undershoots: 580 magnitudes (500 lognormal + exact powers of two): stored scale >= |v| in every case
+  [PASS] scale_e8m0_rn_rule_rounds_to_nearest_exponent: 1->E127(want 127); 2->E128(want 128); 3->E129(want 129); 0.5->E126(want 126); 1.4->E127(want 127); 2.9->E129(want 129); 0.75->E127(want 127); 1.5->E128(want 128); 0.6->E126(want 126); 5->E129(want 129); 7->E130(want 130)
+  [PASS] scale_e8m0_rules_are_distinct_encodings: 3985/500 magnitudes differ between the ceil and rn rules (both encodings are implemented and named separately)
+  [PASS] scale_e8m0_scalar_matches_vector: scalar (math.ldexp) and vectorised e8m0 encoders agree on 64 values
+  [PASS] scale_e8m0_zero_group_encodes_E0: encode(0)=E0 -> 2^-127=5.87747e-39 (no zero in an exponent-only format)
+  [PASS] scale_rt_rejects_undefined_dtype: ValueError: undefined scale dtype 'e5m2' (implemented: f16, bf16, e4m3fn, e8m0, e8m0rn)
+  [PASS] q_I4G8_f16_vs_scalar_ref: 64x8 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-7,7]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I4G16_f16_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-7,7]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I4G32_f16_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-7,7]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I4G64_f16_vs_scalar_ref: 64x64 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-7,7]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I4G128_f16_vs_scalar_ref: 64x128 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-7,7]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I5G8_f16_vs_scalar_ref: 64x8 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-15,15]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I5G16_f16_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-15,15]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I5G32_f16_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-15,15]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I5G64_f16_vs_scalar_ref: 64x64 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-15,15]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I5G128_f16_vs_scalar_ref: 64x128 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-15,15]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I6G8_f16_vs_scalar_ref: 64x8 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I6G16_f16_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I6G32_f16_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I6G64_f16_vs_scalar_ref: 64x64 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I6G128_f16_vs_scalar_ref: 64x128 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I7G8_f16_vs_scalar_ref: 64x8 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I7G16_f16_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I7G32_f16_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I7G64_f16_vs_scalar_ref: 64x64 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I7G128_f16_vs_scalar_ref: 64x128 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I8G8_f16_vs_scalar_ref: 64x8 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I8G16_f16_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I8G32_f16_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I8G64_f16_vs_scalar_ref: 64x64 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I8G128_f16_vs_scalar_ref: 64x128 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I6G16_bf16_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=15
+  [PASS] q_I6G32_bf16_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=18
+  [PASS] q_I7G16_bf16_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=22
+  [PASS] q_I7G32_bf16_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=21
+  [PASS] q_I8G16_bf16_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=21
+  [PASS] q_I8G32_bf16_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=17
+  [PASS] q_I6G16_e4m3fn_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=33
+  [PASS] q_I6G32_e4m3fn_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=39
+  [PASS] q_I7G16_e4m3fn_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=43
+  [PASS] q_I7G32_e4m3fn_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=44
+  [PASS] q_I8G16_e4m3fn_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=34
+  [PASS] q_I8G32_e4m3fn_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=39
+  [PASS] q_I6G16_e8m0_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I6G32_e8m0_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I7G16_e8m0_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I7G32_e8m0_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I8G16_e8m0_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I8G32_e8m0_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=0
+  [PASS] q_I6G16_e8m0rn_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=52
+  [PASS] q_I6G32_e8m0rn_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-31,31]:True err<=s/2 on unclipped:True clipped_elems=85
+  [PASS] q_I7G16_e8m0rn_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=58
+  [PASS] q_I7G32_e8m0rn_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-63,63]:True err<=s/2 on unclipped:True clipped_elems=82
+  [PASS] q_I8G16_e8m0rn_vs_scalar_ref: 64x16 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=56
+  [PASS] q_I8G32_e8m0rn_vs_scalar_ref: 64x32 groups; 8 rows vs scalar ref: max|deq-ref|=0 max|s-ref|=0; codes integer:True in[-127,127]:True err<=s/2 on unclipped:True clipped_elems=79
+  [PASS] codes_I4G15_f16_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 15 codes -M..M
+  [PASS] codes_I4G15_f16_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 15 codes -M..M
+  [PASS] codes_I5G31_f16_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 31 codes -M..M
+  [PASS] codes_I5G31_f16_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 31 codes -M..M
+  [PASS] codes_I6G63_f16_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 63 codes -M..M
+  [PASS] codes_I6G63_f16_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 63 codes -M..M
+  [PASS] codes_I7G127_f16_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 127 codes -M..M
+  [PASS] codes_I7G127_f16_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 127 codes -M..M
+  [PASS] codes_I8G255_f16_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 255 codes -M..M
+  [PASS] codes_I8G255_f16_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 255 codes -M..M
+  [PASS] codes_I4G15_bf16_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 15 codes -M..M
+  [PASS] codes_I4G15_bf16_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 15 codes -M..M
+  [PASS] codes_I5G31_bf16_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 31 codes -M..M
+  [PASS] codes_I5G31_bf16_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 31 codes -M..M
+  [PASS] codes_I6G63_bf16_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 63 codes -M..M
+  [PASS] codes_I6G63_bf16_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 63 codes -M..M
+  [PASS] codes_I7G127_bf16_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 127 codes -M..M
+  [PASS] codes_I7G127_bf16_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 127 codes -M..M
+  [PASS] codes_I8G255_bf16_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 255 codes -M..M
+  [PASS] codes_I8G255_bf16_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 255 codes -M..M
+  [PASS] codes_I4G15_e4m3fn_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 15 codes -M..M
+  [PASS] codes_I4G15_e4m3fn_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 15 codes -M..M
+  [PASS] codes_I5G31_e4m3fn_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 31 codes -M..M
+  [PASS] codes_I5G31_e4m3fn_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 31 codes -M..M
+  [PASS] codes_I6G63_e4m3fn_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 63 codes -M..M
+  [PASS] codes_I6G63_e4m3fn_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 63 codes -M..M
+  [PASS] codes_I7G127_e4m3fn_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 127 codes -M..M
+  [PASS] codes_I7G127_e4m3fn_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 127 codes -M..M
+  [PASS] codes_I8G255_e4m3fn_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 255 codes -M..M
+  [PASS] codes_I8G255_e4m3fn_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 255 codes -M..M
+  [PASS] codes_I4G15_e8m0_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 15 codes -M..M
+  [PASS] codes_I4G15_e8m0_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 15 codes -M..M
+  [PASS] codes_I5G31_e8m0_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 31 codes -M..M
+  [PASS] codes_I5G31_e8m0_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 31 codes -M..M
+  [PASS] codes_I6G63_e8m0_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 63 codes -M..M
+  [PASS] codes_I6G63_e8m0_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 63 codes -M..M
+  [PASS] codes_I7G127_e8m0_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 127 codes -M..M
+  [PASS] codes_I7G127_e8m0_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 127 codes -M..M
+  [PASS] codes_I8G255_e8m0_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 255 codes -M..M
+  [PASS] codes_I8G255_e8m0_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 255 codes -M..M
+  [PASS] codes_I4G15_e8m0rn_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 15 codes -M..M
+  [PASS] codes_I4G15_e8m0rn_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 15 codes -M..M
+  [PASS] codes_I5G31_e8m0rn_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 31 codes -M..M
+  [PASS] codes_I5G31_e8m0rn_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 31 codes -M..M
+  [PASS] codes_I6G63_e8m0rn_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 63 codes -M..M
+  [PASS] codes_I6G63_e8m0rn_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 63 codes -M..M
+  [PASS] codes_I7G127_e8m0rn_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 127 codes -M..M
+  [PASS] codes_I7G127_e8m0rn_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 127 codes -M..M
+  [PASS] codes_I8G255_e8m0rn_s1_all_codes_exact: stored s == 1 exactly: True; max|deq/s - k|=0 over 255 codes -M..M
+  [PASS] codes_I8G255_e8m0rn_s0.25_all_codes_exact: stored s == 0.25 exactly: True; max|deq/s - k|=0 over 255 codes -M..M
+  [PASS] codes_I4G32_f16_range_and_clip: 6400000 elements; codes outside [-7,7] after clip: 0; elements whose unclipped code exceeded the grid top (f16 scale rounded down): 0
+  [PASS] codes_I5G32_f16_range_and_clip: 6400000 elements; codes outside [-15,15] after clip: 0; elements whose unclipped code exceeded the grid top (f16 scale rounded down): 0
+  [PASS] codes_I6G32_f16_range_and_clip: 6400000 elements; codes outside [-31,31] after clip: 0; elements whose unclipped code exceeded the grid top (f16 scale rounded down): 0
+  [PASS] codes_I7G32_f16_range_and_clip: 6400000 elements; codes outside [-63,63] after clip: 0; elements whose unclipped code exceeded the grid top (f16 scale rounded down): 0
+  [PASS] codes_I8G32_f16_range_and_clip: 6400000 elements; codes outside [-127,127] after clip: 0; elements whose unclipped code exceeded the grid top (f16 scale rounded down): 0
+  [PASS] zero_block_I6G32_f16: all-zero group -> stored s=1, all codes 0, dequant finite and exactly 0 (row1 has a 1e-30 element: max|deq|=0)
+  [PASS] zero_block_I6G32_bf16: all-zero group -> stored s=1, all codes 0, dequant finite and exactly 0 (row1 has a 1e-30 element: max|deq|=9.97054e-31)
+  [PASS] zero_block_I6G32_e4m3fn: all-zero group -> stored s=1, all codes 0, dequant finite and exactly 0 (row1 has a 1e-30 element: max|deq|=0)
+  [PASS] zero_block_I6G32_e8m0: all-zero group -> stored s=5.87747e-39, all codes 0, dequant finite and exactly 0 (row1 has a 1e-30 element: max|deq|=9.86076e-31)
+  [PASS] zero_block_I6G32_e8m0rn: all-zero group -> stored s=5.87747e-39, all codes 0, dequant finite and exactly 0 (row1 has a 1e-30 element: max|deq|=7.64209e-31)
+  [PASS] maxcode_I6G32_f16: 4096 groups: max|deq| == M*s for every group: True; max|code| == clip(rint(amax/s), M) on every group; groups whose top code is clipped (scale rounded down): 0
+  [PASS] maxcode_I7G32_f16: 4096 groups: max|deq| == M*s for every group: True; max|code| == clip(rint(amax/s), M) on every group; groups whose top code is clipped (scale rounded down): 0
+  [PASS] maxcode_I6G32_bf16: 4096 groups: max|deq| == M*s for every group: True; max|code| == clip(rint(amax/s), M) on every group; groups whose top code is clipped (scale rounded down): 0
+  [PASS] maxcode_I7G32_bf16: 4096 groups: max|deq| == M*s for every group: True; max|code| == clip(rint(amax/s), M) on every group; groups whose top code is clipped (scale rounded down): 0
+  [PASS] maxcode_I6G32_e4m3fn: 4096 groups: max|deq| == M*s for every group: True; max|code| == clip(rint(amax/s), M) on every group; groups whose top code is clipped (scale rounded down): 1304
+  [PASS] maxcode_I7G32_e4m3fn: 4096 groups: max|deq| == M*s for every group: True; max|code| == clip(rint(amax/s), M) on every group; groups whose top code is clipped (scale rounded down): 1681
+  [PASS] maxcode_I6G32_e8m0: 4096 groups: max|deq| == M*s for every group: True; max|code| == clip(rint(amax/s), M) on every group; groups whose top code is clipped (scale rounded down): 0
+  [PASS] maxcode_I7G32_e8m0: 4096 groups: max|deq| == M*s for every group: True; max|code| == clip(rint(amax/s), M) on every group; groups whose top code is clipped (scale rounded down): 0
+  [PASS] maxcode_I6G32_e8m0rn: 4096 groups: max|deq| == M*s for every group: True; max|code| == clip(rint(amax/s), M) on every group; groups whose top code is clipped (scale rounded down): 1723
+  [PASS] maxcode_I7G32_e8m0rn: 4096 groups: max|deq| == M*s for every group: True; max|code| == clip(rint(amax/s), M) on every group; groups whose top code is clipped (scale rounded down): 1843
+  [PASS] bytes_model_matches_the_brief: table {I6G16:896/832, I6G32:832/800, I7G32:960/928, I8G32:1088} and asymmetric combined bytes all as stated; no mismatch; q1 model check: I6G16 f16 896 B/pp -> 59.36 ms at 185.5 GB/s, 59.29 ms at 185.7 GB/s (prev campaign published 59.29 at 185.7)
+selftest: 158/158 PASS
+[U] 1.8s  f16_out_scale=0.00385918  fp8_rel_sigma=0.0252478
+[G] 2.3s  f16_out_scale=0.00887954  fp8_rel_sigma=0.0392971
+[Gc] 2.2s  f16_out_scale=0.0140875  fp8_rel_sigma=0.047846
+[Gc5] 2.2s  f16_out_scale=0.798188  fp8_rel_sigma=0.131985
+[T] 2.5s  f16_out_scale=0.0228348  fp8_rel_sigma=0.108842
+=== KV6 scale-dtype / asymmetric-K/V pre-screen  (seed 0x20261128, pos 32768, 512 q, gate kl_mean 0.0028, strong bar gate_x<=0.8) ===
+anchor KL(fp8 vs f16) = 0.0028   deployed = 1088 B/plane-pos (int8 g32, 2 B f16 scales)
+q1 step model = 13.37 GB per 4-row 192K step at 185.5 GB/s (this brief) / 185.7 GB/s (kv6-prescreen-20261218 constant)
+scale encodings implemented: f16(2B), bf16(2B), e4m3fn(1B), e8m0(1B), e8m0rn(1B)
+
+arm            K  V  grp   scale   B/pp  vs1088  q1@185.5  q1@185.7   KL_worst   wc    KL_best   bc   gate_x  <=0.8 verdict
+FP8            8  8    1    none   1024   94.1%     67.84     67.76     0.0028    U     0.0028    U    1.000      -  ANCHOR
+I8G32_f16      8  8   32     f16   1088  100.0%     72.08     72.00 0.000231462  Gc5 7.35052e-05    U    0.083      Y    PASS
+I6G16_f16      6  6   16     f16    896   82.4%     59.36     59.29 0.00188896   Gc 0.000911216    T    0.675      Y    PASS
+I6G16_bf16     6  6   16    bf16    896   82.4%     59.36     59.29 0.00189518   Gc 0.000909519    T    0.677      Y    PASS
+I6G16_e4m3     6  6   16  e4m3fn    832   76.5%     55.12     55.06 0.00286506   Gc 0.00152037    U    1.023      n    FAIL
+I6G16_e8m0     6  6   16    e8m0    832   76.5%     55.12     55.06 0.00477047   Gc  0.0019922    T    1.704      n    FAIL
+I6G16_e8m0rn   6  6   16  e8m0rn    832   76.5%     55.12     55.06  0.0339503   Gc 0.00158793    U   12.125      n    FAIL
+I6G32_f16      6  6   32     f16    832   76.5%     55.12     55.06 0.00302292  Gc5 0.00126704    U    1.080      n    FAIL
+I6G32_bf16     6  6   32    bf16    832   76.5%     55.12     55.06 0.00298985  Gc5 0.00126773    U    1.068      n    FAIL
+I6G32_e4m3     6  6   32  e4m3fn    800   73.5%     53.00     52.94 0.00375109  Gc5 0.00149145    U    1.340      n    FAIL
+I6G32_e8m0     6  6   32    e8m0    800   73.5%     53.00     52.94 0.00696552  Gc5  0.0033982    T    2.488      n    FAIL
+I6G32_e8m0rn   6  6   32  e8m0rn    800   73.5%     53.00     52.94  0.0268798   Gc 0.00140335    U    9.600      n    FAIL
+I7G32_f16      7  7   32     f16    960   88.2%     63.60     63.53 0.00090931  Gc5 0.000315097    U    0.325      Y    PASS
+I7G32_e4m3     7  7   32  e4m3fn    928   85.3%     61.48     61.41 0.00241077  Gc5 0.000410093    U    0.861      n    PASS
+I7G32_e8m0     7  7   32    e8m0    928   85.3%     61.48     61.41  0.0016957  Gc5 0.000714042    T    0.606      Y    PASS
+K7V6_G32       7  6   32     f16    896   82.4%     59.36     59.29 0.00147599   Gc 0.000598174    T    0.527      Y    PASS
+K6V7_G32       6  7   32     f16    896   82.4%     59.36     59.29 0.00284254  Gc5 0.000560233    U    1.015      n    FAIL
+K7V5_G32       7  5   32     f16    832   76.5%     55.12     55.06  0.0048088   Gc 0.00131595    T    1.717      n    FAIL
+K8V6_G32       8  6   32     f16    960   88.2%     63.60     63.53 0.00113387   Gc 0.000287711    T    0.405      Y    PASS
+K6V8_G32       6  8   32     f16    960   88.2%     63.60     63.53 0.00279554  Gc5 0.000385216    U    0.998      n    PASS
+K7V6_G16       7  6   16     f16    960   88.2%     63.60     63.53 0.00103331    U 0.000268881    T    0.369      Y    PASS
+K6V7_G16       6  7   16     f16    960   88.2%     63.60     63.53 0.00157976  Gc5 0.000548218    U    0.564      Y    PASS
+
+per-corpus KL_pred (conservative rule: the worst corpus decides the cell):
+arm                    U          G         Gc        Gc5          T       mean
+FP8               0.0028     0.0028     0.0028     0.0028     0.0028     0.0028
+I8G32_f16     7.35052e-05 0.000115203 0.000168812 0.000231462 7.83388e-05 0.000133464
+I6G16_f16     0.00125273 0.00142625 0.00188896  0.0016925 0.000911216 0.00143433
+I6G16_bf16    0.00123308 0.00143566 0.00189518 0.00170909 0.000909519  0.0014365
+I6G16_e4m3    0.00152037 0.00204775 0.00286506 0.00278157 0.00246933 0.00233682
+I6G16_e8m0    0.00312995 0.00353198 0.00477047 0.00374299  0.0019922 0.00343352
+I6G16_e8m0rn  0.00158793  0.0295648  0.0339503  0.0262909  0.0231313  0.0229051
+I6G32_f16     0.00126704 0.00197846 0.00291412 0.00302292 0.00160109 0.00215673
+I6G32_bf16    0.00126773 0.00194228 0.00290275 0.00298985 0.00180043 0.00218061
+I6G32_e4m3    0.00149145 0.00226837 0.00357404 0.00375109 0.00274904  0.0027668
+I6G32_e8m0    0.00400834 0.00449801 0.00675767 0.00696552  0.0033982 0.00512555
+I6G32_e8m0rn  0.00140335   0.025526  0.0268798  0.0247356  0.0231747  0.0203439
+I7G32_f16     0.000315097 0.000460897 0.000695841 0.00090931 0.000408079 0.000557845
+I7G32_e4m3    0.000410093 0.000785414 0.00128321 0.00241077 0.000814577 0.00114081
+I7G32_e8m0    0.000766377 0.00106616 0.00158829  0.0016957 0.000714042 0.00116611
+K7V6_G32      0.00102506 0.00121742 0.00147599 0.00108213 0.000598174 0.00107976
+K6V7_G32      0.000560233 0.00122611 0.00213304 0.00284254 0.00144862 0.00164211
+K7V5_G32      0.00471396 0.00405244  0.0048088 0.00176766 0.00131595 0.00333176
+K8V6_G32      0.000967733 0.00104072 0.00113387 0.000452769 0.000287711 0.000776561
+K6V8_G32      0.000385216 0.00104892 0.00193939 0.00279554 0.00139987 0.00151379
+K7V6_G16      0.00103331 0.000855096 0.000991341  0.0005257 0.000268881 0.000734866
+K6V7_G16      0.000548218 0.00092942 0.00136289 0.00157976 0.000804367 0.00104493
+
+predecessor cross-check (kv6-prescreen-20261218, shared f16 arms): applicable=True arms=5 exact_match=True max_rel_diff=0%
+  FP8           vs FP8           max_rel_diff=0% max_abs_diff=0
+  I8G32_f16     vs I8G32         max_rel_diff=0% max_abs_diff=0
+  I6G16_f16     vs I6G16         max_rel_diff=0% max_abs_diff=0
+  I6G32_f16     vs I6G32         max_rel_diff=0% max_abs_diff=0
+  I7G32_f16     vs I7G32         max_rel_diff=0% max_abs_diff=0
+
+wrote /home/user/projects/loom-optimized/tools/c2/kv6-scale-20261218/records/prescreen_scale.json (465267 B, wall 687.0s)

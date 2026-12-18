@@ -1,0 +1,85 @@
+// kv6_debug.loom — single-group debug: hard-coded offsets 0 (low4, 8 B) and 8
+// (high2, 4 B); dumps every intermediate of the g_kv6_decode chain so a wrong
+// result can be localized to addressing vs vector lowering.
+// Buffers: %in (>=12 B), %lo_words (8 B), %hi_word (4 B), %low4 (16 B),
+//          %high2 (16 B), %u (16 B), %s16 (2 B), %out (64 B f32).
+kernel.def export("g_kv6_debug") @g_kv6_debug(%n: index) {
+  %c1 = index.constant 1 : index
+  %c64 = index.constant 64 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_arg: index, %in: buffer, %lo_words_b: buffer, %hi_word_b: buffer, %low4_b: buffer, %high2_b: buffer, %u_b: buffer, %scales: buffer, %out: buffer) {
+  %n = index.assume %n_arg [range(%n_arg, 1, 64)] : index
+  %zero = index.constant 0 : offset
+  %off4 = index.constant 4 : offset
+  %off8 = index.constant 8 : offset
+  %off12 = index.constant 12 : offset
+  %off16 = index.constant 16 : offset
+  %m0f0f = vector.splati 252645135 : vector<2xi32>
+  %m0303 = vector.splati 50529027 : vector<1xi32>
+  %w4 = vector.splati 4 : vector<2xi32>
+  %h2 = vector.splati 2 : vector<1xi32>
+  %h4 = vector.splati 4 : vector<1xi32>
+  %h6 = vector.splati 6 : vector<1xi32>
+  %four8 = vector.splati 4 : vector<16xi8>
+  %c32f = vector.splatf 32.0 : vector<16xf32>
+  // dump raw words
+  %lo_view = buffer.view %in[%zero] : buffer -> view<2xi32>
+  %lo_words = vector.load %lo_view[0] : view<2xi32> -> vector<2xi32>
+  %lw_out = buffer.view %lo_words_b[%zero] : buffer -> view<2xi32>
+  vector.store %lo_words, %lw_out[0] : vector<2xi32>, view<2xi32>
+  %hi_view = buffer.view %in[%off8] : buffer -> view<1xi32>
+  %hi_word = vector.load %hi_view[0] : view<1xi32> -> vector<1xi32>
+  %hw_out = buffer.view %hi_word_b[%zero] : buffer -> view<1xi32>
+  vector.store %hi_word, %hw_out[0] : vector<1xi32>, view<1xi32>
+  // low4 chain
+  %lo_masked = vector.andi %lo_words, %m0f0f : vector<2xi32>
+  %lo07 = vector.bitcast %lo_masked : vector<2xi32> to vector<8xi8>
+  %lo_out = buffer.view %low4_b[%zero] : buffer -> view<8xi8>
+  vector.store %lo07, %lo_out[0] : vector<8xi8>, view<8xi8>
+  %lo_hi_shifted = vector.shrui %lo_words, %w4 : vector<2xi32>
+  %lo_hi_masked = vector.andi %lo_hi_shifted, %m0f0f : vector<2xi32>
+  %hi815 = vector.bitcast %lo_hi_masked : vector<2xi32> to vector<8xi8>
+  %hi815_out = buffer.view %low4_b[%off8] : buffer -> view<8xi8>
+  vector.store %hi815, %hi815_out[0] : vector<8xi8>, view<8xi8>
+  %low4 = vector.concat<0> %lo07, %hi815 : vector<8xi8>, vector<8xi8> -> vector<16xi8>
+  %low4_out = buffer.view %low4_b[%off16] : buffer -> view<16xi8>
+  vector.store %low4, %low4_out[0] : vector<16xi8>, view<16xi8>
+  // high2 chain
+  %hb0 = vector.andi %hi_word, %m0303 : vector<1xi32>
+  %hb1s = vector.shrui %hi_word, %h2 : vector<1xi32>
+  %hb1 = vector.andi %hb1s, %m0303 : vector<1xi32>
+  %hb2s = vector.shrui %hi_word, %h4 : vector<1xi32>
+  %hb2 = vector.andi %hb2s, %m0303 : vector<1xi32>
+  %hb3s = vector.shrui %hi_word, %h6 : vector<1xi32>
+  %hb3 = vector.andi %hb3s, %m0303 : vector<1xi32>
+  %hb0v = vector.bitcast %hb0 : vector<1xi32> to vector<4xi8>
+  %hb1v = vector.bitcast %hb1 : vector<1xi32> to vector<4xi8>
+  %hb2v = vector.bitcast %hb2 : vector<1xi32> to vector<4xi8>
+  %hb3v = vector.bitcast %hb3 : vector<1xi32> to vector<4xi8>
+  %b0_out = buffer.view %high2_b[%zero] : buffer -> view<4xi8>
+  vector.store %hb0v, %b0_out[0] : vector<4xi8>, view<4xi8>
+  %b1_out = buffer.view %high2_b[%off4] : buffer -> view<4xi8>
+  vector.store %hb1v, %b1_out[0] : vector<4xi8>, view<4xi8>
+  %b2_out = buffer.view %high2_b[%off8] : buffer -> view<4xi8>
+  vector.store %hb2v, %b2_out[0] : vector<4xi8>, view<4xi8>
+  %b3_out = buffer.view %high2_b[%off12] : buffer -> view<4xi8>
+  vector.store %hb3v, %b3_out[0] : vector<4xi8>, view<4xi8>
+  %high2 = vector.concat<0> %hb0v, %hb1v, %hb2v, %hb3v : vector<4xi8>, vector<4xi8>, vector<4xi8>, vector<4xi8> -> vector<16xi8>
+  %high2_out = buffer.view %high2_b[%off16] : buffer -> view<16xi8>
+  vector.store %high2, %high2_out[0] : vector<16xi8>, view<16xi8>
+  // combine + decode
+  %high2_shifted = vector.shli %high2, %four8 : vector<16xi8>
+  %u = vector.ori %low4, %high2_shifted : vector<16xi8>
+  %u_out = buffer.view %u_b[%zero] : buffer -> view<16xi8>
+  vector.store %u, %u_out[0] : vector<16xi8>, view<16xi8>
+  %uf = vector.uitofp %u : vector<16xi8> to vector<16xf32>
+  %centered = vector.subf %uf, %c32f : vector<16xf32>
+  %sv = buffer.view %scales[%zero] : buffer -> view<1xf16>
+  %s16 = view.load %sv[0] : view<1xf16> -> f16
+  %d = scalar.extf %s16 : f16 to f32
+  %dv = vector.splat %d : vector<16xf32>
+  %values = vector.mulf %centered, %dv : vector<16xf32>
+  %ov = buffer.view %out[%zero] : buffer -> view<16xf32>
+  vector.store %values, %ov[0] : vector<16xf32>, view<16xf32>
+  kernel.return
+}
