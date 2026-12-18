@@ -450,6 +450,18 @@ def q1_vecstage(body, log):
 # ---------------------------------------------------------------------------
 # q1 fallback (plan §4.5): codes-only staging, scales from global
 # ---------------------------------------------------------------------------
+def q1_pdepth1(body, log):
+    """opt4 isolated change: q1 FAR loop pipeline depth 3 -> 1 (anchored, exactly one site)."""
+    lines = body.lines
+    hits = [i for i in range(body.s, body.e + 1)
+            if lines[i].strip() == "%sp_pdepth = index.constant 3 : index"]
+    if len(hits) != 1:
+        die("q1_pdepth1: expected exactly one %sp_pdepth constant 3, found %d" % len(hits))
+    indent = lines[hits[0]][:len(lines[hits[0]]) - len(lines[hits[0]].lstrip())]
+    lines[hits[0]] = indent + "%sp_pdepth = index.constant 1 : index"
+    log.append(dict(transform="q1_pdepth1", defn=body.name, site=hits[0], lines_changed=1))
+
+
 def q1_fallback(body, log):
     L = body.lines
     # resolve the LDS scale view and its offset constant FIRST (before %cLDS is
@@ -575,6 +587,8 @@ VARIANTS = {
     "q24_all": ["q24_near_interleave", "q24_far_sharepos"],
     "all_scaleout": ["q1_vecstage", "q1_near_interleave", "q1_far_sharepos",
                      "q24_near_interleave", "q24_far_sharepos", "scale_out"],
+    "all_scaleout_p1": ["q1_vecstage", "q1_near_interleave", "q1_far_sharepos",
+                        "q24_near_interleave", "q24_far_sharepos", "scale_out", "q1_pdepth1"],
     "all": ["q1_vecstage", "q1_near_interleave", "q1_far_sharepos",
             "q24_near_interleave", "q24_far_sharepos"],
 }
@@ -584,7 +598,7 @@ TOUCHED = {
     "q1_fallback": [Q1], "q24_near_interleave": [Q2, Q4],
     "q24_far_sharepos": [Q2, Q4],
     "q1_all": [Q1], "q24_all": [Q2, Q4],
-    "all": [Q1, Q2, Q4], "all_scaleout": [Q1, Q2, Q4], "current": [],
+    "all": [Q1, Q2, Q4], "all_scaleout": [Q1, Q2, Q4], "all_scaleout_p1": [Q1, Q2, Q4], "current": [],
 }
 
 
@@ -620,6 +634,8 @@ def apply_variant(name, in_path, out_path):
         elif step == "scale_out":
             lines, slog = kvint8_scaleout.apply_scaleout(lines)
             log.extend(slog)
+        elif step == "q1_pdepth1":
+            q1_pdepth1(Body(lines, Q1), log)
 
     # --- verification -----------------------------------------------------
     new_defs = {nm: (s, e) for nm, s, e in find_defs(lines)}
@@ -714,6 +730,8 @@ def optimize_text(text, variant="all"):
         elif step == "scale_out":
             lines, slog = kvint8_scaleout.apply_scaleout(lines)
             log.extend(slog)
+        elif step == "q1_pdepth1":
+            q1_pdepth1(Body(lines, Q1), log)
     new_defs = {nm: (s, e) for nm, s, e in find_defs(lines)}
     old_defs = {nm: (s, e) for nm, s, e in find_defs(src_lines)}
     touched = TOUCHED[variant]

@@ -1402,7 +1402,7 @@ def main():
                     help="skip the G1 compile matrix (records only)")
     ap.add_argument("--no-check", action="store_true",
                     help="skip the census/checker gates (records only)")
-    ap.add_argument("--opt-variant", default="all", choices=["all", "all_scaleout"],
+    ap.add_argument("--opt-variant", default="all", choices=["all", "all_scaleout", "all_scaleout_p1"],
                     help="q1/q2/q4 optimization variant")
     ap.add_argument("--no-opt", action="store_true",
                     help="skip the q1/q2/q4 optimization pass (pre-opt artifact)")
