@@ -1,0 +1,38 @@
+--- ../../out/llm.int8.loom	2026-12-17 21:36:20.824245387 -0500
++++ variants/q1_vecstage.loom	2026-12-17 21:53:45.850317268 -0500
+@@ -45827,18 +45827,27 @@
+             scf.for %si = [%c0 to %c8 step %c1] {
+               %s8k = vector.load %kpg_far[%si, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+               vector.store %s8k, %ldsv[%c0, %si, %hf, %c, %c0] : vector<8xi8>, view<2x8x2x16x8xi8>
+-              %kv8_20 = index.mul %si, %kv8_9 : index
+-              %kv8_21 = index.add %kv8_20, %hf : index
+-              %kv8_22 = view.load %kv8_18[%kv8_21, %kh, %kv8_12] : view<16x8x4xf16> -> f16
+-              view.store %kv8_22, %kv8_2[%c0, %kv8_21, %kv8_12] : f16, view<2x16x4xf16>
+               %s8v = vector.load %vpg_far[%si, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+               vector.store %s8v, %ldsv[%c1, %si, %hf, %c, %c0] : vector<8xi8>, view<2x8x2x16x8xi8>
+-              %kv8_23 = index.mul %si, %kv8_9 : index
+-              %kv8_24 = index.add %kv8_23, %hf : index
+-              %kv8_25 = view.load %kv8_19[%kv8_24, %kh, %kv8_12] : view<16x8x4xf16> -> f16
+-              view.store %kv8_25, %kv8_2[%c1, %kv8_24, %kv8_12] : f16, view<2x16x4xf16>
+               scf.yield
+             }
++            // kvint8-opt-20261217: plan section 4.2 one-shot scale staging:
++            // 32 wave-0 lanes x vector<4xf16> = 256 B; lane l -> plane l/16,
++            // position l%16; replaces the per-si scalar scale chains (same
++            // arena addresses, same LDS layout, barriers unchanged).
++            %vst_l16 = index.cmp ult, %lane, %c16 : index
++            scf.if %vst_l16 {
++              %vst_u0 = index.assume %lane [range(%lane, 0, 15)] : index
++              %vst_ka = vector.load %kv8_18[%vst_u0, %kh, %c0] : view<16x8x4xf16> -> vector<4xf16>
++              view.store %vst_ka, %kv8_2[%c0, %vst_u0, %c0] : vector<4xf16>, view<2x16x4xf16>
++            }
++            %vst_g16 = index.cmp uge, %lane, %c16 : index
++            scf.if %vst_g16 {
++              %vst_s1 = index.sub %lane, %c16 : index
++              %vst_u1 = index.assume %vst_s1 [range(%vst_s1, 0, 15)] : index
++              %vst_va = vector.load %kv8_19[%vst_u1, %kh, %c0] : view<16x8x4xf16> -> vector<4xf16>
++              view.store %vst_va, %kv8_2[%c1, %vst_u1, %c0] : vector<4xf16>, view<2x16x4xf16>
++            }
+           }
+           kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+           %nm_far_0, %l_far_0_7, %o_far_0_7 = scf.for %ri = [%c0 to %c8 step %c1](%pm0 = %m0_far_in : f32, %pl0 = %l0_far_in : f32, %po0 = %o0_far_in : vector<8xf32>) -> (f32, f32, vector<8xf32>) pipeline(%sp_pdepth) unroll(%sp_punroll) schedule(recurrence) {

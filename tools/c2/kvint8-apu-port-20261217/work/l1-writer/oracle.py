@@ -111,21 +111,21 @@ PROGRAMS = {
     "int8": dict(
         path=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.abspath(__file__)))), "out", "llm.int8.loom"),
-        sha256="0d5b2b20ab20bad0f54e117bca3ce5e820ba93e244d8ff74e7895a8433532436",
-        kernel="g_ink_kv_prep_store", line=44475,
-        body_sha256="ff607095869995e9daf03c7931ce858bf5d2352f7233ef7a6ee6dc4c771e4f90",
+        sha256="adf6f0d0c40d737715011d25c8fa4cd7153b4e2778a5988dc87d9b77deb89748",
+        kernel="g_ink_kv_prep_store", line=44485,
+        body_sha256="1f9da9efc84f155a34839c5635e9482bfbf8c3f2f82ff03703dc488c8ce29853",
         hsaco=os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "g_ink_kv_prep_store.int8.hsaco"),
-        hsaco_sha256="067c1989335f95dbcb85a8299958f89de59ba577462b4de9642ca16b9b8eb034"),
+        hsaco_sha256="4c8e3dfcf420025bcbed69ee238ad10bd9ec5759527ea5e9b8f68f652cf67934"),
     "fp8": dict(
         path="/home/user/projects/loom-optimized/tools/c2/s52-restore-20261212"
              "/programs/patched.loom",
-        sha256="bad80905d26a2a276fee70e3d65ef7398e3541758439e443a5bfb693ad37650",
-        kernel="g_ink_kv_prep_store", line=44298,
-        body_sha256="130ea5d8d079268a88eef8ed8172674e1e68bbf866941821309f737716c6f812",
+        sha256="bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501",
+        kernel="g_ink_kv_prep_store", line=44294,
+        body_sha256="574053306e16677655eb7922be89351cc69e9af3cfc0c1dca138efe09a78d45b",
         hsaco=os.path.join(os.path.dirname(os.path.abspath(__file__)),
                            "g_ink_kv_prep_store.base.hsaco"),
-        hsaco_sha256="e6c66393eec01c226b05ebf2f3f1a29b25b4e77fb635159317f6c55872427126"),
+        hsaco_sha256="f1661d93dbe39c99452cc235c5c7c0b14f12c4917b688ffd32495c552ba69987"),
 }
 
 RMODES = ("contract", "even")         # contract == round half away from zero (§2.2)

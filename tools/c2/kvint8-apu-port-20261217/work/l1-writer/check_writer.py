@@ -121,7 +121,7 @@ def check(arm_dir: str) -> tuple[dict, int]:
     written = set()
     for e in exp["tokens"]:
         written |= set(range(e["base"], e["base"] + 1024))
-        written |= set(range(e["scale_base"], e["scale_base"] + 16))
+        written |= set(range(e["scale_base"], e["scale_base"] + 64))
     extra = [i for i in range(len(arena)) if arena[i] != spec["poison"] and i not in written]
     res.update(
         codes_matching=codes_ok, codes_mismatching=codes_bad,
@@ -140,15 +140,16 @@ def check(arm_dir: str) -> tuple[dict, int]:
             vals = k_in[t, h]
             norms, _ = o.k_norm_candidates(vals)
             for g in range(4):
-                bp = o.quantize_block(np.array([vals[g * 8 + l] for l in range(8)],
-                                               dtype=np.float32), norms, "k", h, g, True)
-                for s in bp.sites:
-                    for r in s.ratios:
-                        if o.is_half_integer(r):
-                            tied_pairs.add((t, h, g, s.lane, o.f32_bits(np.float32(r))))
-                            values_by_rule["contract"].add(
-                                o.fptosi_i8(o.round_away(r)) & 0xFF)
-                            values_by_rule["even"].add(o.fptosi_i8(o.round_even(r)) & 0xFF)
+                vecs = k_in[t, h, g * 8:(g + 1) * 8]   # (8 lanes, 4 elems)
+                _cb, _sb, ratios, _nx, _na = o.block_quantize(vecs, norms)
+                for l in range(8):
+                    for e in range(4):
+                        for r in ratios[l][e]:
+                            if o.is_half_integer(r):
+                                tied_pairs.add((t, h, g, l, e, o.f32_bits(np.float32(r))))
+                                values_by_rule["contract"].add(
+                                    o.fptosi_i8(o.round_away(r)) & 0xFF)
+                                values_by_rule["even"].add(o.fptosi_i8(o.round_even(r)) & 0xFF)
     res["rmode"] = dict(
         tied_ratios=len(tied_pairs),
         codes_under_half_away=sorted(values_by_rule["contract"]),

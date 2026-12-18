@@ -53,6 +53,7 @@ import os
 import re
 import subprocess
 import sys
+import kvint8_opt
 
 CROOT = os.path.dirname(os.path.abspath(__file__))          # tools/c2/<this campaign>
 C2 = os.path.dirname(CROOT)                                  # tools/c2
@@ -443,7 +444,20 @@ def quant_ladder(tx, E, src, width, dst):
     E.append("%s = vector.splat %s : %s" % (z, zf, v))
     sel = tx.fresh()
     E.append("%s = vector.select %s, %s, %s : %s" % (sel, nv, qr, z, v))
-    E.append("%s = vector.fptosi %s : %s to vector<%dxi8>" % (dst, sel, v, width))
+    # Clamp to the i8 range before fptosi.  d16 = f16(amax/127) can round down
+    # (subnormal f16 scales do so by percent), making amax/f32(d16) > 127; on
+    # gfx1151 an out-of-range vector.fptosi wraps (e.g. 132 -> 0x84 = -124),
+    # corrupting the largest code.  [-127,127] keeps the symmetric grid.
+    posv = tx.fresh()
+    E.append("%s = vector.splat %s : %s" % (posv, c127, v))
+    cneg = E_const(tx, E, "f32", "-127.0")
+    negv = tx.fresh()
+    E.append("%s = vector.splat %s : %s" % (negv, cneg, v))
+    cl1 = tx.fresh()
+    E.append("%s = vector.minnumf %s, %s : %s" % (cl1, sel, posv, v))
+    cl2 = tx.fresh()
+    E.append("%s = vector.maxnumf %s, %s : %s" % (cl2, cl1, negv, v))
+    E.append("%s = vector.fptosi %s : %s to vector<%dxi8>" % (dst, cl2, v, width))
     return d16
 
 
@@ -1188,7 +1202,7 @@ def clone_g_kv_offset8s(lines):
 # ---------------------------------------------------------------------------
 # build
 # ---------------------------------------------------------------------------
-def build(input_path, output_path):
+def build(input_path, output_path, optimize=True):
     with open(input_path) as f:
         text = f.read()
     lines = text.split("\n")
@@ -1205,6 +1219,11 @@ def build(input_path, output_path):
     for name in PATCHED:
         lines = patch_def(lines, name, FAMILY[name], stats)
     out = "\n".join(lines)
+    opt_log = []
+    if optimize:
+        out, opt_log = kvint8_opt.optimize_text(out, "all")
+        if "f8E4M3" in out:
+            die("optimized output still contains f8E4M3")
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     with open(output_path, "w") as f:
         f.write(out)
@@ -1215,6 +1234,8 @@ def build(input_path, output_path):
                 output_sha256=sha256_file(output_path),
                 output_bytes=len(out.encode("utf-8")),
                 stats=stats, header_identity=ident, marker_count=marker,
+                optimization=dict(variant="all" if optimize else "current",
+                                  log=opt_log),
                 gs_clone_sha256=sha256_text("\n".join(gs_clone)))
 
 
@@ -1381,6 +1402,8 @@ def main():
                     help="skip the G1 compile matrix (records only)")
     ap.add_argument("--no-check", action="store_true",
                     help="skip the census/checker gates (records only)")
+    ap.add_argument("--no-opt", action="store_true",
+                    help="skip the q1/q2/q4 optimization pass (pre-opt artifact)")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
@@ -1392,7 +1415,7 @@ def main():
               "line numbers and site assumptions may not hold" % (in_sha, INPUT_SHA256),
               file=sys.stderr)
 
-    built = build(args.inp, args.out)
+    built = build(args.inp, args.out, optimize=not args.no_opt)
     if not built["header_identity"]["identical"]:
         die("launch-config header identity failed: %s"
             % built["header_identity"]["mismatches"])
@@ -1405,6 +1428,7 @@ def main():
                   input=args.inp, input_sha256=in_sha,
                   output=args.out, output_sha256=built["output_sha256"],
                   stats=built["stats"],
+                  optimization=built["optimization"],
                   header_identity=built["header_identity"],
                   gs_clone=dict(name=GS_DST_NAME,
                                 contract=list(GS_CONTRACT),

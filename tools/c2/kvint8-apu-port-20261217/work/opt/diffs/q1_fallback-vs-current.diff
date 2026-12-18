@@ -1,0 +1,49 @@
+--- ../../out/llm.int8.loom	2026-12-17 21:36:20.824245387 -0500
++++ variants/q1_fallback.loom	2026-12-17 21:52:36.328844354 -0500
+@@ -45698,11 +45698,9 @@
+   %ln2_f = scalar.constant 0.6931471805599453 : f32
+   %scale8 = vector.splat %scale : vector<8xf32>
+   // kvint8-apu-port-20261217: workgroup KV page staged as int8 codes (4096 B) + f16 block scales (256 B, view<2x16x4xf16>) at offset 4096; workgroup total 4352 B (plan section 4.1)
+-  %cLDS = index.constant 4352 : offset
++  %cLDS = index.constant 4096 : offset
+   %lds = buffer.alloca<workgroup> align(16) %cLDS : buffer
+   %ldsv = buffer.view %lds[%zero] : buffer -> view<2x8x2x16x8xi8>
+-  %kv8_1 = index.constant 4096 : offset
+-  %kv8_2 = buffer.view %lds[%kv8_1] : buffer -> view<2x16x4xf16>
+   %hd_base = index.mul %kh, %cG : index
+   %hd_v = index.add %hd_base, %wave : index
+   %hd = index.assume %hd_v [range(%hd_v, 0, 23)] : index
+@@ -45827,16 +45825,8 @@
+             scf.for %si = [%c0 to %c8 step %c1] {
+               %s8k = vector.load %kpg_far[%si, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+               vector.store %s8k, %ldsv[%c0, %si, %hf, %c, %c0] : vector<8xi8>, view<2x8x2x16x8xi8>
+-              %kv8_20 = index.mul %si, %kv8_9 : index
+-              %kv8_21 = index.add %kv8_20, %hf : index
+-              %kv8_22 = view.load %kv8_18[%kv8_21, %kh, %kv8_12] : view<16x8x4xf16> -> f16
+-              view.store %kv8_22, %kv8_2[%c0, %kv8_21, %kv8_12] : f16, view<2x16x4xf16>
+               %s8v = vector.load %vpg_far[%si, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+               vector.store %s8v, %ldsv[%c1, %si, %hf, %c, %c0] : vector<8xi8>, view<2x8x2x16x8xi8>
+-              %kv8_23 = index.mul %si, %kv8_9 : index
+-              %kv8_24 = index.add %kv8_23, %hf : index
+-              %kv8_25 = view.load %kv8_19[%kv8_24, %kh, %kv8_12] : view<16x8x4xf16> -> f16
+-              view.store %kv8_25, %kv8_2[%c1, %kv8_24, %kv8_12] : f16, view<2x16x4xf16>
+               scf.yield
+             }
+           }
+@@ -45846,14 +45836,14 @@
+             %kh_r_8 = vector.load %ldsv[%c0, %rb_i, %hf, %c, %c0] : view<2x8x2x16x8xi8> -> vector<8xi8>
+             %kv8_26 = index.mul %rb_i, %kv8_9 : index
+             %kv8_27 = index.add %kv8_26, %hf : index
+-            %kv8_28 = view.load %kv8_2[%c0, %kv8_27, %kv8_12] : view<2x16x4xf16> -> f16
++            %kv8_28 = view.load %kv8_18[%kv8_27, %kh, %kv8_12] : view<16x8x4xf16> -> f16
+             %kv8_29 = vector.splat %kv8_28 : vector<8xf16>
+             %kv8_30 = vector.sitofp %kh_r_8 : vector<8xi8> to vector<8xf16>
+             %kh_r = vector.mulf %kv8_30, %kv8_29 : vector<8xf16>
+             %vh_r_8 = vector.load %ldsv[%c1, %rb_i, %hf, %c, %c0] : view<2x8x2x16x8xi8> -> vector<8xi8>
+             %kv8_31 = index.mul %rb_i, %kv8_9 : index
+             %kv8_32 = index.add %kv8_31, %hf : index
+-            %kv8_33 = view.load %kv8_2[%c1, %kv8_32, %kv8_12] : view<2x16x4xf16> -> f16
++            %kv8_33 = view.load %kv8_19[%kv8_32, %kh, %kv8_12] : view<16x8x4xf16> -> f16
+             %kv8_34 = vector.splat %kv8_33 : vector<8xf16>
+             %kv8_35 = vector.sitofp %vh_r_8 : vector<8xi8> to vector<8xf16>
+             %vh_r = vector.mulf %kv8_35, %kv8_34 : vector<8xf16>

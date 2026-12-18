@@ -1,0 +1,47 @@
+{
+  "generator_reference": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/opt/gen_kvint8_apu_reference.py",
+  "generator_sha256": "e2ff8293168d42674ba337a2f649c66edf7a5b2535e868da0ddd43205542d647",
+  "input": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/out/llm.int8.loom",
+  "input_sha256": "adf6f0d0c40d737715011d25c8fa4cd7153b4e2778a5988dc87d9b77deb89748",
+  "log": [
+    {
+      "defn": "g_ink_attn_split_span_q1",
+      "deleted_lines": 10,
+      "k_page": "kv8_18",
+      "lds_bytes": 4096,
+      "transform": "q1_fallback",
+      "v_page": "kv8_19"
+    },
+    {
+      "accounting": "g_ink_attn_split_span_q1",
+      "added_sample": [
+        "            %kv8_28 = view.load %kv8_18[%kv8_27, %kh, %kv8_12] : view<16x8x4xf16> -> f16",
+        "            %kv8_33 = view.load %kv8_19[%kv8_32, %kh, %kv8_12] : view<16x8x4xf16> -> f16",
+        "  %cLDS = index.constant 4096 : offset"
+      ],
+      "lines_added": 3,
+      "lines_removed": 13,
+      "removed_sample": [
+        "              %kv8_20 = index.mul %si, %kv8_9 : index",
+        "              %kv8_21 = index.add %kv8_20, %hf : index",
+        "              %kv8_22 = view.load %kv8_18[%kv8_21, %kh, %kv8_12] : view<16x8x4xf16> -> f16",
+        "              %kv8_23 = index.mul %si, %kv8_9 : index",
+        "              %kv8_24 = index.add %kv8_23, %hf : index",
+        "              %kv8_25 = view.load %kv8_19[%kv8_24, %kh, %kv8_12] : view<16x8x4xf16> -> f16",
+        "              view.store %kv8_22, %kv8_2[%c0, %kv8_21, %kv8_12] : f16, view<2x16x4xf16>",
+        "              view.store %kv8_25, %kv8_2[%c1, %kv8_24, %kv8_12] : f16, view<2x16x4xf16>",
+        "            %kv8_28 = view.load %kv8_2[%c0, %kv8_27, %kv8_12] : view<2x16x4xf16> -> f16",
+        "            %kv8_33 = view.load %kv8_2[%c1, %kv8_32, %kv8_12] : view<2x16x4xf16> -> f16",
+        "  %cLDS = index.constant 4352 : offset",
+        "  %kv8_1 = index.constant 4096 : offset",
+        "  %kv8_2 = buffer.view %lds[%kv8_1] : buffer -> view<2x16x4xf16>"
+      ]
+    }
+  ],
+  "output": "variants/q1_fallback.loom",
+  "output_sha256": "42678a7f77369203f4916f2a58139bfb34e93bc1e8960c39e7ac5e59bf86e332",
+  "transforms": [
+    "q1_fallback"
+  ],
+  "variant": "q1_fallback"
+}

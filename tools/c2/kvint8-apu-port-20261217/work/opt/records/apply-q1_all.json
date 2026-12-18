@@ -1,0 +1,76 @@
+{
+  "generator_reference": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/opt/gen_kvint8_apu_reference.py",
+  "generator_sha256": "e2ff8293168d42674ba337a2f649c66edf7a5b2535e868da0ddd43205542d647",
+  "input": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/out/llm.int8.loom",
+  "input_sha256": "adf6f0d0c40d737715011d25c8fa4cd7153b4e2778a5988dc87d9b77deb89748",
+  "log": [
+    {
+      "defn": "g_ink_attn_split_span_q1",
+      "deleted_scalar_lines": 8,
+      "inserted_lines": 17,
+      "k_page": "kv8_18",
+      "lds_scale_view": "kv8_2",
+      "transform": "q1_vecstage",
+      "v_page": "kv8_19"
+    },
+    {
+      "T": 1,
+      "defn": "g_ink_attn_split_span_q1",
+      "middle_lines": 327,
+      "region_lines": 480,
+      "transform": "near_interleave"
+    },
+    {
+      "defn": "g_ink_attn_split_span_q1",
+      "deleted_chain": [
+        "kv8_32"
+      ],
+      "kept": "kv8_27",
+      "transform": "far_sharepos"
+    },
+    {
+      "accounting": "g_ink_attn_split_span_q1",
+      "added_sample": [
+        "              %vst_ka = vector.load %kv8_18[%vst_u0, %kh, %c0] : view<16x8x4xf16> -> vector<4xf16>",
+        "              %vst_s1 = index.sub %lane, %c16 : index",
+        "              %vst_u0 = index.assume %lane [range(%lane, 0, 15)] : index",
+        "              %vst_u1 = index.assume %vst_s1 [range(%vst_s1, 0, 15)] : index",
+        "              %vst_va = vector.load %kv8_19[%vst_u1, %kh, %c0] : view<16x8x4xf16> -> vector<4xf16>",
+        "              view.store %vst_ka, %kv8_2[%c0, %vst_u0, %c0] : vector<4xf16>, view<2x16x4xf16>",
+        "              view.store %vst_va, %kv8_2[%c1, %vst_u1, %c0] : vector<4xf16>, view<2x16x4xf16>",
+        "            %kv8_33 = view.load %kv8_2[%c1, %kv8_27, %kv8_12] : view<2x16x4xf16> -> f16",
+        "            %vst_g16 = index.cmp uge, %lane, %c16 : index",
+        "            %vst_l16 = index.cmp ult, %lane, %c16 : index",
+        "            // 32 wave-0 lanes x vector<4xf16> = 256 B; lane l -> plane l/16,",
+        "            // arena addresses, same LDS layout, barriers unchanged).",
+        "            // kvint8-opt-20261217: plan section 4.2 one-shot scale staging:",
+        "            // position l%16; replaces the per-si scalar scale chains (same",
+        "            scf.if %vst_g16 {",
+        "            scf.if %vst_l16 {"
+      ],
+      "lines_added": 16,
+      "lines_removed": 11,
+      "removed_sample": [
+        "              %kv8_20 = index.mul %si, %kv8_9 : index",
+        "              %kv8_21 = index.add %kv8_20, %hf : index",
+        "              %kv8_22 = view.load %kv8_18[%kv8_21, %kh, %kv8_12] : view<16x8x4xf16> -> f16",
+        "              %kv8_23 = index.mul %si, %kv8_9 : index",
+        "              %kv8_24 = index.add %kv8_23, %hf : index",
+        "              %kv8_25 = view.load %kv8_19[%kv8_24, %kh, %kv8_12] : view<16x8x4xf16> -> f16",
+        "              view.store %kv8_22, %kv8_2[%c0, %kv8_21, %kv8_12] : f16, view<2x16x4xf16>",
+        "              view.store %kv8_25, %kv8_2[%c1, %kv8_24, %kv8_12] : f16, view<2x16x4xf16>",
+        "            %kv8_31 = index.mul %rb_i, %kv8_9 : index",
+        "            %kv8_32 = index.add %kv8_31, %hf : index",
+        "            %kv8_33 = view.load %kv8_2[%c1, %kv8_32, %kv8_12] : view<2x16x4xf16> -> f16"
+      ]
+    }
+  ],
+  "output": "variants/q1_all.loom",
+  "output_sha256": "e51220edf1ff58c8af2607b5372e4de345cf01343d41a91a92a0e705c2f1aaef",
+  "transforms": [
+    "q1_vecstage",
+    "q1_near_interleave",
+    "q1_far_sharepos"
+  ],
+  "variant": "q1_all"
+}

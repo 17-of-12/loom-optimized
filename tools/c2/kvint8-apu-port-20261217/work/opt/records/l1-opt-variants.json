@@ -1,0 +1,93 @@
+{
+  "baseline_note": "pinned out/llm.int8.loom sha adf6f0d0... q1 outputs from work/l1-reader/runs/q1/int8",
+  "baseline_outputs": {
+    "pl.raw": "9a87b33a821a9af219ac0b1e6a1c2261477c4a02e6da4434f82d3fab956c1bbd",
+    "pm.raw": "7f1031dbb2379ccf9aec2d45a9a44e06ad54d8a2bf535b910ace72ca9293ca09",
+    "po.raw": "45d55932008dca05f4ce8b21d356cc950df54a67d73dcc2a9d42f33874ba9e92"
+  },
+  "campaign": "kvint8-apu-port-20261217",
+  "date": "2026-12-17T21:56:43",
+  "determinism": {
+    "check": "recompiled variants/all.loom root q1 a second time",
+    "first": "42cad52048cec0234b34741e6a763cc167b3c21a31a5467ff5092bee4eea8bf0",
+    "second": "42cad52048cec0234b34741e6a763cc167b3c21a31a5467ff5092bee4eea8bf0",
+    "verdict": "identical"
+  },
+  "fixture": {
+    "dir": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/l1-reader/runs/q1/int8",
+    "files": {
+      "arena.raw": "9a057f7cd97661a9aa7eac62dfbd1ea0ceecfbe6e315de98861340c01137b778",
+      "metadata.raw": "92fdad6a5616cf9b19c0d67e1f6fdf92143bc2a4c829f16a3d19298c1ff2b169",
+      "origins.raw": "ae618b17220d949402bdb7140679489f4ebe992e33c10ed13619bce50df1d0af",
+      "q_in.raw": "f2511d7cfb278df17a80d255006c62924477e5a121f9aa447cb7653317a44108",
+      "r_in.raw": "5e2795343b17a44d4099bab31c047fb5397fa0cde5674415ad29bddb586376db",
+      "rel_bias.raw": "579587013b7c3bc0d2d03cf6bf6a4ce3f3709bd227fc73216091489d1a17e9ae",
+      "spec.json": "0c5a8dd7264723f48348ecfec388b8b309860866dfeeca9c8ba8c7872fb788e6"
+    },
+    "geometry": "pool=1056 blocks=66 tokens=1 spans=1 layer=0 length=1 start=1040 (l1-reader R8 fixture)",
+    "kernel": "g_ink_attn_split_span_q1"
+  },
+  "run_dir_note": "run dirs keep spec.json, kernel.hsaco, outputs and plugin-out; the fixture input raws are NOT duplicated per run dir - they are pinned by sha256 under fixture.files and were copied from the fixture dir before each bridge run (reproducible: cp per fixture.files).",
+  "runner": "QUAL=/home/austinsr/rocjitsu-venus PRESET=gfx1151 HARNESS=/home/austinsr/rocjitsu-venus/guest/harness-gfx1151 timeout 960 bash /home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/run_bridge.sh <rundir> <spec.json> 900",
+  "runner_note": "rocjitsu gfx1151 emulator on venus; no card, no service",
+  "scope": "q1 kernel only. q2 requires length==2 and q4 length==4 (len_ok check); the length=1 reader fixture drives both to all-inactive, so no q2/q4 differential exists on venus. q2/q4 equivalence claim = structural (same anchored reorder engine, dominance scan, compile acceptance), claim vocabulary: unsupported at L1/L2, not refuted.",
+  "task": "opt variants L1 differential",
+  "variants": {
+    "q1_all": {
+      "bridge_rc": 0,
+      "hsaco_sha256": "42cad52048cec0234b34741e6a763cc167b3c21a31a5467ff5092bee4eea8bf0",
+      "outputs": {
+        "pl.raw": "9a87b33a821a9af219ac0b1e6a1c2261477c4a02e6da4434f82d3fab956c1bbd",
+        "pm.raw": "7f1031dbb2379ccf9aec2d45a9a44e06ad54d8a2bf535b910ace72ca9293ca09",
+        "po.raw": "45d55932008dca05f4ce8b21d356cc950df54a67d73dcc2a9d42f33874ba9e92"
+      },
+      "rundir": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/opt/runs/q1-all-int8",
+      "verdict": "bit_identical_to_pinned_baseline"
+    },
+    "q1_fallback": {
+      "bridge_rc": 0,
+      "hsaco_sha256": "59ef0ae5e967dda73ffdf56e46bbc630c67ce4330517d4afd1830cde36303e0d",
+      "outputs": {
+        "pl.raw": "9a87b33a821a9af219ac0b1e6a1c2261477c4a02e6da4434f82d3fab956c1bbd",
+        "pm.raw": "7f1031dbb2379ccf9aec2d45a9a44e06ad54d8a2bf535b910ace72ca9293ca09",
+        "po.raw": "45d55932008dca05f4ce8b21d356cc950df54a67d73dcc2a9d42f33874ba9e92"
+      },
+      "rundir": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/opt/runs/q1_fallback-int8",
+      "verdict": "bit_identical_to_pinned_baseline"
+    },
+    "q1_far_sharepos": {
+      "bridge_rc": 0,
+      "hsaco_note": "byte-identical to the pinned baseline q1 hsaco (17b5011f7423c95ae5e17d6fc16081418e2b030bf495eb6dfb9b7ada760da63a): the compiler already CSEs the duplicate 2*rb_i+hf chain, so the source-level deletion is a codegen no-op",
+      "hsaco_sha256": "17b5011f7423c95ae5e17d6fc16081418e2b030bf495eb6dfb9b7ada760da63a",
+      "outputs": {
+        "pl.raw": "9a87b33a821a9af219ac0b1e6a1c2261477c4a02e6da4434f82d3fab956c1bbd",
+        "pm.raw": "7f1031dbb2379ccf9aec2d45a9a44e06ad54d8a2bf535b910ace72ca9293ca09",
+        "po.raw": "45d55932008dca05f4ce8b21d356cc950df54a67d73dcc2a9d42f33874ba9e92"
+      },
+      "rundir": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/opt/runs/q1_far_sharepos-int8",
+      "verdict": "bit_identical_to_pinned_baseline"
+    },
+    "q1_near_interleave": {
+      "bridge_rc": 0,
+      "hsaco_sha256": "d0d29e7758dd650a5dd00ab30e072d745f3f13c43aafe1fae1ad9ab9a5b4ce8d",
+      "outputs": {
+        "pl.raw": "9a87b33a821a9af219ac0b1e6a1c2261477c4a02e6da4434f82d3fab956c1bbd",
+        "pm.raw": "7f1031dbb2379ccf9aec2d45a9a44e06ad54d8a2bf535b910ace72ca9293ca09",
+        "po.raw": "45d55932008dca05f4ce8b21d356cc950df54a67d73dcc2a9d42f33874ba9e92"
+      },
+      "rundir": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/opt/runs/q1_near_interleave-int8",
+      "verdict": "bit_identical_to_pinned_baseline"
+    },
+    "q1_vecstage": {
+      "bridge_rc": 0,
+      "hsaco_sha256": "39798fb498f3652b464ca103f4ff113b205135f70d7468e3e074d08859321a40",
+      "outputs": {
+        "pl.raw": "9a87b33a821a9af219ac0b1e6a1c2261477c4a02e6da4434f82d3fab956c1bbd",
+        "pm.raw": "7f1031dbb2379ccf9aec2d45a9a44e06ad54d8a2bf535b910ace72ca9293ca09",
+        "po.raw": "45d55932008dca05f4ce8b21d356cc950df54a67d73dcc2a9d42f33874ba9e92"
+      },
+      "rundir": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/opt/runs/q1_vecstage-int8",
+      "verdict": "bit_identical_to_pinned_baseline"
+    }
+  }
+}

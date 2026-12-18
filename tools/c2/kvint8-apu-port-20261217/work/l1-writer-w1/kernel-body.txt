@@ -1,0 +1,257 @@
+} launch(%spans_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %kv_slot_arg: index, %off_k_arg: index, %off_v_arg: index, %metadata: buffer, %info: buffer, %origins: buffer, %arena: buffer, %k_raw: buffer, %v_raw: buffer, %wk: buffer, %wv: buffer, %dyn_k: buffer, %dyn_v: buffer) {
+  // %_kvint8_apu_port_20261217%
+  %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
+  %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 16, 4194304)] : index
+  %layer = index.assume %layer_arg [range(%layer_arg, 0, 47)] : index
+  %kv_slot = index.assume %kv_slot_arg [range(%kv_slot_arg, 0, 7)] : index
+  %kh_raw = kernel.subgroup.id : index
+  %kh = index.assume %kh_raw [range(%kh_raw, 0, 7)] : index
+  %lane_raw = kernel.subgroup.lane.id : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+  %zero = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c2 = index.constant 2 : index
+  %c0_i32 = scalar.constant 0 : i32
+  %zero_f = scalar.constant 0.0 : f32
+  %one_f = scalar.constant 1.0 : f32
+  %eps = scalar.constant 9.999999974752427e-07 : f32
+  %qk_thr = scalar.constant 22.627416610717773 : f32
+  %inv_D = scalar.constant 0.0078125 : f32
+  %zero4 = vector.splatf 0.0 : vector<4xf32>
+  %sc4 = vector.splatf 0.3333333333333333 : vector<4xf32>
+  %info_v = buffer.view %info[%zero] : buffer -> view<1x4xi32>
+  %live32 = view.load %info_v[%c0, 2] : view<1x4xi32> -> i32
+  %live = scalar.cmpi ne, %live32, %c0_i32 : i32
+  scf.if %live {
+    %pos32 = view.load %info_v[%c0, 1] : view<1x4xi32> -> i32
+    %span32 = view.load %info_v[%c0, 3] : view<1x4xi32> -> i32
+    %pos_b = scalar.assume %pos32 [range(%pos32, 0, 1048575)] : i32
+    %span_b = scalar.assume %span32 [range(%span32, 0, 8191)] : i32
+    %pos = index.cast %pos_b : i32 to index
+    %span = index.cast %span_b : i32 to index
+    %active, %length, %start32, %row, %first = func.call @g_gdn_span(%metadata, %spans, %span) : (buffer, index, index) -> (i1, index, i32, index, index)
+    %layer_stride = index.constant 79872 : offset
+    %layer_bytes0 = index.scale %layer, %layer_stride : index, offset -> offset
+    %k_plane = index.mul %kv_slot, %c2 : index
+    %pos_bytes = index.constant 1024 : offset
+    %plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset
+    %ko = func.call @g_kv_offset8(%origins, %row, %pos, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
+    %vo = index.add %ko, %plane_stride : offset
+    %koff_b = index.assume %off_k_arg [range(%off_k_arg, 0, 1048576)] : index
+    %koff = index.cast %koff_b : index to offset
+    %klb = index.add %layer_bytes0, %koff : offset
+    %krd, %kwr, %kfr = func.call @g_gdn_slots(%origins, %row, %start32, %klb) : (buffer, index, i32, offset) -> (offset, offset, i1)
+    %kold = buffer.view %arena[%krd] : buffer -> view<3x8x32x4xf32>
+    %knew = buffer.view %arena[%kwr] : buffer -> view<3x8x32x4xf32>
+    %kcur = buffer.view %k_raw[%zero] : buffer -> view<1x8x32x4xf32>
+    %kwv = buffer.view %wk[%zero] : buffer -> view<8x32x4x4xf32>
+    %kh0, %kh1, %kh2 = scf.if %kfr -> (vector<4xf32>, vector<4xf32>, vector<4xf32>) {
+      scf.yield %zero4, %zero4, %zero4 : vector<4xf32>, vector<4xf32>, vector<4xf32>
+    } else {
+      %kv0 = vector.load %kold[0, %kh, %lane, %c0] : view<3x8x32x4xf32> -> vector<4xf32>
+      %kv1 = vector.load %kold[1, %kh, %lane, %c0] : view<3x8x32x4xf32> -> vector<4xf32>
+      %kv2 = vector.load %kold[2, %kh, %lane, %c0] : view<3x8x32x4xf32> -> vector<4xf32>
+      scf.yield %kv0, %kv1, %kv2 : vector<4xf32>, vector<4xf32>, vector<4xf32>
+    }
+    %kx3 = vector.load %kcur[%c0, %kh, %lane, %c0] : view<1x8x32x4xf32> -> vector<4xf32>
+    %kdv = buffer.view %dyn_k[%zero] : buffer -> view<1x8x4xf32>
+    %kdw0_s = view.load %kdv[%c0, %kh, 3] : view<1x8x4xf32> -> f32
+    %kdw1_s = view.load %kdv[%c0, %kh, 2] : view<1x8x4xf32> -> f32
+    %kdw2_s = view.load %kdv[%c0, %kh, 1] : view<1x8x4xf32> -> f32
+    %kdw3_s = view.load %kdv[%c0, %kh, 0] : view<1x8x4xf32> -> f32
+    %kdw0 = vector.splat %kdw0_s : vector<4xf32>
+    %kdw1 = vector.splat %kdw1_s : vector<4xf32>
+    %kdw2 = vector.splat %kdw2_s : vector<4xf32>
+    %kdw3 = vector.splat %kdw3_s : vector<4xf32>
+    %kw0_0 = view.load %kwv[%kh, %lane, 0, 0] : view<8x32x4x4xf32> -> f32
+    %kw0_1 = view.load %kwv[%kh, %lane, 1, 0] : view<8x32x4x4xf32> -> f32
+    %kw0_2 = view.load %kwv[%kh, %lane, 2, 0] : view<8x32x4x4xf32> -> f32
+    %kw0_3 = view.load %kwv[%kh, %lane, 3, 0] : view<8x32x4x4xf32> -> f32
+    %ksw0 = vector.from_elements %kw0_0, %kw0_1, %kw0_2, %kw0_3 : vector<4xf32>
+    %kwt0 = vector.addf %ksw0, %kdw0 : vector<4xf32>
+    %kw1_0 = view.load %kwv[%kh, %lane, 0, 1] : view<8x32x4x4xf32> -> f32
+    %kw1_1 = view.load %kwv[%kh, %lane, 1, 1] : view<8x32x4x4xf32> -> f32
+    %kw1_2 = view.load %kwv[%kh, %lane, 2, 1] : view<8x32x4x4xf32> -> f32
+    %kw1_3 = view.load %kwv[%kh, %lane, 3, 1] : view<8x32x4x4xf32> -> f32
+    %ksw1 = vector.from_elements %kw1_0, %kw1_1, %kw1_2, %kw1_3 : vector<4xf32>
+    %kwt1 = vector.addf %ksw1, %kdw1 : vector<4xf32>
+    %kw2_0 = view.load %kwv[%kh, %lane, 0, 2] : view<8x32x4x4xf32> -> f32
+    %kw2_1 = view.load %kwv[%kh, %lane, 1, 2] : view<8x32x4x4xf32> -> f32
+    %kw2_2 = view.load %kwv[%kh, %lane, 2, 2] : view<8x32x4x4xf32> -> f32
+    %kw2_3 = view.load %kwv[%kh, %lane, 3, 2] : view<8x32x4x4xf32> -> f32
+    %ksw2 = vector.from_elements %kw2_0, %kw2_1, %kw2_2, %kw2_3 : vector<4xf32>
+    %kwt2 = vector.addf %ksw2, %kdw2 : vector<4xf32>
+    %kw3_0 = view.load %kwv[%kh, %lane, 0, 3] : view<8x32x4x4xf32> -> f32
+    %kw3_1 = view.load %kwv[%kh, %lane, 1, 3] : view<8x32x4x4xf32> -> f32
+    %kw3_2 = view.load %kwv[%kh, %lane, 2, 3] : view<8x32x4x4xf32> -> f32
+    %kw3_3 = view.load %kwv[%kh, %lane, 3, 3] : view<8x32x4x4xf32> -> f32
+    %ksw3 = vector.from_elements %kw3_0, %kw3_1, %kw3_2, %kw3_3 : vector<4xf32>
+    %kwt3 = vector.addf %ksw3, %kdw3 : vector<4xf32>
+    %ka0 = vector.mulf %kwt0, %kh0 : vector<4xf32>
+    %ka1 = vector.fmaf %kwt1, %kh1, %ka0 : vector<4xf32>
+    %ka2 = vector.fmaf %kwt2, %kh2, %ka1 : vector<4xf32>
+    %ka3 = vector.fmaf %kwt3, %kx3, %ka2 : vector<4xf32>
+    %kres = vector.addf %kx3, %ka3 : vector<4xf32>
+    %kconv = vector.mulf %kres, %sc4 : vector<4xf32>
+    vector.store %kh1, %knew[0, %kh, %lane, %c0] : vector<4xf32>, view<3x8x32x4xf32>
+    vector.store %kh2, %knew[1, %kh, %lane, %c0] : vector<4xf32>, view<3x8x32x4xf32>
+    vector.store %kx3, %knew[2, %kh, %lane, %c0] : vector<4xf32>, view<3x8x32x4xf32>
+    %ksq = vector.dotf<reassoc|contract> %kconv, %kconv, %zero_f : vector<4xf32>, vector<4xf32>, f32
+    %ktot = kernel.subgroup.reduce<addf> %ksq : f32
+    %kn0 = scalar.sqrtf %ktot : f32
+    %kn = scalar.addf %kn0, %eps : f32
+    %kf0 = scalar.divf %qk_thr, %kn : f32
+    %kf = scalar.minnumf %kf0, %one_f : f32
+    %kfv = vector.splat %kf : vector<4xf32>
+    %kout = vector.mulf %kconv, %kfv : vector<4xf32>
+    %kv8_1 = scalar.constant 0.0 : f32
+    %kv8_2 = scalar.constant 127.0 : f32
+    %kv8_3 = scalar.constant 32 : i32
+    %kv8_4 = vector.absf %kout : vector<4xf32>
+    %kv8_5 = vector.reduce<maxnumf> %kv8_4, %kv8_1 : vector<4xf32>, f32
+    %kv8_6 = scalar.constant 4 : i32
+    %kv8_7, %kv8_8 = kernel.subgroup.shuffle<xor> %kv8_5, %kv8_6, %kv8_3 : f32, i32, i32
+    %kv8_9 = scalar.maxnumf %kv8_5, %kv8_7 : f32
+    %kv8_10 = scalar.constant 2 : i32
+    %kv8_11, %kv8_12 = kernel.subgroup.shuffle<xor> %kv8_9, %kv8_10, %kv8_3 : f32, i32, i32
+    %kv8_13 = scalar.maxnumf %kv8_9, %kv8_11 : f32
+    %kv8_14 = scalar.constant 1 : i32
+    %kv8_15, %kv8_16 = kernel.subgroup.shuffle<xor> %kv8_13, %kv8_14, %kv8_3 : f32, i32, i32
+    %kv8_17 = scalar.maxnumf %kv8_13, %kv8_15 : f32
+    %kv8_18 = scalar.cmpf one, %kv8_17, %kv8_1 : f32
+    %kv8_19 = scalar.divf %kv8_17, %kv8_2 : f32
+    %kv8_20 = scalar.fptrunc %kv8_19 : f32 to f16
+    %kv8_21 = scalar.extf %kv8_20 : f16 to f32
+    %kv8_22 = vector.splat %kv8_21 : vector<4xf32>
+    %kv8_23 = vector.divf %kout, %kv8_22 : vector<4xf32>
+    %kv8_24 = vector.roundf %kv8_23 : vector<4xf32>
+    %kv8_25 = vector.splat %kv8_18 : vector<4xi1>
+    %kv8_26 = vector.splat %kv8_1 : vector<4xf32>
+    %kv8_27 = vector.select %kv8_25, %kv8_24, %kv8_26 : vector<4xf32>
+    %kv8_28 = vector.splat %kv8_2 : vector<4xf32>
+    %kv8_29 = scalar.constant -127.0 : f32
+    %kv8_30 = vector.splat %kv8_29 : vector<4xf32>
+    %kv8_31 = vector.minnumf %kv8_27, %kv8_28 : vector<4xf32>
+    %kv8_32 = vector.maxnumf %kv8_31, %kv8_30 : vector<4xf32>
+    %k8 = vector.fptosi %kv8_32 : vector<4xf32> to vector<4xi8>
+    %kc = buffer.view %arena[%ko] : buffer -> view<8x32x4xi8>
+    vector.store %k8, %kc[%kh, %lane, %c0] : vector<4xi8>, view<8x32x4xi8>
+    %kv8_33 = func.call @g_kv_offset8s(%origins, %row, %pos, %blocks, %k_plane, %pool) : (buffer, index, index, index, index, index) -> (offset)
+    %kv8_34 = index.constant 16384 : offset
+    %kv8_35 = index.scale %pool, %kv8_34 : index, offset -> offset
+    %kv8_36 = index.constant 64 : offset
+    %kv8_37 = index.scale %pool, %kv8_36 : index, offset -> offset
+    %kv8_38 = index.add %kv8_35, %kv8_33 : offset
+    %kv8_39 = buffer.view %arena[%kv8_38] : buffer -> view<8x4xf16>
+    %kv8_40 = index.constant 8 : index
+    %kv8_41 = index.div %lane, %kv8_40 : index
+    %kv8_42 = index.assume %kv8_41 [range(%kv8_41, 0, 3)] : index
+    view.store %kv8_20, %kv8_39[%kh, %kv8_42] : f16, view<8x4xf16>
+    %voff_b = index.assume %off_v_arg [range(%off_v_arg, 0, 1048576)] : index
+    %voff = index.cast %voff_b : index to offset
+    %vlb = index.add %layer_bytes0, %voff : offset
+    %vrd, %vwr, %vfr = func.call @g_gdn_slots(%origins, %row, %start32, %vlb) : (buffer, index, i32, offset) -> (offset, offset, i1)
+    %vold = buffer.view %arena[%vrd] : buffer -> view<3x8x32x4xf32>
+    %vnew = buffer.view %arena[%vwr] : buffer -> view<3x8x32x4xf32>
+    %vcur = buffer.view %v_raw[%zero] : buffer -> view<1x8x32x4xf32>
+    %vwv = buffer.view %wv[%zero] : buffer -> view<8x32x4x4xf32>
+    %vh0, %vh1, %vh2 = scf.if %vfr -> (vector<4xf32>, vector<4xf32>, vector<4xf32>) {
+      scf.yield %zero4, %zero4, %zero4 : vector<4xf32>, vector<4xf32>, vector<4xf32>
+    } else {
+      %vv0 = vector.load %vold[0, %kh, %lane, %c0] : view<3x8x32x4xf32> -> vector<4xf32>
+      %vv1 = vector.load %vold[1, %kh, %lane, %c0] : view<3x8x32x4xf32> -> vector<4xf32>
+      %vv2 = vector.load %vold[2, %kh, %lane, %c0] : view<3x8x32x4xf32> -> vector<4xf32>
+      scf.yield %vv0, %vv1, %vv2 : vector<4xf32>, vector<4xf32>, vector<4xf32>
+    }
+    %vx3 = vector.load %vcur[%c0, %kh, %lane, %c0] : view<1x8x32x4xf32> -> vector<4xf32>
+    %vdv = buffer.view %dyn_v[%zero] : buffer -> view<1x8x4xf32>
+    %vdw0_s = view.load %vdv[%c0, %kh, 3] : view<1x8x4xf32> -> f32
+    %vdw1_s = view.load %vdv[%c0, %kh, 2] : view<1x8x4xf32> -> f32
+    %vdw2_s = view.load %vdv[%c0, %kh, 1] : view<1x8x4xf32> -> f32
+    %vdw3_s = view.load %vdv[%c0, %kh, 0] : view<1x8x4xf32> -> f32
+    %vdw0 = vector.splat %vdw0_s : vector<4xf32>
+    %vdw1 = vector.splat %vdw1_s : vector<4xf32>
+    %vdw2 = vector.splat %vdw2_s : vector<4xf32>
+    %vdw3 = vector.splat %vdw3_s : vector<4xf32>
+    %vw0_0 = view.load %vwv[%kh, %lane, 0, 0] : view<8x32x4x4xf32> -> f32
+    %vw0_1 = view.load %vwv[%kh, %lane, 1, 0] : view<8x32x4x4xf32> -> f32
+    %vw0_2 = view.load %vwv[%kh, %lane, 2, 0] : view<8x32x4x4xf32> -> f32
+    %vw0_3 = view.load %vwv[%kh, %lane, 3, 0] : view<8x32x4x4xf32> -> f32
+    %vsw0 = vector.from_elements %vw0_0, %vw0_1, %vw0_2, %vw0_3 : vector<4xf32>
+    %vwt0 = vector.addf %vsw0, %vdw0 : vector<4xf32>
+    %vw1_0 = view.load %vwv[%kh, %lane, 0, 1] : view<8x32x4x4xf32> -> f32
+    %vw1_1 = view.load %vwv[%kh, %lane, 1, 1] : view<8x32x4x4xf32> -> f32
+    %vw1_2 = view.load %vwv[%kh, %lane, 2, 1] : view<8x32x4x4xf32> -> f32
+    %vw1_3 = view.load %vwv[%kh, %lane, 3, 1] : view<8x32x4x4xf32> -> f32
+    %vsw1 = vector.from_elements %vw1_0, %vw1_1, %vw1_2, %vw1_3 : vector<4xf32>
+    %vwt1 = vector.addf %vsw1, %vdw1 : vector<4xf32>
+    %vw2_0 = view.load %vwv[%kh, %lane, 0, 2] : view<8x32x4x4xf32> -> f32
+    %vw2_1 = view.load %vwv[%kh, %lane, 1, 2] : view<8x32x4x4xf32> -> f32
+    %vw2_2 = view.load %vwv[%kh, %lane, 2, 2] : view<8x32x4x4xf32> -> f32
+    %vw2_3 = view.load %vwv[%kh, %lane, 3, 2] : view<8x32x4x4xf32> -> f32
+    %vsw2 = vector.from_elements %vw2_0, %vw2_1, %vw2_2, %vw2_3 : vector<4xf32>
+    %vwt2 = vector.addf %vsw2, %vdw2 : vector<4xf32>
+    %vw3_0 = view.load %vwv[%kh, %lane, 0, 3] : view<8x32x4x4xf32> -> f32
+    %vw3_1 = view.load %vwv[%kh, %lane, 1, 3] : view<8x32x4x4xf32> -> f32
+    %vw3_2 = view.load %vwv[%kh, %lane, 2, 3] : view<8x32x4x4xf32> -> f32
+    %vw3_3 = view.load %vwv[%kh, %lane, 3, 3] : view<8x32x4x4xf32> -> f32
+    %vsw3 = vector.from_elements %vw3_0, %vw3_1, %vw3_2, %vw3_3 : vector<4xf32>
+    %vwt3 = vector.addf %vsw3, %vdw3 : vector<4xf32>
+    %va0 = vector.mulf %vwt0, %vh0 : vector<4xf32>
+    %va1 = vector.fmaf %vwt1, %vh1, %va0 : vector<4xf32>
+    %va2 = vector.fmaf %vwt2, %vh2, %va1 : vector<4xf32>
+    %va3 = vector.fmaf %vwt3, %vx3, %va2 : vector<4xf32>
+    %vres = vector.addf %vx3, %va3 : vector<4xf32>
+    %vconv = vector.mulf %vres, %sc4 : vector<4xf32>
+    vector.store %vh1, %vnew[0, %kh, %lane, %c0] : vector<4xf32>, view<3x8x32x4xf32>
+    vector.store %vh2, %vnew[1, %kh, %lane, %c0] : vector<4xf32>, view<3x8x32x4xf32>
+    vector.store %vx3, %vnew[2, %kh, %lane, %c0] : vector<4xf32>, view<3x8x32x4xf32>
+    %vsq = vector.dotf<reassoc|contract> %vconv, %vconv, %zero_f : vector<4xf32>, vector<4xf32>, f32
+    %vtot = kernel.subgroup.reduce<addf> %vsq : f32
+    %vm0 = scalar.mulf %vtot, %inv_D : f32
+    %vm = scalar.addf %vm0, %eps : f32
+    %vrs = scalar.rsqrtf<afn> %vm : f32
+    %vrsv = vector.splat %vrs : vector<4xf32>
+    %vout = vector.mulf %vconv, %vrsv : vector<4xf32>
+    %kv8_43 = scalar.constant 0.0 : f32
+    %kv8_44 = scalar.constant 127.0 : f32
+    %kv8_45 = scalar.constant 32 : i32
+    %kv8_46 = vector.absf %vout : vector<4xf32>
+    %kv8_47 = vector.reduce<maxnumf> %kv8_46, %kv8_43 : vector<4xf32>, f32
+    %kv8_48 = scalar.constant 4 : i32
+    %kv8_49, %kv8_50 = kernel.subgroup.shuffle<xor> %kv8_47, %kv8_48, %kv8_45 : f32, i32, i32
+    %kv8_51 = scalar.maxnumf %kv8_47, %kv8_49 : f32
+    %kv8_52 = scalar.constant 2 : i32
+    %kv8_53, %kv8_54 = kernel.subgroup.shuffle<xor> %kv8_51, %kv8_52, %kv8_45 : f32, i32, i32
+    %kv8_55 = scalar.maxnumf %kv8_51, %kv8_53 : f32
+    %kv8_56 = scalar.constant 1 : i32
+    %kv8_57, %kv8_58 = kernel.subgroup.shuffle<xor> %kv8_55, %kv8_56, %kv8_45 : f32, i32, i32
+    %kv8_59 = scalar.maxnumf %kv8_55, %kv8_57 : f32
+    %kv8_60 = scalar.cmpf one, %kv8_59, %kv8_43 : f32
+    %kv8_61 = scalar.divf %kv8_59, %kv8_44 : f32
+    %kv8_62 = scalar.fptrunc %kv8_61 : f32 to f16
+    %kv8_63 = scalar.extf %kv8_62 : f16 to f32
+    %kv8_64 = vector.splat %kv8_63 : vector<4xf32>
+    %kv8_65 = vector.divf %vout, %kv8_64 : vector<4xf32>
+    %kv8_66 = vector.roundf %kv8_65 : vector<4xf32>
+    %kv8_67 = vector.splat %kv8_60 : vector<4xi1>
+    %kv8_68 = vector.splat %kv8_43 : vector<4xf32>
+    %kv8_69 = vector.select %kv8_67, %kv8_66, %kv8_68 : vector<4xf32>
+    %kv8_70 = vector.splat %kv8_44 : vector<4xf32>
+    %kv8_71 = scalar.constant -127.0 : f32
+    %kv8_72 = vector.splat %kv8_71 : vector<4xf32>
+    %kv8_73 = vector.minnumf %kv8_69, %kv8_70 : vector<4xf32>
+    %kv8_74 = vector.maxnumf %kv8_73, %kv8_72 : vector<4xf32>
+    %v8 = vector.fptosi %kv8_74 : vector<4xf32> to vector<4xi8>
+    %vc = buffer.view %arena[%vo] : buffer -> view<8x32x4xi8>
+    vector.store %v8, %vc[%kh, %lane, %c0] : vector<4xi8>, view<8x32x4xi8>
+    %kv8_75 = index.constant 1 : index
+    %kv8_76 = index.add %k_plane, %kv8_75 : index
+    %kv8_77 = func.call @g_kv_offset8s(%origins, %row, %pos, %blocks, %kv8_76, %pool) : (buffer, index, index, index, index, index) -> (offset)
+    %kv8_78 = index.add %kv8_35, %kv8_77 : offset
+    %kv8_79 = buffer.view %arena[%kv8_78] : buffer -> view<8x4xf16>
+    view.store %kv8_62, %kv8_79[%kh, %kv8_42] : f16, view<8x4xf16>
+  }
+  kernel.return
+}

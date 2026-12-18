@@ -97,7 +97,7 @@ def rows_for(side: str) -> list[tuple[str, int, list[int]]]:
     return D_ROWS if side == "k" else D_ROWS[1:] + F_ROWS
 
 
-def head_prediction(values: np.ndarray) -> tuple[bytes, bytes, int, int]:
+def head_prediction(values: np.ndarray, side: str = "k") -> tuple[bytes, bytes, int, int]:
     """(codes 128 B, scales 8 B, n_exact, n_ambiguous) for one head's f32 values.
 
     Folds the K normalization (`k_norm_candidates`: L44514 sqrt + L44517 clamp,
@@ -106,7 +106,8 @@ def head_prediction(values: np.ndarray) -> tuple[bytes, bytes, int, int]:
     L44542..45 select/div/round/fptosi).  Any slot with more than one possible
     byte is emitted as 0xEE and counted ambiguous -- never guessed.
     """
-    norms, _cert = o.k_norm_candidates(values)          # (32,4) -> candidates
+    norms, _cert = (o.k_norm_candidates(values) if side == "k"
+                    else o.v_norm_candidates(values))   # (32,4) -> candidates
     codes, scales = bytearray(), bytearray()
     n_exact = n_amb = 0
     for g in range(4):
@@ -135,12 +136,14 @@ def head_f32(bits: int, codes: list[int]) -> np.ndarray:
 # Arms
 # ---------------------------------------------------------------------------
 ARMS = {
-    "A": dict(program="int8", pool=16, blocks=1, mapping=[5],
+    "A": dict(program="int8", pool=96, blocks=1, mapping=[5],
               rows=[(0, 5)], layer=2),
     "B": dict(program="int8", pool=64, blocks=4, mapping=[1, 3, 0, 2],
               rows=[(0, 3), (1, 35), (2, 51)], layer=4),
     "C": dict(program="int8", pool=1088, blocks=68,
-              mapping=[3] + [4] * 4 + [0] + [5] * 62,
+              # unique permutation of all 68 physical pages (any alias would make
+              # tokens 1..2 overwrite each other and the final arena order-dependent)
+              mapping=[(i + 5) % 68 for i in range(68)],
               rows=[(i, 16 * i + 3) for i in range(68)], layer=6),
 }
 
@@ -161,12 +164,13 @@ def build_arm(arm_id: str, root: str) -> dict:
     d = os.path.join(root, arm_id)
     os.makedirs(d, exist_ok=True)
 
-    info = np.zeros((n, 3, 4), dtype=np.int32)
+    # kernel reads info as view<[tokens]x4xi32>: [row, pos, live, unused]
+    info = np.zeros((n, 4), dtype=np.int32)
     k_in = np.zeros((n, 8, 32, 4), dtype=np.float32)
     v_in = np.zeros((n, 8, 32, 4), dtype=np.float32)
     expect = []
     for t, (row, pos) in enumerate(arm["rows"]):
-        info[t, 0, 0], info[t, 0, 1], info[t, 0, 2] = row, pos, 1
+        info[t, 0], info[t, 1], info[t, 2] = row, pos, 1
         krows, vrows = token_heads(arm_id, t)
         k_head_vals = [head_f32(b, c) for _, b, c in krows]
         v_head_vals = [head_f32(b, c) for _, b, c in vrows]
@@ -177,7 +181,7 @@ def build_arm(arm_id: str, root: str) -> dict:
         for side, vals in (("k", k_head_vals), ("v", v_head_vals)):
             codes, scales, nx, na = b"", b"", 0, 0
             for hv in vals:
-                cb, sb, a, b2 = head_prediction(np.array(hv, dtype=np.float32))
+                cb, sb, a, b2 = head_prediction(np.array(hv, dtype=np.float32), side)
                 codes += cb
                 scales += sb
                 nx += a
@@ -195,8 +199,11 @@ def build_arm(arm_id: str, root: str) -> dict:
         p = os.path.join(d, f"{name}.raw")
         arr.tofile(p)
         paths[name] = (p, hashlib.sha256(open(p, "rb").read()).hexdigest())
-    origins = struct.pack("<2i", 0, 0) + struct.pack(f"<{arm['blocks']}i",
-                                                      *arm["mapping"])
+    # @g_kv_offset8: one 40-B record (5xi64) per row; entry 4 = map byte offset;
+    # map at that offset is [blocks]xi32.  All rows share one map at 40*n.
+    map_off = 40 * n
+    origins = b"".join(struct.pack("<5q", 0, 0, 0, 0, map_off) for _ in range(n))
+    origins += struct.pack(f"<{arm['blocks']}i", *arm["mapping"])
     p = os.path.join(d, "origins.raw")
     open(p, "wb").write(origins)
     paths["origins"] = (p, hashlib.sha256(origins).hexdigest())
@@ -210,7 +217,7 @@ def build_arm(arm_id: str, root: str) -> dict:
         hsaco=prog["hsaco"], hsaco_sha256=prog["hsaco_sha256"],
         pool=arm["pool"], blocks=arm["blocks"], layer=arm["layer"],
         mapping=arm["mapping"], rows=[list(r) for r in arm["rows"]],
-        grid=[max(256, 256 * ((n + 255) // 256)), 1, 1], block=[256, 1, 1],
+        grid=[n, 1, 1], block=[256, 1, 1],
         poison=POISON, arena_bytes=arena_bytes,
         args=[
             dict(kind="index", role="tokens", value=n),
