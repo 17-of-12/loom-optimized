@@ -1,0 +1,78 @@
+{
+ "campaign": "kvint8-apu-port-20261217",
+ "record_type": "deploy",
+ "utc": "2026-12-18T08:11:23Z",
+ "host": "strix-play (192.168.6.143)",
+ "unit": "loom-serve-apu.service",
+ "from": {
+  "program_sha256": "bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501",
+  "storage_sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f"
+ },
+ "to": {
+  "program_sha256": "5ade575ff7f7adbe235d2c7d117479f1b0f9f295d4a8247488b2a4ca27045a59",
+  "storage_sha256": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce"
+ },
+ "product_sha256": "bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501",
+ "prepare_sha256": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+ "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+ "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+ "backup_dir": "/home/austinsr/deploy-backups/kvint8-20261218T081103Z",
+ "backup_files": [
+  "llm.loom",
+  "storage.loom",
+  "SHA256SUMS"
+ ],
+ "rollback": "restore llm.loom and storage.loom from backup dir via .new+mv and restart loom-serve-apu (serve_deck.sh production deck; verify bad80905/5133094f + ready + 391)",
+ "window_127k": {
+  "verdict": "CONFIRMED",
+  "pairs": 16,
+  "sign_positive": 16,
+  "median_A_ms_tok": 25.465,
+  "median_B_ms_tok": 23.398,
+  "gain_pct": 8.084,
+  "p_one_sided": 1.5e-05,
+  "gate_records": "work/window/records/GATE-int8-20261218.txt"
+ },
+ "soak_4x192k": {
+  "all_rounds_passed": true,
+  "rounds": [
+   {
+    "round": 1,
+    "sessions_ok": 4,
+    "sessions_total": 4,
+    "wall_s": 818.5,
+    "decode_ms_tok_median": 121.249,
+    "decode_agg_tok_s": 1.251,
+    "degraded": false,
+    "page_fault_delta": 0,
+    "registration_ready": true,
+    "mainpid_unchanged": true
+   },
+   {
+    "round": 2,
+    "sessions_ok": 4,
+    "sessions_total": 4,
+    "wall_s": 824.1,
+    "decode_ms_tok_median": 120.18350000000001,
+    "decode_agg_tok_s": 1.243,
+    "degraded": false,
+    "page_fault_delta": 0,
+    "registration_ready": true,
+    "mainpid_unchanged": true
+   }
+  ],
+  "reference_fp8_s52_ms_tok": 141.552,
+  "implied_gain_vs_s52_fp8_pct": 14.72
+ },
+ "evidence": [
+  "records/soak-int8-20261218.json",
+  "records/l1-writer-A.json",
+  "records/l1-writer-B.json",
+  "records/l1-writer-C.json",
+  "records/l1-writer-w1-int8.json",
+  "records/l1-reader-int8.json",
+  "records/g6-instruction-mix.json",
+  "work/window/records/GATE-int8-20261218.txt"
+ ],
+ "note": "initial int8 KV deployment; q1/q2/q4 optimization variant all included; known APU multi-epoch greedy nondeterminism observation at 32K recorded in work/window/RESULTS.md (not an int8-only proof; follow-up)"
+}
