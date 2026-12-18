@@ -1,0 +1,118 @@
+{
+  "campaign": "kvint8-apu-port-20261217",
+  "task": "L1 emulator reader differential / scale-addressing check (gfx1151), R1 g_ink_attn_split + R8 g_ink_attn_split_span_q1",
+  "date": "2026-12-17",
+  "claim": "tested (L1 emulator, gfx1151 preset, synthetic fixtures; int8 reader arms match independent f64 oracles within f32 rounding class; sensitivity + negative controls behave as designed). NOT a content-level or on-hardware equivalence claim.",
+  "pins": {
+    "program_int8": {
+      "path": "tools/c2/kvint8-apu-port-20261217/out/llm.int8.loom",
+      "sha256": "0d5b2b20ab20bad0f54e117bca3ce5e820ba93e244d8ff74e7895a8433532436",
+      "read_back": true
+    },
+    "program_base_fp8": {
+      "path": "tools/c2/s52-restore-20261212/programs/patched.loom",
+      "sha256": "bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501",
+      "read_back": true
+    },
+    "storage_fork": {
+      "path": "tools/c2/kvint8-apu-port-20261217/out/storage.int8.loom",
+      "sha256": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+      "read_back": true
+    },
+    "emulator_bridge": "/home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/run_bridge.sh (QUAL=/home/austinsr/rocjitsu-venus PRESET=gfx1151)",
+    "harness": "/home/austinsr/rocjitsu-venus/guest/harness-gfx1151",
+    "llvm_objdump": "/home/austinsr/rocjitsu-venus/rocm-prefix/rocm/lib/llvm/bin/llvm-objdump"
+  },
+  "hsaco": {
+    "r1_int8": {"root": "g_ink_attn_split", "sha256": "292e617b4b31703c0854dc15afc4f607db477f55a40596048df2a4a92730ed58"},
+    "r1_fp8": {"root": "g_ink_attn_split", "sha256": "01d929655ef3cb06c8eae59ff18ced53680ffacf17f1f0cad95d3b1469569928"},
+    "r8_int8": {"root": "g_ink_attn_split_span_q1", "sha256": "17b5011f7423c95ae5e17d6fc16081418e2b030bf495eb6dfb9b7ada760da63a"},
+    "r8_fp8": {"root": "g_ink_attn_split_span_q1", "sha256": "1b706b6de07fa0bc3566cc14b31ca136fafced77c91c1fa6ce671166c65cbbe1"}
+  },
+  "static_derivation": {
+    "file": "work/l1-reader/SCALE-ADDRESSING.md",
+    "sha256_prefix": "ad937a15b29e5e5c",
+    "summary": "code/scale addressers @g_kv_offset8/@g_kv_offset8s share one page walk (64-B units for scales) -> code/scale position agreement by construction; scb = pool*16384 side arena; scale element (h,b) at +h*8+b*2; q1/q2/q4 page views pos=2*row-block+hf, block=c/4; q1 dequant f32(f16(code*scale)) (f16 intermediate, coarser than R1 f32 product). No mismatch found in static pass.",
+    "key_finding": "q1 NEAR consumer mask offsets ko_idx = cr_2j + hf (L46115+): slot j, lane-half hf <-> page position 2j+hf, consistent with page view [si,hf,kh,c,e] and FAR staging kv8_21 = si*2+hf. An oracle pairing slot (j,h) with position j+h scores {0..8} with duplicates and misses 9..15. Kernel is right; first oracle draft was wrong (found via probe ladder, see probes).",
+    "lds_note": "no ds_read/ds_write in either compiled q1 arm: backend lowered the staged LDS path to direct global loads (same data, different instruction shape; recorded, not a correctness issue)."
+  },
+  "r1_g_ink_attn_split": {
+    "fixture": {
+      "params": {"pool": 128, "blocks": 8, "tokens": 1, "layer": 0, "pos": 127, "scb": 2097152, "n_keys": 128, "s_eff": 16, "chunk": 8, "active_splits": "0..15", "inactive_splits": "16..63 sentinel 0x5a5a5a5a"},
+      "arena_sha256_int8": "c8a0bcb2192ee7a0406edc6e16c04152dc15eae260a6881f27dbef52024bf450",
+      "arena_sha256_fp8": "c4c0b8b3ab437579c71e65009f15973754911ee928e03f6c2a40e5fc460c2edf",
+      "manifest": "work/l1-reader/runs/r1/manifest.json"
+    },
+    "scripts": {
+      "gen_fixture.py": "ed47124677f8bd53",
+      "oracle_attn.py": "5fd611f3f7fd8e45",
+      "compare_l1.py": "ebed718720932798"
+    },
+    "arms": {
+      "int8": {"verdict": "PASS", "pm_max_delta": 1.9e-06, "pl_max_delta": 1.4e-06, "po_max_delta": 2.2e-05, "over_tol": [0, 0, 0], "compare_sha256_prefix": "21165a7c8d15ad2d"},
+      "fp8": {"verdict": "PASS", "pm_max_delta": 1.3e-06, "pl_max_delta": 1.3e-06, "po_max_delta": 1.5e-05, "over_tol": [0, 0, 0], "compare_sha256_prefix": "574a302845e7b7bc"},
+      "int8_sensK": {"verdict": "PASS", "sens_ok": true, "mask_pl": [[9, 12], [10, 12], [11, 12]], "mask_pm": [[10, 12]], "compare_sha256_prefix": "c36a93dba8e7f59f"},
+      "int8_sensV": {"verdict": "PASS", "sens_ok": true, "pm_pl_unchanged": true, "n_po_cells": 24, "po_unexpected": [], "compare_sha256_prefix": "724715f3d300d5cf"}
+    },
+    "tolerances": {"pm": 1e-3, "pl": 2.5e-2, "po": 1e-2},
+    "negative_controls": {
+      "scb": {"verdict": "FAIL_required", "over_pm_pl_po": [270, 128, 14014], "compare_sha256_prefix": "78aee3b58121d0f2"},
+      "block0": {"verdict": "FAIL_required", "over_pm_pl_po": [766, 316, 46421], "compare_sha256_prefix": "b7922e34d50a20b8"},
+      "vplane": {"verdict": "FAIL_required", "over_pm_pl_po": [0, 0, 49116], "note": "po-only: discriminates V scale path", "compare_sha256_prefix": "9dc47dbbdaf10903"},
+      "head": {"verdict": "FAIL_required", "over_pm_pl_po": [672, 317, 42973], "compare_sha256_prefix": "331cd168a5ec7d41"}
+    }
+  },
+  "r8_g_ink_attn_split_span_q1": {
+    "fixture": {
+      "params": {"pool": 1056, "start": 1040, "blocks": 66, "tokens": 1, "layer": 0, "scb2": 17301504, "vplane_off": 1081344, "vscale_off": 67584, "active_splits": "0..32", "inactive_splits": "33..63"},
+      "arena_sha256_int8": "9a057f7cd97661a9aa7eac62dfbd1ea0ceecfbe6e315de98861340c01137b778",
+      "arena_sha256_fp8": "13660c6f6bd63f53d37fe4d24905253341c57b661036c420f4508e015d3a64c2",
+      "manifest": "work/l1-reader/runs/q1/manifest.json"
+    },
+    "scripts": {
+      "gen_fixture_q1.py": "5fd781cf8ba49ac5",
+      "oracle_q1.py": "44c9528ca9c2c6cd",
+      "compare_q1.py": "ae5e3bd3ffc455ec",
+      "oracle_regenerate_stable": "expected.npz sha256 69052b29acd1858cd0a6747e912a4a2da918f1fd1143ab0fd9d1e36245d755de identical on regeneration"
+    },
+    "probes": {
+      "int8_p1": {"what": "single-key probe START=0 (1 valid position, rest masked)", "result": "pm 4.33e-09 / pl 0 / po 0 -> decode+dot+hd+store+sentinels correct", "verdict": "PASS"},
+      "int8_p16": {"what": "16-position zero-bias probe START=15", "result": "po max delta 0.886 -> exposed the j+h vs 2j+h mapping divergence (oracle-side bug)", "verdict": "diagnostic"}
+    },
+    "arms": {
+      "int8": {"verdict": "PASS", "pm_max_delta": 1.8e-08, "pl_max_delta": 4.5e-06, "po_max_delta": 1.9e-07, "over_tol": [0, 0, 0], "compare_sha256_prefix": "217453dfa484fc36"},
+      "fp8": {"verdict": "PASS", "pm_max_delta": 4.7e-08, "pl_max_delta": 4.1e-06, "po_max_delta": 5.6e-07, "over_tol": [0, 0, 0], "compare_sha256_prefix": "24da5dbfba90d75c"},
+      "int8_sensK": {"verdict": "PASS", "sens_ok": true, "perturbation": "page 30 pos 5 kh 2 blk 1", "changed_pl_po": [[6, 15], [7, 15], [8, 15]], "pm_moved": [[7, 15]], "note": "pm argmax move at (7,15) is the design-allowed optional flip", "compare_sha256_prefix": "86508bc90fae46c7"},
+      "int8_sensV": {"verdict": "PASS", "sens_ok": true, "perturbation": "page 10 pos 3 kh 5 blk 3", "changed_po": [[15, 5], [16, 5], [17, 5]], "pm_pl_bit_identical": true, "compare_sha256_prefix": "d0889e92d88a6de6"},
+      "int8_sensF": {"verdict": "PASS", "sens_ok": true, "perturbation": "FAR page 0 pos 3 kh 1 blk 2", "changed_pl_po": [[3, 0], [4, 0], [5, 0]], "pm_unchanged": true, "compare_sha256_prefix": "f2f5ecdff2834786"}
+    },
+    "tolerances": {"pm": 1e-3, "pl": 2.5e-2, "po": 1e-2},
+    "negative_controls": {
+      "scb": {"verdict": "FAIL_required", "over_pm_pl_po": [792, 0, 0], "note": "NaN scales from arena bytes reinterpreted as f16", "compare_sha256_prefix": "0d35b42708d5cfcd"},
+      "block0": {"verdict": "FAIL_required", "over_pm_pl_po": [760, 747, 55071], "compare_sha256_prefix": "c3b23cff12924b21"},
+      "vplane": {"verdict": "FAIL_required", "over_pm_pl_po": [0, 0, 95802], "note": "po-only: discriminates V scale path", "compare_sha256_prefix": "1b09ba60bd42d41f"},
+      "head": {"verdict": "FAIL_required", "over_pm_pl_po": [581, 579, 70005], "compare_sha256_prefix": "e5aa779d84fefe05"},
+      "page0": {"verdict": "FAIL_required", "over_pm_pl_po": [716, 743, 22273], "compare_sha256_prefix": "2fa7f66a3fc1cf64"}
+    }
+  },
+  "emulator_runs": {
+    "bridge_rc": "0 for every arm of both kernels (r1: int8/fp8/sensK/sensV; r8: int8/fp8/sensK/sensV/sensF)",
+    "example_harness_line": "harness: ok kernel=g_ink_attn_split_span_q1 grid=[1,8,64] block=[96,1,1] args=14",
+    "timeout_policy": "every bridge call wrapped in timeout (900s budget, actual runs well under)"
+  },
+  "comparator_bugs_fixed": [
+    "2-D mask .any() flagged whole heads (sp>=1 diffs were exactly 0.0 yet reported): reduced per-cell instead",
+    "numpy 2.x np.array_equal(col_1d, scalar) shape check returns False -> every inactive split flagged; switched to elementwise ==",
+    "po diff .any(axis=2) reduced the split axis instead of (c,e); fixed to axis=(2,3)"
+  ],
+  "pending": {
+    "kernels": ["g_ink_attn_split_span (R2)", "g_ink_attn_direct (R3)", "g16_ink_attn_split_listed (R4)", "flash2 ts2/partial (R5/R6)", "far (R7)", "q2 (R9)", "q4 (R10)"],
+    "notes": "q1 fixture/arg derivation (gen_fixture_q1.py + oracle_q1.py, pool=1056 geometry) is reusable for q2/q4 with the page-view<16x8x4xf16> scale addressing already derived statically; R2 shares R1's per-position structure. far_zero/ts2 need the span-geometry metadata table from the live program (arg tables captured in runs/q1/*/spec.json)."
+  },
+  "commands": [
+    "compile: /home/austinsr/loom-0.3.0/.venv/bin/loom-compile <program> --target=amdgpu:gfx1151 --format=amdgpu-hsaco --root=@<kernel> --output=<hsaco> --compile-report=details --compile-report-output=<json> (timeout 900)",
+    "run: QUAL=/home/austinsr/rocjitsu-venus PRESET=gfx1151 HARNESS=/home/austinsr/rocjitsu-venus/guest/harness-gfx1151 timeout 960 bash /home/user/projects/lean-kernel/scripts/rocjitsu-qual/loom-bridge/run_bridge.sh <rundir> <spec.json> 900",
+    "oracle: python3 oracle_q1.py runs/q1/<variant> [--start N --npages M] [--corrupt MODE --out DIR]",
+    "compare: python3 compare_q1.py runs/q1/<variant> [--sens K|V|F --page P --pos Q --kh H --blk B --base DIR] --json runs/q1/<variant>/compare.json"
+  ]
+}
