@@ -4,7 +4,7 @@
  "window": "kvint8so-20261218",
  "campaign": "tools/c2/kvint8-apu-port-20261217",
  "created_utc": "2026-12-18T09:09:49Z",
- "written_utc": "2026-12-18T09:11:38Z",
+ "written_utc": "2026-12-18T09:47:40Z",
  "authored_before_any_request_in_this_window": true,
  "card_action": "none (this task is card-free prep; the window has NOT been run)",
  "host": "strix-play",
@@ -1192,6 +1192,10 @@
    "amendment": "amendment-1 (2026-12-18T09:11:38Z): run.sh pair invocation fixed to pass --series S1 before any valid measured round",
    "reason": "The pre-registered run.sh loop called `driver.py pair --index $i` without the required `--series S1`, so pair 1 exited rc=2 with usage error. No valid measured round exists (records contain only init/preflight/capture/restore/verify from the aborted runner; removed before re-init). run.sh now passes --series S1; driver.py, prompts, arms, thresholds, statistic and decision rule unchanged.",
    "aborted_runner_records": "records from the aborted runner archived at records/aborted-runner-pre-amendment1.jsonl; no measured rounds in it"
+  },
+  {
+   "amendment": "amendment-2 (2026-12-18T09:47:40Z): resume pairs 8-16 after transient SSH connection reset; orphan A round 8 archived and removed; no decision rule change",
+   "reason": "Pair 8 (2026-12-18T09:45:17Z) failed before arm B was served: ssh returned \"kex_exchange_identification: read: Connection reset by peer\" on the pre-serve arm B sha readback (records/refusal, records/pair_abort); the emergency restore in the same trap also failed on the same transient ssh outage, leaving state RESTORE-FAILED while the box stayed active on arm A 5ade575f (verified 5/5 ssh probes, 17x23 -> 391, dmesg faults 15 baseline). Pair 8 arm A round (program_sha256 None, unpaired) is archived in records/records-pre-amendment2.jsonl and removed from records.jsonl; records/state.json removed so the resume final restore executes. Pairs 1-7 remain untouched and valid. Resume pair indices 8..16; prompts, arms, pins, statistic, thresholds, validity and decision rule unchanged."
   }
  ]
 }
