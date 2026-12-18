@@ -8,32 +8,80 @@
  },
  "fork": {
   "file": "out/storage.int8.loom",
-  "sha256": "92a2783c412cc40f50c2909ac7e5e288d08c74baece08b17cd48778025c8017a",
-  "patcher": "patch_storage_int8.py (selftest 6/6 controls PASS)",
-  "diff": {"file": "records/storage-diff.txt", "sha256": "515fa6f8f8656501d1b54a29b4acf6008262cf201029e8b2c3b3935ba3ccde77", "lines_added": 14},
-  "compile_parity": "loom-compile rc=0 both; artifact sha256 e7580c50abb0873a2101387058d705862cf0dee66bd8f45476e88eba3c01321c identical for input and fork"
+  "sha256": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+  "revision": "v2 2026-12-17b (review B1 fix; supersedes v1 \u2014 see fork_v1_pre_B1 and b1_fix)",
+  "patcher": "patch_storage_int8.py (selftest 19/19 controls PASS)",
+  "diff": {
+   "file": "records/storage-diff.txt",
+   "sha256": "804cf701ef0e56239c0c085430d9d586c4facc9b06233681be43fb980d6af46d",
+   "lines_added": 35
+  },
+  "compile_parity": "loom-compile rc=0 both; artifact sha256 e7580c50abb0873a2101387058d705862cf0dee66bd8f45476e88eba3c01321c identical for input and fork (rerun 2026-12-17b via patch_storage_int8.py compile_check: /home/austinsr/loom-0.3.0/.venv/bin/loom-compile <file> --format=vm --config=llm.logits=false --output=tmp/storage-compile-{input,fork}.vmfb). Note: the storage-only --format=vm artifact is a 16-byte module identical for input and fork \u2014 the check proves parse/elaborate rc=0, not content equality; content equality is proven by the reverse-patch check."
  },
  "deviation_from_plan_S2": {
-  "plan_literal": "%sca_pos_bytes = scalar.constant 1024 : i64 (total per position, no plane constant) — the old branch's storage uses this verbatim",
+  "plan_literal": "%sca_pos_bytes = scalar.constant 1024 : i64 (total per position, no plane constant) \u2014 the old branch's storage uses this verbatim",
   "measured_gate_verdict_plan_literal": "UNPARSABLE_STORAGE: sca_pos_bytes declares a region called 'sca' but no sca_planes / sca_plane_count",
   "receipts": {
-   "plan_literal_fork_built_from_pin": {"file": "records/storage-plan-literal.loom", "sha256": "3b2116c970986e8837cbc4a2b69ef2fbce781e79bc1c3bf146442262db2fff7c", "gate_record": "records/geometry-plan-literal-fork.json (+ .txt receipt; UNPARSABLE JSON carries verdict/message, no inputs block)"},
-   "old_branch_storage_verbatim": {"file": "/home/user/projects/inkling/work/kvint8v2/storage-sidecar.loom", "sha256": "41b3c7b91821ccdc534a61c8eecec545f3b7a5ec76f7d59e0e757ecf2a1a6fd2", "gate_record": "records/geometry-old-branch-pair.json"}
+   "plan_literal_fork_built_from_pin": {
+    "file": "records/storage-plan-literal.loom",
+    "sha256": "3b2116c970986e8837cbc4a2b69ef2fbce781e79bc1c3bf146442262db2fff7c",
+    "gate_record": "records/geometry-plan-literal-fork.json (+ .txt receipt; UNPARSABLE JSON carries verdict/message, no inputs block)"
+   },
+   "old_branch_storage_verbatim": {
+    "file": "/home/user/projects/inkling/work/kvint8v2/storage-sidecar.loom",
+    "sha256": "41b3c7b91821ccdc534a61c8eecec545f3b7a5ec76f7d59e0e757ecf2a1a6fd2",
+    "gate_record": "records/geometry-old-branch-pair.json"
+   }
   },
   "consequence": "MASTER-PLAN G3's premise 'the old sidecar has passed the project's own arena-geometry-check.py' is STALE with respect to the current gate: the old sidecar (the plan's literal shape) is UNPARSABLE by it. A region at 1024 B/pos x 16 planes would also misrepresent the sidecar 16x (it is 64 B/plane x 16 planes = 1024 B/pos TOTAL).",
   "adopted_shape": "region declaration the gate can parse and that stride_agreement requires: %sca_planes 16, %sca_pos_bytes 64, %sca_plane_bytes = pool x 64, %sca_bytes = pool x 64 x 16, %sca_block_bytes 1024 (= 64 x 16-position page), %pool_plus_sca = %pool_bytes + %sca_bytes. Allocation arithmetic value-identical to the plan spec (%sca_bytes = pool x 1024; %biased_pool grows by exactly pool x 1024).",
-  "forced_by": "arena-geometry-check.py convention-2 region detection (measured refusal above) AND stride_agreement: the int8 program's scale addressing goes through @g_kv_offset8s (scale(madd(%plane,%pool,%slot), %position_bytes=64) — kvint8v2/llm-sc17.loom:70-91), which find_strides() claims as a 64-B/plane space; the storage must declare it."
+  "forced_by": "arena-geometry-check.py convention-2 region detection (measured refusal above) AND stride_agreement: the int8 program's scale addressing goes through @g_kv_offset8s (scale(madd(%plane,%pool,%slot), %position_bytes=64) \u2014 kvint8v2/llm-sc17.loom:70-91), which find_strides() claims as a 64-B/plane space; the storage must declare it."
  },
  "gate_receipts_registry_deck": {
-  "deck": {"rows": 4, "context": 196608, "memory_bytes": 68719476736},
-  "fp8_control_bad80905": {"record": "records/geometry-fp8-control.json", "verdict": "pass", "kv_max_offset": 64625852415, "kv_margin": 4093624321, "draft_max_offset": 34762424319},
-  "honest_control_c8ab834b": {"record": "records/geometry-honest-control.json", "verdict": "pass", "matches_registry": "apu-rebase-fp8-assume-honest expect=pass, program sha c8ab834b (= base.loom)"},
-  "fork_plus_bad80905_no_pool_override": {"record": "records/geometry-int8-fork-nopool.json", "verdict": "pass", "stride_agreement": "pass (program addresses 1024/2048, storage declares 64/1024/2048)", "kv_max_offset": 64625852415, "draft_max_offset": 34762424319, "note": "kv and draft reaches IDENTICAL to the fp8 control — the fork moves no program reach; sca region unaddressed by the fp8 program"},
-  "fork_plus_bad80905_with_pool_sca_override": {"record": "records/geometry-int8-fork.json", "verdict": "refuse:POOL_NOT_ADMITTED", "gate_quirk": "--pool sca=4194304 LEAKS into other regions' pool-leaf resolution: draft pool_ranges hi caps at 4194304 (was 16777216), draft reach shrinks 34762424319 -> 8992620543, and the draft derived pool 16777216 is then not admitted. Do NOT pass --pool for this pair; derived pools (no override) are the clean invocation."}
+  "deck": {
+   "rows": 4,
+   "context": 196608,
+   "memory_bytes": 68719476736
+  },
+  "fp8_control_bad80905": {
+   "record": "records/geometry-fp8-control.json",
+   "verdict": "pass",
+   "kv_max_offset": 64625852415,
+   "kv_margin": 4093624321,
+   "draft_max_offset": 34762424319
+  },
+  "honest_control_c8ab834b": {
+   "record": "records/geometry-honest-control.json",
+   "verdict": "pass",
+   "matches_registry": "apu-rebase-fp8-assume-honest expect=pass, program sha c8ab834b (= base.loom)"
+  },
+  "fork_plus_bad80905_no_pool_override": {
+   "record": "records/geometry-int8-fork-nopool.json",
+   "verdict": "pass",
+   "stride_agreement": "pass (program addresses 1024/2048, storage declares 64/1024/2048)",
+   "kv_max_offset": 64625852415,
+   "draft_max_offset": 34762424319,
+   "note": "kv and draft reaches IDENTICAL to the fp8 control \u2014 the fork moves no program reach; sca region unaddressed by the fp8 program"
+  },
+  "fork_plus_bad80905_with_pool_sca_override": {
+   "record": "records/geometry-int8-fork.json",
+   "verdict": "refuse:POOL_NOT_ADMITTED",
+   "gate_quirk": "--pool sca=4194304 LEAKS into other regions' pool-leaf resolution: draft pool_ranges hi caps at 4194304 (was 16777216), draft reach shrinks 34762424319 -> 8992620543, and the draft derived pool 16777216 is then not admitted. Do NOT pass --pool for this pair; derived pools (no override) are the clean invocation."
+  }
  },
  "gate_receipts_unconstrained_deck": {
-  "deck": {"rows": 0, "context": 0, "memory_bytes": 68719476736},
-  "fork_plus_bad80905": {"record": "records/geometry-fork-oldeck.json", "verdict": "refuse:OUT_OF_BOUNDS", "kv_max_offset": 2263447764991, "draft_max_offset": 4432406249471, "note": "raw-assume reaches (layer 0..47 -> plane 94, uncappable leaves); IDENTICAL to the fp8 control's raw reaches — the fork moves no reach under either deck. The registry deck (rows 4 x context 196608) is the authoritative one; these numbers are preserved because the plan's 'inherited reach class' language describes exactly this raw-assume regime."}
+  "deck": {
+   "rows": 0,
+   "context": 0,
+   "memory_bytes": 68719476736
+  },
+  "fork_plus_bad80905": {
+   "record": "records/geometry-fork-oldeck.json",
+   "verdict": "refuse:OUT_OF_BOUNDS",
+   "kv_max_offset": 2263447764991,
+   "draft_max_offset": 4432406249471,
+   "note": "raw-assume reaches (layer 0..47 -> plane 94, uncappable leaves); IDENTICAL to the fp8 control's raw reaches \u2014 the fork moves no reach under either deck. The registry deck (rows 4 x context 196608) is the authoritative one; these numbers are preserved because the plan's 'inherited reach class' language describes exactly this raw-assume regime."
+  }
  },
  "plan_G3_number_correction": {
   "plan_claim": "code reach exactly matches fp8 pair's 408,223,235,072",
@@ -41,20 +89,67 @@
  },
  "gate_limitation_sca_region": {
   "issue": "arena-geometry-check.py models each region as an arena starting at 0 (StorageRegion has no base offset). The sidecar lives at byte pool x 16384 inside allocation 1. When L1's int8 program addresses the sca region, its max_offset includes the side base (~pool x 16384 + sidecar reach) against the region-local arena (pool x 1024) -> structural OUT_OF_BOUNDS refusal of the sca region.",
-  "consequence_for_G3": "the int8 pair's verdict class refuse:OUT_OF_BOUNDS still holds (as the plan expects), but the refusing region is sca (structural base), NOT the inherited code reach — under the registry deck the code reach is IN bounds (margin +4,093,624,321). The plan's 'same inherited reach class' phrasing applies only to the raw-assume deck regime or the registered 0f407ac5 pair.",
-  "fix_proposal_out_of_scope": "add a per-region base (e.g. <region>_base constant or contiguous [code|sca] modelling) to StorageRegion — lean-kernel lane."
+  "consequence_for_G3": "the int8 pair's verdict class refuse:OUT_OF_BOUNDS still holds (as the plan expects), but the refusing region is sca (structural base), NOT the inherited code reach \u2014 under the registry deck the code reach is IN bounds (margin +4,093,624,321). The plan's 'same inherited reach class' phrasing applies only to the raw-assume deck regime or the registered 0f407ac5 pair.",
+  "fix_proposal_out_of_scope": "add a per-region base (e.g. <region>_base constant or contiguous [code|sca] modelling) to StorageRegion \u2014 lean-kernel lane."
  },
  "offset_relation": {
   "tool": "offset_relation_check.py",
   "record": "records/offset-relation-check.json",
   "verdict": "pass",
   "mode_A": "fork arithmetic at pool 4194304: %sca_bytes = 4,294,967,296 = pool x 1024; %biased_pool growth = pool x 1024; side base pool x 16384 = 68,719,476,736 = control code-region arena end (agc); region 64x16 declared and gate-parsed. Negative (corrupt %sca_pos_bytes 64->1024): %sca_bytes = 68,719,476,736 != pool x 1024 -> check FAILS as required.",
-  "mode_B1": "code identity bad80905 vs bad80905: 13 defs, 54 arena views, intervals self-identical — VACUOUS-BY-CONSTRUCTION (same text both sides); exercises the machinery; real run binds L1's int8 program.",
+  "mode_B1": "code identity bad80905 vs bad80905: 13 defs, 54 arena views, intervals self-identical \u2014 VACUOUS-BY-CONSTRUCTION (same text both sides); exercises the machinery; real run binds L1's int8 program.",
   "mode_B2": "scale relation on the REAL int8+scale program (old branch llm-sc17.loom, sha e5395f7bc5b6307cca0aa5ccd445ee64d71b92b5661184597d4427d32081e9a0): 8 defs with scale calls (g16_ink_attn_split_listed, g_ink_attn_split, g_ink_attn_split_span, g_ink_attn_split_span_l1, g_ink_kv_prep_store, g_ink_kv_prep_store_lv, g_ink_sconv1_dyn_kv_prep_store, g_ink_sconvt_dyn_kv_prep_store), 16 interval checks (deck + raw): scale interval == code interval / 16 EXACTLY at every site. Negative (corrupt @g_kv_offset8s %position_bytes 64->65): 16 relation breaks caught -> FAILS as required."
  },
  "regenerable_tmp_artifacts": {
   "note": "the repo .gitignore ignores tmp/ wholesale, so these working files are not committed; both are deterministic regenerations and their shas are recorded:",
-  "corrupt_scale_stride_program": {"file": "tmp/sc17-corrupt-scale-stride.loom", "regenerated_by": "offset_relation_check.py (every run)", "sha256_at_record_time": "see records/offset-relation-check.json inputs/b2_negative"},
-  "mixed_control_program": {"file": "tmp/bad80905-readers-int8.loom", "regenerated_by": "make_mixed_control.py", "sha256": "see records/pairing-mixed-control-build.json"}
+  "corrupt_scale_stride_program": {
+   "file": "tmp/sc17-corrupt-scale-stride.loom",
+   "regenerated_by": "offset_relation_check.py (every run)",
+   "sha256_at_record_time": "see records/offset-relation-check.json inputs/b2_negative"
+  },
+  "mixed_control_program": {
+   "file": "tmp/bad80905-readers-int8.loom",
+   "regenerated_by": "make_mixed_control.py",
+   "sha256": "see records/pairing-mixed-control-build.json"
+  }
+ },
+ "fork_v1_pre_B1": {
+  "file": "out/storage.int8.loom",
+  "sha256": "92a2783c412cc40f50c2909ac7e5e288d08c74baece08b17cd48778025c8017a",
+  "patcher": "patch_storage_int8.py (selftest 6/6 controls PASS)",
+  "diff": {
+   "file": "records/storage-diff.txt",
+   "sha256": "515fa6f8f8656501d1b54a29b4acf6008262cf201029e8b2c3b3935ba3ccde77",
+   "lines_added": 14
+  },
+  "compile_parity": "loom-compile rc=0 both; artifact sha256 e7580c50abb0873a2101387058d705862cf0dee66bd8f45476e88eba3c01321c identical for input and fork"
+ },
+ "b1_fix": {
+  "finding": "Independent review B1 (blocking): the v1 fork (sha 92a2783c412cc40f50c2909ac7e5e288d08c74baece08b17cd48778025c8017a) grew %biased_pool and declared the gate-parseable 'sca' region but left the geometry records unchanged. The host parses the geometry record's cache regions -- one (allocation, origin, plane count, plane stride, per-page bytes) tuple each -- and builds its demand-backing, eviction, fork and snapshot ranges from them; a side arena not declared there is never demand-committed and its first store faults (trap 52 class). Precedent: tools/c2/kvint8-sidecar-20261201/patch_sidecar.py:727-768 (storage-sc17.loom sha 02d7ffbb): the old sidecar did THREE storage changes \u2014 %biased_pool growth, %geometry_one 104->144 / %geometry_two 144->184, and a second 5-slot cache-region tuple at geometry byte offset 104 with the draft tuple moved to 144.",
+  "fix": [
+   "S3: %geometry_one = index.constant 104 -> 144 : offset; %geometry_two = index.constant 144 -> 184 : offset",
+   "S4: side-region tuple written at geometry byte offset 104 (%side_at = index.constant 104 : offset; %side_view = buffer.view %geometry[%side_at] : buffer -> view<5xi64>): [allocation 1 (%c1_i64), origin %pool_bytes, planes %sca_planes (16), plane_bytes %sca_plane_bytes (pool x 64), per-page bytes %sca_block_bytes (1024)] \u2014 modeled on patch_sidecar.py:747-768, using this fork's own %sca_* names",
+   "S5: draft region %region_at = index.constant 104 -> 144 : offset (inside the drafter scf.if)",
+   "S1 header comment extended to document the geometry side-region tuple (review B1)"
+  ],
+  "unchanged": "%kv_position_bytes 1024, %plane_count 16, geometry_view fields 0..12, %sca_* semantics, allocation count 11, all allocation ids (no new allocation id \u2014 trap 52), draft region content (only its offset moves), recurrent 174227456, logits region, private/origins/map arithmetic",
+  "selftest": "python3 patch_storage_int8.py --selftest -> SELFTEST PASS (19 controls, 0 failures): CLI positive; CLI wrong-sha negative; reverse-patch byte-identity positive (reverse(patch(input)) == input) + corruption negative (an edit outside the hunks is refused); per-hunk shape checks (S1-S5); anchor-drift negatives on %pool_bytes and %geometry_one; S2/S3/S4 adjacency negatives; double-apply refusal. v1 fork preserved at tmp/storage.int8.v1.loom.",
+  "gate_rerun_20261217b": {
+   "fork_v2_plus_bad80905": {
+    "command": "python3 scripts/arena-geometry-check.py <bad80905 patched.loom> out/storage.int8.loom --rows 4 --context 196608 --memory-bytes 64gib",
+    "record": "records/geometry-int8-fork-v2.json",
+    "sha256": "3202223fdd1599fcfa1f34a58b2568a39789f27ec82d5c2f893a2dc65b361cb0",
+    "verdict": "pass",
+    "detail": "storage parsed, root llm_storage:34 (was :28 in v1 \u2014 header comment growth), no UNPARSABLE; regions kv 1,024 B/pos x 16 (max_offset 64,625,852,415 == fp8 control, margin 4,093,624,321), draft 2,048 B/pos x 2 (34,762,424,319 == control), sca 64 B/pos x 16 (unbounded \u2014 unaddressed by the fp8 program). Identical region set to the v1 fork receipt (records/geometry-int8-fork-nopool.json): the B1 fix moves no program reach."
+   },
+   "fp8_control_rerun": {
+    "command": "python3 scripts/arena-geometry-check.py <bad80905 patched.loom> <5133094f storage.rebase-fp8.loom> --rows 4 --context 196608 --memory-bytes 64gib",
+    "file": "tmp/geometry-fp8-control-rerun-20261217b.json",
+    "sha256": "ba9eeb3fd52c87a6e2b2d1ce922590e020b71bb85538d6023fd0ac436a80e698",
+    "verdict": "pass",
+    "detail": "verdict and regions identical to records/geometry-fp8-control.json (verdict pass, kv_max_offset 64,625,852,415)"
+   },
+   "int8_program_pairing": "PENDING the parallel llm patcher lane (llm.int8.loom); not faked here. Until it lands, the refuse:OUT_OF_BOUNDS registry expectation cannot be exercised with the int8 program."
+  }
  }
 }

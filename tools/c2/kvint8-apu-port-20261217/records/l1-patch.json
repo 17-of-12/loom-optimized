@@ -1,8 +1,60 @@
 {
   "campaign": "kvint8-apu-port-20261217",
   "claim": "tested (compile matrix + pairing checker); NOT a numerical-equivalence claim (G4/G5 outstanding)",
+  "compile": {
+    "determinism_probe": {
+      "deterministic": true,
+      "root": "g_ink_attn_split_swa",
+      "sha_a": "fd7f6c3259d175e49c17f2804492838ea59b68931b4450a3fc8804c37b31875b",
+      "sha_b": "fd7f6c3259d175e49c17f2804492838ea59b68931b4450a3fc8804c37b31875b"
+    },
+    "failures": [],
+    "protected_comparison": {
+      "g_dsp_attn_split_full": {
+        "identical": true,
+        "input_sha256": "c7e8142f082c14558996c5e17a974a4822d3c34737e603e5887de6dfd817934c",
+        "output_sha256": "c7e8142f082c14558996c5e17a974a4822d3c34737e603e5887de6dfd817934c"
+      },
+      "g_dsp_kv_store_paged": {
+        "identical": true,
+        "input_sha256": "0fdbf9176ae5b0b1c7ee57dd9bec452a3249546e4d3385b9dc0d28f261318f56",
+        "output_sha256": "0fdbf9176ae5b0b1c7ee57dd9bec452a3249546e4d3385b9dc0d28f261318f56"
+      },
+      "g_ink_attn_combine": {
+        "identical": true,
+        "input_sha256": "bffb257440cb147faf94b273e28f27766aee2f3dcfa1d526c6f876dd72c75105",
+        "output_sha256": "bffb257440cb147faf94b273e28f27766aee2f3dcfa1d526c6f876dd72c75105"
+      },
+      "g_ink_attn_split_swa": {
+        "identical": true,
+        "input_sha256": "fd7f6c3259d175e49c17f2804492838ea59b68931b4450a3fc8804c37b31875b",
+        "output_sha256": "fd7f6c3259d175e49c17f2804492838ea59b68931b4450a3fc8804c37b31875b"
+      },
+      "g_ink_attn_split_swa_span": {
+        "identical": true,
+        "input_sha256": "bda4854111ba8aafba72d232b77149be77189f15a805eb2a26f79781676f2e90",
+        "output_sha256": "bda4854111ba8aafba72d232b77149be77189f15a805eb2a26f79781676f2e90"
+      },
+      "g_ink_far_zero": {
+        "identical": true,
+        "input_sha256": "ede5a01c0a9bea0c7aa4483e73239d764691a943ded87b721f2d72a96bd5beac",
+        "output_sha256": "ede5a01c0a9bea0c7aa4483e73239d764691a943ded87b721f2d72a96bd5beac"
+      }
+    }
+  },
   "date": "2026-12-17",
-  "gates": {},
+  "gates": {
+    "census_input": {
+      "rc": 0,
+      "tail": "census written: /home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/records/census.json\ndefs: 323 def-style lines (284 code defs + 37 template/rodata), kernel/func 277, by kind {'func': 29, 'kernel': 248, 'command': 5, 'low.func': 1, 'config': 1}\nf8 defs: 13\n  g_ink_attention_flash2_far               L1031-1620  f8 sites 12  regions [(1301, 1306), (1429, 1434)]\n  g_ink_attention_flash2_ts2               L1622-2444  f8 sites 12  regions [(1948, 1953), (1972, 1977)]\n  g_ink_sconv1_dyn_kv_prep_store           L42289-42473  f8 sites  6  regions [(42399, 42401), (42468, 42470)]\n  g_ink_kv_prep_store                      L44294-44361  f8 sites  6  regions [(44344, 44346), (44356, 44358)]\n  g_ink_attn_split                         L44365-44559  f8 sites 12  regions [(44483, 44489), (44521, 44527)]\n  g_ink_attn_direct                        L44703-44816  f8 sites  6  regions [(44771, 44777)]\n  g_ink_attn_split_span                    L44819-45271  f8 sites 12  regions [(44981, 44987), (45130, 45136)]\n  g_ink_attn_split_span_q1                 L45273-45952  f8 sites 46  regions [(45332, 45335), (45432, 45433), (45441, 45444), (45451, 45454), (45501, 45535)]\n  g_ink_attn_split_span_q2                 L45954-47031  f8 sites 40  regions [(46117, 46118), (46124, 46127), (46203, 46237)]\n  g_ink_attn_split_span_q4                 L47033-48981  f8 sites 40  regions [(47241, 47242), (47248, 47251), (47387, 47421)]\n  g_ink_attention_flash2_partial           L52802-55128  f8 sites 36  regions [(53122, 53127), (53145, 53150), (53169, 53174), (53915, 53920), (53938, 53943), (53962, 53967)]\n  g16_ink_attn_split_listed                L55132-55269  f8 sites  6  regions [(55225, 55231)]\n  g_ink_kv_prep_store_lv                   L107153-107227  f8 sites  6  regions [(107209, 107211), (107221, 107223)]\n@g_kv_offset8: def L37-62 pos_bytes=1024, 15 calls\n@g_kv_offset:  def L10-35 pos_bytes=2048, 2 calls\nplan claims: 17, mismatches: 0\n",
+      "tool": "census.py (input baseline)"
+    },
+    "checker_output": {
+      "rc": 0,
+      "tail": "PAIRING PASS (156 sites: K 23, V 23, X 4, S 50, L 2, R 36, C 10, F 8)\n",
+      "tool": "check_pairing_apu.py (output pairing)"
+    }
+  },
   "gs_clone": {
     "contract": [
       "index.constant 16 : index",
@@ -25,11 +77,12 @@
   "input_sha256": "bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501",
   "marker_count": 14,
   "output": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/out/llm.int8.loom",
-  "output_sha256": "74c2e5c5bac901cb2a794b89a63b85c43938dcdbf342ee5619794cdb78521674",
+  "output_sha256": "0d5b2b20ab20bad0f54e117bca3ce5e820ba93e244d8ff74e7895a8433532436",
+  "q1_lds_bytes": 4352,
   "stats": {
     "defs_patched": 13,
     "exts": 86,
-    "inserted": 1137,
+    "inserted": 846,
     "loads": 88,
     "scale_loads": 88,
     "scale_views": 92,

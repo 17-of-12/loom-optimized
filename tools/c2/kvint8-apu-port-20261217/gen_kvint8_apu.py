@@ -187,6 +187,8 @@ R_STORE = re.compile(r"^vector\.store %(\w+), %(\w+)\[([^\]]*)\] : "
                      r"vector<\d+xf8E4M3>, view<[\dx]+xf8E4M3>$")
 R_EXT = re.compile(r"^%(\w+) = vector\.extf %(\w+) : vector<(\d+)xf8E4M3> to "
                    r"vector<\d+x(\w+)>$")
+F2_EXT = re.compile(r"^%(\w+) = vector\.extf %(\w+) : vector<(\d+)xf16> to "
+                    r"vector<(\d+)xf32>$")
 R_KV8 = re.compile(r"^%(\w+) = func\.call @g_kv_offset8\(([^)]*)\) : "
                    r"\(buffer, index, index, index, index, index\) -> \(offset\)$")
 R_POSB = re.compile(r"^%pos_bytes = index\.constant 1024 : offset$")
@@ -212,8 +214,9 @@ ANCHORS = {
     "addr_key": (R_POSB, R_KV8, R_VOADDF, R_VIEW, R_LOAD, R_EXT),
     "flash2": (R_POSB, R_KV8, R_VIEW, R_LOAD, R_EXT),
     "far": (R_LDD1, R_LA1, R_VIEW, R_LOAD, R_EXT),
-    "q1": (R_CLDS, R_S52C, R_LDSV, R_KPLANE, R_PHYS, R_VIEW, R_LOAD, R_STORE, R_EXT),
-    "q24": (R_KPLANE, R_PHYS, R_VIEW, R_LOAD, R_EXT),
+    "q1": (R_CLDS, R_S52C, R_LDSV, R_KPLANE, R_PHYS, R_VIEW, R_LOAD, R_STORE, R_EXT,
+           F2_EXT),
+    "q24": (R_KPLANE, R_PHYS, R_VIEW, R_LOAD, R_EXT, F2_EXT),
 }
 
 
@@ -239,6 +242,30 @@ class Tx(object):
                           scale_views=0, scale_loads=0, inserted=0)
         self.st = {}
         self.fam = FAMILY[name]
+        # q1/q2/q4: every f8->f16 extf result is consumed by exactly one
+        # f16->f32 extf.  Fuse the pair: dequantize directly to f32 under the
+        # second extf's name and drop the second extf (no f16 intermediate,
+        # fewer live VGPRs).  Only when the f16 name is used nowhere else.
+        self.fuse = {}
+        self.fuse_drop = set()
+        if self.fam in ("__disabled_fusion__",):
+            f2 = {}
+            for idx, raw in enumerate(self.body):
+                m = F2_EXT.match(raw.strip())
+                if m:
+                    f2[m.group(2)] = (m.group(1), idx)
+            whole = "\n".join(self.body)
+            for idx, raw in enumerate(self.body):
+                m = R_EXT.match(raw.strip())
+                if m and m.group(4) == "f16" and m.group(1) in f2:
+                    a = m.group(1)
+                    f32name, f2idx = f2[a]
+                    # exactly two occurrences (its definition + the sole
+                    # f16->f32 extf that consumes it)
+                    if len(re.findall(r"%" + re.escape(a) + r"\b", whole)) != 2:
+                        continue
+                    self.fuse[a] = f32name
+                    self.fuse_drop.add(f2idx)
 
     def fresh(self):
         self.n += 1
@@ -333,25 +360,35 @@ def E_kbl_lane8(tx, E):
 
 
 def E_dequant(tx, E, code, width, spl, dst, target):
-    """sitofp -> mulf (-> fptrunc to f16).  Binds `dst`, the extf's old name."""
+    """int8 codes x f16 scale -> f32 (for f32 consumers) or f16 (for f16 consumers).
+
+    The pinned program's own NVFP4 dequant helper states the f16 contract: an
+    8-bit code times an f16 scale is exact in f32, so one f16 multiply rounds to
+    the same value as f32 math + fptrunc (patched.loom:4281-4283).  Using the
+    f16 form for f16 consumers avoids carrying f32 vectors through the hot loops
+    (and is the precedent already in this program).
+    """
     x = tx.fresh()
-    E.append("%s = vector.sitofp %s : vector<%dxi8> to vector<%dxf32>"
-             % (x, code, width, width))
-    if target == "f32":
-        E.append("%s = vector.mulf %s, %s : vector<%dxf32>" % (dst, x, spl, width))
+    if target == "f16":
+        E.append("%s = vector.sitofp %s : vector<%dxi8> to vector<%dxf16>"
+                 % (x, code, width, width))
+        E.append("%s = vector.mulf %s, %s : vector<%dxf16>" % (dst, x, spl, width))
     else:
-        p = tx.fresh()
-        E.append("%s = vector.mulf %s, %s : vector<%dxf32>" % (p, x, spl, width))
-        E.append("%s = vector.fptrunc %s : vector<%dxf32> to vector<%dxf16>"
-                 % (dst, p, width, width))
+        E.append("%s = vector.sitofp %s : vector<%dxi8> to vector<%dxf32>"
+                 % (x, code, width, width))
+        E.append("%s = vector.mulf %s, %s : vector<%dxf32>" % (dst, x, spl, width))
 
 
-def E_scale_splat(tx, E, s16, width):
-    """f16 scale value -> splatted vector<widthxf32>.  Returns the splat name."""
-    sf = tx.fresh()
-    E.append("%s = scalar.extf %s : f16 to f32" % (sf, s16))
-    spl = tx.fresh()
-    E.append("%s = vector.splat %s : vector<%dxf32>" % (spl, sf, width))
+def E_scale_splat(tx, E, s16, width, target="f32"):
+    """f16 scale value -> splatted vector<widthxf32 or f16>.  Returns the splat name."""
+    if target == "f16":
+        spl = tx.fresh()
+        E.append("%s = vector.splat %s : vector<%dxf16>" % (spl, s16, width))
+    else:
+        sf = tx.fresh()
+        E.append("%s = scalar.extf %s : f16 to f32" % (sf, s16))
+        spl = tx.fresh()
+        E.append("%s = vector.splat %s : vector<%dxf32>" % (spl, sf, width))
     tx.note("scale_loads")
     return spl
 
@@ -706,7 +743,7 @@ def tx_flash2(tx, i, s):
             s16 = tx.fresh()
             E.append("%s = view.load %s[%s, %s] : view<8x4xf16> -> f16"
                      % (s16, sv, kv, bb))
-            spl = E_scale_splat(tx, E, s16, 16)
+            spl = E_scale_splat(tx, E, s16, 16, "f16")
             tx.st["scale_" + code] = spl
         else:
             die("%s: flash2 f8 load view %s is not a k_cache_*/v_cache_* view"
@@ -751,8 +788,11 @@ def tx_far(tx, i, s):
                  % (svpos, tx.st["c64"]))
         sbo = tx.fresh()
         E.append("%s = scf.select %%is_k, %s, %s : offset" % (sbo, skpos, svpos))
+        # side-arena base pool*16384 + plane + position terms
+        sbas0 = tx.fresh()
+        E.append("%s = index.add %s, %s : offset" % (sbas0, tx.st["scb"], splo))
         sbas = tx.fresh()
-        E.append("%s = index.add %s, %s : offset" % (sbas, splo, sbo))
+        E.append("%s = index.add %s, %s : offset" % (sbas, sbas0, sbo))
         tx.st["sbas"] = sbas
         # second-load deltas: K stays in position (block +2), V next position (+64 B)
         tx.st["c1024"] = E_const(tx, E, "offset", 1024)
@@ -838,9 +878,9 @@ def tx_far(tx, i, s):
         E = []
         s16 = tx.fresh()
         E.append("%s = view.load %s[%%kv, %s] : view<8x4xf16> -> f16" % (s16, slv, blk))
-        spl = E_scale_splat(tx, E, s16, width)
-        E_dequant(tx, E, "%" + code, width, spl, "%" + dst,
-                  "f16" if target == "f16" else "f32")
+        tgt = "f16" if target == "f16" else "f32"
+        spl = E_scale_splat(tx, E, s16, width, tgt)
+        E_dequant(tx, E, "%" + code, width, spl, "%" + dst, tgt)
         tx.note("exts")
         return [ind + l for l in E]
     return None
@@ -867,7 +907,12 @@ def _q_preamble(tx, line, ind):
 
 
 def _q_phys(tx, ind):
-    """Per-physical-page scale bases, emitted after each %phys line."""
+    """Per-physical-page scale views, emitted after each %phys line.
+
+    A scale page is contiguous: 16 positions x 64 B (8 heads x 4 blocks x f16)
+    = 1024 B.  One page view per plane (K, V) replaces 16 per-access views and
+    their index arithmetic in the hot loops (register-pressure fix for q1/q2).
+    """
     E = []
     spg = tx.fresh()
     E.append("%s = index.scale %%phys, %s : index, offset -> offset"
@@ -875,11 +920,21 @@ def _q_phys(tx, ind):
     skpl = tx.fresh()
     E.append("%s = index.scale %%k_plane, %s : index, offset -> offset"
              % (skpl, tx.st["sca"]))
+    # side-arena base pool*16384 + plane term + page-position term
+    skb0 = tx.fresh()
+    E.append("%s = index.add %s, %s : offset" % (skb0, tx.st["scb"], skpl))
     skbase = tx.fresh()
-    E.append("%s = index.add %s, %s : offset" % (skbase, skpl, spg))
+    E.append("%s = index.add %s, %s : offset" % (skbase, skb0, spg))
     svbase = tx.fresh()
     E.append("%s = index.add %s, %s : offset" % (svbase, skbase, tx.st["sca"]))
+    skpg = tx.fresh()
+    E.append("%s = buffer.view %%arena[%s] : buffer -> view<16x8x4xf16>"
+             % (skpg, skbase))
+    svpg = tx.fresh()
+    E.append("%s = buffer.view %%arena[%s] : buffer -> view<16x8x4xf16>"
+             % (svpg, svbase))
     tx.st["skbase"], tx.st["svbase"] = skbase, svbase
+    tx.st["skpg"], tx.st["svpg"] = skpg, svpg
     return E
 
 
@@ -889,28 +944,24 @@ def _q_dequant_arena(tx, E, code, width, base, posv, hf, kh, dst, target):
     Position = 2*dim0 + hf (the page is 16 positions = 8 dim0 x 2 hf; the view
     tiles contiguously, so dim0 is the row-block and hf selects the position
     parity -- forced by the geometry, and what plan R9's own formula states).
+    `base` is the page view name (`skpg` for K, `svpg` for V).
     """
     pd = tx.fresh()
     E.append("%s = index.mul %s, %s : index" % (pd, posv, tx.st["c2i"]))
     pos = tx.fresh()
     E.append("%s = index.add %s, %s : index" % (pos, pd, hf))
-    poso = tx.fresh()
-    E.append("%s = index.scale %s, %s : index, offset -> offset"
-             % (poso, pos, tx.st["c64"]))
-    srow = tx.fresh()
-    E.append("%s = index.add %s, %s : offset" % (srow, base, poso))
-    sv = tx.fresh()
-    E.append("%s = buffer.view %%arena[%s] : buffer -> view<8x4xf16>" % (sv, srow))
     s16 = tx.fresh()
-    E.append("%s = view.load %s[%s, %s] : view<8x4xf16> -> f16"
-             % (s16, sv, kh, tx.st["kbl_c"]))
-    spl = E_scale_splat(tx, E, s16, width)
+    E.append("%s = view.load %s[%s, %s, %s] : view<16x8x4xf16> -> f16"
+             % (s16, base, pos, kh, tx.st["kbl_c"]))
+    spl = E_scale_splat(tx, E, s16, width, target)
     E_dequant(tx, E, "%" + code, width, spl, "%" + dst, target)
 
 
 def tx_q1(tx, i, s):
     line = tx.body[i]
     ind = tx.ind(line)
+    if i in tx.fuse_drop:
+        return []
     if R_S52C.match(s):
         return [ind + "// kvint8-apu-port-20261217: workgroup KV page staged as int8 "
                      "codes (4096 B) + f16 block scales (256 B, view<2x16x4xf16>) "
@@ -959,17 +1010,10 @@ def tx_q1(tx, i, s):
         E.append("%s = index.mul %s, %s : index" % (pd, si, tx.st["c2i"]))
         pos = tx.fresh()
         E.append("%s = index.add %s, %s : index" % (pos, pd, hf))
-        poso = tx.fresh()
-        E.append("%s = index.scale %s, %s : index, offset -> offset"
-                 % (poso, pos, tx.st["c64"]))
-        base = tx.st["skbase"] if plane == "%c0" else tx.st["svbase"]
-        srow = tx.fresh()
-        E.append("%s = index.add %s, %s : offset" % (srow, base, poso))
-        sv = tx.fresh()
-        E.append("%s = buffer.view %%arena[%s] : buffer -> view<8x4xf16>" % (sv, srow))
+        pv = tx.st["skpg"] if plane == "%c0" else tx.st["svpg"]
         s16 = tx.fresh()
-        E.append("%s = view.load %s[%%kh, %s] : view<8x4xf16> -> f16"
-                 % (s16, sv, tx.st["kbl_c"]))
+        E.append("%s = view.load %s[%s, %%kh, %s] : view<16x8x4xf16> -> f16"
+                 % (s16, pv, pos, tx.st["kbl_c"]))
         E.append("view.store %s, %s[%s, %s, %s] : f16, view<2x16x4xf16>"
                  % (s16, tx.st["ldss"], plane, pos, tx.st["kbl_c"]))
         tx.note("scale_views")
@@ -978,6 +1022,9 @@ def tx_q1(tx, i, s):
     m = R_EXT.search(s)
     if m:
         dst, code, width, target = m.group(1), m.group(2), int(m.group(3)), m.group(4)
+        if dst in tx.fuse:
+            dst = tx.fuse[dst]
+            target = "f32"
         view, idx = tx.st["load_map_%s" % code]
         E = []
         if view == "ldsv":
@@ -990,13 +1037,13 @@ def tx_q1(tx, i, s):
             s16 = tx.fresh()
             E.append("%s = view.load %s[%s, %s, %s] : view<2x16x4xf16> -> f16"
                      % (s16, tx.st["ldss"], plane, pos, tx.st["kbl_c"]))
-            spl = E_scale_splat(tx, E, s16, width)
-            E_dequant(tx, E, "%" + code, width, spl, "%" + dst,
-                      "f16" if target == "f16" else "f32")
+            tgt = "f16" if target == "f16" else "f32"
+            spl = E_scale_splat(tx, E, s16, width, tgt)
+            E_dequant(tx, E, "%" + code, width, spl, "%" + dst, tgt)
         else:
             # NEAR arena loads: per-position scale at 2*crN+hf
             posv, hf, kh = idx[0], idx[1], idx[2]
-            base = tx.st["skbase"] if view.startswith("kpg") else tx.st["svbase"]
+            base = tx.st["skpg"] if view.startswith("kpg") else tx.st["svpg"]
             _q_dequant_arena(tx, E, code, width, base, posv, hf, kh, dst,
                              "f16" if target == "f16" else "f32")
             tx.note("scale_views")
@@ -1008,6 +1055,8 @@ def tx_q1(tx, i, s):
 def tx_q24(tx, i, s):
     line = tx.body[i]
     ind = tx.ind(line)
+    if i in tx.fuse_drop:
+        return []
     m = R_KPLANE.search(s)
     if m and "preamble" not in tx.st:
         E = _q_preamble(tx, line, ind)
@@ -1031,9 +1080,12 @@ def tx_q24(tx, i, s):
     m = R_EXT.search(s)
     if m:
         dst, code, width, target = m.group(1), m.group(2), int(m.group(3)), m.group(4)
+        if dst in tx.fuse:
+            dst = tx.fuse[dst]
+            target = "f32"
         view, idx = tx.st["load_map_%s" % code]
         posv, hf, kh = idx[0], idx[1], idx[2]
-        base = tx.st["skbase"] if view.startswith("kpg") else tx.st["svbase"]
+        base = tx.st["skpg"] if view.startswith("kpg") else tx.st["svpg"]
         E = []
         _q_dequant_arena(tx, E, code, width, base, posv, hf, kh, dst,
                          "f16" if target == "f16" else "f32")

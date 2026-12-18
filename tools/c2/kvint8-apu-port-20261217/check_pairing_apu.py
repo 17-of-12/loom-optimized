@@ -77,7 +77,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 # ---- pool-shaped view dtypes -------------------------------------------------
 KCODE = {"8x32x4xi8", "8x128xi8", "8xi8", "8x2x8x16x8xi8",
          "8x32x4xf8E4M3", "8x128xf8E4M3", "8xf8E4M3", "8x2x8x16x8xf8E4M3"}
-SCALE = {"8x4xf16"}
+SCALE = {"8x4xf16", "16x8x4xf16"}
 RING = {"8x32x4xf16", "8x128xf16", "1024x8x32x4xf16", "1040x8x32x4xf16"}
 RING_GEOM = {"1024x8x32x4xf16", "1040x8x32x4xf16"}          # whole ring halves: ring by geometry
 SWACUR = {"[%tokens]x2x8x32x4xf16", "[%tokens]x2x8x128xf16"}

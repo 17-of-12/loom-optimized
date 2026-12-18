@@ -1,19 +1,25 @@
 --- storage.rebase-fp8.loom (5133094f)
 +++ storage.int8.loom
-@@ -1,4 +1,12 @@
+@@ -1,4 +1,18 @@
  // KV geometry: 16 planes (K and V per attention layer) of pool x 1024 bytes (fp8 E4M3 KV heads x head_dim).
 +// int8 port (kvint8-apu-port-20261217): code elements are i8 at the same 1024 B/position
 +// geometry, and inside this same allocation 1, at byte offset pool x 16384, sits a scale
 +// side arena of pool x 1024 bytes: 16 planes x 64 B per position of f16 per-32-element-block
 +// scales (8 KV heads x 4 blocks x f16 LE, K and V), walked through the same 16-position page
 +// map. Declared below as region 'sca' (sca_pos_bytes 64 per plane x sca_planes 16, block
-+// 1024 = 64 x 16 positions) so the geometry gate sees it; geometry records, allocation ids
-+// and every other region are unchanged; only allocation 1's size (%biased_pool) grows by
-+// pool x 1024 bytes.
++// 1024 = 64 x 16 positions) so the geometry gate sees it, AND declared inside the geometry
++// record as a second cache-region tuple at byte offset 104 of %geometry ([allocation 1,
++// origin %pool_bytes, planes 16, plane_bytes pool x 64, per-page bytes 1024]) so the host
++// demand-backs the scale pages -- without that tuple the side arena's pages are never
++// demand-committed and the first store faults (independent review B1; proven by the old
++// sidecar patch_sidecar.py:727-768). %geometry_one/%geometry_two grow 104/144 -> 144/184
++// and the drafter's region tuple moves from offset 104 to 144. Allocation ids, the
++// 13-slot %geometry_view and every other region are unchanged; allocation 1's size
++// (%biased_pool) grows by pool x 1024 bytes.
  // Recurrent slots: 174227456 bytes each (gated delta-net state of every recurrent layer; 4 = none).
  // logits:begin
  // A declaration: the one definition (default false) is in llm.loom; a second config.def of the key links ambiguously (LINK/MATERIALIZE).
-@@ -52,7 +60,13 @@
+@@ -52,7 +66,13 @@
    %plane_count = scalar.constant 16 : i64
    %plane_bytes = scalar.muli %pool, %kv_position_bytes : i64
    %pool_bytes = scalar.muli %plane_bytes, %plane_count : i64
@@ -28,3 +34,40 @@
    %pool_slots = scalar.divui %biased_pool, %slot_stride : i64
    %private_origin = scalar.muli %pool_slots, %slot_stride : i64
    %recurrent_origin = scalar.addi %private_origin, %recurrent_offset : i64
+@@ -171,8 +191,8 @@
+     %map_base = scalar.addi %map_origin, %map_offset : i64
+     view.store %map_base, %origin_records[%row, 4] : i64, view<[%row_count]x5xi64>
+   }
+-  %geometry_one = index.constant 104 : offset
+-  %geometry_two = index.constant 144 : offset
++  %geometry_one = index.constant 144 : offset
++  %geometry_two = index.constant 184 : offset
+   %geometry_bytes = scf.select %on, %geometry_two, %geometry_one : offset
+   %geometry = buffer.alloca<private> align(8) %geometry_bytes : buffer
+   %geometry_view = buffer.view %geometry[%origin] : buffer -> view<13xi64>
+@@ -190,9 +210,24 @@
+   view.store %plane_bytes, %geometry_view[11] : i64, view<13xi64>
+   %block_bytes = scalar.constant 16384 : i64
+   view.store %block_bytes, %geometry_view[12] : i64, view<13xi64>
++  // second cache region: the int8 scale side arena inside allocation 1, at byte offset
++  // %pool_bytes (immediately after the 16-plane code region; base pool x 16384). The
++  // host parses this record's cache regions -- one (allocation, origin, plane count,
++  // plane stride, per-page bytes) tuple each -- and builds its demand-backing, eviction,
++  // fork and snapshot ranges from them. The side arena must be one of those regions or
++  // its scale pages are never demand-committed and the first store faults (review B1;
++  // precedent kvint8-sidecar-20261201/patch_sidecar.py:727-768). The drafter's region
++  // tuple moves from geometry offset 104 to 144.
++  %side_at = index.constant 104 : offset
++  %side_view = buffer.view %geometry[%side_at] : buffer -> view<5xi64>
++  view.store %c1_i64, %side_view[0] : i64, view<5xi64>
++  view.store %pool_bytes, %side_view[1] : i64, view<5xi64>
++  view.store %sca_planes, %side_view[2] : i64, view<5xi64>
++  view.store %sca_plane_bytes, %side_view[3] : i64, view<5xi64>
++  view.store %sca_block_bytes, %side_view[4] : i64, view<5xi64>
+   // second cache region: the drafter's K/V planes (allocation 9), same page geometry
+   %draft_origins = scf.if %on -> (buffer) {
+-    %region_at = index.constant 104 : offset
++    %region_at = index.constant 144 : offset
+     %region = buffer.view %geometry[%region_at] : buffer -> view<5xi64>
+     %c9_i64 = scalar.constant 9 : i64
+     %draft_block_bytes = scalar.constant 32768 : i64
