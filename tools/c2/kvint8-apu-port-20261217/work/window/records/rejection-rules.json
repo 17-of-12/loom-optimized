@@ -1,0 +1,57 @@
+{
+ "schema": "rejection-rules/1",
+ "window": "kvint8apu-20261218",
+ "falsifiers": {
+  "a_null": "|median gain| < bar (6 %) with a valid n >= 16 -> NULL (the int8 change did nothing at this shape); route to the KV-int8 campaign as a measured stop reason, do not re-run hoping for a different sign",
+  "b_out_of_band": "median gain outside [6 %, 160 %] -> OUT-OF-BAND: the measurement or the pairing is wrong (a pairing artefact class: the S52 lesson); the window re-checks pairing/G1 before any interpretation",
+  "c_no_sign": "n >= 16 valid pairs but sign_pos < k(n) while the median says the other way -> NO-SIGN: the effect is not consistent across pairs (the outlier class)",
+  "d_wrong_arm": "the /v1/status model id of the process holding the port != the plan's expected model id for the arm being measured -> the wrong program was measured (the S52 defect class). This is a GATE (G5), not a discussion: the driver writes the status model id into EVERY record and the analyzer refuses to render a window whose records disagree.",
+  "e_sdk_move": "the loom03 binary sha moves during the window -> every arm B program hash becomes unverifiable -> the window halts at the first post-serve readback (the 2026-12-17 SDK move class, measured: the SDK path gained 4 entries in 3 h and the campaign's own out/llm.int8.loom sha moved)",
+  "f_unprovable": "the two classes the task names as unprovable from a window alone (a card's registered quality evidence, and a d3 acceptance rate the service does not expose). Both are declared with their evidence gap in quality.gates Q3/Q4 instead of being quietly satisfied by a proxy."
+ },
+ "stop_conditions": {
+  "restore_first": "stopping the service and restoring production is itself a verified step, on EVERY exit path (run.sh EXIT trap + driver ExitPath)",
+  "restore_steps": [
+   "1. capture the CURRENT live state into data/restore/ + records/live-verify-<stamp> (unit file sha, deck sha, package dir, model id from /v1/status, pool guard presence, dmesg tail)",
+   "2. stop the arm's service, verify the port is released and no loom-serve of the arm's model remains and the pool guard is stopped",
+   "3. restore the EXACT production artifacts named in arms.A (deck 6db07d0a... + package bad80905...), never re-rendered, served via serve_deck.sh with the frozen production deck",
+   "4. poll /v1/status to registration=ready and verify model id == inkling-apu-pool64-d3-rebased AND the re-read unit/deck/program shas match the frozen values",
+   "5. cross-check every artifact written to records/ against the frozen register (records/frozen-register.json) and fail closed on ANY mismatch",
+   "6. append the outcome (per-step result + timings) to data/restore records and re-run analyze.py so GATE.txt exists on every path"
+  ],
+  "abort_test": {
+   "max_minutes": 12,
+   "phases": [
+    "init",
+    "capture",
+    "serve B (the arm the window would serve first after A)",
+    "abort before any measured round",
+    "restore A",
+    "verify",
+    "analyze"
+   ],
+   "record": "data/abort-test + records/abort-test.json",
+   "precedent": "tools/c2/s52-deploy-20261213/deploy.py soak/verify pattern and tools/c2/s52-window-20261212/driver.py phase_abort_test"
+  },
+  "abort_on": [
+   "port owner model != the plan's expected model id (wrong arm measured)",
+   "service not active after restart",
+   "registration poll budget exhausted",
+   "artifact set mismatch vs the arm's pinned manifest",
+   "SDK binary sha != the pinned controller value",
+   "dmesg amdgpu fault during a serve",
+   "a new GPU fault line vs the captured baseline (trap 46: a STOP, never a retry)"
+  ],
+  "cannot_run": "the window cannot run if the controller's staged candidate is absent or the production service is not active; the driver refuses rather than improvising"
+ },
+ "pairing_rule": "a pair is (round A_i, round B_i) written by ONE pair transaction at the same pair_index; only pairs whose both sides are valid enter the statistic (s52: 2026-12-12 21:24). A round invalid on arm A tears the pair; it is recorded and never silently dropped (G2 lists orphan indices with the reason).",
+ "compilation": {
+  "script": "analyze.py (the only interpreter of data/records.jsonl; the driver measures and records, it never verdicts)",
+  "script_sha256": "e8dfc4126573a342989ad95709550f411c64855c7349a3b638c6f8c3965d4bd7",
+  "per_series": {
+   "S1": null,
+   "S2": null,
+   "S3": null
+  }
+ }
+}

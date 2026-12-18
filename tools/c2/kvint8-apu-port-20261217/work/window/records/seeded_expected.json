@@ -1,0 +1,272 @@
+{
+ "schema": "seeded-expected/1",
+ "window": "kvint8apu-20261218",
+ "generated_utc": "2026-12-18T05:11:50Z",
+ "seed_source": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/window/records/s52-window-20261212.jsonl",
+ "seed_sha256": "3922c301ade24847ad248ab960b5f735d5bb8ee943a04b7ab4bfd484eed193c5",
+ "reference_windows": [
+  {
+   "window": "tools/c2/s52-window-20261212",
+   "use": "the analyzer this window reuses (byte-copy, sha-verified, reproduced its published GATE.txt on 2026-12-18), its driver/run.sh/serve_deck.sh/commonbd.py (byte-copies), its S1 prompt suite (S2 series) and its published verdict (the OUT-OF-BAND result the replayer proves)"
+  },
+  {
+   "window": "tools/c2/apu-spanl1-lds-20261203",
+   "use": "the origin of the primitives (gate_spanl1.py) and of the bar-adjustment rule; referenced by the port chain, not re-measured here"
+  },
+  {
+   "window": "tools/c2/apu-fp8-single-row-20261206",
+   "use": "the single-row precedent that replaced the two-row plan; its numbers seed arm A's expectation at 127K and 10K"
+  },
+  {
+   "window": "tools/c2/apu-fp8-kv-20261202",
+   "use": "APU-FP8-KV-MEASURE \u2014 the only 128K single-row fp8 measurement that exists (59.47 four-row / 63.57 single-row)"
+  },
+  {
+   "window": "tools/c2/apu192k-20261203",
+   "use": "quality192k.py: the GOLDEN-HERON needle format and the mt-128-ceiling fix (mt 512); records/k128/B/{A,F}.json seed the 65.1 s first-chunk band"
+  },
+  {
+   "window": "tools/c2/apu-determinism-defect-20261206",
+   "use": "the DAB recipe (dab_run.py sha 9a96b9d4f7c1965c53944916968b4bb1a66dd181eaba5e199f5367e9032ac405): the 3-rep distinct-hash determinism metric this window's Q4 gate uses"
+  },
+  {
+   "window": "tools/c2/refbase-20261215/w17d-fp8-kv-quality",
+   "use": "the fp8-KV quality report whose goldens (GOLDEN-* needle answers) this window's Q5 gate checks"
+  },
+  {
+   "window": "tools/c2/s52-deploy-20261213",
+   "use": "deploy.py/REPORT.md/programs/records: the safe swap + rollback + soak pattern and the drafter_preflight tool"
+  },
+  {
+   "window": "tools/c2/windowlib",
+   "use": "WARM-PROBE.md + warm_probe.py (the C4 warm-probe rule), registration_poll.py (the C3 poller), verify_pre_registration.py (the C0/C6 contracts) \u2014 byte-copied into windowlib/"
+  }
+ ],
+ "plan_prediction": {
+  "statement": "int8 KV on the APU, holding everything else fixed, changes single-row 127K decode throughput by -6 % to +70 %; point prediction +150 % (the lineage's own measured claim at this shape, 154.78 vs 61.52, = +151.6 %) with the measured fp8-vs-bf16 delta (+13.4 %) as the LOW anchor and the lineage-C int8-vs-fp8 delta (+151.6 %) as the HIGH anchor; 70 % is the midpoint of the two MEASURED deltas, 150 % is the value the campaign's own record states",
+  "band_pct": [
+   6.0,
+   160.0
+  ],
+  "band_anchors": [
+   {
+    "anchor": "+13.4 %",
+    "class": "measured",
+    "source": "docs/KVINT8-APU-AB.md line 129: fp8 61.52 vs bf16 54.41 single-row = +13.4 % (the only same-hardware, same-deck, one-variable-different measurement of a KV precision change on this device)"
+   },
+   {
+    "anchor": "+151.6 %",
+    "class": "measured",
+    "source": "docs/APU-KVINT8-CLEAN-20261202.md line 6: int8 154.78 vs fp8 61.52 at 127K (different program lineage: ad40e7d5 vs bad80905 \u2014 a program change and a KV change at once)"
+   },
+   {
+    "anchor": "-6 %",
+    "class": "the falsifier floor",
+    "source": "the pre-registered regression floor: the measured fp8/bf16 delta is +13.4 % and the S52 lesson is that a non-firing optimization lands within +/- 6 % (its own bar). Anything between -6 % and +6 % is a NULL result, not a regression, unless the sign test also disagrees."
+   }
+  ],
+  "derivation": {
+   "two_class_rule": "the band is built ONLY from measurements of the same comparison class (one-variable-different A/B at the same shape on this device) \u2014 the S52 defect class: a prediction whose HIGH anchor was a DIFFERENT hardware (an R9700 measurement) and whose LOW anchor was a theoretical roofline. Both were measurements of other things, and the window's own measured window disagreed with them.",
+   "why_wide": "the two same-class measurements disagree by an order of magnitude (+13.4 % for fp8-over-bf16, +151.6 % for int8-over-fp8 on a different program lineage), and this window's program (adf6f0d0, the campaign's own W8-A fork) is a descendant of neither of the two programs being compared. A narrow band would be a fabricated precision; the falsifier is therefore a three-anchor band plus a documented 'the two anchors disagree' note.",
+   "falsifier_b": "median gain outside [6 %, 160 %] means the measurement is wrong, not the model \u2014 the same rule the s52 window applied when its measured 3.651 % fell below its own 5 % bar and returned OUT-OF-BAND instead of a verdict."
+  }
+ },
+ "per_series": {
+  "S1": {
+   "rounds": 67,
+   "valid": 34,
+   "decode_ms_tok": [
+    143.697,
+    147.992,
+    148.195,
+    146.365,
+    150.053,
+    139.531,
+    142.092,
+    141.1325,
+    144.1715,
+    135.746,
+    139.3245,
+    143.164,
+    145.2245,
+    137.623,
+    142.2575,
+    142.232
+   ],
+   "pairs": [
+    {
+     "index": 1,
+     "arm": "A",
+     "valid": false
+    },
+    {
+     "index": 1,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 1,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 1,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 2,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 2,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 3,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 3,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 4,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 4,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 5,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 5,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 6,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 6,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 7,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 7,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 8,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 8,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 9,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 9,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 10,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 10,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 11,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 11,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 12,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 12,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 13,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 13,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 14,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 14,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 15,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 15,
+     "arm": "B",
+     "valid": true
+    },
+    {
+     "index": 16,
+     "arm": "A",
+     "valid": true
+    },
+    {
+     "index": 16,
+     "arm": "B",
+     "valid": true
+    }
+   ],
+   "median_decode_ms_tok": 143.0625
+  }
+ },
+ "per_arm_key": {}
+}

@@ -1,0 +1,14 @@
+{
+ "rec": "dab-recipe",
+ "window": "kvint8apu-20261218",
+ "reference": "tools/c2/apu-determinism-defect-20261206/dab_run.py (sha256 9a96b9d4f7c1965c53944916968b4bb1a66dd181eaba5e199f5367e9032ac405)",
+ "metric": "distinct_h = |{sha256(reasoning_content + content)}| over the reps",
+ "prompt": "DET32K",
+ "reps": 3,
+ "temperature": 0.0,
+ "max_tokens": 256,
+ "pass_rule": "arm A: >= 18 of 20 distinct (the DAB reference measured 18 for the pre-fix lineage) \u2014 an arm-A cache-cold divergence is routed to the apu-determinism-defect lane, never to the candidate; arm B: any single hash (distinct_h == 1) is the pass condition",
+ "policy": "B \u2014 the reference deck, served unmodified and unrendered",
+ "policy_reason": "the task pre-registers arm A as the exact live production deck served unmodified; only ONE program file may differ between the arms (the task: the candidate package differs from production ONLY in program/llm.loom and program/storage.loom). Rendering a cap0 variant would change BOTH arms' decks and introduce a second variable, so deck identity between the arms wins over matching the historical determinism condition: the determinism gate here is a correctness guard on the int8 program, not a re-run of the 2026-12-03 experiment.",
+ "known_defect_reference": "tools/c2/apu-determinism-defect-20261206/{FINDINGS.md,DAB-PREREG-20261207.md}: 3 distinct outputs at 32K on the cache-off (cap0) fp8 program 4632583b, 1 distinct at 2K; refbase w16b/w16c and s52-deploy concluded identical bytes on the cached path at 192K d3 for programs 43af380e and 8802155b."
+}

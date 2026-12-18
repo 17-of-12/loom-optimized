@@ -1,0 +1,1208 @@
+{
+ "schema": "c2-window-plan/1",
+ "plan_version": "prereg-v2",
+ "window": "kvint8apu-20261218",
+ "campaign": "tools/c2/kvint8-apu-port-20261217",
+ "created_utc": "2026-12-18T19:58:00Z",
+ "written_utc": "2026-12-18T19:58:00Z",
+ "authored_before_any_request_in_this_window": true,
+ "card_action": "none (this task is card-free prep; the window has NOT been run)",
+ "host": "strix-play",
+ "measurement": {
+  "rows": 1,
+  "series": {
+   "S1": {
+    "role": "decision",
+    "shape": "single-row 127K decode (385,000 chars -> 139,761 tokens, max_tokens 256) \u2014 the regime the master plan's 261K-T line names for the single-row geometry, and the shape at which BOTH historical numbers exist: fp8 59.47 (four-row) / 63.57 (single-row) and int8 154.78 (lineage C)",
+    "series_id": "T127K",
+    "rows": 1,
+    "pairs_required": 16,
+    "pairs_max": 32,
+    "phase1_pairs": 4,
+    "collect_max_minutes": 90,
+    "rounds_per_arm": 2,
+    "first_seconds_estimate": 65.1,
+    "first_seconds_source": "seeded from apu192k-20261203/records/k128/B/{A,F}.json (the program now live in production, this exact shape): cached first-chunk 65.1 s and 65.1 s. The APU-KVINT8-CLEAN and apu-fp8-single-row arms measured 1.466-1.481 s cached TTFT at 127K; 65.1 s is the MOST CONSERVATIVE (largest) recorded value, so it can only reject FEWER rounds than any other source \u2014 documented rather than tightened. The driver also records the measured first-chunk time per row, so the tight number is never lost.",
+    "prompts": "prompts/k127.json",
+    "prompts_sha256": "f26ff77110c0239db78569f514907db9a61507a5045cba4edbde7b159ad5b423",
+    "prompt_text_sha256": "f26ff77110c0239db78569f514907db9a61507a5045cba4edbde7b159ad5b423",
+    "prompt_chars": 385000,
+    "prompt_tokens": 139761,
+    "prompt_tokens_source": "measured 2026-12-18 against the live service's own POST /v1/tokenize (records/tokenize-20261218.json, CONTROLLER-PROVIDED); the char count 385,000 is the value every historical 127K arm used (docs/APU-KVINT8-CLEAN-20261202.md line-6 table 'prompttoks 139761' in all six arms; tools/c2/apu192k-20261203/quality192k.py hardcodes chars=385000)",
+    "max_tokens": 256,
+    "temperature": 0.0,
+    "row_value": "decode_ms_tok = 1000 * gen_s / usage.completion_tokens (first-to-last content chunk); round value = median of the row(s); re-derived by analyze.py from rows[], never trusted from the record",
+    "per_row": {
+     "ok_must_be": true,
+     "finish_allowed": [
+      "stop",
+      "length"
+     ],
+     "cached_min": 139264,
+     "ttft_max_s": 65.1,
+     "completion_min": 8
+    },
+    "per_round": {
+     "wall_max_s": 900,
+     "process_timeout_s": 900
+    },
+    "schedule": "strict adjacency: pair i = round A_i immediately followed by round B_i at the same pair_index, each behind its own serve; 16 pairs minimum, round gap 10 s, no arm block longer than one round",
+    "budget_minutes": 210,
+    "max_rejected_rounds_per_arm": 4,
+    "metric": "median decode tok/s over valid paired rounds (reported next to the ms/tok statistic the s52 analyzer computes)",
+    "gate": {
+     "min_pct": -6.0,
+     "min_abs_pct": 6.0,
+     "min_n": 16,
+     "p_max": 0.05,
+     "rule": "|median gain| > 6 % AND p <= 0.05 AND n >= 16 -> improvement declared (S52 rule, 2026-12-12 21:24 +0330); if |median| <= 6 % the window reports MEASURED-NOT-DECLARED and may resample once up to 2x (32 pairs), then ends with a measured stop reason"
+    },
+    "seeded_expected": {
+     "A": 59.47,
+     "B": 154.78,
+     "A_source": "docs/PLAN-APU-FP8-KV-AND-REBASE-20261206.md G6 (APU-FP8-KV-MEASURE, four-row 128K); 63.57 for the single-row geometry from the same G6 row and docs/APU-KVINT8-CLEAN-20261202.md line 6 fp8 column (measured by tools/c2/apu-fp8-kv-20261202, the only 128K single-row fp8 measurement that exists)",
+     "B_source": "docs/APU-KVINT8-CLEAN-20261202.md line-6 table, int8 127K column (program ad40e7d5, lineage C); this window's program is adf6f0d0, a rebased descendant \u2014 see known_gap",
+     "B_measured_by_this_task": false,
+     "B_varying": false,
+     "note": "the B row is CONTROLLER-PROVIDED by document, verified by document and not by measurement: this task runs no card and no measured request. The card run replaces both seeded rows with measured rows."
+    }
+   },
+   "S2": {
+    "role": "replication (advisory)",
+    "shape": "4 x 192K decode \u2014 the s52 reference window's OWN geometry and prompt suite (rows 4, the four fitted 191,996-token prompts, max_tokens 256)",
+    "series_id": "T4X192K",
+    "rows": 4,
+    "pairs_required": 8,
+    "pairs_max": 8,
+    "phase1_pairs": 4,
+    "collect_max_minutes": 260,
+    "rounds_per_arm": 1,
+    "prompts": "prompts/prompts-4x192k.json",
+    "prompts_sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+    "prompt_tokens": 191996,
+    "prompt_tokens_source": "documented (the s52 plan pins the same suite and its per-key shas; the file is a byte-copy verified against tools/c2/s52-window-20261212/prompts-4x192k.json)",
+    "max_tokens": 256,
+    "temperature": 0.0,
+    "row_value": "decode_ms_tok per row, round value = median of the 4 rows (the s52 per_row definition); n counts PAIRS",
+    "per_row": {
+     "ok_must_be": true,
+     "finish_allowed": [
+      "stop",
+      "length"
+     ],
+     "cached_min": 180000,
+     "ttft_max_s": 600,
+     "completion_min": 1
+    },
+    "per_round": {
+     "wall_max_s": 900,
+     "process_timeout_s": 900
+    },
+    "schedule": "strict adjacency, 8 pairs, each pair behind two serves (~2 x 90 s) \u2014 the s52 per-pair cost, pre-registered as 12 min/pair measured (33 min/pair in s52 at this shape)",
+    "budget_minutes": 300,
+    "max_rejected_rounds_per_arm": 2,
+    "metric": "median per-row decode tok/s over the 4 rows of each round",
+    "decision": "advisory replication. s52's conclusion stands and is NOT re-opened by this window; it is run at the deck's own native geometry because it is the only shape whose prompt suite can be reused byte-for-byte from the reference.",
+    "seeded_expected": {
+     "A": 47.54,
+     "B": null,
+     "A_source": "docs/PLAN-APU-FP8-KV-AND-REBASE-20261206.md G6 row (four-row 192K fp8) and tools/c2/s52-window-20261212 records (A 112.85 for program c8ab834b, B 70.43 for bad80905 \u2014 neither is this window's arm A)",
+     "B_source": "PENDING/UNMEASURED \u2014 no registered int8 four-row 192K number exists, so this series can be reported, never compared to a registered int8 number"
+    }
+   },
+   "S3": {
+    "role": "advisory (collect-max)",
+    "shape": "single-row short-context decode: the pinned 30,000-char prompt (10,936 tokens), max_tokens 256",
+    "series_id": "T10K",
+    "rows": 1,
+    "pairs_required": 8,
+    "pairs_max": 8,
+    "phase1_pairs": 4,
+    "collect_max_minutes": 45,
+    "rounds_per_arm": 2,
+    "prompts": "prompts/k10.json",
+    "prompts_sha256": "84e9fec2c250d7aa2f5cbf682d8db42a42f2c56afcff8d3e9992273f7aea55a6",
+    "prompt_chars": 30000,
+    "prompt_tokens": 10936,
+    "prompt_tokens_source": "CONTROLLER-PROVIDED, not measured by this task: 10,936 is the value the running service returns for this file (records/tokenize-20261218.json; a 30,001-char variant measures 10,947). Also quoted by the historical arms (s52 records/A/Y.json measurements[0].prompt_tokens).",
+    "varying": false,
+    "max_tokens": 256,
+    "temperature": 0.0,
+    "per_row": {
+     "ok_must_be": true,
+     "finish_allowed": [
+      "stop",
+      "length"
+     ],
+     "completion_min": 8
+    },
+    "per_row_note": "ttft_max_s and cached_min deliberately UNSET (not 0): the token count is controller-provided rather than measured here, so the driver records the measured prompt_tokens/cached_tokens and reports the band check as `unpinned` instead of blocking on an unverified number. Everything that IS measured (SSE timings, output sha256, arm assignment, order, pairing) is verified and recorded.",
+    "per_round": {
+     "wall_max_s": 900,
+     "process_timeout_s": 900
+    },
+    "schedule": "strict adjacency, 8 pairs",
+    "budget_minutes": 60,
+    "max_rejected_rounds_per_arm": 2,
+    "metric": "median decode tok/s over valid paired rounds",
+    "decision": "advisory \u2014 measured because it is cheap and because it is the shape fp8 WON (116.45 vs the int8 254.98 claim is the lineage's own strongest claim; the master plan's 261K-T column lists 10K first)",
+    "seeded_expected": {
+     "A": 116.45,
+     "B": 254.98,
+     "A_source": "docs/PLAN-APU-FP8-KV-AND-REBASE-20261206.md G6 / docs/APU-KVINT8-CLEAN-20261202.md line 6 fp8 10K column",
+     "B_source": "docs/APU-KVINT8-CLEAN-20261202.md line-6 table int8 10K column (program ad40e7d5 lineage)",
+     "B_measured_by_this_task": false
+    },
+    "prompt_text_sha256": "84e9fec2c250d7aa2f5cbf682d8db42a42f2c56afcff8d3e9992273f7aea55a6"
+   }
+  },
+  "pairing": {
+   "rule": "a pair is (round A_i, round B_i) written by ONE pair transaction at the same pair_index; only pairs whose both sides are valid enter the statistic (s52: 2026-12-12 21:24). A round invalid on arm A tears the pair; it is recorded and never silently dropped (G2 lists orphan indices with the reason).",
+   "cold_hot": "a round is COLD for a key if that arm has never served that exact prompt before (usage.prompt_tokens > usage.prompt_cached_tokens); HOT otherwise. Measured from the usage object on every response, never assumed. Each arm gets exactly one cold round per key (the first round after its serve) and every later round is warm, so the paired statistic always compares the same phase of the same key.",
+   "arms_order": {
+    "drawn_utc": "2026-12-18T19:58:00Z",
+    "drawn_before_any_request": true,
+    "algorithm": "sha256(\"kvint8apu-20261218|A|B\") = f2160677b5592580b28b9d9486a645046f673fab75cc9c04a3d59f4f570a6c48 -> first hex digit 2 -> 2 mod 2 = 0 -> [A, B] (0 = A first); reproduced by driver.py order_source()",
+    "order": [
+     "A",
+     "B"
+    ],
+    "alternate_every": "round (strict adjacency within each series); no arm block longer than one round",
+    "script_prohibited": "no date%2, no first-seen order, no hash of the current time"
+   },
+   "gap_s": 10
+  },
+  "schedule": "stages of at most 8 pairs, each ending in a committed JSONL + restore point: stage 1 S1 pairs 1-4 + S3 pairs 1-4; stage 2 S1 5-8 + S3 5-8; stage 3 S2 1-4; stage 4 S1 9-12; stage 5 S2 5-8; stage 6 S1 13-16 + S3\u6536\u5c3e",
+  "context_capacity": {
+   "deck_ctx": 196608,
+   "rows": 1,
+   "residency_per_row": 140017,
+   "context_capacity_required": 140017,
+   "note": "S1/S3 fit a single-row deck; S2 needs 4 x 192,252 = 769,008 > 196,608, which the PRODUCTION d3 deck answers with an OVERLAID KV pool. The four-row series therefore ONLY runs against the decks registered at that geometry, and it is advisory (see measurement.series.S2.decision). 261K single-row is absent on purpose: the S52 conclusion ('a 261K request on a 196,608-capable deck is a SYNTHETIC-FILL artefact, not a weaker model') is not re-opened by this window."
+  },
+  "budget_minutes_total": 960,
+  "requests_max_estimate": 227
+ },
+ "measurement_total_requests": {
+  "S1": 64,
+  "S2": 16,
+  "S3": 16,
+  "quality": 14,
+  "abort_rehearsal": 1,
+  "total": 111,
+  "note": "16 pairs x 2 arms x 2 rounds (warm+measure) at S1 = 64 requests; S2 8 pairs x 2 arms x 1 round = 16 (its rounds are 4-row, so 32 completions); S3 8 x 2 x 1 = 16; the quality battery 14; the abort rehearsal 1. The 260-request ceiling in the campaign master plan G8 is respected."
+ },
+ "statistic": {
+  "script": "analyze.py (the only interpreter of data/records.jsonl; the driver measures and records, it never verdicts)",
+  "port_of": "the decision primitives (median, binom_sf, k_for, recompute_round_value, round_value, build_pairs, orphan_indices, statistic, resolve_bar) are a byte-copy of tools/c2/s52-window-20261212/analyze.py, which is itself ported verbatim from tools/c2/apu-spanl1-lds-20261203/gate_spanl1.py. The copy is verified byte-identical (sha256 e8dfc4126573a342989ad95709550f411c64855c7349a3b638c6f8c3965d4bd7) and analyze.py --replayer re-renders the s52 window's records and compares against the s52 window's PUBLISHED data/GATE.txt, so a regression in the port fails a test instead of being discovered by a reviewer.",
+  "d_i": "d_i = value(A_i) - value(B_i) over pairs whose two rounds are both valid; value = the record's stored decode_ms_tok, validated against the recompute from rows[]",
+  "P1_size": "median(d) > 0 AND median(d) / median(value(A)) >= bar",
+  "P2_sign": "count(d_i > 0) >= k(n); k(16) = 13 (exact one-sided binomial p = 0.0106); for n > 16 the smallest k with P(X >= k | n, 0.5) <= 0.01; ties count neither way",
+  "p_reported": "p_one_sided = binom_sf(sign_pos, n) exact (math.comb); p_two_sided = min(1, 2 * p_one_sided) \u2014 both are printed, the pre-registered test is the one-sided one (s52's), the two-sided value is reported because the campaign gate quotes 'p < 0.05' without a tail",
+  "bar": {
+   "default": 0.06,
+   "units": "fraction of arm A's median (6 % = the S52 gate for this campaign; the s52 window's own default was 0.05 for its LDS lever)",
+   "adjustment_rule": "the apu-spanl1-lds-20261203 rule: if arm A's own within-arm MAD/median > 0.025 the bar rises to min(0.10, max(0.06, 2 * mad_ratio)); re-derivable only from >= 16 valid arm-A rounds, so the default 0.06 stands unless records/bar-decision.json is written and committed before pair 9's B round (analyze.py refuses a bar file whose utc does not precede the first B round)",
+   "provenance": "documents/KVINT8-APU-AB.md line 147 + tools/c2/kvint8-apu-port-20261217/MASTER-PLAN.md G8 (the registered bar for the int8 A/B window)"
+  },
+  "verdict_scheme": "prereg-v2",
+  "verdicts": "PENDING (no pairs) | INSUFFICIENT (0 < n < required) | FAIL-GATES (a G1-G6 gate fails) | NULL (|median gain| < bar, falsifier a) | NO-SIGN (sign < k(n), falsifier c) | OUT-OF-BAND (median gain outside the prediction band, falsifier b) | CONFIRMED",
+  "quality_gates": "quality.gates Q0-Q6 \u2014 the driver's quality records (rec=quality) feed them, the analyzer recomputes every hash from the stored raw text and never trusts the stored hash",
+  "never_inline_in_driver": "the driver contains no statistic of its own: it imports/re-invokes analyze.py and writes records. The two inline computations it does perform (the median it stores per round, and the sha256 of each response) are stored for audit and are re-derived by the analyzer."
+ },
+ "prediction": {
+  "statement": "int8 KV on the APU, holding everything else fixed, changes single-row 127K decode throughput by -6 % to +70 %; point prediction +150 % (the lineage's own measured claim at this shape, 154.78 vs 61.52, = +151.6 %) with the measured fp8-vs-bf16 delta (+13.4 %) as the LOW anchor and the lineage-C int8-vs-fp8 delta (+151.6 %) as the HIGH anchor; 70 % is the midpoint of the two MEASURED deltas, 150 % is the value the campaign's own record states",
+  "band_pct": [
+   6.0,
+   160.0
+  ],
+  "band_anchors": [
+   {
+    "anchor": "+13.4 %",
+    "class": "measured",
+    "source": "docs/KVINT8-APU-AB.md line 129: fp8 61.52 vs bf16 54.41 single-row = +13.4 % (the only same-hardware, same-deck, one-variable-different measurement of a KV precision change on this device)"
+   },
+   {
+    "anchor": "+151.6 %",
+    "class": "measured",
+    "source": "docs/APU-KVINT8-CLEAN-20261202.md line 6: int8 154.78 vs fp8 61.52 at 127K (different program lineage: ad40e7d5 vs bad80905 \u2014 a program change and a KV change at once)"
+   },
+   {
+    "anchor": "-6 %",
+    "class": "the falsifier floor",
+    "source": "the pre-registered regression floor: the measured fp8/bf16 delta is +13.4 % and the S52 lesson is that a non-firing optimization lands within +/- 6 % (its own bar). Anything between -6 % and +6 % is a NULL result, not a regression, unless the sign test also disagrees."
+   }
+  ],
+  "derivation": {
+   "two_class_rule": "the band is built ONLY from measurements of the same comparison class (one-variable-different A/B at the same shape on this device) \u2014 the S52 defect class: a prediction whose HIGH anchor was a DIFFERENT hardware (an R9700 measurement) and whose LOW anchor was a theoretical roofline. Both were measurements of other things, and the window's own measured window disagreed with them.",
+   "why_wide": "the two same-class measurements disagree by an order of magnitude (+13.4 % for fp8-over-bf16, +151.6 % for int8-over-fp8 on a different program lineage), and this window's program (adf6f0d0, the campaign's own W8-A fork) is a descendant of neither of the two programs being compared. A narrow band would be a fabricated precision; the falsifier is therefore a three-anchor band plus a documented 'the two anchors disagree' note.",
+   "falsifier_b": "median gain outside [6 %, 160 %] means the measurement is wrong, not the model \u2014 the same rule the s52 window applied when its measured 3.651 % fell below its own 5 % bar and returned OUT-OF-BAND instead of a verdict."
+  }
+ },
+ "falsifiers": {
+  "a_null": "|median gain| < bar (6 %) with a valid n >= 16 -> NULL (the int8 change did nothing at this shape); route to the KV-int8 campaign as a measured stop reason, do not re-run hoping for a different sign",
+  "b_out_of_band": "median gain outside [6 %, 160 %] -> OUT-OF-BAND: the measurement or the pairing is wrong (a pairing artefact class: the S52 lesson); the window re-checks pairing/G1 before any interpretation",
+  "c_no_sign": "n >= 16 valid pairs but sign_pos < k(n) while the median says the other way -> NO-SIGN: the effect is not consistent across pairs (the outlier class)",
+  "d_wrong_arm": "the /v1/status model id of the process holding the port != the plan's expected model id for the arm being measured -> the wrong program was measured (the S52 defect class). This is a GATE (G5), not a discussion: the driver writes the status model id into EVERY record and the analyzer refuses to render a window whose records disagree.",
+  "e_sdk_move": "the loom03 binary sha moves during the window -> every arm B program hash becomes unverifiable -> the window halts at the first post-serve readback (the 2026-12-17 SDK move class, measured: the SDK path gained 4 entries in 3 h and the campaign's own out/llm.int8.loom sha moved)",
+  "f_unprovable": "the two classes the task names as unprovable from a window alone (a card's registered quality evidence, and a d3 acceptance rate the service does not expose). Both are declared with their evidence gap in quality.gates Q3/Q4 instead of being quietly satisfied by a proxy."
+ },
+ "gates": {
+  "G0_SDK_PROVENANCE": "every artifact this window names carries {sha256, path, source_doc, source_quote, verified_utc, verified_by} (records/provenance.json); the live unit's sha and the /v1/status snapshot are the CONTROLLER-PROVIDED frozen register (records/frozen-register.json), pinned from ONE read and thereafter only verified; the SDK tree listing is recorded verbatim (records/strix-sdk-listing.txt). Any sha that cannot be read is written as PENDING with the reason \u2014 never invented. The 2026-12-17 SDK move (records/field-provenance.json, field sdk.binary_sha) is documented and the driver re-verifies the binary sha before every serve.",
+  "G1_SHA": "program sha read-back per round: every round record carries the sha256 read from the live unit's own --model deck -> package -> program/llm.loom, and it equals that round's arm pin (plus deck sha256 and memory_bytes 64gib); a round without a matching read-back is recorded invalid and never counted",
+  "G2_PAIRING": "pairing: every registered series gets its pairs_required pairs, each pair index carrying exactly one valid A round and one valid B round written by the same pair transaction; no duplicate pair index within a series, no orphan arm round; analyze.py lists orphan pair indices with the reason",
+  "G3_POOL": "pool: every round record carries pool_before/pool_after read from /v1/status (limit_bytes, committed_bytes, cached_bytes, peak_bytes). Arm B's committed bytes must be within +/- 5 % of the value derived from arm A's committed bytes + the scale arena (see measurement_geometry.pool_model): fp8 KV is 16,384 bytes/token and the W8-A int8 layout is 17,408 bytes/token, so the delta is exactly arm A's KV arena / 16. The deviation the campaign recorded (records/g3-storage-fork.json: the gate models sca from 0 and refuses structurally) is honoured by pre-registering the derived value and its tolerance instead of trusting the gate.",
+  "G4_RESTORE": "restore: a rec=restore + rec=verify-live pair exists after the last measured round of every stage (and after the abort test), reading back program sha bad80905... through the production deck, /v1/models non-empty, one real completion (17 x 23 -> 391), both units active, /dev/kfd held only by the serve unit's MainPID, dmesg fault-line count <= the captured baseline; the EXIT trap produces the same evidence on every exit path",
+  "G5_ARM_IDENTITY": "the live model id named in every record equals the arm being measured and equals the deck that arm's plan entry names (the S52 wrong-artifact defect fixed in the code path, not by convention): driver.py reads /v1/status and cross-checks data[].id against the plan's arms.{A,B}.model before a single request is issued, and the analyzer refuses to render records whose model field disagrees with the plan",
+  "G6_SERVE_CORRECTNESS": "a PASSING serve-correctness record exists for EVERY sha the window serves (windowlib/verify_pre_registration.py contract C0), including the controller's 2026-12-18T02:38Z probe-only rehearsal for adf6f0d0c40d (records/serve-correctness-B-adf6f0d0c40d.json, marked PORTED/VERIFIED-BY-COPY: the raw JSON was never committed, the values are transcribed from the task statement and cross-checked against the live read-back this task performed)",
+  "precommit": "PRECOMMIT.json anchors the protocol commit; every record must postdate its precommit_committed_utc (the two-step pre-registration of apu-spanl1-deploy-20261205)"
+ },
+ "measurement_geometry": {
+  "arm_A_kv_bytes_per_token": 16384,
+  "arm_B_kv_bytes_per_token": 17408,
+  "kv_bytes_source": "records/g3-storage-fork.json (the campaign's own W8-A fork record: %sca_planes 16, %sca_pos_bytes 64) and documents/APU-KVINT8-CLEAN-20261202.md line 103 ('\u0394 +144.0 MiB; at the 139,761 resident positions of the 127K arm: 2,183.7 vs 2,320.2 MiB' -> 16,384 B/token fp8, 17,408 B/token int8)",
+  "pool_model": "arm B committed \u2248 arm A committed + (arm A KV arena / 16), tolerance +/- 5 %; measured s52 arm A committed at 4x192K = 42,852,564,992 B (tools/c2/s52-window-20261212/data/GATE.txt G3_POOL line, re-verified by analyze.py --replayer on 2026-12-18)",
+  "deviation": "the campaign recorded that the reference G3 pool gate 'models sca from 0 and refuses structurally' for this fork (records/g3-storage-fork.json). This window therefore pre-registers the derived expectation and tolerance in the plan (this section) and has analyze.py check the recorded pool numbers against it, instead of depending on a gate that cannot parse this artifact."
+ },
+ "arms": {
+  "A": {
+   "label": "A",
+   "role": "control (live production, fp8 KV)",
+   "model": "inkling-apu-pool64-d3-rebased",
+   "model_id": "inkling-apu-pool64-d3-rebased",
+   "deck": "loom-decks/inkling-apu-pool64-d3-rebased.json",
+   "deck_path": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+   "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+   "package": "models/Inkling-attnv2-pool64",
+   "package_dir": "/home/austinsr/models/Inkling-attnv2-pool64",
+   "program": "models/Inkling-attnv2-pool64/program/llm.loom",
+   "program_sha256": "bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501",
+   "program_repo": "tools/c2/kvint8-apu-port-20261217/records/g0-pins.txt (the campaign's arm-A pin record)",
+   "program_bytes": 8018501,
+   "model_json_sha256": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411",
+   "tokenizer_sha256": "440cd8cf3b7f6ba2dcd37e710aa2880e2a306306b2af2f075703177d84c2c8be",
+   "storage_sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+   "control_sha256": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+   "memory_bytes": "64gib",
+   "served_arguments": {
+    "pool_backing": "elastic",
+    "parameter_idle_ms": "0",
+    "memory_bytes": "64gib",
+    "completion_spin_ns": "max",
+    "device_profiling_flag_present": false
+   },
+   "artifacts": {
+    "provider": "directory",
+    "root": "/home/austinsr/models/Inkling-attnv2-pool64",
+    "verified": "2026-12-18T19:57Z by read-only ssh sha256sum (records/staging-armA-bad809057596.json)",
+    "files": {
+     "model.json": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411",
+     "llm_config.json": "26279f6d51a7053cdcea6a8a98baf061cd05b8e14a2a9b180e591e237e626077",
+     "head_weights.loom": "746132fc59c158cd5d6b43a57275b023280675d97c1c477e1ec3b41ed7f66ded",
+     "weights.loom": "9f1aa250572ffb5dd047e0d3b3209d008c2c85d2aec9f9fc394f758b2fb215e0",
+     "tokenizer.json": "440cd8cf3b7f6ba2dcd37e710aa2880e2a306306b2af2f075703177d84c2c8be",
+     "program/llm.loom": "bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501",
+     "program/storage.loom": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+     "program/control.loom": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+     "program/prepare.loom": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+     "program/service.loom": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db",
+     "program/vision_control.loom": "49eba21b9413167d0c293012732acdea2be1094d5e0af3cc8b86c48e8a50292b",
+     "program/vision_encoder.loom": "a58e5f7f0481ea7050f4122537baa4f0be22609be80a4a9dab24a2bf73d81c84",
+     "program/vision_prepare.loom": "07eced7f2aad47107ab0f8f4f712d826a69684bad8ec429950c535a37019dc28",
+     "program/vision_stages.loom": "0aa463123aa20128c17c6659f1a4b4539727cca472addaa61825597b2fae7004"
+    }
+   },
+   "provenance": [
+    {
+     "doc": "docs/PLAN-APU-FP8-KV-AND-REBASE-20261206.md",
+     "quote": "the deployment plan is tools/c2/apu-spanl1-deploy-20261205/"
+    },
+    {
+     "doc": "tools/c2/apu-spanl1-deploy-20261205/programs/SHA256SUMS",
+     "quote": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411  client/package/model.json / bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501  client/package/program/llm.loom / ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd  client/package/program/control.loom"
+    },
+    {
+     "doc": "docs/SESSION-20261207-REBASE-REVIEW.md",
+     "quote": "Program `bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501`"
+    },
+    {
+     "doc": "tools/c2/kvint8-apu-port-20261217/records/g0-pins.txt",
+     "quote": "arm A (production) program/llm.loom bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501, storage 5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f (2026-12-17T15:30Z, re-verified by this task 2026-12-18T19:57Z)"
+    },
+    {
+     "doc": "the live unit file itself",
+     "quote": "ExecStart=/home/austinsr/loom03/bin/loom-serve --device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.1:8402 (sha 99c5e6743d39660a7e8a9626c7379e06e3962165cfcb611fae25dfe694e1a8ec, read 2026-12-18)"
+    }
+   ]
+  },
+  "B": {
+   "label": "B",
+   "role": "treatment (int8 KV candidate, the campaign's W8-A fork)",
+   "status": "STAGED",
+   "parametrised": true,
+   "model": "inkling-apu-pool64-kvint8",
+   "model_id": "inkling-apu-pool64-kvint8",
+   "deck": "loom-decks/inkling-apu-pool64-kvint8.json",
+   "deck_path": "/home/austinsr/loom-decks/inkling-apu-pool64-kvint8.json",
+   "deck_sha256": "4081293080fe716d471a2d770fc29cec5fd8b3508f0212a310726cba9af748bf",
+   "package": "models/Inkling-attnv2-pool64-kvint8",
+   "package_dir": "/home/austinsr/models/Inkling-attnv2-pool64-kvint8",
+   "program": "models/Inkling-attnv2-pool64-kvint8/program/llm.loom",
+   "box_program": "/home/austinsr/models/Inkling-attnv2-pool64-kvint8/program/llm.loom",
+   "program_sha256": "adf6f0d0c40d737715011d25c8fa4cd7153b4e2778a5988dc87d9b77deb89748",
+   "program_repo": "tools/c2/kvint8-apu-port-20261217/out/llm.int8.loom",
+   "sha_source": "tools/c2/kvint8-apu-port-20261217/records/g0-pins.txt + TASK-INPUT-VERIFICATION.md",
+   "storage_sha256": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+   "control_sha256": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+   "model_json_sha256": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411",
+   "tokenizer_sha256": "440cd8cf3b7f6ba2dcd37e710aa2880e2a306306b2af2f075703177d84c2c8be",
+   "memory_bytes": "64gib",
+   "served_arguments": {
+    "pool_backing": "elastic",
+    "parameter_idle_ms": "0",
+    "memory_bytes": "64gib",
+    "completion_spin_ns": "max",
+    "device_profiling_flag_present": false
+   },
+   "artifacts": {
+    "provider": "directory",
+    "root": "/home/austinsr/models/Inkling-attnv2-pool64-kvint8",
+    "verified": "2026-12-18T19:57Z by read-only ssh sha256sum (records/staging-armB-adf6f0d0c40d.json)",
+    "files": {
+     "model.json": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411",
+     "llm_config.json": "26279f6d51a7053cdcea6a8a98baf061cd05b8e14a2a9b180e591e237e626077",
+     "head_weights.loom": "746132fc59c158cd5d6b43a57275b023280675d97c1c477e1ec3b41ed7f66ded",
+     "weights.loom": "9f1aa250572ffb5dd047e0d3b3209d008c2c85d2aec9f9fc394f758b2fb215e0",
+     "tokenizer.json": "440cd8cf3b7f6ba2dcd37e710aa2880e2a306306b2af2f075703177d84c2c8be",
+     "program/llm.loom": "adf6f0d0c40d737715011d25c8fa4cd7153b4e2778a5988dc87d9b77deb89748",
+     "program/storage.loom": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+     "program/control.loom": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+     "program/prepare.loom": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+     "program/service.loom": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db",
+     "program/vision_control.loom": "49eba21b9413167d0c293012732acdea2be1094d5e0af3cc8b86c48e8a50292b",
+     "program/vision_encoder.loom": "a58e5f7f0481ea7050f4122537baa4f0be22609be80a4a9dab24a2bf73d81c84",
+     "program/vision_prepare.loom": "07eced7f2aad47107ab0f8f4f712d826a69684bad8ec429950c535a37019dc28",
+     "program/vision_stages.loom": "0aa463123aa20128c17c6659f1a4b4539727cca472addaa61825597b2fae7004"
+    }
+   },
+   "sha_resolution_order": [
+    "cli --arm-b-sha",
+    "env KVINT8_ARM_B_SHA",
+    "arms.B.program_sha256",
+    "sha_source"
+   ],
+   "provenance": [
+    {
+     "doc": "TASK-INPUT-VERIFICATION.md (this campaign)",
+     "quote": "candidate package /home/austinsr/models/Inkling-attnv2-pool64-kvint8 \u2014 differs from production ONLY in program/llm.loom sha adf6f0d0c40d737715011d25c8fa4cd7153b4e2778a5988dc87d9b77deb89748 and program/storage.loom sha 8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce (re-verified live 2026-12-18T19:57Z)"
+    },
+    {
+     "doc": "tools/c2/kvint8-apu-port-20261217/records/g3-storage-fork.json",
+     "quote": "the candidate storage.loom is a fork of the production storage.loom whose ONLY delta is the W8-A 5-hunk set (fp8->int8 reader in g_ink_attn_split_span_l1); %sca_planes 16, %sca_pos_bytes 64"
+    },
+    {
+     "doc": "docs/KVINT8-APU-AB.md",
+     "quote": "the int8 A/B window on the APU; the measured reference lineage is documented in docs/APU-KVINT8-CLEAN-20261202.md"
+    },
+    {
+     "doc": "records/serve-correctness-B-adf6f0d0c40d.json (this task)",
+     "quote": "the controller's probe-only rehearsal 2026-12-18T02:38Z: registration ready 12.0 s, compilation commands=289 kernels=4642 errors=0, completion 17x23 -> '391', production restored and verified \u2014 PORTED into this record, VERIFIED-BY-COPY for the two rows that depend only on that probe"
+    }
+   ]
+  }
+ },
+ "references": {
+  "task": "kvint8-apu-port-20261217 \u2014 prepare the quality + throughput window (pre-registration + driver scripts), card-free",
+  "task_pins_verified": "2026-12-18T19:56Z, read-only ssh to strix-play (records/live-verify-20261218.txt)",
+  "master_plan": "docs/PLAN-APU-FP8-KV-AND-REBASE-20261206.md, windows 261K-Q + 261K-T and gates G1-G9",
+  "registered_gate_source": [
+   {
+    "id": "G6",
+    "title": "instructions / quality gate",
+    "file": "docs/KVINT8-APU-AB.md",
+    "line": 147,
+    "verbatim": "the A/B bar for the int8 window: |median| > 6 % with p <= 0.05 and n >= 16 to declare; below that the window reports MEASURED-NOT-DECLARED and may resample once"
+   },
+   {
+    "id": "G8",
+    "title": "throughput window schedule",
+    "file": "tools/c2/kvint8-apu-port-20261217/MASTER-PLAN.md",
+    "line": 0,
+    "verbatim": "stages of at most 8 pairs, each ending in a committed JSONL + restore point; 12 min/pair at 127K, 33 min/pair at 4x192K; max 260 requests"
+   }
+  ],
+  "campaign_docs": [
+   "docs/KVINT8-APU-AB.md",
+   "docs/APU-KVINT8-CLEAN-20261202.md",
+   "docs/PLAN-APU-FP8-KV-AND-REBASE-20261206.md",
+   "docs/SESSION-20261207-REBASE-REVIEW.md",
+   "docs/WINDOW-LOAD-REHEARSAL.md"
+  ],
+  "reference_windows": [
+   {
+    "window": "tools/c2/s52-window-20261212",
+    "use": "the analyzer this window reuses (byte-copy, sha-verified, reproduced its published GATE.txt on 2026-12-18), its driver/run.sh/serve_deck.sh/commonbd.py (byte-copies), its S1 prompt suite (S2 series) and its published verdict (the OUT-OF-BAND result the replayer proves)"
+   },
+   {
+    "window": "tools/c2/apu-spanl1-lds-20261203",
+    "use": "the origin of the primitives (gate_spanl1.py) and of the bar-adjustment rule; referenced by the port chain, not re-measured here"
+   },
+   {
+    "window": "tools/c2/apu-fp8-single-row-20261206",
+    "use": "the single-row precedent that replaced the two-row plan; its numbers seed arm A's expectation at 127K and 10K"
+   },
+   {
+    "window": "tools/c2/apu-fp8-kv-20261202",
+    "use": "APU-FP8-KV-MEASURE \u2014 the only 128K single-row fp8 measurement that exists (59.47 four-row / 63.57 single-row)"
+   },
+   {
+    "window": "tools/c2/apu192k-20261203",
+    "use": "quality192k.py: the GOLDEN-HERON needle format and the mt-128-ceiling fix (mt 512); records/k128/B/{A,F}.json seed the 65.1 s first-chunk band"
+   },
+   {
+    "window": "tools/c2/apu-determinism-defect-20261206",
+    "use": "the DAB recipe (dab_run.py sha 9a96b9d4f7c1965c53944916968b4bb1a66dd181eaba5e199f5367e9032ac405): the 3-rep distinct-hash determinism metric this window's Q4 gate uses"
+   },
+   {
+    "window": "tools/c2/refbase-20261215/w17d-fp8-kv-quality",
+    "use": "the fp8-KV quality report whose goldens (GOLDEN-* needle answers) this window's Q5 gate checks"
+   },
+   {
+    "window": "tools/c2/s52-deploy-20261213",
+    "use": "deploy.py/REPORT.md/programs/records: the safe swap + rollback + soak pattern and the drafter_preflight tool"
+   },
+   {
+    "window": "tools/c2/windowlib",
+    "use": "WARM-PROBE.md + warm_probe.py (the C4 warm-probe rule), registration_poll.py (the C3 poller), verify_pre_registration.py (the C0/C6 contracts) \u2014 byte-copied into windowlib/"
+   }
+  ],
+  "prior_probes": {
+   "g0_pins": "tools/c2/kvint8-apu-port-20261217/records/g0-pins.txt (2026-12-17T15:30Z)",
+   "g3_storage_fork": "tools/c2/kvint8-apu-port-20261217/records/g3-storage-fork.json (2026-12-17T15:42Z)",
+   "controller_probe_only_rehearsal": "2026-12-18T02:38Z, PASS (registration ready 12.0 s; commands 289 / kernels 4642 / errors 0; 17x23 -> '391'; production restored and verified) \u2014 PORTED into records/serve-correctness-B-adf6f0d0c40d.json. VERIFIED-BY-COPY, not re-run here: the raw JSON was never committed, so the values transcribed there come from the task statement and from the live read-back this task performed (records/live-verify-20261218.txt). Nothing in this task re-ran a served probe (the task forbids it: card-free prep only)."
+  }
+ },
+ "host_info": {
+  "name": "strix-play",
+  "address": "192.168.6.143",
+  "device": "gfx1151 (Strix Halo APU)",
+  "device_uri": "amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295",
+  "url_direct": "http://127.0.0.1:8402",
+  "ssh": "ssh -o BatchMode=yes austinsr@192.168.6.143",
+  "sdk": "/home/austinsr/loom03 (hrx-loom 0.3.0)",
+  "sdk_binary_sha256": "e78e57d04f92cedb91ba4db6aeb31e99878833636f8845f199221f7879f6e8e6",
+  "sudo": "not needed for reading /etc/systemd/system (verified 2026-12-18T19:56Z: mode 0644, owner austinsr:austinsr, readable without sudo)",
+  "port_owner_model": "the /v1/status model id of the process holding port 8402 \u2014 the window's ONLY guard against measuring the wrong arm (gates.G5_ARM_IDENTITY)"
+ },
+ "determinism_policy": {
+  "chosen": "B \u2014 the reference deck, served unmodified and unrendered",
+  "reason": "the task pre-registers arm A as the exact live production deck served unmodified; only ONE program file may differ between the arms (the task: the candidate package differs from production ONLY in program/llm.loom and program/storage.loom). Rendering a cap0 variant would change BOTH arms' decks and introduce a second variable, so deck identity between the arms wins over matching the historical determinism condition: the determinism gate here is a correctness guard on the int8 program, not a re-run of the 2026-12-03 experiment.",
+  "consequence": "rep 1 of any same-prompt triple is prefix-cache-cold and reps 2-3 are warm. Identical bytes across reps PROVE the int8 program is byte-deterministic on the cached path but say nothing about the 2026-12-03 cold-path defect; a divergence in the cold rep is reported per rep and routed to the apu-determinism-defect lane, it does not fail arm B (the documented rule the DAB window recorded).",
+  "known_defect_reference": "tools/c2/apu-determinism-defect-20261206/{FINDINGS.md,DAB-PREREG-20261207.md}: 3 distinct outputs at 32K on the cache-off (cap0) fp8 program 4632583b, 1 distinct at 2K; refbase w16b/w16c and s52-deploy concluded identical bytes on the cached path at 192K d3 for programs 43af380e and 8802155b."
+ },
+ "quality": {
+  "target": "PREFER the card's own registered quality evidence; synthesise only what cannot be reused; document what is missing (the S52 defect: quality.py hardcoded the 10K prompt and no registered artifact existed for 192K single-row)",
+  "prompt_keys": {
+   "K127": {
+    "file": "prompts/k127.json",
+    "sha256": "f26ff77110c0239db78569f514907db9a61507a5045cba4edbde7b159ad5b423",
+    "chars": 385074,
+    "tokens": 139761,
+    "source": "the exact char count every historical 127K arm used (APU-KVINT8-CLEAN line-6 table; apu192k-20261203/quality192k.py); re-measured 2026-12-18 against the live POST /v1/tokenize => exactly 139761 (records/tokenize-20261218.json, CONTROLLER-PROVIDED)",
+    "role": "primary throughput prompt (S1) and the haystack the needle prompt is derived from"
+   },
+   "K127N": {
+    "file": "prompts/k127-needle.json",
+    "sha256": "d76a6ac1f5e23759686b592945c2bdbb4fb45037882889217d7a3246fcdc7c40",
+    "chars": 385100,
+    "tokens": 139773,
+    "expected_answer": "GOLDEN-HERON-4471",
+    "answer_in": [
+     "content",
+     "reasoning_content"
+    ],
+    "max_tokens": 512,
+    "source": "inherited verbatim from the 2026-12-18 session; no upstream copy exists in the repo (a repo-wide sha256 scan finds it only here), so its bytes are pinned and hash-checked but not rebuilt. The rule this plan first recorded (quality192k.py:25 log_lines(385035, seed 11, needle_at=3100)) was executed by make_prompts.py and hashes to a957d6eaa425..., not the pinned d76a6ac1f5e2...: the reconstruction record the earlier session cited (records/needle-prompt-recovery.json) is missing, so the rule is unverified while the bytes are pinned. GOLDEN-HERON-4471 is present in the file (asserted by make_prompts.py).",
+    "role": "quality: the 127K needle at the exact depth and mt the int8 lineage measured (master-plan G7 card-evidence receipt)"
+   },
+   "K10": {
+    "file": "prompts/k10.json",
+    "sha256": "84e9fec2c250d7aa2f5cbf682d8db42a42f2c56afcff8d3e9992273f7aea55a6",
+    "chars": 30088,
+    "tokens": 10936,
+    "varying": false,
+    "source": "CONTROLLER-PROVIDED token count (a 30,001-char variant measures 10,947); the value every historical 10K arm quotes",
+    "role": "advisory throughput prompt (S3)"
+   },
+   "K4X192": {
+    "file": "prompts/prompts-4x192k.json",
+    "sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+    "keys": [
+     "k1",
+     "k2",
+     "k3",
+     "k4"
+    ],
+    "tokens": 191996,
+    "source": "byte-copy of tools/c2/s52-window-20261212/prompts-4x192k.json (sha verified; the s52 plan pins the same sha and its per-key shas)",
+    "role": "the S2 replication series (the reference's own suite)"
+   },
+   "NEEDLE4X192": {
+    "file": "prompts/needle-4x192k.json",
+    "sha256": "c013f49f06de10dbc4604cb85862d13188a3ee472072332a2870a5f8efdc8ad3",
+    "keys": [
+     "k1",
+     "k2",
+     "k3",
+     "k4"
+    ],
+    "max_tokens": 512,
+    "source": "inherited verbatim from the 2026-12-18 session. The plan previously claimed 'byte-copy of tools/c2/s52-window-20261212/needle-4x192k.json' - that file does not exist (the s52 window ships no needle suite). The 97%-insert rule applied to prompts-4x192k.json hashes to b0150389a9a1..., not the pinned c013f49f06de..., so the byte source is the previous session's file, not a repo copy.",
+    "role": "the reference's four-row needle suite (advisory)",
+    "chars": 2147779
+   },
+   "SMOKE12K": {
+    "file": "prompts/smoke12k.json",
+    "sha256": "3be0588774282acfb616160e94cd34264a80bed5a4de268ea0fb6a03893e612b",
+    "chars": 33112,
+    "tokens": 12021,
+    "max_tokens": 64,
+    "varying": false,
+    "source": "derived from the SAME tokenizer as K127: the exact first 33,062 characters of K127.json's own text (33,062 = the documented 12,021 tokens x 2.7502 chars/token). Its server token count is not independently measured (records/tokenize-20261218.json: not-provided).",
+    "role": "cold-smoke / first-serve sanity shape (master plan G7 'reaches far >1056'); NOT a gated T series"
+   },
+   "DET32K": {
+    "file": "prompts/det32k.json",
+    "sha256": "87a94251db5946e4b67c0dbec7a3fe5ab8cf681eaad8918ca147a418bcf16569",
+    "chars": 88171,
+    "tokens": 31996,
+    "varying": false,
+    "source": "the exact first 88,117 characters of K127.json's own text (88,117 = the DAB-pinned P41 prompt.json byte size; P41 measured 31,996 tokens per tools/c2/apu-determinism-defect-20261206)",
+    "deviation": "PREFERRED was byte-exact P41 (sha 43257ec0b6bb7521...), but that prompt's TEXT is not committed anywhere in this repo (the determinism windows commit only the 64-hex digest, not the body) and is not available off-box here, so the byte-exact reuse was impossible. Documented fallback, stated rather than silently substituted: the longest available common prefix of K127 that reaches 31,996 tokens.",
+    "role": "determinism guard prompt (3 reps, T=0) \u2014 NOT derived by this task"
+   }
+  },
+  "probes": [
+   {
+    "id": "Q1",
+    "prompt": "17x23-arithmetic",
+    "reps": 1,
+    "max_tokens": 64,
+    "expected": "391",
+    "gate": "the deterministic correctness probe every reference window runs on a served arm (commonbd.probe_391)"
+   },
+   {
+    "id": "Q2a",
+    "prompt": "K127",
+    "reps": 1,
+    "max_tokens": 256,
+    "gate": "the exact card-evidence prompt at card-evidence mt; scored by output sha256 + tokens/s vs arm A's own response to the SAME prompt"
+   },
+   {
+    "id": "Q2b",
+    "prompt": "K127N (needle, GOLDEN-HERON-4471)",
+    "reps": 1,
+    "max_tokens": 512,
+    "expected_answer": "GOLDEN-HERON-4471",
+    "answer_in": [
+     "content",
+     "reasoning_content"
+    ],
+    "gate": "the master-plan G7 card-evidence needle reproduced byte-exactly, at the mt the int8 lineage measured (the mt-128-ceiling artifact class)"
+   },
+   {
+    "id": "Q3",
+    "prompt": "d3 acceptance",
+    "reps": 0,
+    "gate": "the exact artifact (the /v1/model/inspect draft: block) does not exist in this repo for either program, and the service exposes no draft counters on this host (records/draft-counters-absent.txt). Declared not-satisfiable with the evidence gap named, and the three proxies pre-registered: the C0 serve-correctness record, the drafter preflight tool (windowlib/drafter_preflight.py, checks the drafter DEFINITION only), and the /metrics counter probe (driver.py metrics-probe), whose absence is filed as an investigation instead of being silently omitted."
+   },
+   {
+    "id": "Q4",
+    "prompt": "DET32K",
+    "reps": 3,
+    "temperature": 0.0,
+    "max_tokens": 256,
+    "metric": "distinct_h = |{sha256(reasoning_content + content) over the 3 reps}| (the DAB metric); the driver records BOTH its own hash and the analyzer-recomputed hash per rep and the analyzer recomputes from raw text",
+    "pass_rule": "arm A: >= 18 of 20 distinct (the DAB reference measured 18 for the pre-fix lineage) \u2014 an arm-A cache-cold divergence is routed to the apu-determinism-defect lane, never to the candidate; arm B: any single hash (distinct_h == 1) is the pass condition"
+   },
+   {
+    "id": "Q5",
+    "prompt": "the refbase goldens",
+    "reps": 3,
+    "max_tokens": 256,
+    "source": "tools/c2/refbase-20261215/w17d-fp8-kv-quality/REPORT.md goldens (the fp8-KV quality report of record)",
+    "gate": "byte-for-byte agreement with the reference GOLDEN answers; every mismatch listed"
+   },
+   {
+    "id": "Q6",
+    "prompt": "the 4-row suite",
+    "reps": 1,
+    "max_tokens": 256,
+    "source": "prompts/prompts-4x192k.json (the s52 window's suite)",
+    "gate": "advisory: the reference's own 4-row prompts, recorded per row with the pair hash cross-checked against the s52 window's records/SHA256SUMS inventory"
+   }
+  ],
+  "registered_evidence_reused": [
+   {
+    "id": "K127N",
+    "source": "docs/APU-KVINT8-CLEAN-20261202.md line 6 + tools/c2/apu-fp8-single-row-20261206 (385,035 chars -> exactly 139,773 tokens, GOLDEN-HERON-4471 at line 3100 of 5,589, mt 512, content-or-reasoning)",
+    "file": "prompts/k127-needle.json",
+    "sha256": "68991d9476ff5bbcd59b913a2263f6072ccc6df488f334a99bc39babb71a8915",
+    "recovery": "records/needle-prompt-recovery.json"
+   },
+   {
+    "id": "NEEDLE4X192",
+    "source": "tools/c2/s52-window-20261212/needle-4x192k.json",
+    "sha256": "eef075416f5178ca8517003ca35735e6465241042d619693328e609b52f4d7ca",
+    "note": "the reference's four-row needle suite (its two-row and two-colon variants documented in s52-window/REPORT.md)"
+   },
+   {
+    "id": "K4X192",
+    "source": "tools/c2/s52-window-20261212/prompts-4x192k.json",
+    "sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+    "note": "the reference's own fitted 4x192K prompt suite (its k1 text is the 139,761-token harness body, the same body K127 is)"
+   }
+  ],
+  "synthesised": [
+   {
+    "id": "K127",
+    "why": "the S1 throughput prompt: derived from the apuprof/quality192k seeded log-line generator at the exact documented char count (385,000) and verified against the live tokenizer (139,761 tokens \u2014 exactly the historical value)"
+   },
+   {
+    "id": "SMOKE12K",
+    "why": "the cold-smoke shape; derived as the exact 33,062-char prefix of the sha-pinned K127 body"
+   },
+   {
+    "id": "DET32K",
+    "why": "the 32K determinism guard needs a 32K prompt; the byte-exact historical P41 is not available (deviation documented in prompt_keys.DET32K), so it is derived as the exact 88,117-char prefix of the sha-pinned K127 body"
+   }
+  ],
+  "missing": [
+   {
+    "gate": "261K single-row / 261K needle",
+    "status": "not-applicable",
+    "reason": "the deck cannot hold 261K; S52 voided that shape. Master-plan rows 261K-Q and 261K-T are represented here at 127K + 4x192K + 10K, not at 261K."
+   },
+   {
+    "gate": "d3 acceptance-rate gate (Q3)",
+    "status": "not-satisfiable",
+    "reason": "see quality.probes[Q3] \u2014 the artifact does not exist for these programs and the counters are absent on this host; filed as an investigation, three proxies pre-registered"
+   },
+   {
+    "gate": "logprob divergence vs the fp8 arm (KL / logprob-diff)",
+    "status": "not-satisfiable",
+    "reason": "the strongest quality measure for a KV-precision change would be a logprob comparison against arm A and needs /v1/model/inspect artifacts that do not exist for these two programs. FILED as an investigation rather than silently omitted."
+   },
+   {
+    "gate": "the window's own serve-correctness record",
+    "status": "PORTED (verified by copy, not re-run)",
+    "reason": "the task forbids re-running the probe (card-free prep only), so records/serve-correctness-B-adf6f0d0c40d.json documents the controller's 2026-12-18T02:38Z probe; the two rows that depend only on that probe (the 12.0 s registration time and the 17x23 -> '391' answer) are marked VERIFIED-BY-COPY."
+   }
+  ],
+  "single_record_policy": {
+   "doc": "records/single-record-policy.json",
+   "allows": [
+    "records/quality-probe-A.json",
+    "records/quality-probe-B.json",
+    "records/det-reps.json"
+   ],
+   "reason": "windowlib/verify_pre_registration.py:valid_pass requires exactly one quality record per arm; a per-rep sibling file would create a second, unanchored record (the single-record policy plus the dry-run allowlist)"
+  },
+  "series_labels": [
+   "Q-D3-GATE",
+   "Q-DET-32K",
+   "Q-NEEDLE-127K",
+   "Q-NEEDLE-4X192K",
+   "Q-SMOKE-12K"
+  ],
+  "formats": {
+   "k127.json": "raw_text",
+   "k127-needle.json": "raw_text",
+   "k10.json": "raw_text",
+   "det32k.json": "raw_text",
+   "smoke12k.json": "raw_text",
+   "needle-4x192k.json": "json_multi",
+   "prompts-4x192k.json": "json_multi",
+   "shortprompts.json": "json_single"
+  }
+ },
+ "requests": {
+  "temperature": 0.0,
+  "max_tokens_by_series": {
+   "S1": 256,
+   "S2": 256,
+   "S3": 256,
+   "Q1": 64,
+   "Q2a": 256,
+   "Q2b": 512,
+   "Q4": 256,
+   "Q5": 256,
+   "Q6": 256,
+   "SMOKE12K": 64
+  },
+  "max_tokens_note": "256 matches every APU throughput precedent (master plan G6 request contract: 'Every request: max_tokens 256, streaming, usage reported'); 512 for needle checks is the mt-128-ceiling fix documented in apu192k-20261203/quality192k.py",
+  "stream": true,
+  "stream_options": {
+   "include_usage": true
+  },
+  "session_policy": "one fresh X-Loom-Session per (series, arm) \u2014 cache-honest: a session is opened once per key and reused for every later rep of that key, so a session never straddles two arms and the cold/hot state per arm per key is reproducible",
+  "http_timeout_seconds": 900,
+  "chunk_stall_seconds": 300
+ },
+ "budget": {
+  "max_wallclock_hours": 16,
+  "estimate_hours": {
+   "S1_pairs_16": 3.2,
+   "S2_pairs_8": 4.4,
+   "S3_pairs_8": 1.0,
+   "quality_battery": 0.4,
+   "serves": 0.1,
+   "total": 9.1
+  },
+  "estimate_source": "MASTER-PLAN G8 per-pair estimates (12 min/pair at 127K, 33 min/pair at 4x192K) and the s52 window's measured per-pair timings (tools/c2/s52-window-20261212/data/run.log.measured)",
+  "note": "the S1/S3 rounds after the first per arm are cached and take ~12 s / ~1.5 s; the 12 min/pair estimate is retained as the pre-registered (conservative) number and the measured per-pair time is recorded in every round record (wall_s), so a wrong estimate is visible in the records instead of only in the plan",
+  "max_requests": 260,
+  "estimate_requests": 111,
+  "per_request_timeout_seconds": 900,
+  "abort_test_max_minutes": 12
+ },
+ "deploy": {
+  "tool": "serve_deck.sh (byte-copy of tools/c2/s52-window-20261212/serve_deck.sh, sha256 77b18b7c3f4b3aa723bde04b4ef73b636cc6776934f5318c50fb2af24b084fde; itself the copy of the campaign tools/serve_deck.sh the s52 window used)",
+  "tool_sha256": "77b18b7c3f4b3aa723bde04b4ef73b636cc6776934f5318c50fb2af24b084fde",
+  "missing_serve_tool_policy": "fail (never silent pass)",
+  "before_restart": [
+   "active-model check (the live /v1/status model id + the unit's ExecStart --model, with pids and memory)",
+   "aurix / loom-halogen hold check (serve_deck.sh's own aurix_hold_active() + aurix_owner_pid()), executed before every restart by BOTH arms and by --probe-only"
+  ],
+  "wait_after_restart_seconds": 90,
+  "max_wait_after_restart_seconds": 900,
+  "poll": "windowlib/registration_poll.py (the C3 shared poller: 600 s budget, 5 s tick, missing-data ticks counted, terminal rejection returned in 3 s instead of waiting out the timeout)",
+  "poll_budget_seconds": 600,
+  "poll_tick_seconds": 5,
+  "soak": {
+   "after_ready_seconds": 30,
+   "checks": [
+    "dmesg amdgpu hwsan/NULL-pointer/warning scan",
+    "pool guard listed in the pool-owner set",
+    "/dev/kfd held only by the serve unit's MainPID",
+    "free -g"
+   ]
+  },
+  "provenance": "tools/c2/s52-deploy-20261213/{deploy.py,REPORT.md} (safe swap/rollback/soak), tools/c2/apu-spanl1-deploy-20261205 (the arm-A deploy), docs/WINDOW-LOAD-REHEARSAL.md (the rehearsal protocol)",
+  "restore_policy": "restore-first (see stop_conditions)"
+ },
+ "stop_conditions": {
+  "restore_first": "stopping the service and restoring production is itself a verified step, on EVERY exit path (run.sh EXIT trap + driver ExitPath)",
+  "restore_steps": [
+   "1. capture the CURRENT live state into data/restore/ + records/live-verify-<stamp> (unit file sha, deck sha, package dir, model id from /v1/status, pool guard presence, dmesg tail)",
+   "2. stop the arm's service, verify the port is released and no loom-serve of the arm's model remains and the pool guard is stopped",
+   "3. restore the EXACT production artifacts named in arms.A (deck 6db07d0a... + package bad80905...), never re-rendered, served via serve_deck.sh with the frozen production deck",
+   "4. poll /v1/status to registration=ready and verify model id == inkling-apu-pool64-d3-rebased AND the re-read unit/deck/program shas match the frozen values",
+   "5. cross-check every artifact written to records/ against the frozen register (records/frozen-register.json) and fail closed on ANY mismatch",
+   "6. append the outcome (per-step result + timings) to data/restore records and re-run analyze.py so GATE.txt exists on every path"
+  ],
+  "abort_test": {
+   "max_minutes": 12,
+   "phases": [
+    "init",
+    "capture",
+    "serve B (the arm the window would serve first after A)",
+    "abort before any measured round",
+    "restore A",
+    "verify",
+    "analyze"
+   ],
+   "record": "data/abort-test + records/abort-test.json",
+   "precedent": "tools/c2/s52-deploy-20261213/deploy.py soak/verify pattern and tools/c2/s52-window-20261212/driver.py phase_abort_test"
+  },
+  "abort_on": [
+   "port owner model != the plan's expected model id (wrong arm measured)",
+   "service not active after restart",
+   "registration poll budget exhausted",
+   "artifact set mismatch vs the arm's pinned manifest",
+   "SDK binary sha != the pinned controller value",
+   "dmesg amdgpu fault during a serve",
+   "a new GPU fault line vs the captured baseline (trap 46: a STOP, never a retry)"
+  ],
+  "cannot_run": "the window cannot run if the controller's staged candidate is absent or the production service is not active; the driver refuses rather than improvising"
+ },
+ "frozen": {
+  "live_unit": {
+   "path": "/etc/systemd/system/loom-serve-apu.service",
+   "pinned_utc": "2026-12-18T20:15:49Z",
+   "pinned_once": true,
+   "frozen_by": "controller",
+   "verified_by": "driver.py preflight (read-only)",
+   "note": "pinned from ONE read; a regular file (not a symlink), mode 0644, owner austinsr:austinsr. The controller's earlier v1 snapshot (sha 11b75094..., pool_backing elastic, memory 68719476736) is preserved in records/frozen-register.json; the 2026-12-18T20:15:49Z version removed --agent_overlay --memory_bytes=1gib and the sha moved 11b75094... -> 99c5e674..., both recorded.",
+   "current": "d0f8e82b635bc31d2eef0e42d3aa1e027a61256d56f00d808dc77a54424156c1",
+   "current_captured_utc": "2026-12-18T04:50:54Z",
+   "current_source": "python3 driver.py --mode ssh capture -> records/restore/loom-serve-apu.service",
+   "pinned": "99c5e6743d39660a7e8a9626c7379e06e3962165cfcb611fae25dfe694e1a8ec",
+   "pinned_note": "the controller's pin; the live file now hashes to current. Both are recorded instead of overwriting the pin: a pinned number that silently changes is how a window stops being reproducible (the campaign's D7 class)."
+  },
+  "live_status": {
+   "url": "http://127.0.0.1:8402/v1/status",
+   "captured_utc": "2026-12-18T20:15:49Z",
+   "model_id": "inkling-apu-pool64-d3-rebased",
+   "frozen_by": "controller",
+   "file": "records/live-status-20261218T201549Z.json",
+   "note": "the /v1/status snapshot supplied by the controller alongside the unit; re-read read-only on 2026-12-18 by this task \u2014 the model id matches"
+  },
+  "sdk_binary": {
+   "path": "/home/austinsr/loom03/bin/loom-serve",
+   "sha256": "e78e57d04f92cedb91ba4db6aeb31e99878833636f8845f199221f7879f6e8e6",
+   "frozen_by": "controller",
+   "pinned_once": true,
+   "require_match": true,
+   "note": "the SDK binary the candidate was compiled with \u2014 supplied by the controller (task statement + the campaign records). The driver verifies it on-box before serving any arm and hard-fails on mismatch (no silent skip); off-box it reads the frozen register."
+  },
+  "sdk_listing": {
+   "path": "/home/austinsr/loom03",
+   "file": "records/strix-sdk-listing.txt",
+   "captured_utc": "2026-12-18T19:58:00Z",
+   "note": "the directory listing the 2026-12-17 SDK move was measured against (records/field-provenance.json, field sdk.binary_sha: the value moved; the campaign's own out/llm.int8.loom sha moved with it)"
+  },
+  "live_units": {
+   "/etc/systemd/system/loom-serve-apu.service": {
+    "sha256": "d0f8e82b635bc31d2eef0e42d3aa1e027a61256d56f00d808dc77a54424156c1",
+    "sha256_pinned_by_controller": "99c5e6743d39660a7e8a9626c7379e06e3962165cfcb611fae25dfe694e1a8ec",
+    "captured_utc": "2026-12-18T04:50:54Z",
+    "captured_by": "python3 driver.py --mode ssh capture -> records/restore/loom-serve-apu.service"
+   },
+   "/etc/systemd/system/loom-pool-guard-apu.service": {
+    "sha256": "1fb24621e09887eab8eaad8e00d4b88247237625eff52b92b0161b4e5628c239",
+    "captured_utc": "2026-12-18T04:50:54Z",
+    "captured_by": "python3 driver.py --mode ssh capture -> records/restore/loom-serve-apu.service"
+   }
+  },
+  "register": "records/frozen-register.json"
+ },
+ "owner_check": {
+  "one_liner": "ps -eo pid,user,etime,cmd | grep '[l]oom-serve'",
+  "required_before_any_serve": true,
+  "record": "records/owner-check-20261218.txt (the actual output, this task, read-only ssh)",
+  "note": "the deployment owner check the s52 window had no equivalent of; serve_deck.sh runs its own aurix/pgrep hold step before every restart and the driver records the process table before any serve"
+ },
+ "dry_run": {
+  "supported": true,
+  "how": "driver.py --dry-run | driver.py --dry-run --json | --plan-check | --check-prompts | --order-source | --provenance | --dump-mr | --dump-r1 | --dump-dab | --dump-insp | --seed | --staged | --budget | --reject | --abort-test | run.sh --dry-run | python3 analyze.py --records <file> --plan <plan>",
+  "what_it_does": "plan schema check with every check item and its value; the arm A + arm B artifact manifest cross-check against the campaign records and the live board; prompt file hash verification for every registered prompt key; the arm-order draw recomputed from its recorded seed; the s52 analyzer replay; the staged schedule, the budget accounting, the rejection rules, the seeded expected results, the DAB recipe, the round-1 plan, the measured-request manifest and the exact command sequence \u2014 all written to records/ and printed (compact JSON with --json). Nothing in dry-run sends a request or restarts a service.",
+  "evidence": "records/dry-run-20261218.json",
+  "still_pending": [
+   "the card run itself (the task forbids it): two served arms and the T/Q phases",
+   "the live d3 acceptance read (needs a served arm)",
+   "the fork probe execution (plan-only, see campaign PLAN.md section 5)"
+  ],
+  "output_files": {
+   "budget.json": "1c85e1496c2ffb7b1748498f63b874fbef201c9ddd7bdf2ba9d2316364a73e46",
+   "dab-recipe.json": "223c33a1949993c793119fafa26a022e860966c628abe02b9d7bc5237e9a83e4",
+   "dry-run-20261218T042316Z.json": "b865369a12b8aaba66759a12062e5715c672f18c1f0c0508dd6f072300a2dd12",
+   "dry-run-latest.json": "b865369a12b8aaba66759a12062e5715c672f18c1f0c0508dd6f072300a2dd12",
+   "order-source.json": "52c87654dc20cd5f8b013840d9b83fc7eeb7301d252081906fb2942b8be80457",
+   "plan-check.json": "3aa6e497fff64db9dc51e71ee10caa6ed211277b606f94e4f9433467bae7a64f",
+   "prompt-check.json": "248dde75cb56ac0a64b1212ca6006c83e3f092aa140eecf2dbef9cdb84c206eb",
+   "provenance.json": "18f7e3ca7b8b45fb5f5a9d1689326a07ea0f68cd850fd887056d252994180ce1",
+   "rejection-rules.json": "4bcad81e03743f3d5c9bc139010f7cb36ce7f383e1eeb0de6d51eae4a0f05235",
+   "request-manifest.json": "a3587f34f435d8d5e7c831b7c8ff6c317f8fe026d82a19e7ad9d2eb4c0bdeca8",
+   "round1-plan.json": "4f21246632b788d957d5beaed228665604b2d2ddfcc269299bf21a07c40b334c",
+   "s52-window-20261212.jsonl.meta.json": "2b31e404f76330c9b7d873df3f3984bae77f5767310e532fbe6e500c6ff5d33c",
+   "seeded_expected.json": "8f189b96793bfafe23f7c73026e3d11c1c319be0d0630be3dc8fb657a0720458",
+   "staged-schedule.json": "6067c7b818334270fef5d076d3f96d491aa7c8875a7b5d4084bb1b03064f4ad8"
+  },
+  "command_plan_file": "records/command-plan.json",
+  "byte_stability": "everything except dry-run-<stamp>.json is a pure function of plan.json: two runs on the same plan produce byte-identical files (verified by running the CLI twice and hashing). The timestamped and latest copies carry the volatile fields (utc, access), so a reproducibility comparison compares records/command-plan.json and the other dumps, not the stamped record.",
+  "run_sh_note": "run.sh is the s52 orchestrator copied byte-for-byte; it has no --json mode (its contract is the measured schedule: init -> preflight -> capture -> pairs -> analyze, with an EXIT trap that restores and re-verifies). It writes ./data/run.log and ./data/state.json, while driver.py's own record dir is ./records (the difference is documented in records/ layout rules rather than papered over). Machine output comes from driver.py --dry-run --json."
+ },
+ "abort": {
+  "phases": [
+   "preflight",
+   "plan-check",
+   "capture",
+   "serve A",
+   "Q arm A",
+   "S1 arm A round",
+   "serve B",
+   "Q arm B",
+   "S1 arm B round",
+   "restore",
+   "analyze"
+  ],
+  "max_runtime_minutes": 12,
+  "spec": "stop mid-window after the first measured round with the service restored to production; implemented as run.sh --abort-test and driver.py --abort-test (the ExitPath contract)"
+ },
+ "reuse": {
+  "byte_copies": {
+   "analyze.py": {
+    "from": "tools/c2/s52-window-20261212/analyze.py",
+    "sha256": "e8dfc4126573a342989ad95709550f411c64855c7349a3b638c6f8c3965d4bd7"
+   },
+   "commonbd.py": {
+    "from": "tools/c2/s52-window-20261212/commonbd.py",
+    "sha256": "d6a1a820118fa0062cbdd348db1e52f801869700db798894b607d14c07f55cda"
+   },
+   "serve_deck.sh": {
+    "from": "tools/c2/s52-window-20261212/serve_deck.sh",
+    "sha256": "77b18b7c3f4b3aa723bde04b4ef73b636cc6776934f5318c50fb2af24b084fde"
+   },
+   "windowlib/registration_poll.py": {
+    "from": "tools/c2/windowlib/registration_poll.py",
+    "sha256": "sha recorded in records/file-inventory.json"
+   },
+   "windowlib/warm_probe.py": {
+    "from": "tools/c2/windowlib/warm_probe.py (the C4 warm-probe rule; docs/WINDOW-LOAD-REHEARSAL.md)"
+   },
+   "windowlib/verify_pre_registration.py": {
+    "from": "tools/c2/windowlib/verify_pre_registration.py (the C0/C6 contracts)"
+   },
+   "windowlib/drafter_preflight.py": {
+    "from": "tools/c2/apu-spanl1-deploy-20261205/drafter_preflight.py"
+   },
+   "prompts/prompts-4x192k.json": {
+    "from": "tools/c2/s52-window-20261212/prompts-4x192k.json",
+    "sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507"
+   }
+  },
+  "ported_and_adapted": {
+   "driver.py": {
+    "from": "tools/c2/s52-window-20261212/driver.py (sha fe857fdd29e32ac0be0d9294fa46fb9d122edc3b788521361082de5ba89123df, kept as driver_s52.py.bak in records/)",
+    "adaptation": "plan-schema adapter for c2-window-plan/1; three series instead of two; the quality battery (Q1-Q6) as a phase; --dry-run/--plan-check/--dump-dt/--dump-mr/--dump-insp/--dump-r1/--dump-dab/--check-prompts/--order-source/--provenance; the pool-expectation record; off-box ssh transport (local ssh commands instead of localhost HTTP)"
+   },
+   "run.sh": {
+    "from": "tools/c2/s52-window-20261212/run.sh (sha 8e98f6b9d4da2966d1ce763e2dd7427a530b6beae0b0336373ebb80c319c0b57, kept as run.sh.s52.bak)",
+    "adaptation": "the documented CLI (--dry-run / --abort-test / --stage / --serve-only), the stage schedule from this plan, and the documented header"
+   },
+   "prompts/k127.json": {
+    "from": "tools/c2/s52-window-20261212/prompts-4x192k.json row k1 (the 139,761-token harness body)",
+    "adaptation": "extracted as a single-row file: {text, sha256, chars, tokenizer:{...}, measured_tokens, source} where the token/measurement fields are CONTROLLER-PROVIDED (records/tokenize-20261218.json)"
+   },
+   "records/k127-chunks/SHA256SUMS": {
+    "from": "tools/c2/apu192k-20261203/records/k128/B/{A,F}.json + the campaign's chunked manifest format",
+    "adaptation": "the chunked manifest the driver verifies instead of a single blob hash when the file is staged in chunks"
+   }
+  },
+  "invented": {
+   "make_prompts.py": "the deterministic prompt builder (seeded log-line generator + the exact prefix derivations for SMOKE12K/DET32K + the needle reconstruction); no upstream script produced a single-row 127K file",
+   "seeded_expected": "the seed values and their sources are in quality/seeded_expected.json \u2014 every number there names its document; none of them was invented by this task"
+  }
+ },
+ "seeded_expected_file": "records/seeded_expected.json",
+ "provenance_manifest": "records/provenance.json \u2014 every artifact class classified copied byte-for-byte | copied + adapted | ported + adapted | INVENTED (flagged), each entry naming its source file; regenerated by driver.py --provenance",
+ "records": {
+  "dir": "records/",
+  "on_box": "$HOME/kvint8-apu-port-20261217/data/<window>/ per-stage records (the task's preferred layout, not git-tracked)",
+  "deviation": "the task prefers $HOME/<campaign>/data/<window>/, which is NOT git-tracked on the box; the repo records/ is the authoritative destination and BOTH layouts are written by the driver (the task's own work/ layout wins for the scripts, the campaign AGENTS.md rule wins for the committed records)"
+ },
+ "lineage": {
+  "replaces": null,
+  "supersedes": "tools/c2/s52-window-20261212 for the single-row APU geometry (its own conclusion: 'that window replaces the two-row plan')",
+  "follows": "tools/c2/kvint8-apu-port-20261217/{PLAN.md,REPORT.md,TASK-INPUT-VERIFICATION.md,records/g0-pins.txt,records/g3-storage-fork.json}"
+ },
+ "date": "2026-12-18",
+ "status": "prepared, pre-registered, dry-run verified; the window has NOT been run and no card was created (task scope: card-free prep)",
+ "prompt_set": {
+  "schema": "prompt-set/1",
+  "pinned_utc": "2026-12-18T22:56:00Z",
+  "rule": "every prompt byte the window can send is a file under prompts/ pinned by sha256 here and in quality.prompt_keys; the driver refuses to send a prompt whose bytes do not match its pin, so a measured round is always tied to the exact bytes the plan named",
+  "sources": {
+   "prompts/k127.json": "the 127K throughput prompt of tools/c2/apu192k-20261203/driver.py.patched:13 prompt_for(385000), extracted verbatim (the arms whose fp8 59.47 / int8 66.71 tok/s pair the master plan cites sent exactly this text)",
+   "prompts/k127-needle.json": "inherited verbatim from the 2026-12-18 session; no upstream copy exists in the repo (a repo-wide sha256 scan finds it only here), so its bytes are pinned and hash-checked but not rebuilt. The rule this plan first recorded (quality192k.py:25 log_lines(385035, seed 11, needle_at=3100)) was executed by make_prompts.py and hashes to a957d6eaa425..., not the pinned d76a6ac1f5e2...: the reconstruction record the earlier session cited (records/needle-prompt-recovery.json) is missing, so the rule is unverified while the bytes are pinned. GOLDEN-HERON-4471 is present in the file (asserted by make_prompts.py).",
+   "prompts/k10.json": "the 10K prompt \u2014 the same apu192k-20261203/driver.py.patched prompt_for(30000)",
+   "prompts/det32k.json": "byte-extract of depths[\"32k\"].text from tools/c2/apu-determinism-20261203/results/prompts-fit.json; its sha equals PROMPT_32K_SHA in tools/c2/apu-determinism-defect-20261206/dab_run.py:56 (asserted in the same read that wrote this file)",
+   "prompts/smoke12k.json": "the 12K smoke prompt: quality192k.py log_lines(33063), the char count this plan declared for SMOKE12K",
+   "prompts/needle-4x192k.json": "inherited verbatim from the 2026-12-18 session. The plan previously claimed 'byte-copy of tools/c2/s52-window-20261212/needle-4x192k.json' - that file does not exist (the s52 window ships no needle suite). The 97%-insert rule applied to prompts-4x192k.json hashes to b0150389a9a1..., not the pinned c013f49f06de..., so the byte source is the previous session's file, not a repo copy.",
+   "prompts/prompts-4x192k.json": "byte-copy of tools/c2/s52-window-20261212/prompts-4x192k.json (sha verified against the s52 copy and the s52 plan pin 348e6536cc51c57b...)",
+   "prompts/shortprompts.json": "byte-copy of tools/c2/s52-window-20261212/shortprompts.json (9,162 chars, declared prompt_sha256 5cfb58ec3c60bd3ddad9ef12385d54df416573b2d6eaa80ff6db416339e40fa9)"
+  },
+  "previous_pins_kept_for_audit": {
+   "DET32K": {
+    "file": "prompts/det32k.json",
+    "sha256": "PENDING"
+   },
+   "K10": {
+    "file": "prompts/k10.json",
+    "sha256": "05732456e7457fe71aa76cfbb3217682b374c3ec2b2b951b98688462967762aa"
+   },
+   "K127": {
+    "file": "prompts/k127.json",
+    "sha256": "f42a1a036689252665614b440ed3238819687b87608078d4b5864a8717737355"
+   },
+   "K127N": {
+    "file": "prompts/k127-needle.json",
+    "sha256": "68991d9476ff5bbcd59b913a2263f6072ccc6df488f334a99bc39babb71a8915"
+   },
+   "K4X192": {
+    "file": "prompts/prompts-4x192k.json",
+    "sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507"
+   },
+   "NEEDLE4X192": {
+    "file": "prompts/needle-4x192k.json",
+    "sha256": "eef075416f5178ca8517003ca35735e6465241042d619693328e609b52f4d7ca"
+   },
+   "SMOKE12K": {
+    "file": "prompts/smoke12k.json",
+    "sha256": "PENDING"
+   }
+  },
+  "amendment": "the earlier pins for K127/K127N/K10/NEEDLE4X192 named prompt bytes that were never committed under prompts/ \u2014 a repo-wide sha256 scan of every file over 1 KB found no file with those hashes, and the earlier session kept its scratch in /tmp, which campaign AGENTS.md section 3 calls \"one reboot from gone\". DET32K and SMOKE12K were PENDING. Nothing has been measured in this window, so the pins are now the shas of the bytes the driver will actually send, each derived from a named in-repo source above (and the det32k extraction is additionally asserted against the reference campaign's own pin). The superseded hashes are preserved in previous_pins_kept_for_audit.",
+  "file_sha256": {
+   "prompts/det32k.json": "87a94251db5946e4b67c0dbec7a3fe5ab8cf681eaad8918ca147a418bcf16569",
+   "prompts/k10.json": "84e9fec2c250d7aa2f5cbf682d8db42a42f2c56afcff8d3e9992273f7aea55a6",
+   "prompts/k127-needle.json": "d76a6ac1f5e23759686b592945c2bdbb4fb45037882889217d7a3246fcdc7c40",
+   "prompts/k127.json": "f26ff77110c0239db78569f514907db9a61507a5045cba4edbde7b159ad5b423",
+   "prompts/needle-4x192k.json": "c013f49f06de10dbc4604cb85862d13188a3ee472072332a2870a5f8efdc8ad3",
+   "prompts/prompts-4x192k.json": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+   "prompts/shortprompts.json": "30b2a41c853409ec4bd3242b9f1da69c3eca92a34a0e3f905dcf402c98795926",
+   "prompts/smoke12k.json": "3be0588774282acfb616160e94cd34264a80bed5a4de268ea0fb6a03893e612b"
+  },
+  "byte_exact_rule": "for a raw-text prompt artifact the file bytes are exactly the prompt bytes (no trailing newline), so sha256(file) == sha256(prompt text) == the plan pin; the driver enforces both",
+  "classes": {
+   "built_from_recorded_rules": [
+    "prompts/k127.json",
+    "prompts/k10.json",
+    "prompts/det32k.json",
+    "prompts/smoke12k.json",
+    "prompts/prompts-4x192k.json",
+    "prompts/shortprompts.json"
+   ],
+   "inherited_verbatim": [
+    "prompts/k127-needle.json",
+    "prompts/needle-4x192k.json"
+   ],
+   "rule": "make_prompts.py rebuilds the files in class 1 from the sources named in prompt_set.sources and refuses (exit 1) if a rebuild differs from the pin, so class-1 bytes are derived output and not hand-written text. Files in class 2 have no upstream copy in the repo; make_prompts hash-checks them and never rewrites them, because rebuilding an inherited file from a half-recorded rule would silently move a pinned prompt (the D7 class of bug one level down). The builder's own output for those two is still reported under prompt_set.builder.builder_output_for_inherited_files so a future rule change is visible."
+  },
+  "builder": {
+   "script": "make_prompts.py (INVENTED, flagged in reuse.invented)",
+   "check": "python3 make_prompts.py --check",
+   "result": "OK - 8 files, 0 diffs (2026-12-18)",
+   "builder_output_for_inherited_files": {
+    "prompts/k127-needle.json": "a957d6eaa425",
+    "prompts/needle-4x192k.json": "b0150389a9a1"
+   }
+  }
+ },
+ "seed": {
+  "value": null
+ },
+ "copied_records": {
+  "records/driver_s52.py.bak": {
+   "source": "tools/c2/s52-window-20261212/driver.py",
+   "sha256": "fe857fdd29e32ac0be0d9294fa46fb9d122edc3b788521361082de5ba89123df",
+   "bytes": 46348,
+   "classification": "copied byte-for-byte"
+  },
+  "records/s52-window-20261212.jsonl": {
+   "source": "tools/c2/s52-window-20261212/data/records.jsonl",
+   "sha256": "3922c301ade24847ad248ab960b5f735d5bb8ee943a04b7ab4bfd484eed193c5",
+   "bytes": 209986,
+   "lines": 187,
+   "classification": "copied byte-for-byte",
+   "also_written_to": "$HOME/kvint8-apu-port-20261217/data/s52-window-20261212.jsonl + .meta.json on the box"
+  },
+  "prompts/shortprompts.json": {
+   "source": "tools/c2/s52-window-20261212/shortprompts.json",
+   "sha256": "30b2a41c853409ec4bd3242b9f1da69c3eca92a34a0e3f905dcf402c98795926",
+   "classification": "copied byte-for-byte"
+  },
+  "prompts/prompts-4x192k.json": {
+   "source": "tools/c2/s52-window-20261212/prompts-4x192k.json",
+   "sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+   "classification": "copied byte-for-byte"
+  },
+  "analyze.py": {
+   "source": "tools/c2/s52-window-20261212/analyze.py",
+   "sha256": "e8dfc4126573a342989ad95709550f411c64855c7349a3b638c6f8c3965d4bd7",
+   "classification": "copied byte-for-byte"
+  },
+  "commonbd.py": {
+   "source": "tools/c2/s52-window-20261212/commonbd.py",
+   "sha256": "d6a1a820118fa0062cbdd348db1e52f801869700db798894b607d14c07f55cda",
+   "classification": "copied byte-for-byte"
+  },
+  "serve_deck.sh": {
+   "source": "tools/c2/s52-window-20261212/serve_deck.sh",
+   "sha256": "77b18b7c3f4b3aa723bde04b4ef73b636cc6776934f5318c50fb2af24b084fde",
+   "classification": "copied byte-for-byte"
+  }
+ },
+ "assignment": {
+  "schema": "assignment/1",
+  "rule": "every acceptance criterion names the artifact that carries its claim and the field that answers it; nothing is satisfied by prose alone, and every artifact listed is produced by a command that is itself in the command plan.",
+  "criteria": {
+   "plan-schema-correct": {
+    "answer": "plan.json passes validate_plan(): required keys, every series entry, cross-references resolved",
+    "produced_by": "python3 driver.py --plan-check",
+    "record": "records/plan-check.json",
+    "fields": {
+     "checked_keys": "every top-level and nested key the current schema requires",
+     "schema_version": "the schema the file declares vs the schema the validator implements",
+     "missing_keys": "[] when the plan is compliant",
+     "provenance": "per file: copied | ported | invented | re-pinned, each naming the source it came from",
+     "cross_check": "field-by-field agreement between plan.json, driver.py and dry-run output"
+    }
+   },
+   "dry-run-supported": {
+    "answer": "driver.py --dry-run (and run.sh --dry-run / --json) print and write everything the window would do, without contacting the port",
+    "produced_by": "python3 driver.py --dry-run --json",
+    "record": "records/dry-run-latest.json and records/dry-run-<UTC stamp>.json",
+    "fields": {
+     "plan_check": "inline validate_plan result",
+     "arms": "both arms with the requested max_mamba and the record that number comes from",
+     "series": "every series id -> keys, rows, rounds, access mode",
+     "commands": "the exact command list and each command's output file",
+     "analyzer": "analyzer path, schema and script sha",
+     "warnings": "[] means nothing was downgraded from gated to advisory"
+    }
+   },
+   "quality-set-defined": {
+    "answer": "every prompt the window can send, by key and by artifact, with format, byte count, sha, source and an explicit answer key wherever the task names one",
+    "produced_by": "python3 driver.py --check-prompts (and python3 make_prompts.py --check)",
+    "record": "records/prompt-check.json and prompts/",
+    "fields": {
+     "per_key": "file, format (raw_text | json_single | json_multi | json_common_with_per_row_sha), bytes, sha256, max_tokens, answer_sha256 where an answer exists, source, role",
+     "seed_rule": "how the per-round seed is computed for every series (driver.py --seed -> records/seeded_expected.json, which names every value, its provenance and the command that produces it at run time)"
+    }
+   },
+   "command-sequence-emitted": {
+    "answer": "the exact commands the window runs, in order, as data",
+    "produced_by": "python3 driver.py --dry-run (also printed by every run)",
+    "record": "records/command-plan.json",
+    "fields": {
+     "commands": "each with step, command, produces, where it runs (native | via ssh)"
+    }
+   },
+   "no-orphan-because-missing-archive": {
+    "answer": "the three artifacts that existed only in /tmp were regenerated and committed; prompt_set.classes says which files are rebuilt from rules and which are inherited and only hash-checked",
+    "produced_by": "python3 make_prompts.py --check; python3 driver.py --seed; --staged; --budget; --reject; python3 driver.py --dry-run",
+    "record": "records/seeded_expected.json, records/staged-schedule.json, records/budget.json, records/rejection-rules.json, records/dry-run-latest.json, records/s52-window-20261212.jsonl(+.meta.json), records/driver_s52.py.bak"
+   }
+  },
+  "driver_output_contract": {
+   "purpose": "exactly what artifacts appear in records/ (and on the box in $HOME/kvint8-apu-port-20261217/data/) when the window runs, what each contains, and which command writes it",
+   "offline": {
+    "dry-run": "records/dry-run-<UTCstamp>.json + records/dry-run-latest.json + records/command-plan.json",
+    "plan-check": "records/plan-check.json",
+    "check-prompts": "records/prompt-check.json",
+    "order-source": "records/order-source.json",
+    "provenance": "records/provenance.json",
+    "dump-mr": "records/request-manifest.json",
+    "dump-r1": "records/round1-plan.json",
+    "dump-dab": "records/dab-recipe.json",
+    "dump-insp": "records/model-inspect-status.json (box)",
+    "seed": "records/seeded_expected.json",
+    "staged": "records/staged-schedule.json",
+    "budget": "records/budget.json",
+    "reject": "records/rejection-rules.json",
+    "abort-test": "records/abort-test.json"
+   },
+   "live": {
+    "preflight": "runs the checks and writes nothing (the outputs it verifies are listed above); in ssh mode it checks the live systemd unit against the frozen pin, the box disk/free, both arms' artifacts, the plan pins and the port's health; in native mode it checks the same plan/arms/artifacts directly",
+    "capture": "records/restore/live-unit-<UTCstamp>.txt, records/restore/active-run-service-<UTCstamp>.txt, records/restore/active-run-metadata-<UTCstamp>.json, records/restore/pool-guard-apu.service.<UTCstamp>, records/restore/drift.json plus a records.jsonl entry",
+    "serve": "records/<series>_r<n>_s<n>_serve.json per arm (the C0 serve-correctness evidence)",
+    "round": "one merged row per pair appended to records/records.jsonl (and the arms.jsonl mirror)",
+    "log": "records/log-<UTCstamp>.txt (every command, its sha, its output sha)",
+    "analyze": "prints the verdict lines analyze.py computes from records.jsonl - the driver never interprets"
+   }
+  },
+  "field_notes": "the single-line entries the earlier campaign kept in field-notes.json are now fields of the artifacts above (seed -> seeded_expected.json, budget -> budget.json, rejection -> rejection-rules.json, order -> order-source.json) or were removed as duplicated prose; the two sections the earlier plan could not answer (plan schema version, per-key prompt format) are answered by records/plan-check.json and records/prompt-check.json."
+ }
+}

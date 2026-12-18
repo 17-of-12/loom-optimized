@@ -1,0 +1,83 @@
+{
+ "schema": "staged-schedule/1",
+ "window": "kvint8apu-20261218",
+ "schedule": "stages of at most 8 pairs, each ending in a committed JSONL + restore point: stage 1 S1 pairs 1-4 + S3 pairs 1-4; stage 2 S1 5-8 + S3 5-8; stage 3 S2 1-4; stage 4 S1 9-12; stage 5 S2 5-8; stage 6 S1 13-16 + S3\u6536\u5c3e",
+ "max_pairs_per_stage": null,
+ "stages": [
+  {
+   "stage": 1,
+   "text": "stages of at most 8 pairs, each ending in a committed JSONL + restore point: stage 1 S1 pairs 1-4 + S3 pairs 1-4",
+   "commands": [
+    "python3 driver.py pair --series S1 --index 1",
+    "python3 driver.py pair --series S1 --index 2",
+    "python3 driver.py pair --series S1 --index 3",
+    "python3 driver.py pair --series S1 --index 4",
+    "python3 driver.py pair --series S3 --index 1",
+    "python3 driver.py pair --series S3 --index 2",
+    "python3 driver.py pair --series S3 --index 3",
+    "python3 driver.py pair --series S3 --index 4"
+   ],
+   "restore_point": "python3 driver.py rollback"
+  },
+  {
+   "stage": 2,
+   "text": "stage 2 S1 5-8 + S3 5-8",
+   "commands": [
+    "python3 driver.py pair --series S1 --index 5",
+    "python3 driver.py pair --series S1 --index 6",
+    "python3 driver.py pair --series S1 --index 7",
+    "python3 driver.py pair --series S1 --index 8",
+    "python3 driver.py pair --series S3 --index 5",
+    "python3 driver.py pair --series S3 --index 6",
+    "python3 driver.py pair --series S3 --index 7",
+    "python3 driver.py pair --series S3 --index 8"
+   ],
+   "restore_point": "python3 driver.py rollback"
+  },
+  {
+   "stage": 3,
+   "text": "stage 3 S2 1-4",
+   "commands": [
+    "python3 driver.py pair --series S2 --index 1",
+    "python3 driver.py pair --series S2 --index 2",
+    "python3 driver.py pair --series S2 --index 3",
+    "python3 driver.py pair --series S2 --index 4"
+   ],
+   "restore_point": "python3 driver.py rollback"
+  },
+  {
+   "stage": 4,
+   "text": "stage 4 S1 9-12",
+   "commands": [
+    "python3 driver.py pair --series S1 --index 9",
+    "python3 driver.py pair --series S1 --index 10",
+    "python3 driver.py pair --series S1 --index 11",
+    "python3 driver.py pair --series S1 --index 12"
+   ],
+   "restore_point": "python3 driver.py rollback"
+  },
+  {
+   "stage": 5,
+   "text": "stage 5 S2 5-8",
+   "commands": [
+    "python3 driver.py pair --series S2 --index 5",
+    "python3 driver.py pair --series S2 --index 6",
+    "python3 driver.py pair --series S2 --index 7",
+    "python3 driver.py pair --series S2 --index 8"
+   ],
+   "restore_point": "python3 driver.py rollback"
+  },
+  {
+   "stage": 6,
+   "text": "stage 6 S1 13-16 + S3\u6536\u5c3e",
+   "commands": [
+    "python3 driver.py pair --series S1 --index 13",
+    "python3 driver.py pair --series S1 --index 14",
+    "python3 driver.py pair --series S1 --index 15",
+    "python3 driver.py pair --series S1 --index 16"
+   ],
+   "restore_point": "python3 driver.py rollback"
+  }
+ ],
+ "rule": "every stage ends with a committed JSONL plus a restore to production; a run that cannot reach its next restore point cannot start the next stage"
+}
