@@ -1,0 +1,135 @@
+{
+  "input": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/opt2/variants/base.loom",
+  "input_sha256": "5ade575ff7f7adbe235d2c7d117479f1b0f9f295d4a8247488b2a4ca27045a59",
+  "log": [
+    {
+      "T": 1,
+      "defn": "g_ink_attn_split_span_q1",
+      "edits_applied": 90,
+      "k_sites": 9,
+      "names_generated": 18,
+      "transform": "scale_out",
+      "v_sites": 9
+    },
+    {
+      "T": 2,
+      "defn": "g_ink_attn_split_span_q2",
+      "edits_applied": 108,
+      "k_sites": 9,
+      "names_generated": 18,
+      "transform": "scale_out",
+      "v_sites": 9
+    },
+    {
+      "T": 4,
+      "defn": "g_ink_attn_split_span_q4",
+      "edits_applied": 144,
+      "k_sites": 9,
+      "names_generated": 18,
+      "transform": "scale_out",
+      "v_sites": 9
+    },
+    {
+      "accounting": "g_ink_attn_split_span_q1",
+      "added_sample": [
+        "            %rb0_0 = scalar.mulf %soq_d0_0, %soq_s0 : f32",
+        "            %rno_0 = vector.fmaf %soq_x1, %rp8_0, %rosc_0 : vector<8xf32>",
+        "            %rp8_0 = vector.splat %soq_p1_0 : vector<8xf32>",
+        "            %soq_d0_0 = vector.dotf<reassoc|contract> %q8_0, %soq_x0, %zero_f : vector<8xf32>, vector<8xf32>, f32",
+        "            %soq_p1_0 = scalar.mulf %rp_0, %soq_s1 : f32",
+        "            %soq_s0 = scalar.extf %kv8_28 : f16 to f32",
+        "            %soq_s1 = scalar.extf %kv8_33 : f16 to f32",
+        "            %soq_x0 = vector.sitofp %kh_r_8 : vector<8xi8> to vector<8xf32>",
+        "            %soq_x1 = vector.sitofp %vh_r_8 : vector<8xi8> to vector<8xf32>",
+        "            // kvint8-opt2-scaleout: block scale out of the vector dequant",
+        "            // kvint8-opt2-scaleout: block scale out of the vector dequant",
+        "          %b0_nr_0_0 = scalar.mulf %soq_d2_0, %soq_s2 : f32"
+      ],
+      "lines_added": 99,
+      "lines_removed": 99,
+      "removed_sample": [
+        "            %kf_r = vector.extf %kh_r : vector<8xf16> to vector<8xf32>",
+        "            %kh_r = vector.mulf %kv8_30, %kv8_29 : vector<8xf16>",
+        "            %kv8_29 = vector.splat %kv8_28 : vector<8xf16>",
+        "            %kv8_30 = vector.sitofp %kh_r_8 : vector<8xi8> to vector<8xf16>",
+        "            %kv8_34 = vector.splat %kv8_33 : vector<8xf16>",
+        "            %kv8_35 = vector.sitofp %vh_r_8 : vector<8xi8> to vector<8xf16>",
+        "            %rb0_0 = vector.dotf<reassoc|contract> %q8_0, %kf_r, %zero_f : vector<8xf32>, vector<8xf32>, f32",
+        "            %rno_0 = vector.fmaf %vf_r, %rp8_0, %rosc_0 : vector<8xf32>",
+        "            %rp8_0 = vector.splat %rp_0 : vector<8xf32>",
+        "            %vf_r = vector.extf %vh_r : vector<8xf16> to vector<8xf32>",
+        "            %vh_r = vector.mulf %kv8_35, %kv8_34 : vector<8xf16>",
+        "          %b0_nr_0_0 = vector.dotf<reassoc|contract> %q8_0, %kf_nr_0, %zero_f : vector<8xf32>, vector<8xf32>, f32"
+      ]
+    },
+    {
+      "accounting": "g_ink_attn_split_span_q2",
+      "added_sample": [
+        "            %rb0_0 = scalar.mulf %soq_d0_0, %soq_s0 : f32",
+        "            %rb0_1 = scalar.mulf %soq_d0_1, %soq_s0 : f32",
+        "            %rno_0 = vector.fmaf %soq_x1, %rp8_0, %rosc_0 : vector<8xf32>",
+        "            %rno_1 = vector.fmaf %soq_x1, %rp8_1, %rosc_1 : vector<8xf32>",
+        "            %rp8_0 = vector.splat %soq_p1_0 : vector<8xf32>",
+        "            %rp8_1 = vector.splat %soq_p1_1 : vector<8xf32>",
+        "            %soq_d0_0 = vector.dotf<reassoc|contract> %q8_0, %soq_x0, %zero_f : vector<8xf32>, vector<8xf32>, f32",
+        "            %soq_d0_1 = vector.dotf<reassoc|contract> %q8_1, %soq_x0, %zero_f : vector<8xf32>, vector<8xf32>, f32",
+        "            %soq_p1_0 = scalar.mulf %rp_0, %soq_s1 : f32",
+        "            %soq_p1_1 = scalar.mulf %rp_1, %soq_s1 : f32",
+        "            %soq_s0 = scalar.extf %kv8_20 : f16 to f32",
+        "            %soq_s1 = scalar.extf %kv8_25 : f16 to f32"
+      ],
+      "lines_added": 144,
+      "lines_removed": 126,
+      "removed_sample": [
+        "            %kf_r = vector.extf %kh_r : vector<8xf16> to vector<8xf32>",
+        "            %kh_r = vector.mulf %kv8_22, %kv8_21 : vector<8xf16>",
+        "            %kv8_21 = vector.splat %kv8_20 : vector<8xf16>",
+        "            %kv8_22 = vector.sitofp %kh_r_8 : vector<8xi8> to vector<8xf16>",
+        "            %kv8_26 = vector.splat %kv8_25 : vector<8xf16>",
+        "            %kv8_27 = vector.sitofp %vh_r_8 : vector<8xi8> to vector<8xf16>",
+        "            %rb0_0 = vector.dotf<reassoc|contract> %q8_0, %kf_r, %zero_f : vector<8xf32>, vector<8xf32>, f32",
+        "            %rb0_1 = vector.dotf<reassoc|contract> %q8_1, %kf_r, %zero_f : vector<8xf32>, vector<8xf32>, f32",
+        "            %rno_0 = vector.fmaf %vf_r, %rp8_0, %rosc_0 : vector<8xf32>",
+        "            %rno_1 = vector.fmaf %vf_r, %rp8_1, %rosc_1 : vector<8xf32>",
+        "            %rp8_0 = vector.splat %rp_0 : vector<8xf32>",
+        "            %rp8_1 = vector.splat %rp_1 : vector<8xf32>"
+      ]
+    },
+    {
+      "accounting": "g_ink_attn_split_span_q4",
+      "added_sample": [
+        "            %rb0_0 = scalar.mulf %soq_d0_0, %soq_s0 : f32",
+        "            %rb0_1 = scalar.mulf %soq_d0_1, %soq_s0 : f32",
+        "            %rb0_2 = scalar.mulf %soq_d0_2, %soq_s0 : f32",
+        "            %rb0_3 = scalar.mulf %soq_d0_3, %soq_s0 : f32",
+        "            %rno_0 = vector.fmaf %soq_x1, %rp8_0, %rosc_0 : vector<8xf32>",
+        "            %rno_1 = vector.fmaf %soq_x1, %rp8_1, %rosc_1 : vector<8xf32>",
+        "            %rno_2 = vector.fmaf %soq_x1, %rp8_2, %rosc_2 : vector<8xf32>",
+        "            %rno_3 = vector.fmaf %soq_x1, %rp8_3, %rosc_3 : vector<8xf32>",
+        "            %rp8_0 = vector.splat %soq_p1_0 : vector<8xf32>",
+        "            %rp8_1 = vector.splat %soq_p1_1 : vector<8xf32>",
+        "            %rp8_2 = vector.splat %soq_p1_2 : vector<8xf32>",
+        "            %rp8_3 = vector.splat %soq_p1_3 : vector<8xf32>"
+      ],
+      "lines_added": 234,
+      "lines_removed": 180,
+      "removed_sample": [
+        "            %kf_r = vector.extf %kh_r : vector<8xf16> to vector<8xf32>",
+        "            %kh_r = vector.mulf %kv8_22, %kv8_21 : vector<8xf16>",
+        "            %kv8_21 = vector.splat %kv8_20 : vector<8xf16>",
+        "            %kv8_22 = vector.sitofp %kh_r_8 : vector<8xi8> to vector<8xf16>",
+        "            %kv8_26 = vector.splat %kv8_25 : vector<8xf16>",
+        "            %kv8_27 = vector.sitofp %vh_r_8 : vector<8xi8> to vector<8xf16>",
+        "            %rb0_0 = vector.dotf<reassoc|contract> %q8_0, %kf_r, %zero_f : vector<8xf32>, vector<8xf32>, f32",
+        "            %rb0_1 = vector.dotf<reassoc|contract> %q8_1, %kf_r, %zero_f : vector<8xf32>, vector<8xf32>, f32",
+        "            %rb0_2 = vector.dotf<reassoc|contract> %q8_2, %kf_r, %zero_f : vector<8xf32>, vector<8xf32>, f32",
+        "            %rb0_3 = vector.dotf<reassoc|contract> %q8_3, %kf_r, %zero_f : vector<8xf32>, vector<8xf32>, f32",
+        "            %rno_0 = vector.fmaf %vf_r, %rp8_0, %rosc_0 : vector<8xf32>",
+        "            %rno_1 = vector.fmaf %vf_r, %rp8_1, %rosc_1 : vector<8xf32>"
+      ]
+    }
+  ],
+  "output": "variants/scaleout.loom",
+  "output_sha256": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+  "variant": "scale_out"
+}

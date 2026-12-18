@@ -39,6 +39,7 @@ Variants (measurement table in REPORT.md):
   current              no-op (identity; re-verifies the pinned baseline)
 """
 import argparse
+import kvint8_scaleout
 import hashlib
 import json
 import os
@@ -572,6 +573,8 @@ VARIANTS = {
     "q24_far_sharepos": ["q24_far_sharepos"],
     "q1_all": ["q1_vecstage", "q1_near_interleave", "q1_far_sharepos"],
     "q24_all": ["q24_near_interleave", "q24_far_sharepos"],
+    "all_scaleout": ["q1_vecstage", "q1_near_interleave", "q1_far_sharepos",
+                     "q24_near_interleave", "q24_far_sharepos", "scale_out"],
     "all": ["q1_vecstage", "q1_near_interleave", "q1_far_sharepos",
             "q24_near_interleave", "q24_far_sharepos"],
 }
@@ -581,7 +584,7 @@ TOUCHED = {
     "q1_fallback": [Q1], "q24_near_interleave": [Q2, Q4],
     "q24_far_sharepos": [Q2, Q4],
     "q1_all": [Q1], "q24_all": [Q2, Q4],
-    "all": [Q1, Q2, Q4], "current": [],
+    "all": [Q1, Q2, Q4], "all_scaleout": [Q1, Q2, Q4], "current": [],
 }
 
 
@@ -614,6 +617,9 @@ def apply_variant(name, in_path, out_path):
         elif step == "q24_far_sharepos":
             far_sharepos(Body(lines, Q2), log)
             far_sharepos(Body(lines, Q4), log)
+        elif step == "scale_out":
+            lines, slog = kvint8_scaleout.apply_scaleout(lines)
+            log.extend(slog)
 
     # --- verification -----------------------------------------------------
     new_defs = {nm: (s, e) for nm, s, e in find_defs(lines)}
@@ -705,6 +711,9 @@ def optimize_text(text, variant="all"):
         elif step == "q24_far_sharepos":
             far_sharepos(Body(lines, Q2), log)
             far_sharepos(Body(lines, Q4), log)
+        elif step == "scale_out":
+            lines, slog = kvint8_scaleout.apply_scaleout(lines)
+            log.extend(slog)
     new_defs = {nm: (s, e) for nm, s, e in find_defs(lines)}
     old_defs = {nm: (s, e) for nm, s, e in find_defs(src_lines)}
     touched = TOUCHED[variant]

@@ -1,0 +1,2062 @@
+kernel.def export("g_ink_attn_split_span_q4") @g_ink_attn_split_span_q4(%spans: index) {
+  %c1 = index.constant 1 : index
+  %cKH = index.constant 8 : index
+  %cS = index.constant 64 : index
+  %lanes = index.constant 96 : index
+  kernel.launch.config workgroups(%spans, %cKH, %cS) workgroup_size(%lanes, %c1, %c1) : index
+} launch(%tokens_arg: index, %spans_arg: index, %blocks_arg: index, %pool_arg: index, %layer_arg: index, %metadata: buffer, %origins: buffer, %q_in: buffer, %r_in: buffer, %rel_bias: buffer, %arena: buffer, %pm: buffer, %pl: buffer, %po: buffer) {
+  // %_kvint8_apu_port_20261217%
+  %tokens = index.assume %tokens_arg [range(%tokens_arg, 1, 8192)] : index
+  %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index
+  %blocks = index.assume %blocks_arg [range(%blocks_arg, 1, 131072)] : index
+  %pool = index.assume %pool_arg [range(%pool_arg, 1, 4194304)] : index
+  %layer = index.assume %layer_arg [range(%layer_arg, 0, 7)] : index
+  %span_id = kernel.workgroup.id<x> : index
+  %span = index.assume %span_id [lt(%span_id, %spans)] : index
+  %kh_id = kernel.workgroup.id<y> : index
+  %kh = index.assume %kh_id [range(%kh_id, 0, 7)] : index
+  %sp_id = kernel.workgroup.id<z> : index
+  %sp = index.assume %sp_id [range(%sp_id, 0, 63)] : index
+  %wave_raw = kernel.subgroup.id : index
+  %wave = index.assume %wave_raw [range(%wave_raw, 0, 2)] : index
+  %lane_raw = kernel.subgroup.lane.id : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c7 = index.constant 7 : index
+  %c8 = index.constant 8 : index
+  %c16 = index.constant 16 : index
+  %cr0 = index.constant 0 : index
+  %cr1 = index.constant 1 : index
+  %cr2 = index.constant 2 : index
+  %cr3 = index.constant 3 : index
+  %cr4 = index.constant 4 : index
+  %cr5 = index.constant 5 : index
+  %cr6 = index.constant 6 : index
+  %cr7 = index.constant 7 : index
+  %cr8 = index.constant 8 : index
+  %cr10 = index.constant 10 : index
+  %cr12 = index.constant 12 : index
+  %cr14 = index.constant 14 : index
+  %cG = index.constant 3 : index
+  %cS = index.constant 64 : index
+  %cEXT = index.constant 1024 : index
+  %c1_i32 = scalar.constant 1 : i32
+  %c2_i32 = scalar.constant 2 : i32
+  %c4_i32 = scalar.constant 4 : i32
+  %c8_i32 = scalar.constant 8 : i32
+  %c16_i32 = scalar.constant 16 : i32
+  %c32_i32 = scalar.constant 32 : i32
+  %zero = index.constant 0 : offset
+  %zero_f = scalar.constant 0.0 : f32
+  %neg_inf = scalar.constant -3.40282347e+38 : f32
+  %zero8 = vector.splatf 0.0 : vector<8xf32>
+  %scale = scalar.constant 0.12751743082459868 : f32
+  %log2e_f = scalar.constant 1.4426950408889634 : f32
+  %ln2_f = scalar.constant 0.6931471805599453 : f32
+  %scale8 = vector.splat %scale : vector<8xf32>
+  %hd_base = index.mul %kh, %cG : index
+  %hd_v = index.add %hd_base, %wave : index
+  %hd = index.assume %hd_v [range(%hd_v, 0, 23)] : index
+  %hf_v = index.div %lane, %c16 : index
+  %hf = index.assume %hf_v [range(%hf_v, 0, 1)] : index
+  %c_v = index.rem %lane, %c16 : index
+  %c = index.assume %c_v [range(%c_v, 0, 15)] : index
+  %is_hf0 = index.cmp eq, %hf, %c0 : index
+  %is_l0 = index.cmp eq, %lane, %c0 : index
+  %active, %length, %start32, %row, %first = func.call @g_gdn_span(%metadata, %spans, %span) : (buffer, index, index) -> (i1, index, i32, index, index)
+  %len_ok = index.cmp uge, %length, %c3 : index
+  %run = scalar.andi %active, %len_ok : i1
+  scf.if %run {
+    %start_b = scalar.assume %start32 [range(%start32, 0, 1048575)] : i32
+    %start = index.cast %start_b : i32 to index
+    %k_plane = index.mul %layer, %c2 : index
+    %pos_bytes = index.constant 1024 : offset
+    %page_bytes = index.constant 16384 : offset
+    %plane_stride = index.scale %pool, %pos_bytes : index, offset -> offset
+    %k_plane_off = index.scale %k_plane, %plane_stride : index, offset -> offset
+    %kv8_1 = index.constant 16384 : offset
+    %kv8_2 = index.scale %pool, %kv8_1 : index, offset -> offset
+    %kv8_3 = index.constant 64 : offset
+    %kv8_4 = index.scale %pool, %kv8_3 : index, offset -> offset
+    %kv8_5 = index.scale %k_plane, %kv8_4 : index, offset -> offset
+    %kv8_6 = index.constant 1024 : offset
+    %kv8_7 = index.constant 2 : index
+    %kv8_8 = index.constant 4 : index
+    %kv8_9 = index.div %c, %kv8_8 : index
+    %kv8_10 = index.assume %kv8_9 [range(%kv8_9, 0, 3)] : index
+    %last_blk = index.sub %blocks, %c1 : index
+    %rec_stride = index.constant 40 : offset
+    %brow = index.assume %row [range(%row, 0, 2147483646)] : index
+    %rec_off = index.scale %brow, %rec_stride : index, offset -> offset
+    %recs = buffer.view %origins[%rec_off] : buffer -> view<5xi64>
+    %map64 = view.load %recs[4] : view<5xi64> -> i64
+    %map_b = scalar.assume %map64 [range(%map64, 0, 9223372036854775807)] : i64
+    %map_org = index.cast %map_b : i64 to offset
+    %map = buffer.view %origins[%map_org] : buffer -> view<[%blocks]xi32>
+    %qv = buffer.view %q_in[%zero] : buffer -> view<[%tokens]x24x16x8xf32>
+    %rv = buffer.view %r_in[%zero] : buffer -> view<[%tokens]x24x16xf32>
+    %rbv = buffer.view %rel_bias[%zero] : buffer -> view<1024x16xf32>
+    %pm_v = buffer.view %pm[%zero] : buffer -> view<[%tokens]x24x64xf32>
+    %pl_v = buffer.view %pl[%zero] : buffer -> view<[%tokens]x24x64xf32>
+    %po_v = buffer.view %po[%zero] : buffer -> view<[%tokens]x24x64x16x8xf32>
+    scf.for %cb = [%c0 to %length step %c4] {
+      %tok_0_v = index.add %first, %cb : index
+      %tok_0 = index.assume %tok_0_v [range(%tok_0_v, 0, 8191), lt(%tok_0_v, %tokens)] : index
+      %pos_0_v = index.add %start, %cb : index
+      %pos_0 = index.assume %pos_0_v [range(%pos_0_v, 0, 1048575)] : index
+      %qr_0 = vector.load %qv[%tok_0, %hd, %c, %c0] : view<[%tokens]x24x16x8xf32> -> vector<8xf32>
+      %q8_0 = vector.mulf %qr_0, %scale8 : vector<8xf32>
+      %r1_0r = view.load %rv[%tok_0, %hd, %c] : view<[%tokens]x24x16xf32> -> f32
+      %r1_0 = scalar.mulf %r1_0r, %log2e_f : f32
+      %cb_1 = index.add %cb, %cr1 : index
+      %has_1 = index.cmp ult, %cb_1, %length : index
+      %tok_1_raw, %pos_1_raw, %q8_1, %r1_1 = scf.if %has_1 -> (index, index, vector<8xf32>, f32) {
+        %tkv = index.add %first, %cb_1 : index
+        %tk = index.assume %tkv [range(%tkv, 0, 8191), lt(%tkv, %tokens)] : index
+        %psv = index.add %start, %cb_1 : index
+        %ps = index.assume %psv [range(%psv, 0, 1048575)] : index
+        %qr = vector.load %qv[%tk, %hd, %c, %c0] : view<[%tokens]x24x16x8xf32> -> vector<8xf32>
+        %q8 = vector.mulf %qr, %scale8 : vector<8xf32>
+        %r1r = view.load %rv[%tk, %hd, %c] : view<[%tokens]x24x16xf32> -> f32
+        %r1 = scalar.mulf %r1r, %log2e_f : f32
+        scf.yield %tk, %ps, %q8, %r1 : index, index, vector<8xf32>, f32
+      } else {
+        scf.yield %tok_0, %pos_0, %q8_0, %r1_0 : index, index, vector<8xf32>, f32
+      }
+      %tok_1 = index.assume %tok_1_raw [range(%tok_1_raw, 0, 8191), lt(%tok_1_raw, %tokens)] : index
+      %pos_1 = index.assume %pos_1_raw [range(%pos_1_raw, 0, 1048575)] : index
+      %cb_2 = index.add %cb, %cr2 : index
+      %has_2 = index.cmp ult, %cb_2, %length : index
+      %tok_2_raw, %pos_2_raw, %q8_2, %r1_2 = scf.if %has_2 -> (index, index, vector<8xf32>, f32) {
+        %tkv = index.add %first, %cb_2 : index
+        %tk = index.assume %tkv [range(%tkv, 0, 8191), lt(%tkv, %tokens)] : index
+        %psv = index.add %start, %cb_2 : index
+        %ps = index.assume %psv [range(%psv, 0, 1048575)] : index
+        %qr = vector.load %qv[%tk, %hd, %c, %c0] : view<[%tokens]x24x16x8xf32> -> vector<8xf32>
+        %q8 = vector.mulf %qr, %scale8 : vector<8xf32>
+        %r1r = view.load %rv[%tk, %hd, %c] : view<[%tokens]x24x16xf32> -> f32
+        %r1 = scalar.mulf %r1r, %log2e_f : f32
+        scf.yield %tk, %ps, %q8, %r1 : index, index, vector<8xf32>, f32
+      } else {
+        scf.yield %tok_0, %pos_0, %q8_0, %r1_0 : index, index, vector<8xf32>, f32
+      }
+      %tok_2 = index.assume %tok_2_raw [range(%tok_2_raw, 0, 8191), lt(%tok_2_raw, %tokens)] : index
+      %pos_2 = index.assume %pos_2_raw [range(%pos_2_raw, 0, 1048575)] : index
+      %cb_3 = index.add %cb, %cr3 : index
+      %has_3 = index.cmp ult, %cb_3, %length : index
+      %tok_3_raw, %pos_3_raw, %q8_3, %r1_3 = scf.if %has_3 -> (index, index, vector<8xf32>, f32) {
+        %tkv = index.add %first, %cb_3 : index
+        %tk = index.assume %tkv [range(%tkv, 0, 8191), lt(%tkv, %tokens)] : index
+        %psv = index.add %start, %cb_3 : index
+        %ps = index.assume %psv [range(%psv, 0, 1048575)] : index
+        %qr = vector.load %qv[%tk, %hd, %c, %c0] : view<[%tokens]x24x16x8xf32> -> vector<8xf32>
+        %q8 = vector.mulf %qr, %scale8 : vector<8xf32>
+        %r1r = view.load %rv[%tk, %hd, %c] : view<[%tokens]x24x16xf32> -> f32
+        %r1 = scalar.mulf %r1r, %log2e_f : f32
+        scf.yield %tk, %ps, %q8, %r1 : index, index, vector<8xf32>, f32
+      } else {
+        scf.yield %tok_0, %pos_0, %q8_0, %r1_0 : index, index, vector<8xf32>, f32
+      }
+      %tok_3 = index.assume %tok_3_raw [range(%tok_3_raw, 0, 8191), lt(%tok_3_raw, %tokens)] : index
+      %pos_3 = index.assume %pos_3_raw [range(%pos_3_raw, 0, 1048575)] : index
+      %pl01 = index.max %pos_0, %pos_1 : index
+      %pl23 = index.max %pos_2, %pos_3 : index
+      %pos_last = index.max %pl01, %pl23 : index
+      %nk_min_raw = index.add %pos_0, %c1 : index
+      %nk_min = index.assume %nk_min_raw [range(%nk_min_raw, 1, 1048576)] : index
+      %nk7 = index.add %nk_min, %c7 : index
+      %nk7_b = index.assume %nk7 [range(%nk7, 8, 1048583)] : index
+      %s_need = index.div %nk7_b, %c8 : index
+      %s_eff0 = index.min %s_need, %cS : index
+      %s_eff = index.assume %s_eff0 [range(%s_eff0, 1, 64)] : index
+      %n_pages0 = index.div %pos_last, %c16 : index
+      %n_pages = index.add %n_pages0, %c1 : index
+      %pg_num0 = index.add %n_pages, %s_eff : index
+      %pg_num = index.sub %pg_num0, %c1 : index
+      %pg_chunk = index.div %pg_num, %s_eff : index
+      %pg0_raw = index.mul %sp, %pg_chunk : index
+      %pg0_u = index.min %pg0_raw, %n_pages : index
+      %pg0 = index.assume %pg0_u [range(%pg0_u, 0, 131072)] : index
+      %pg1_raw = index.add %pg0, %pg_chunk : index
+      %pg1_u = index.min %pg1_raw, %n_pages : index
+      %pg1 = index.assume %pg1_u [range(%pg1_u, 0, 131072)] : index
+      %has_pg = index.cmp ult, %pg0, %pg1 : index
+      %sp_active = index.cmp ult, %sp, %s_eff : index
+      %do_work = scalar.andi %sp_active, %has_pg : i1
+      scf.if %do_work {
+        %has_far = index.cmp uge, %pos_0, %cEXT : index
+        %p0_m_ext_v = index.sub %pos_0, %cEXT : index
+        %p0_m_ext = scf.select %has_far, %p0_m_ext_v, %c0 : index
+        %p0_p1 = index.add %p0_m_ext, %c1 : index
+        %far_end_v = index.div %p0_p1, %c16 : index
+        %far_pg_end_u = scf.select %has_far, %far_end_v, %c0 : index
+        %far_pg_end = index.assume %far_pg_end_u [range(%far_pg_end_u, 0, 131072)] : index
+        %far_hi0 = index.min %pg1, %far_pg_end : index
+        %far_hi = index.max %pg0, %far_hi0 : index
+        // Loop 1: 100% pure FAR pages [pg0, far_hi) — zero branches, zero rel_bias, zero masks!
+        %has_far_pg = index.cmp ult, %pg0, %far_hi : index
+        %c0_i32_pf = scalar.constant 0 : i32
+        %phys_init = scf.if %has_far_pg -> (i32) {
+          %pg0_b = index.assume %pg0 [range(%pg0, 0, %last_blk), lt(%pg0, %blocks)] : index
+          %p0_w = view.load %map[%pg0_b] : view<[%blocks]xi32> -> i32
+          scf.yield %p0_w : i32
+        } else {
+          scf.yield %c0_i32_pf : i32
+        }
+        %mf_far_0, %lf_far_0, %of_far_0, %mf_far_1, %lf_far_1, %of_far_1, %mf_far_2, %lf_far_2, %of_far_2, %mf_far_3, %lf_far_3, %of_far_3, %phys_unused = scf.for %pg = [%pg0 to %far_hi step %c1](%m0_far_in = %neg_inf : f32, %l0_far_in = %zero_f : f32, %o0_far_in = %zero8 : vector<8xf32>, %m1_far_in = %neg_inf : f32, %l1_far_in = %zero_f : f32, %o1_far_in = %zero8 : vector<8xf32>, %m2_far_in = %neg_inf : f32, %l2_far_in = %zero_f : f32, %o2_far_in = %zero8 : vector<8xf32>, %m3_far_in = %neg_inf : f32, %l3_far_in = %zero_f : f32, %o3_far_in = %zero8 : vector<8xf32>, %phys32 = %phys_init : i32) -> (f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, i32) {
+          %pg_p1 = index.add %pg, %c1 : index
+          %pg_nx0 = index.min %pg_p1, %last_blk : index
+          %pg_nx = index.assume %pg_nx0 [range(%pg_nx0, 0, %last_blk), lt(%pg_nx0, %blocks)] : index
+          %phys_nxt = view.load %map[%pg_nx] : view<[%blocks]xi32> -> i32
+          %phys_b = scalar.assume %phys32 [range(%phys32, 0, 134217727)] : i32
+          %phys = index.cast %phys_b : i32 to index
+          %kv8_11 = index.scale %phys, %kv8_6 : index, offset -> offset
+          %kv8_12 = index.scale %k_plane, %kv8_4 : index, offset -> offset
+          %kv8_13 = index.add %kv8_2, %kv8_12 : offset
+          %kv8_14 = index.add %kv8_13, %kv8_11 : offset
+          %kv8_15 = index.add %kv8_14, %kv8_4 : offset
+          %kv8_16 = buffer.view %arena[%kv8_14] : buffer -> view<16x8x4xf16>
+          %kv8_17 = buffer.view %arena[%kv8_15] : buffer -> view<16x8x4xf16>
+          %pg_off = index.scale %phys, %page_bytes : index, offset -> offset
+          %ko_far = index.add %k_plane_off, %pg_off : offset
+          %vo_far = index.add %ko_far, %plane_stride : offset
+          %kpg_far = buffer.view %arena[%ko_far] : buffer -> view<8x2x8x16x8xi8>
+          %vpg_far = buffer.view %arena[%vo_far] : buffer -> view<8x2x8x16x8xi8>
+          %sp_pdepth = index.constant 3 : index
+          %sp_punroll = index.constant 2 : index
+          %sp_tau = scalar.constant 8.0 : f32
+          %nm_far_0, %l_far_0_7, %o_far_0_7, %nm_far_1, %l_far_1_7, %o_far_1_7, %nm_far_2, %l_far_2_7, %o_far_2_7, %nm_far_3, %l_far_3_7, %o_far_3_7 = scf.for %ri = [%c0 to %c8 step %c1](%pm0 = %m0_far_in : f32, %pl0 = %l0_far_in : f32, %po0 = %o0_far_in : vector<8xf32>, %pm1 = %m1_far_in : f32, %pl1 = %l1_far_in : f32, %po1 = %o1_far_in : vector<8xf32>, %pm2 = %m2_far_in : f32, %pl2 = %l2_far_in : f32, %po2 = %o2_far_in : vector<8xf32>, %pm3 = %m3_far_in : f32, %pl3 = %l3_far_in : f32, %po3 = %o3_far_in : vector<8xf32>) -> (f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>) pipeline(%sp_pdepth) unroll(%sp_punroll) schedule(recurrence) {
+            %rb_i = index.assume %ri [range(%ri, 0, 7)] : index
+            %kh_r_8 = vector.load %kpg_far[%rb_i, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+            %kv8_18 = index.mul %rb_i, %kv8_7 : index
+            %kv8_19 = index.add %kv8_18, %hf : index
+            %kv8_20 = view.load %kv8_16[%kv8_19, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+            %kv8_21 = vector.splat %kv8_20 : vector<8xf16>
+            %kv8_22 = vector.sitofp %kh_r_8 : vector<8xi8> to vector<8xf16>
+            %kh_r = vector.mulf %kv8_22, %kv8_21 : vector<8xf16>
+            %vh_r_8 = vector.load %vpg_far[%rb_i, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+            %kv8_25 = view.load %kv8_17[%kv8_19, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+            %kv8_26 = vector.splat %kv8_25 : vector<8xf16>
+            %kv8_27 = vector.sitofp %vh_r_8 : vector<8xi8> to vector<8xf16>
+            %vh_r = vector.mulf %kv8_27, %kv8_26 : vector<8xf16>
+            %kf_r = vector.extf %kh_r : vector<8xf16> to vector<8xf32>
+            %vf_r = vector.extf %vh_r : vector<8xf16> to vector<8xf32>
+            %rb0_0 = vector.dotf<reassoc|contract> %q8_0, %kf_r, %zero_f : vector<8xf32>, vector<8xf32>, f32
+            %rb0_1 = vector.dotf<reassoc|contract> %q8_1, %kf_r, %zero_f : vector<8xf32>, vector<8xf32>, f32
+            %rb0_2 = vector.dotf<reassoc|contract> %q8_2, %kf_r, %zero_f : vector<8xf32>, vector<8xf32>, f32
+            %rb0_3 = vector.dotf<reassoc|contract> %q8_3, %kf_r, %zero_f : vector<8xf32>, vector<8xf32>, f32
+            %rb1r_0, %rb1u_0 = kernel.subgroup.shuffle<xor> %rb0_0, %c1_i32, %c32_i32 : f32, i32, i32
+            %rb1r_1, %rb1u_1 = kernel.subgroup.shuffle<xor> %rb0_1, %c1_i32, %c32_i32 : f32, i32, i32
+            %rb1r_2, %rb1u_2 = kernel.subgroup.shuffle<xor> %rb0_2, %c1_i32, %c32_i32 : f32, i32, i32
+            %rb1r_3, %rb1u_3 = kernel.subgroup.shuffle<xor> %rb0_3, %c1_i32, %c32_i32 : f32, i32, i32
+            %rb1_0 = scalar.addf %rb0_0, %rb1r_0 : f32
+            %rb1_1 = scalar.addf %rb0_1, %rb1r_1 : f32
+            %rb1_2 = scalar.addf %rb0_2, %rb1r_2 : f32
+            %rb1_3 = scalar.addf %rb0_3, %rb1r_3 : f32
+            %rb2r_0, %rb2u_0 = kernel.subgroup.shuffle<xor> %rb1_0, %c2_i32, %c32_i32 : f32, i32, i32
+            %rb2r_1, %rb2u_1 = kernel.subgroup.shuffle<xor> %rb1_1, %c2_i32, %c32_i32 : f32, i32, i32
+            %rb2r_2, %rb2u_2 = kernel.subgroup.shuffle<xor> %rb1_2, %c2_i32, %c32_i32 : f32, i32, i32
+            %rb2r_3, %rb2u_3 = kernel.subgroup.shuffle<xor> %rb1_3, %c2_i32, %c32_i32 : f32, i32, i32
+            %rb2_0 = scalar.addf %rb1_0, %rb2r_0 : f32
+            %rb2_1 = scalar.addf %rb1_1, %rb2r_1 : f32
+            %rb2_2 = scalar.addf %rb1_2, %rb2r_2 : f32
+            %rb2_3 = scalar.addf %rb1_3, %rb2r_3 : f32
+            %rb4r_0, %rb4u_0 = kernel.subgroup.shuffle<xor> %rb2_0, %c4_i32, %c32_i32 : f32, i32, i32
+            %rb4r_1, %rb4u_1 = kernel.subgroup.shuffle<xor> %rb2_1, %c4_i32, %c32_i32 : f32, i32, i32
+            %rb4r_2, %rb4u_2 = kernel.subgroup.shuffle<xor> %rb2_2, %c4_i32, %c32_i32 : f32, i32, i32
+            %rb4r_3, %rb4u_3 = kernel.subgroup.shuffle<xor> %rb2_3, %c4_i32, %c32_i32 : f32, i32, i32
+            %rb4_0 = scalar.addf %rb2_0, %rb4r_0 : f32
+            %rb4_1 = scalar.addf %rb2_1, %rb4r_1 : f32
+            %rb4_2 = scalar.addf %rb2_2, %rb4r_2 : f32
+            %rb4_3 = scalar.addf %rb2_3, %rb4r_3 : f32
+            %rsr_0, %rsu_0 = kernel.subgroup.shuffle<xor> %rb4_0, %c8_i32, %c32_i32 : f32, i32, i32
+            %rsr_1, %rsu_1 = kernel.subgroup.shuffle<xor> %rb4_1, %c8_i32, %c32_i32 : f32, i32, i32
+            %rsr_2, %rsu_2 = kernel.subgroup.shuffle<xor> %rb4_2, %c8_i32, %c32_i32 : f32, i32, i32
+            %rsr_3, %rsu_3 = kernel.subgroup.shuffle<xor> %rb4_3, %c8_i32, %c32_i32 : f32, i32, i32
+            %rs_0 = scalar.addf %rb4_0, %rsr_0 : f32
+            %rs_1 = scalar.addf %rb4_1, %rsr_1 : f32
+            %rs_2 = scalar.addf %rb4_2, %rsr_2 : f32
+            %rs_3 = scalar.addf %rb4_3, %rsr_3 : f32
+            %rsx_0, %rsxu_0 = kernel.subgroup.shuffle<xor> %rs_0, %c16_i32, %c32_i32 : f32, i32, i32
+            %rsx_1, %rsxu_1 = kernel.subgroup.shuffle<xor> %rs_1, %c16_i32, %c32_i32 : f32, i32, i32
+            %rsx_2, %rsxu_2 = kernel.subgroup.shuffle<xor> %rs_2, %c16_i32, %c32_i32 : f32, i32, i32
+            %rsx_3, %rsxu_3 = kernel.subgroup.shuffle<xor> %rs_3, %c16_i32, %c32_i32 : f32, i32, i32
+            %rmxb_0 = scalar.maxnumf %rs_0, %rsx_0 : f32
+            %rmt_0 = scalar.addf %pm0, %sp_tau : f32
+            %rmv_0 = scalar.cmpf ogt, %rmxb_0, %rmt_0 : f32
+            %rdo_0 = kernel.subgroup.vote.any %rmv_0 : i1
+            %rnm_0, %rlsc_0, %rosc_0 = scf.if %rdo_0 -> (f32, f32, vector<8xf32>) {
+              %rnmi_0 = scalar.maxnumf %pm0, %rmxb_0 : f32
+              %rdmi_0 = scalar.subf %pm0, %rnmi_0 : f32
+              %rali_0 = scalar.exp2f<afn> %rdmi_0 : f32
+              %ral8i_0 = vector.splat %rali_0 : vector<8xf32>
+              %rlsci_0 = scalar.mulf %pl0, %rali_0 : f32
+              %rosci_0 = vector.mulf %po0, %ral8i_0 : vector<8xf32>
+              scf.yield %rnmi_0, %rlsci_0, %rosci_0 : f32, f32, vector<8xf32>
+            } else {
+              scf.yield %pm0, %pl0, %po0 : f32, f32, vector<8xf32>
+            }
+            %rds_0 = scalar.subf %rs_0, %rnm_0 : f32
+            %rp_0 = scalar.exp2f<afn> %rds_0 : f32
+            %rnl_0 = scalar.addf %rlsc_0, %rp_0 : f32
+            %rp8_0 = vector.splat %rp_0 : vector<8xf32>
+            %rno_0 = vector.fmaf %vf_r, %rp8_0, %rosc_0 : vector<8xf32>
+            %rmxb_1 = scalar.maxnumf %rs_1, %rsx_1 : f32
+            %rmt_1 = scalar.addf %pm1, %sp_tau : f32
+            %rmv_1 = scalar.cmpf ogt, %rmxb_1, %rmt_1 : f32
+            %rdo_1 = kernel.subgroup.vote.any %rmv_1 : i1
+            %rnm_1, %rlsc_1, %rosc_1 = scf.if %rdo_1 -> (f32, f32, vector<8xf32>) {
+              %rnmi_1 = scalar.maxnumf %pm1, %rmxb_1 : f32
+              %rdmi_1 = scalar.subf %pm1, %rnmi_1 : f32
+              %rali_1 = scalar.exp2f<afn> %rdmi_1 : f32
+              %ral8i_1 = vector.splat %rali_1 : vector<8xf32>
+              %rlsci_1 = scalar.mulf %pl1, %rali_1 : f32
+              %rosci_1 = vector.mulf %po1, %ral8i_1 : vector<8xf32>
+              scf.yield %rnmi_1, %rlsci_1, %rosci_1 : f32, f32, vector<8xf32>
+            } else {
+              scf.yield %pm1, %pl1, %po1 : f32, f32, vector<8xf32>
+            }
+            %rds_1 = scalar.subf %rs_1, %rnm_1 : f32
+            %rp_1 = scalar.exp2f<afn> %rds_1 : f32
+            %rnl_1 = scalar.addf %rlsc_1, %rp_1 : f32
+            %rp8_1 = vector.splat %rp_1 : vector<8xf32>
+            %rno_1 = vector.fmaf %vf_r, %rp8_1, %rosc_1 : vector<8xf32>
+            %rmxb_2 = scalar.maxnumf %rs_2, %rsx_2 : f32
+            %rmt_2 = scalar.addf %pm2, %sp_tau : f32
+            %rmv_2 = scalar.cmpf ogt, %rmxb_2, %rmt_2 : f32
+            %rdo_2 = kernel.subgroup.vote.any %rmv_2 : i1
+            %rnm_2, %rlsc_2, %rosc_2 = scf.if %rdo_2 -> (f32, f32, vector<8xf32>) {
+              %rnmi_2 = scalar.maxnumf %pm2, %rmxb_2 : f32
+              %rdmi_2 = scalar.subf %pm2, %rnmi_2 : f32
+              %rali_2 = scalar.exp2f<afn> %rdmi_2 : f32
+              %ral8i_2 = vector.splat %rali_2 : vector<8xf32>
+              %rlsci_2 = scalar.mulf %pl2, %rali_2 : f32
+              %rosci_2 = vector.mulf %po2, %ral8i_2 : vector<8xf32>
+              scf.yield %rnmi_2, %rlsci_2, %rosci_2 : f32, f32, vector<8xf32>
+            } else {
+              scf.yield %pm2, %pl2, %po2 : f32, f32, vector<8xf32>
+            }
+            %rds_2 = scalar.subf %rs_2, %rnm_2 : f32
+            %rp_2 = scalar.exp2f<afn> %rds_2 : f32
+            %rnl_2 = scalar.addf %rlsc_2, %rp_2 : f32
+            %rp8_2 = vector.splat %rp_2 : vector<8xf32>
+            %rno_2 = vector.fmaf %vf_r, %rp8_2, %rosc_2 : vector<8xf32>
+            %rmxb_3 = scalar.maxnumf %rs_3, %rsx_3 : f32
+            %rmt_3 = scalar.addf %pm3, %sp_tau : f32
+            %rmv_3 = scalar.cmpf ogt, %rmxb_3, %rmt_3 : f32
+            %rdo_3 = kernel.subgroup.vote.any %rmv_3 : i1
+            %rnm_3, %rlsc_3, %rosc_3 = scf.if %rdo_3 -> (f32, f32, vector<8xf32>) {
+              %rnmi_3 = scalar.maxnumf %pm3, %rmxb_3 : f32
+              %rdmi_3 = scalar.subf %pm3, %rnmi_3 : f32
+              %rali_3 = scalar.exp2f<afn> %rdmi_3 : f32
+              %ral8i_3 = vector.splat %rali_3 : vector<8xf32>
+              %rlsci_3 = scalar.mulf %pl3, %rali_3 : f32
+              %rosci_3 = vector.mulf %po3, %ral8i_3 : vector<8xf32>
+              scf.yield %rnmi_3, %rlsci_3, %rosci_3 : f32, f32, vector<8xf32>
+            } else {
+              scf.yield %pm3, %pl3, %po3 : f32, f32, vector<8xf32>
+            }
+            %rds_3 = scalar.subf %rs_3, %rnm_3 : f32
+            %rp_3 = scalar.exp2f<afn> %rds_3 : f32
+            %rnl_3 = scalar.addf %rlsc_3, %rp_3 : f32
+            %rp8_3 = vector.splat %rp_3 : vector<8xf32>
+            %rno_3 = vector.fmaf %vf_r, %rp8_3, %rosc_3 : vector<8xf32>
+            scf.yield %rnm_0, %rnl_0, %rno_0, %rnm_1, %rnl_1, %rno_1, %rnm_2, %rnl_2, %rno_2, %rnm_3, %rnl_3, %rno_3 : f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>
+          }
+          scf.yield %nm_far_0, %l_far_0_7, %o_far_0_7, %nm_far_1, %l_far_1_7, %o_far_1_7, %nm_far_2, %l_far_2_7, %o_far_2_7, %nm_far_3, %l_far_3_7, %o_far_3_7, %phys_nxt : f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, i32
+        }
+        // Loop 2: NEAR pages [far_hi, pg1) — causal mask + rel_bias (only 1-2 splits out of 64 at 64k+!)
+        %mf0, %lf0, %of0, %mf1, %lf1, %of1, %mf2, %lf2, %of2, %mf3, %lf3, %of3 = scf.for %pg = [%far_hi to %pg1 step %c1](%m0_nr_in = %mf_far_0 : f32, %l0_nr_in = %lf_far_0 : f32, %o0_nr_in = %of_far_0 : vector<8xf32>, %m1_nr_in = %mf_far_1 : f32, %l1_nr_in = %lf_far_1 : f32, %o1_nr_in = %of_far_1 : vector<8xf32>, %m2_nr_in = %mf_far_2 : f32, %l2_nr_in = %lf_far_2 : f32, %o2_nr_in = %of_far_2 : vector<8xf32>, %m3_nr_in = %mf_far_3 : f32, %l3_nr_in = %lf_far_3 : f32, %o3_nr_in = %of_far_3 : vector<8xf32>) -> (f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>) {
+          %pg_b = index.assume %pg [range(%pg, 0, %last_blk), lt(%pg, %blocks)] : index
+          %phys32 = view.load %map[%pg_b] : view<[%blocks]xi32> -> i32
+          %phys_b = scalar.assume %phys32 [range(%phys32, 0, 134217727)] : i32
+          %phys = index.cast %phys_b : i32 to index
+          %kv8_28 = index.scale %phys, %kv8_6 : index, offset -> offset
+          %kv8_29 = index.scale %k_plane, %kv8_4 : index, offset -> offset
+          %kv8_30 = index.add %kv8_2, %kv8_29 : offset
+          %kv8_31 = index.add %kv8_30, %kv8_28 : offset
+          %kv8_32 = index.add %kv8_31, %kv8_4 : offset
+          %kv8_33 = buffer.view %arena[%kv8_31] : buffer -> view<16x8x4xf16>
+          %kv8_34 = buffer.view %arena[%kv8_32] : buffer -> view<16x8x4xf16>
+          %pg_off = index.scale %phys, %page_bytes : index, offset -> offset
+          %ko_nr = index.add %k_plane_off, %pg_off : offset
+          %vo_nr = index.add %ko_nr, %plane_stride : offset
+          %kpg_nr = buffer.view %arena[%ko_nr] : buffer -> view<8x2x8x16x8xi8>
+          %vpg_nr = buffer.view %arena[%vo_nr] : buffer -> view<8x2x8x16x8xi8>
+          %p_base_nr = index.mul %pg, %c16 : index
+          %kh_nr_0_8 = vector.load %kpg_nr[%cr0, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_35 = index.mul %cr0, %kv8_7 : index
+          %kv8_36 = index.add %kv8_35, %hf : index
+          %kv8_37 = view.load %kv8_33[%kv8_36, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_38 = vector.splat %kv8_37 : vector<8xf16>
+          %kv8_39 = vector.sitofp %kh_nr_0_8 : vector<8xi8> to vector<8xf16>
+          %kh_nr_0 = vector.mulf %kv8_39, %kv8_38 : vector<8xf16>
+          %kf_nr_0 = vector.extf %kh_nr_0 : vector<8xf16> to vector<8xf32>
+          %b0_nr_0_0 = vector.dotf<reassoc|contract> %q8_0, %kf_nr_0, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_1_0 = vector.dotf<reassoc|contract> %q8_1, %kf_nr_0, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_2_0 = vector.dotf<reassoc|contract> %q8_2, %kf_nr_0, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_3_0 = vector.dotf<reassoc|contract> %q8_3, %kf_nr_0, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %kh_nr_1_8 = vector.load %kpg_nr[%cr1, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_40 = index.mul %cr1, %kv8_7 : index
+          %kv8_41 = index.add %kv8_40, %hf : index
+          %kv8_42 = view.load %kv8_33[%kv8_41, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_43 = vector.splat %kv8_42 : vector<8xf16>
+          %kv8_44 = vector.sitofp %kh_nr_1_8 : vector<8xi8> to vector<8xf16>
+          %kh_nr_1 = vector.mulf %kv8_44, %kv8_43 : vector<8xf16>
+          %kf_nr_1 = vector.extf %kh_nr_1 : vector<8xf16> to vector<8xf32>
+          %b0_nr_0_1 = vector.dotf<reassoc|contract> %q8_0, %kf_nr_1, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_1_1 = vector.dotf<reassoc|contract> %q8_1, %kf_nr_1, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_2_1 = vector.dotf<reassoc|contract> %q8_2, %kf_nr_1, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_3_1 = vector.dotf<reassoc|contract> %q8_3, %kf_nr_1, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %kh_nr_2_8 = vector.load %kpg_nr[%cr2, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_45 = index.mul %cr2, %kv8_7 : index
+          %kv8_46 = index.add %kv8_45, %hf : index
+          %kv8_47 = view.load %kv8_33[%kv8_46, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_48 = vector.splat %kv8_47 : vector<8xf16>
+          %kv8_49 = vector.sitofp %kh_nr_2_8 : vector<8xi8> to vector<8xf16>
+          %kh_nr_2 = vector.mulf %kv8_49, %kv8_48 : vector<8xf16>
+          %kf_nr_2 = vector.extf %kh_nr_2 : vector<8xf16> to vector<8xf32>
+          %b0_nr_0_2 = vector.dotf<reassoc|contract> %q8_0, %kf_nr_2, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_1_2 = vector.dotf<reassoc|contract> %q8_1, %kf_nr_2, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_2_2 = vector.dotf<reassoc|contract> %q8_2, %kf_nr_2, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_3_2 = vector.dotf<reassoc|contract> %q8_3, %kf_nr_2, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %kh_nr_3_8 = vector.load %kpg_nr[%cr3, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_50 = index.mul %cr3, %kv8_7 : index
+          %kv8_51 = index.add %kv8_50, %hf : index
+          %kv8_52 = view.load %kv8_33[%kv8_51, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_53 = vector.splat %kv8_52 : vector<8xf16>
+          %kv8_54 = vector.sitofp %kh_nr_3_8 : vector<8xi8> to vector<8xf16>
+          %kh_nr_3 = vector.mulf %kv8_54, %kv8_53 : vector<8xf16>
+          %kf_nr_3 = vector.extf %kh_nr_3 : vector<8xf16> to vector<8xf32>
+          %b0_nr_0_3 = vector.dotf<reassoc|contract> %q8_0, %kf_nr_3, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_1_3 = vector.dotf<reassoc|contract> %q8_1, %kf_nr_3, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_2_3 = vector.dotf<reassoc|contract> %q8_2, %kf_nr_3, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_3_3 = vector.dotf<reassoc|contract> %q8_3, %kf_nr_3, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %kh_nr_4_8 = vector.load %kpg_nr[%cr4, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_55 = index.mul %cr4, %kv8_7 : index
+          %kv8_56 = index.add %kv8_55, %hf : index
+          %kv8_57 = view.load %kv8_33[%kv8_56, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_58 = vector.splat %kv8_57 : vector<8xf16>
+          %kv8_59 = vector.sitofp %kh_nr_4_8 : vector<8xi8> to vector<8xf16>
+          %kh_nr_4 = vector.mulf %kv8_59, %kv8_58 : vector<8xf16>
+          %kf_nr_4 = vector.extf %kh_nr_4 : vector<8xf16> to vector<8xf32>
+          %b0_nr_0_4 = vector.dotf<reassoc|contract> %q8_0, %kf_nr_4, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_1_4 = vector.dotf<reassoc|contract> %q8_1, %kf_nr_4, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_2_4 = vector.dotf<reassoc|contract> %q8_2, %kf_nr_4, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_3_4 = vector.dotf<reassoc|contract> %q8_3, %kf_nr_4, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %kh_nr_5_8 = vector.load %kpg_nr[%cr5, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_60 = index.mul %cr5, %kv8_7 : index
+          %kv8_61 = index.add %kv8_60, %hf : index
+          %kv8_62 = view.load %kv8_33[%kv8_61, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_63 = vector.splat %kv8_62 : vector<8xf16>
+          %kv8_64 = vector.sitofp %kh_nr_5_8 : vector<8xi8> to vector<8xf16>
+          %kh_nr_5 = vector.mulf %kv8_64, %kv8_63 : vector<8xf16>
+          %kf_nr_5 = vector.extf %kh_nr_5 : vector<8xf16> to vector<8xf32>
+          %b0_nr_0_5 = vector.dotf<reassoc|contract> %q8_0, %kf_nr_5, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_1_5 = vector.dotf<reassoc|contract> %q8_1, %kf_nr_5, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_2_5 = vector.dotf<reassoc|contract> %q8_2, %kf_nr_5, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_3_5 = vector.dotf<reassoc|contract> %q8_3, %kf_nr_5, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %kh_nr_6_8 = vector.load %kpg_nr[%cr6, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_65 = index.mul %cr6, %kv8_7 : index
+          %kv8_66 = index.add %kv8_65, %hf : index
+          %kv8_67 = view.load %kv8_33[%kv8_66, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_68 = vector.splat %kv8_67 : vector<8xf16>
+          %kv8_69 = vector.sitofp %kh_nr_6_8 : vector<8xi8> to vector<8xf16>
+          %kh_nr_6 = vector.mulf %kv8_69, %kv8_68 : vector<8xf16>
+          %kf_nr_6 = vector.extf %kh_nr_6 : vector<8xf16> to vector<8xf32>
+          %b0_nr_0_6 = vector.dotf<reassoc|contract> %q8_0, %kf_nr_6, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_1_6 = vector.dotf<reassoc|contract> %q8_1, %kf_nr_6, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_2_6 = vector.dotf<reassoc|contract> %q8_2, %kf_nr_6, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_3_6 = vector.dotf<reassoc|contract> %q8_3, %kf_nr_6, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %kh_nr_7_8 = vector.load %kpg_nr[%cr7, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_70 = index.mul %cr7, %kv8_7 : index
+          %kv8_71 = index.add %kv8_70, %hf : index
+          %kv8_72 = view.load %kv8_33[%kv8_71, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_73 = vector.splat %kv8_72 : vector<8xf16>
+          %kv8_74 = vector.sitofp %kh_nr_7_8 : vector<8xi8> to vector<8xf16>
+          %kh_nr_7 = vector.mulf %kv8_74, %kv8_73 : vector<8xf16>
+          %kf_nr_7 = vector.extf %kh_nr_7 : vector<8xf16> to vector<8xf32>
+          %b0_nr_0_7 = vector.dotf<reassoc|contract> %q8_0, %kf_nr_7, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_1_7 = vector.dotf<reassoc|contract> %q8_1, %kf_nr_7, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_2_7 = vector.dotf<reassoc|contract> %q8_2, %kf_nr_7, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b0_nr_3_7 = vector.dotf<reassoc|contract> %q8_3, %kf_nr_7, %zero_f : vector<8xf32>, vector<8xf32>, f32
+          %b1r_nr_0_0, %b1u_nr_0_0 = kernel.subgroup.shuffle<xor> %b0_nr_0_0, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_0_1, %b1u_nr_0_1 = kernel.subgroup.shuffle<xor> %b0_nr_0_1, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_0_2, %b1u_nr_0_2 = kernel.subgroup.shuffle<xor> %b0_nr_0_2, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_0_3, %b1u_nr_0_3 = kernel.subgroup.shuffle<xor> %b0_nr_0_3, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_0_4, %b1u_nr_0_4 = kernel.subgroup.shuffle<xor> %b0_nr_0_4, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_0_5, %b1u_nr_0_5 = kernel.subgroup.shuffle<xor> %b0_nr_0_5, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_0_6, %b1u_nr_0_6 = kernel.subgroup.shuffle<xor> %b0_nr_0_6, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_0_7, %b1u_nr_0_7 = kernel.subgroup.shuffle<xor> %b0_nr_0_7, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_1_0, %b1u_nr_1_0 = kernel.subgroup.shuffle<xor> %b0_nr_1_0, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_1_1, %b1u_nr_1_1 = kernel.subgroup.shuffle<xor> %b0_nr_1_1, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_1_2, %b1u_nr_1_2 = kernel.subgroup.shuffle<xor> %b0_nr_1_2, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_1_3, %b1u_nr_1_3 = kernel.subgroup.shuffle<xor> %b0_nr_1_3, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_1_4, %b1u_nr_1_4 = kernel.subgroup.shuffle<xor> %b0_nr_1_4, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_1_5, %b1u_nr_1_5 = kernel.subgroup.shuffle<xor> %b0_nr_1_5, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_1_6, %b1u_nr_1_6 = kernel.subgroup.shuffle<xor> %b0_nr_1_6, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_1_7, %b1u_nr_1_7 = kernel.subgroup.shuffle<xor> %b0_nr_1_7, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_2_0, %b1u_nr_2_0 = kernel.subgroup.shuffle<xor> %b0_nr_2_0, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_2_1, %b1u_nr_2_1 = kernel.subgroup.shuffle<xor> %b0_nr_2_1, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_2_2, %b1u_nr_2_2 = kernel.subgroup.shuffle<xor> %b0_nr_2_2, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_2_3, %b1u_nr_2_3 = kernel.subgroup.shuffle<xor> %b0_nr_2_3, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_2_4, %b1u_nr_2_4 = kernel.subgroup.shuffle<xor> %b0_nr_2_4, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_2_5, %b1u_nr_2_5 = kernel.subgroup.shuffle<xor> %b0_nr_2_5, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_2_6, %b1u_nr_2_6 = kernel.subgroup.shuffle<xor> %b0_nr_2_6, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_2_7, %b1u_nr_2_7 = kernel.subgroup.shuffle<xor> %b0_nr_2_7, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_3_0, %b1u_nr_3_0 = kernel.subgroup.shuffle<xor> %b0_nr_3_0, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_3_1, %b1u_nr_3_1 = kernel.subgroup.shuffle<xor> %b0_nr_3_1, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_3_2, %b1u_nr_3_2 = kernel.subgroup.shuffle<xor> %b0_nr_3_2, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_3_3, %b1u_nr_3_3 = kernel.subgroup.shuffle<xor> %b0_nr_3_3, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_3_4, %b1u_nr_3_4 = kernel.subgroup.shuffle<xor> %b0_nr_3_4, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_3_5, %b1u_nr_3_5 = kernel.subgroup.shuffle<xor> %b0_nr_3_5, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_3_6, %b1u_nr_3_6 = kernel.subgroup.shuffle<xor> %b0_nr_3_6, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1r_nr_3_7, %b1u_nr_3_7 = kernel.subgroup.shuffle<xor> %b0_nr_3_7, %c1_i32, %c32_i32 : f32, i32, i32
+          %b1_nr_0_0 = scalar.addf %b0_nr_0_0, %b1r_nr_0_0 : f32
+          %b1_nr_0_1 = scalar.addf %b0_nr_0_1, %b1r_nr_0_1 : f32
+          %b1_nr_0_2 = scalar.addf %b0_nr_0_2, %b1r_nr_0_2 : f32
+          %b1_nr_0_3 = scalar.addf %b0_nr_0_3, %b1r_nr_0_3 : f32
+          %b1_nr_0_4 = scalar.addf %b0_nr_0_4, %b1r_nr_0_4 : f32
+          %b1_nr_0_5 = scalar.addf %b0_nr_0_5, %b1r_nr_0_5 : f32
+          %b1_nr_0_6 = scalar.addf %b0_nr_0_6, %b1r_nr_0_6 : f32
+          %b1_nr_0_7 = scalar.addf %b0_nr_0_7, %b1r_nr_0_7 : f32
+          %b1_nr_1_0 = scalar.addf %b0_nr_1_0, %b1r_nr_1_0 : f32
+          %b1_nr_1_1 = scalar.addf %b0_nr_1_1, %b1r_nr_1_1 : f32
+          %b1_nr_1_2 = scalar.addf %b0_nr_1_2, %b1r_nr_1_2 : f32
+          %b1_nr_1_3 = scalar.addf %b0_nr_1_3, %b1r_nr_1_3 : f32
+          %b1_nr_1_4 = scalar.addf %b0_nr_1_4, %b1r_nr_1_4 : f32
+          %b1_nr_1_5 = scalar.addf %b0_nr_1_5, %b1r_nr_1_5 : f32
+          %b1_nr_1_6 = scalar.addf %b0_nr_1_6, %b1r_nr_1_6 : f32
+          %b1_nr_1_7 = scalar.addf %b0_nr_1_7, %b1r_nr_1_7 : f32
+          %b1_nr_2_0 = scalar.addf %b0_nr_2_0, %b1r_nr_2_0 : f32
+          %b1_nr_2_1 = scalar.addf %b0_nr_2_1, %b1r_nr_2_1 : f32
+          %b1_nr_2_2 = scalar.addf %b0_nr_2_2, %b1r_nr_2_2 : f32
+          %b1_nr_2_3 = scalar.addf %b0_nr_2_3, %b1r_nr_2_3 : f32
+          %b1_nr_2_4 = scalar.addf %b0_nr_2_4, %b1r_nr_2_4 : f32
+          %b1_nr_2_5 = scalar.addf %b0_nr_2_5, %b1r_nr_2_5 : f32
+          %b1_nr_2_6 = scalar.addf %b0_nr_2_6, %b1r_nr_2_6 : f32
+          %b1_nr_2_7 = scalar.addf %b0_nr_2_7, %b1r_nr_2_7 : f32
+          %b1_nr_3_0 = scalar.addf %b0_nr_3_0, %b1r_nr_3_0 : f32
+          %b1_nr_3_1 = scalar.addf %b0_nr_3_1, %b1r_nr_3_1 : f32
+          %b1_nr_3_2 = scalar.addf %b0_nr_3_2, %b1r_nr_3_2 : f32
+          %b1_nr_3_3 = scalar.addf %b0_nr_3_3, %b1r_nr_3_3 : f32
+          %b1_nr_3_4 = scalar.addf %b0_nr_3_4, %b1r_nr_3_4 : f32
+          %b1_nr_3_5 = scalar.addf %b0_nr_3_5, %b1r_nr_3_5 : f32
+          %b1_nr_3_6 = scalar.addf %b0_nr_3_6, %b1r_nr_3_6 : f32
+          %b1_nr_3_7 = scalar.addf %b0_nr_3_7, %b1r_nr_3_7 : f32
+          %b2r_nr_0_0, %b2u_nr_0_0 = kernel.subgroup.shuffle<xor> %b1_nr_0_0, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_0_1, %b2u_nr_0_1 = kernel.subgroup.shuffle<xor> %b1_nr_0_1, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_0_2, %b2u_nr_0_2 = kernel.subgroup.shuffle<xor> %b1_nr_0_2, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_0_3, %b2u_nr_0_3 = kernel.subgroup.shuffle<xor> %b1_nr_0_3, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_0_4, %b2u_nr_0_4 = kernel.subgroup.shuffle<xor> %b1_nr_0_4, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_0_5, %b2u_nr_0_5 = kernel.subgroup.shuffle<xor> %b1_nr_0_5, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_0_6, %b2u_nr_0_6 = kernel.subgroup.shuffle<xor> %b1_nr_0_6, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_0_7, %b2u_nr_0_7 = kernel.subgroup.shuffle<xor> %b1_nr_0_7, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_1_0, %b2u_nr_1_0 = kernel.subgroup.shuffle<xor> %b1_nr_1_0, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_1_1, %b2u_nr_1_1 = kernel.subgroup.shuffle<xor> %b1_nr_1_1, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_1_2, %b2u_nr_1_2 = kernel.subgroup.shuffle<xor> %b1_nr_1_2, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_1_3, %b2u_nr_1_3 = kernel.subgroup.shuffle<xor> %b1_nr_1_3, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_1_4, %b2u_nr_1_4 = kernel.subgroup.shuffle<xor> %b1_nr_1_4, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_1_5, %b2u_nr_1_5 = kernel.subgroup.shuffle<xor> %b1_nr_1_5, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_1_6, %b2u_nr_1_6 = kernel.subgroup.shuffle<xor> %b1_nr_1_6, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_1_7, %b2u_nr_1_7 = kernel.subgroup.shuffle<xor> %b1_nr_1_7, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_2_0, %b2u_nr_2_0 = kernel.subgroup.shuffle<xor> %b1_nr_2_0, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_2_1, %b2u_nr_2_1 = kernel.subgroup.shuffle<xor> %b1_nr_2_1, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_2_2, %b2u_nr_2_2 = kernel.subgroup.shuffle<xor> %b1_nr_2_2, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_2_3, %b2u_nr_2_3 = kernel.subgroup.shuffle<xor> %b1_nr_2_3, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_2_4, %b2u_nr_2_4 = kernel.subgroup.shuffle<xor> %b1_nr_2_4, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_2_5, %b2u_nr_2_5 = kernel.subgroup.shuffle<xor> %b1_nr_2_5, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_2_6, %b2u_nr_2_6 = kernel.subgroup.shuffle<xor> %b1_nr_2_6, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_2_7, %b2u_nr_2_7 = kernel.subgroup.shuffle<xor> %b1_nr_2_7, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_3_0, %b2u_nr_3_0 = kernel.subgroup.shuffle<xor> %b1_nr_3_0, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_3_1, %b2u_nr_3_1 = kernel.subgroup.shuffle<xor> %b1_nr_3_1, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_3_2, %b2u_nr_3_2 = kernel.subgroup.shuffle<xor> %b1_nr_3_2, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_3_3, %b2u_nr_3_3 = kernel.subgroup.shuffle<xor> %b1_nr_3_3, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_3_4, %b2u_nr_3_4 = kernel.subgroup.shuffle<xor> %b1_nr_3_4, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_3_5, %b2u_nr_3_5 = kernel.subgroup.shuffle<xor> %b1_nr_3_5, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_3_6, %b2u_nr_3_6 = kernel.subgroup.shuffle<xor> %b1_nr_3_6, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2r_nr_3_7, %b2u_nr_3_7 = kernel.subgroup.shuffle<xor> %b1_nr_3_7, %c2_i32, %c32_i32 : f32, i32, i32
+          %b2_nr_0_0 = scalar.addf %b1_nr_0_0, %b2r_nr_0_0 : f32
+          %b2_nr_0_1 = scalar.addf %b1_nr_0_1, %b2r_nr_0_1 : f32
+          %b2_nr_0_2 = scalar.addf %b1_nr_0_2, %b2r_nr_0_2 : f32
+          %b2_nr_0_3 = scalar.addf %b1_nr_0_3, %b2r_nr_0_3 : f32
+          %b2_nr_0_4 = scalar.addf %b1_nr_0_4, %b2r_nr_0_4 : f32
+          %b2_nr_0_5 = scalar.addf %b1_nr_0_5, %b2r_nr_0_5 : f32
+          %b2_nr_0_6 = scalar.addf %b1_nr_0_6, %b2r_nr_0_6 : f32
+          %b2_nr_0_7 = scalar.addf %b1_nr_0_7, %b2r_nr_0_7 : f32
+          %b2_nr_1_0 = scalar.addf %b1_nr_1_0, %b2r_nr_1_0 : f32
+          %b2_nr_1_1 = scalar.addf %b1_nr_1_1, %b2r_nr_1_1 : f32
+          %b2_nr_1_2 = scalar.addf %b1_nr_1_2, %b2r_nr_1_2 : f32
+          %b2_nr_1_3 = scalar.addf %b1_nr_1_3, %b2r_nr_1_3 : f32
+          %b2_nr_1_4 = scalar.addf %b1_nr_1_4, %b2r_nr_1_4 : f32
+          %b2_nr_1_5 = scalar.addf %b1_nr_1_5, %b2r_nr_1_5 : f32
+          %b2_nr_1_6 = scalar.addf %b1_nr_1_6, %b2r_nr_1_6 : f32
+          %b2_nr_1_7 = scalar.addf %b1_nr_1_7, %b2r_nr_1_7 : f32
+          %b2_nr_2_0 = scalar.addf %b1_nr_2_0, %b2r_nr_2_0 : f32
+          %b2_nr_2_1 = scalar.addf %b1_nr_2_1, %b2r_nr_2_1 : f32
+          %b2_nr_2_2 = scalar.addf %b1_nr_2_2, %b2r_nr_2_2 : f32
+          %b2_nr_2_3 = scalar.addf %b1_nr_2_3, %b2r_nr_2_3 : f32
+          %b2_nr_2_4 = scalar.addf %b1_nr_2_4, %b2r_nr_2_4 : f32
+          %b2_nr_2_5 = scalar.addf %b1_nr_2_5, %b2r_nr_2_5 : f32
+          %b2_nr_2_6 = scalar.addf %b1_nr_2_6, %b2r_nr_2_6 : f32
+          %b2_nr_2_7 = scalar.addf %b1_nr_2_7, %b2r_nr_2_7 : f32
+          %b2_nr_3_0 = scalar.addf %b1_nr_3_0, %b2r_nr_3_0 : f32
+          %b2_nr_3_1 = scalar.addf %b1_nr_3_1, %b2r_nr_3_1 : f32
+          %b2_nr_3_2 = scalar.addf %b1_nr_3_2, %b2r_nr_3_2 : f32
+          %b2_nr_3_3 = scalar.addf %b1_nr_3_3, %b2r_nr_3_3 : f32
+          %b2_nr_3_4 = scalar.addf %b1_nr_3_4, %b2r_nr_3_4 : f32
+          %b2_nr_3_5 = scalar.addf %b1_nr_3_5, %b2r_nr_3_5 : f32
+          %b2_nr_3_6 = scalar.addf %b1_nr_3_6, %b2r_nr_3_6 : f32
+          %b2_nr_3_7 = scalar.addf %b1_nr_3_7, %b2r_nr_3_7 : f32
+          %b4r_nr_0_0, %b4u_nr_0_0 = kernel.subgroup.shuffle<xor> %b2_nr_0_0, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_0_1, %b4u_nr_0_1 = kernel.subgroup.shuffle<xor> %b2_nr_0_1, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_0_2, %b4u_nr_0_2 = kernel.subgroup.shuffle<xor> %b2_nr_0_2, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_0_3, %b4u_nr_0_3 = kernel.subgroup.shuffle<xor> %b2_nr_0_3, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_0_4, %b4u_nr_0_4 = kernel.subgroup.shuffle<xor> %b2_nr_0_4, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_0_5, %b4u_nr_0_5 = kernel.subgroup.shuffle<xor> %b2_nr_0_5, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_0_6, %b4u_nr_0_6 = kernel.subgroup.shuffle<xor> %b2_nr_0_6, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_0_7, %b4u_nr_0_7 = kernel.subgroup.shuffle<xor> %b2_nr_0_7, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_1_0, %b4u_nr_1_0 = kernel.subgroup.shuffle<xor> %b2_nr_1_0, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_1_1, %b4u_nr_1_1 = kernel.subgroup.shuffle<xor> %b2_nr_1_1, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_1_2, %b4u_nr_1_2 = kernel.subgroup.shuffle<xor> %b2_nr_1_2, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_1_3, %b4u_nr_1_3 = kernel.subgroup.shuffle<xor> %b2_nr_1_3, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_1_4, %b4u_nr_1_4 = kernel.subgroup.shuffle<xor> %b2_nr_1_4, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_1_5, %b4u_nr_1_5 = kernel.subgroup.shuffle<xor> %b2_nr_1_5, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_1_6, %b4u_nr_1_6 = kernel.subgroup.shuffle<xor> %b2_nr_1_6, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_1_7, %b4u_nr_1_7 = kernel.subgroup.shuffle<xor> %b2_nr_1_7, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_2_0, %b4u_nr_2_0 = kernel.subgroup.shuffle<xor> %b2_nr_2_0, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_2_1, %b4u_nr_2_1 = kernel.subgroup.shuffle<xor> %b2_nr_2_1, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_2_2, %b4u_nr_2_2 = kernel.subgroup.shuffle<xor> %b2_nr_2_2, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_2_3, %b4u_nr_2_3 = kernel.subgroup.shuffle<xor> %b2_nr_2_3, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_2_4, %b4u_nr_2_4 = kernel.subgroup.shuffle<xor> %b2_nr_2_4, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_2_5, %b4u_nr_2_5 = kernel.subgroup.shuffle<xor> %b2_nr_2_5, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_2_6, %b4u_nr_2_6 = kernel.subgroup.shuffle<xor> %b2_nr_2_6, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_2_7, %b4u_nr_2_7 = kernel.subgroup.shuffle<xor> %b2_nr_2_7, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_3_0, %b4u_nr_3_0 = kernel.subgroup.shuffle<xor> %b2_nr_3_0, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_3_1, %b4u_nr_3_1 = kernel.subgroup.shuffle<xor> %b2_nr_3_1, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_3_2, %b4u_nr_3_2 = kernel.subgroup.shuffle<xor> %b2_nr_3_2, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_3_3, %b4u_nr_3_3 = kernel.subgroup.shuffle<xor> %b2_nr_3_3, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_3_4, %b4u_nr_3_4 = kernel.subgroup.shuffle<xor> %b2_nr_3_4, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_3_5, %b4u_nr_3_5 = kernel.subgroup.shuffle<xor> %b2_nr_3_5, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_3_6, %b4u_nr_3_6 = kernel.subgroup.shuffle<xor> %b2_nr_3_6, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4r_nr_3_7, %b4u_nr_3_7 = kernel.subgroup.shuffle<xor> %b2_nr_3_7, %c4_i32, %c32_i32 : f32, i32, i32
+          %b4_nr_0_0 = scalar.addf %b2_nr_0_0, %b4r_nr_0_0 : f32
+          %b4_nr_0_1 = scalar.addf %b2_nr_0_1, %b4r_nr_0_1 : f32
+          %b4_nr_0_2 = scalar.addf %b2_nr_0_2, %b4r_nr_0_2 : f32
+          %b4_nr_0_3 = scalar.addf %b2_nr_0_3, %b4r_nr_0_3 : f32
+          %b4_nr_0_4 = scalar.addf %b2_nr_0_4, %b4r_nr_0_4 : f32
+          %b4_nr_0_5 = scalar.addf %b2_nr_0_5, %b4r_nr_0_5 : f32
+          %b4_nr_0_6 = scalar.addf %b2_nr_0_6, %b4r_nr_0_6 : f32
+          %b4_nr_0_7 = scalar.addf %b2_nr_0_7, %b4r_nr_0_7 : f32
+          %b4_nr_1_0 = scalar.addf %b2_nr_1_0, %b4r_nr_1_0 : f32
+          %b4_nr_1_1 = scalar.addf %b2_nr_1_1, %b4r_nr_1_1 : f32
+          %b4_nr_1_2 = scalar.addf %b2_nr_1_2, %b4r_nr_1_2 : f32
+          %b4_nr_1_3 = scalar.addf %b2_nr_1_3, %b4r_nr_1_3 : f32
+          %b4_nr_1_4 = scalar.addf %b2_nr_1_4, %b4r_nr_1_4 : f32
+          %b4_nr_1_5 = scalar.addf %b2_nr_1_5, %b4r_nr_1_5 : f32
+          %b4_nr_1_6 = scalar.addf %b2_nr_1_6, %b4r_nr_1_6 : f32
+          %b4_nr_1_7 = scalar.addf %b2_nr_1_7, %b4r_nr_1_7 : f32
+          %b4_nr_2_0 = scalar.addf %b2_nr_2_0, %b4r_nr_2_0 : f32
+          %b4_nr_2_1 = scalar.addf %b2_nr_2_1, %b4r_nr_2_1 : f32
+          %b4_nr_2_2 = scalar.addf %b2_nr_2_2, %b4r_nr_2_2 : f32
+          %b4_nr_2_3 = scalar.addf %b2_nr_2_3, %b4r_nr_2_3 : f32
+          %b4_nr_2_4 = scalar.addf %b2_nr_2_4, %b4r_nr_2_4 : f32
+          %b4_nr_2_5 = scalar.addf %b2_nr_2_5, %b4r_nr_2_5 : f32
+          %b4_nr_2_6 = scalar.addf %b2_nr_2_6, %b4r_nr_2_6 : f32
+          %b4_nr_2_7 = scalar.addf %b2_nr_2_7, %b4r_nr_2_7 : f32
+          %b4_nr_3_0 = scalar.addf %b2_nr_3_0, %b4r_nr_3_0 : f32
+          %b4_nr_3_1 = scalar.addf %b2_nr_3_1, %b4r_nr_3_1 : f32
+          %b4_nr_3_2 = scalar.addf %b2_nr_3_2, %b4r_nr_3_2 : f32
+          %b4_nr_3_3 = scalar.addf %b2_nr_3_3, %b4r_nr_3_3 : f32
+          %b4_nr_3_4 = scalar.addf %b2_nr_3_4, %b4r_nr_3_4 : f32
+          %b4_nr_3_5 = scalar.addf %b2_nr_3_5, %b4r_nr_3_5 : f32
+          %b4_nr_3_6 = scalar.addf %b2_nr_3_6, %b4r_nr_3_6 : f32
+          %b4_nr_3_7 = scalar.addf %b2_nr_3_7, %b4r_nr_3_7 : f32
+          %sr_nr_0_0, %su_nr_0_0 = kernel.subgroup.shuffle<xor> %b4_nr_0_0, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_0_1, %su_nr_0_1 = kernel.subgroup.shuffle<xor> %b4_nr_0_1, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_0_2, %su_nr_0_2 = kernel.subgroup.shuffle<xor> %b4_nr_0_2, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_0_3, %su_nr_0_3 = kernel.subgroup.shuffle<xor> %b4_nr_0_3, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_0_4, %su_nr_0_4 = kernel.subgroup.shuffle<xor> %b4_nr_0_4, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_0_5, %su_nr_0_5 = kernel.subgroup.shuffle<xor> %b4_nr_0_5, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_0_6, %su_nr_0_6 = kernel.subgroup.shuffle<xor> %b4_nr_0_6, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_0_7, %su_nr_0_7 = kernel.subgroup.shuffle<xor> %b4_nr_0_7, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_1_0, %su_nr_1_0 = kernel.subgroup.shuffle<xor> %b4_nr_1_0, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_1_1, %su_nr_1_1 = kernel.subgroup.shuffle<xor> %b4_nr_1_1, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_1_2, %su_nr_1_2 = kernel.subgroup.shuffle<xor> %b4_nr_1_2, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_1_3, %su_nr_1_3 = kernel.subgroup.shuffle<xor> %b4_nr_1_3, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_1_4, %su_nr_1_4 = kernel.subgroup.shuffle<xor> %b4_nr_1_4, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_1_5, %su_nr_1_5 = kernel.subgroup.shuffle<xor> %b4_nr_1_5, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_1_6, %su_nr_1_6 = kernel.subgroup.shuffle<xor> %b4_nr_1_6, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_1_7, %su_nr_1_7 = kernel.subgroup.shuffle<xor> %b4_nr_1_7, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_2_0, %su_nr_2_0 = kernel.subgroup.shuffle<xor> %b4_nr_2_0, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_2_1, %su_nr_2_1 = kernel.subgroup.shuffle<xor> %b4_nr_2_1, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_2_2, %su_nr_2_2 = kernel.subgroup.shuffle<xor> %b4_nr_2_2, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_2_3, %su_nr_2_3 = kernel.subgroup.shuffle<xor> %b4_nr_2_3, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_2_4, %su_nr_2_4 = kernel.subgroup.shuffle<xor> %b4_nr_2_4, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_2_5, %su_nr_2_5 = kernel.subgroup.shuffle<xor> %b4_nr_2_5, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_2_6, %su_nr_2_6 = kernel.subgroup.shuffle<xor> %b4_nr_2_6, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_2_7, %su_nr_2_7 = kernel.subgroup.shuffle<xor> %b4_nr_2_7, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_3_0, %su_nr_3_0 = kernel.subgroup.shuffle<xor> %b4_nr_3_0, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_3_1, %su_nr_3_1 = kernel.subgroup.shuffle<xor> %b4_nr_3_1, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_3_2, %su_nr_3_2 = kernel.subgroup.shuffle<xor> %b4_nr_3_2, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_3_3, %su_nr_3_3 = kernel.subgroup.shuffle<xor> %b4_nr_3_3, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_3_4, %su_nr_3_4 = kernel.subgroup.shuffle<xor> %b4_nr_3_4, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_3_5, %su_nr_3_5 = kernel.subgroup.shuffle<xor> %b4_nr_3_5, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_3_6, %su_nr_3_6 = kernel.subgroup.shuffle<xor> %b4_nr_3_6, %c8_i32, %c32_i32 : f32, i32, i32
+          %sr_nr_3_7, %su_nr_3_7 = kernel.subgroup.shuffle<xor> %b4_nr_3_7, %c8_i32, %c32_i32 : f32, i32, i32
+          %s_nr_0_0 = scalar.addf %b4_nr_0_0, %sr_nr_0_0 : f32
+          %s_nr_0_1 = scalar.addf %b4_nr_0_1, %sr_nr_0_1 : f32
+          %s_nr_0_2 = scalar.addf %b4_nr_0_2, %sr_nr_0_2 : f32
+          %s_nr_0_3 = scalar.addf %b4_nr_0_3, %sr_nr_0_3 : f32
+          %s_nr_0_4 = scalar.addf %b4_nr_0_4, %sr_nr_0_4 : f32
+          %s_nr_0_5 = scalar.addf %b4_nr_0_5, %sr_nr_0_5 : f32
+          %s_nr_0_6 = scalar.addf %b4_nr_0_6, %sr_nr_0_6 : f32
+          %s_nr_0_7 = scalar.addf %b4_nr_0_7, %sr_nr_0_7 : f32
+          %s_nr_1_0 = scalar.addf %b4_nr_1_0, %sr_nr_1_0 : f32
+          %s_nr_1_1 = scalar.addf %b4_nr_1_1, %sr_nr_1_1 : f32
+          %s_nr_1_2 = scalar.addf %b4_nr_1_2, %sr_nr_1_2 : f32
+          %s_nr_1_3 = scalar.addf %b4_nr_1_3, %sr_nr_1_3 : f32
+          %s_nr_1_4 = scalar.addf %b4_nr_1_4, %sr_nr_1_4 : f32
+          %s_nr_1_5 = scalar.addf %b4_nr_1_5, %sr_nr_1_5 : f32
+          %s_nr_1_6 = scalar.addf %b4_nr_1_6, %sr_nr_1_6 : f32
+          %s_nr_1_7 = scalar.addf %b4_nr_1_7, %sr_nr_1_7 : f32
+          %s_nr_2_0 = scalar.addf %b4_nr_2_0, %sr_nr_2_0 : f32
+          %s_nr_2_1 = scalar.addf %b4_nr_2_1, %sr_nr_2_1 : f32
+          %s_nr_2_2 = scalar.addf %b4_nr_2_2, %sr_nr_2_2 : f32
+          %s_nr_2_3 = scalar.addf %b4_nr_2_3, %sr_nr_2_3 : f32
+          %s_nr_2_4 = scalar.addf %b4_nr_2_4, %sr_nr_2_4 : f32
+          %s_nr_2_5 = scalar.addf %b4_nr_2_5, %sr_nr_2_5 : f32
+          %s_nr_2_6 = scalar.addf %b4_nr_2_6, %sr_nr_2_6 : f32
+          %s_nr_2_7 = scalar.addf %b4_nr_2_7, %sr_nr_2_7 : f32
+          %s_nr_3_0 = scalar.addf %b4_nr_3_0, %sr_nr_3_0 : f32
+          %s_nr_3_1 = scalar.addf %b4_nr_3_1, %sr_nr_3_1 : f32
+          %s_nr_3_2 = scalar.addf %b4_nr_3_2, %sr_nr_3_2 : f32
+          %s_nr_3_3 = scalar.addf %b4_nr_3_3, %sr_nr_3_3 : f32
+          %s_nr_3_4 = scalar.addf %b4_nr_3_4, %sr_nr_3_4 : f32
+          %s_nr_3_5 = scalar.addf %b4_nr_3_5, %sr_nr_3_5 : f32
+          %s_nr_3_6 = scalar.addf %b4_nr_3_6, %sr_nr_3_6 : f32
+          %s_nr_3_7 = scalar.addf %b4_nr_3_7, %sr_nr_3_7 : f32
+          %ko_idx_0 = index.add %cr0, %hf : index
+          %kp_0 = index.add %p_base_nr, %ko_idx_0 : index
+          %val_0_0 = index.cmp ule, %kp_0, %pos_0 : index
+          %sc_0_0 = scf.if %val_0_0 -> (f32) {
+            %dist_0_0 = index.sub %pos_0, %kp_0 : index
+            %in_ext_0_0 = index.cmp ult, %dist_0_0, %cEXT : index
+            %rb_0_0 = scf.if %in_ext_0_0 -> (f32) {
+              %db_0_0 = index.assume %dist_0_0 [range(%dist_0_0, 0, 1023)] : index
+              %rbe_0_0 = view.load %rbv[%db_0_0, %c] : view<1024x16xf32> -> f32
+              %rbp_0_0 = scalar.mulf %r1_0, %rbe_0_0 : f32
+              %b1r_rb_0_0, %b1u_rb_0_0 = kernel.subgroup.shuffle<xor> %rbp_0_0, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_0_0 = scalar.addf %rbp_0_0, %b1r_rb_0_0 : f32
+              %b2r_rb_0_0, %b2u_rb_0_0 = kernel.subgroup.shuffle<xor> %b1_rb_0_0, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_0_0 = scalar.addf %b1_rb_0_0, %b2r_rb_0_0 : f32
+              %b4r_rb_0_0, %b4u_rb_0_0 = kernel.subgroup.shuffle<xor> %b2_rb_0_0, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_0_0 = scalar.addf %b2_rb_0_0, %b4r_rb_0_0 : f32
+              %b8r_rb_0_0, %b8u_rb_0_0 = kernel.subgroup.shuffle<xor> %b4_rb_0_0, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_0_0 = scalar.addf %b4_rb_0_0, %b8r_rb_0_0 : f32
+              scf.yield %s_rb_0_0 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_0_0 = scalar.addf %s_nr_0_0, %rb_0_0 : f32
+            scf.yield %stot_0_0 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_1_0 = index.cmp ule, %kp_0, %pos_1 : index
+          %sc_1_0 = scf.if %val_1_0 -> (f32) {
+            %dist_1_0 = index.sub %pos_1, %kp_0 : index
+            %in_ext_1_0 = index.cmp ult, %dist_1_0, %cEXT : index
+            %rb_1_0 = scf.if %in_ext_1_0 -> (f32) {
+              %db_1_0 = index.assume %dist_1_0 [range(%dist_1_0, 0, 1023)] : index
+              %rbe_1_0 = view.load %rbv[%db_1_0, %c] : view<1024x16xf32> -> f32
+              %rbp_1_0 = scalar.mulf %r1_1, %rbe_1_0 : f32
+              %b1r_rb_1_0, %b1u_rb_1_0 = kernel.subgroup.shuffle<xor> %rbp_1_0, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_1_0 = scalar.addf %rbp_1_0, %b1r_rb_1_0 : f32
+              %b2r_rb_1_0, %b2u_rb_1_0 = kernel.subgroup.shuffle<xor> %b1_rb_1_0, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_1_0 = scalar.addf %b1_rb_1_0, %b2r_rb_1_0 : f32
+              %b4r_rb_1_0, %b4u_rb_1_0 = kernel.subgroup.shuffle<xor> %b2_rb_1_0, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_1_0 = scalar.addf %b2_rb_1_0, %b4r_rb_1_0 : f32
+              %b8r_rb_1_0, %b8u_rb_1_0 = kernel.subgroup.shuffle<xor> %b4_rb_1_0, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_1_0 = scalar.addf %b4_rb_1_0, %b8r_rb_1_0 : f32
+              scf.yield %s_rb_1_0 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_1_0 = scalar.addf %s_nr_1_0, %rb_1_0 : f32
+            scf.yield %stot_1_0 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_2_0 = index.cmp ule, %kp_0, %pos_2 : index
+          %sc_2_0 = scf.if %val_2_0 -> (f32) {
+            %dist_2_0 = index.sub %pos_2, %kp_0 : index
+            %in_ext_2_0 = index.cmp ult, %dist_2_0, %cEXT : index
+            %rb_2_0 = scf.if %in_ext_2_0 -> (f32) {
+              %db_2_0 = index.assume %dist_2_0 [range(%dist_2_0, 0, 1023)] : index
+              %rbe_2_0 = view.load %rbv[%db_2_0, %c] : view<1024x16xf32> -> f32
+              %rbp_2_0 = scalar.mulf %r1_2, %rbe_2_0 : f32
+              %b1r_rb_2_0, %b1u_rb_2_0 = kernel.subgroup.shuffle<xor> %rbp_2_0, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_2_0 = scalar.addf %rbp_2_0, %b1r_rb_2_0 : f32
+              %b2r_rb_2_0, %b2u_rb_2_0 = kernel.subgroup.shuffle<xor> %b1_rb_2_0, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_2_0 = scalar.addf %b1_rb_2_0, %b2r_rb_2_0 : f32
+              %b4r_rb_2_0, %b4u_rb_2_0 = kernel.subgroup.shuffle<xor> %b2_rb_2_0, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_2_0 = scalar.addf %b2_rb_2_0, %b4r_rb_2_0 : f32
+              %b8r_rb_2_0, %b8u_rb_2_0 = kernel.subgroup.shuffle<xor> %b4_rb_2_0, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_2_0 = scalar.addf %b4_rb_2_0, %b8r_rb_2_0 : f32
+              scf.yield %s_rb_2_0 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_2_0 = scalar.addf %s_nr_2_0, %rb_2_0 : f32
+            scf.yield %stot_2_0 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_3_0 = index.cmp ule, %kp_0, %pos_3 : index
+          %sc_3_0 = scf.if %val_3_0 -> (f32) {
+            %dist_3_0 = index.sub %pos_3, %kp_0 : index
+            %in_ext_3_0 = index.cmp ult, %dist_3_0, %cEXT : index
+            %rb_3_0 = scf.if %in_ext_3_0 -> (f32) {
+              %db_3_0 = index.assume %dist_3_0 [range(%dist_3_0, 0, 1023)] : index
+              %rbe_3_0 = view.load %rbv[%db_3_0, %c] : view<1024x16xf32> -> f32
+              %rbp_3_0 = scalar.mulf %r1_3, %rbe_3_0 : f32
+              %b1r_rb_3_0, %b1u_rb_3_0 = kernel.subgroup.shuffle<xor> %rbp_3_0, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_3_0 = scalar.addf %rbp_3_0, %b1r_rb_3_0 : f32
+              %b2r_rb_3_0, %b2u_rb_3_0 = kernel.subgroup.shuffle<xor> %b1_rb_3_0, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_3_0 = scalar.addf %b1_rb_3_0, %b2r_rb_3_0 : f32
+              %b4r_rb_3_0, %b4u_rb_3_0 = kernel.subgroup.shuffle<xor> %b2_rb_3_0, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_3_0 = scalar.addf %b2_rb_3_0, %b4r_rb_3_0 : f32
+              %b8r_rb_3_0, %b8u_rb_3_0 = kernel.subgroup.shuffle<xor> %b4_rb_3_0, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_3_0 = scalar.addf %b4_rb_3_0, %b8r_rb_3_0 : f32
+              scf.yield %s_rb_3_0 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_3_0 = scalar.addf %s_nr_3_0, %rb_3_0 : f32
+            scf.yield %stot_3_0 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %ko_idx_1 = index.add %cr2, %hf : index
+          %kp_1 = index.add %p_base_nr, %ko_idx_1 : index
+          %val_0_1 = index.cmp ule, %kp_1, %pos_0 : index
+          %sc_0_1 = scf.if %val_0_1 -> (f32) {
+            %dist_0_1 = index.sub %pos_0, %kp_1 : index
+            %in_ext_0_1 = index.cmp ult, %dist_0_1, %cEXT : index
+            %rb_0_1 = scf.if %in_ext_0_1 -> (f32) {
+              %db_0_1 = index.assume %dist_0_1 [range(%dist_0_1, 0, 1023)] : index
+              %rbe_0_1 = view.load %rbv[%db_0_1, %c] : view<1024x16xf32> -> f32
+              %rbp_0_1 = scalar.mulf %r1_0, %rbe_0_1 : f32
+              %b1r_rb_0_1, %b1u_rb_0_1 = kernel.subgroup.shuffle<xor> %rbp_0_1, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_0_1 = scalar.addf %rbp_0_1, %b1r_rb_0_1 : f32
+              %b2r_rb_0_1, %b2u_rb_0_1 = kernel.subgroup.shuffle<xor> %b1_rb_0_1, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_0_1 = scalar.addf %b1_rb_0_1, %b2r_rb_0_1 : f32
+              %b4r_rb_0_1, %b4u_rb_0_1 = kernel.subgroup.shuffle<xor> %b2_rb_0_1, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_0_1 = scalar.addf %b2_rb_0_1, %b4r_rb_0_1 : f32
+              %b8r_rb_0_1, %b8u_rb_0_1 = kernel.subgroup.shuffle<xor> %b4_rb_0_1, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_0_1 = scalar.addf %b4_rb_0_1, %b8r_rb_0_1 : f32
+              scf.yield %s_rb_0_1 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_0_1 = scalar.addf %s_nr_0_1, %rb_0_1 : f32
+            scf.yield %stot_0_1 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_1_1 = index.cmp ule, %kp_1, %pos_1 : index
+          %sc_1_1 = scf.if %val_1_1 -> (f32) {
+            %dist_1_1 = index.sub %pos_1, %kp_1 : index
+            %in_ext_1_1 = index.cmp ult, %dist_1_1, %cEXT : index
+            %rb_1_1 = scf.if %in_ext_1_1 -> (f32) {
+              %db_1_1 = index.assume %dist_1_1 [range(%dist_1_1, 0, 1023)] : index
+              %rbe_1_1 = view.load %rbv[%db_1_1, %c] : view<1024x16xf32> -> f32
+              %rbp_1_1 = scalar.mulf %r1_1, %rbe_1_1 : f32
+              %b1r_rb_1_1, %b1u_rb_1_1 = kernel.subgroup.shuffle<xor> %rbp_1_1, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_1_1 = scalar.addf %rbp_1_1, %b1r_rb_1_1 : f32
+              %b2r_rb_1_1, %b2u_rb_1_1 = kernel.subgroup.shuffle<xor> %b1_rb_1_1, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_1_1 = scalar.addf %b1_rb_1_1, %b2r_rb_1_1 : f32
+              %b4r_rb_1_1, %b4u_rb_1_1 = kernel.subgroup.shuffle<xor> %b2_rb_1_1, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_1_1 = scalar.addf %b2_rb_1_1, %b4r_rb_1_1 : f32
+              %b8r_rb_1_1, %b8u_rb_1_1 = kernel.subgroup.shuffle<xor> %b4_rb_1_1, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_1_1 = scalar.addf %b4_rb_1_1, %b8r_rb_1_1 : f32
+              scf.yield %s_rb_1_1 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_1_1 = scalar.addf %s_nr_1_1, %rb_1_1 : f32
+            scf.yield %stot_1_1 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_2_1 = index.cmp ule, %kp_1, %pos_2 : index
+          %sc_2_1 = scf.if %val_2_1 -> (f32) {
+            %dist_2_1 = index.sub %pos_2, %kp_1 : index
+            %in_ext_2_1 = index.cmp ult, %dist_2_1, %cEXT : index
+            %rb_2_1 = scf.if %in_ext_2_1 -> (f32) {
+              %db_2_1 = index.assume %dist_2_1 [range(%dist_2_1, 0, 1023)] : index
+              %rbe_2_1 = view.load %rbv[%db_2_1, %c] : view<1024x16xf32> -> f32
+              %rbp_2_1 = scalar.mulf %r1_2, %rbe_2_1 : f32
+              %b1r_rb_2_1, %b1u_rb_2_1 = kernel.subgroup.shuffle<xor> %rbp_2_1, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_2_1 = scalar.addf %rbp_2_1, %b1r_rb_2_1 : f32
+              %b2r_rb_2_1, %b2u_rb_2_1 = kernel.subgroup.shuffle<xor> %b1_rb_2_1, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_2_1 = scalar.addf %b1_rb_2_1, %b2r_rb_2_1 : f32
+              %b4r_rb_2_1, %b4u_rb_2_1 = kernel.subgroup.shuffle<xor> %b2_rb_2_1, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_2_1 = scalar.addf %b2_rb_2_1, %b4r_rb_2_1 : f32
+              %b8r_rb_2_1, %b8u_rb_2_1 = kernel.subgroup.shuffle<xor> %b4_rb_2_1, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_2_1 = scalar.addf %b4_rb_2_1, %b8r_rb_2_1 : f32
+              scf.yield %s_rb_2_1 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_2_1 = scalar.addf %s_nr_2_1, %rb_2_1 : f32
+            scf.yield %stot_2_1 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_3_1 = index.cmp ule, %kp_1, %pos_3 : index
+          %sc_3_1 = scf.if %val_3_1 -> (f32) {
+            %dist_3_1 = index.sub %pos_3, %kp_1 : index
+            %in_ext_3_1 = index.cmp ult, %dist_3_1, %cEXT : index
+            %rb_3_1 = scf.if %in_ext_3_1 -> (f32) {
+              %db_3_1 = index.assume %dist_3_1 [range(%dist_3_1, 0, 1023)] : index
+              %rbe_3_1 = view.load %rbv[%db_3_1, %c] : view<1024x16xf32> -> f32
+              %rbp_3_1 = scalar.mulf %r1_3, %rbe_3_1 : f32
+              %b1r_rb_3_1, %b1u_rb_3_1 = kernel.subgroup.shuffle<xor> %rbp_3_1, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_3_1 = scalar.addf %rbp_3_1, %b1r_rb_3_1 : f32
+              %b2r_rb_3_1, %b2u_rb_3_1 = kernel.subgroup.shuffle<xor> %b1_rb_3_1, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_3_1 = scalar.addf %b1_rb_3_1, %b2r_rb_3_1 : f32
+              %b4r_rb_3_1, %b4u_rb_3_1 = kernel.subgroup.shuffle<xor> %b2_rb_3_1, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_3_1 = scalar.addf %b2_rb_3_1, %b4r_rb_3_1 : f32
+              %b8r_rb_3_1, %b8u_rb_3_1 = kernel.subgroup.shuffle<xor> %b4_rb_3_1, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_3_1 = scalar.addf %b4_rb_3_1, %b8r_rb_3_1 : f32
+              scf.yield %s_rb_3_1 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_3_1 = scalar.addf %s_nr_3_1, %rb_3_1 : f32
+            scf.yield %stot_3_1 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %ko_idx_2 = index.add %cr4, %hf : index
+          %kp_2 = index.add %p_base_nr, %ko_idx_2 : index
+          %val_0_2 = index.cmp ule, %kp_2, %pos_0 : index
+          %sc_0_2 = scf.if %val_0_2 -> (f32) {
+            %dist_0_2 = index.sub %pos_0, %kp_2 : index
+            %in_ext_0_2 = index.cmp ult, %dist_0_2, %cEXT : index
+            %rb_0_2 = scf.if %in_ext_0_2 -> (f32) {
+              %db_0_2 = index.assume %dist_0_2 [range(%dist_0_2, 0, 1023)] : index
+              %rbe_0_2 = view.load %rbv[%db_0_2, %c] : view<1024x16xf32> -> f32
+              %rbp_0_2 = scalar.mulf %r1_0, %rbe_0_2 : f32
+              %b1r_rb_0_2, %b1u_rb_0_2 = kernel.subgroup.shuffle<xor> %rbp_0_2, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_0_2 = scalar.addf %rbp_0_2, %b1r_rb_0_2 : f32
+              %b2r_rb_0_2, %b2u_rb_0_2 = kernel.subgroup.shuffle<xor> %b1_rb_0_2, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_0_2 = scalar.addf %b1_rb_0_2, %b2r_rb_0_2 : f32
+              %b4r_rb_0_2, %b4u_rb_0_2 = kernel.subgroup.shuffle<xor> %b2_rb_0_2, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_0_2 = scalar.addf %b2_rb_0_2, %b4r_rb_0_2 : f32
+              %b8r_rb_0_2, %b8u_rb_0_2 = kernel.subgroup.shuffle<xor> %b4_rb_0_2, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_0_2 = scalar.addf %b4_rb_0_2, %b8r_rb_0_2 : f32
+              scf.yield %s_rb_0_2 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_0_2 = scalar.addf %s_nr_0_2, %rb_0_2 : f32
+            scf.yield %stot_0_2 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_1_2 = index.cmp ule, %kp_2, %pos_1 : index
+          %sc_1_2 = scf.if %val_1_2 -> (f32) {
+            %dist_1_2 = index.sub %pos_1, %kp_2 : index
+            %in_ext_1_2 = index.cmp ult, %dist_1_2, %cEXT : index
+            %rb_1_2 = scf.if %in_ext_1_2 -> (f32) {
+              %db_1_2 = index.assume %dist_1_2 [range(%dist_1_2, 0, 1023)] : index
+              %rbe_1_2 = view.load %rbv[%db_1_2, %c] : view<1024x16xf32> -> f32
+              %rbp_1_2 = scalar.mulf %r1_1, %rbe_1_2 : f32
+              %b1r_rb_1_2, %b1u_rb_1_2 = kernel.subgroup.shuffle<xor> %rbp_1_2, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_1_2 = scalar.addf %rbp_1_2, %b1r_rb_1_2 : f32
+              %b2r_rb_1_2, %b2u_rb_1_2 = kernel.subgroup.shuffle<xor> %b1_rb_1_2, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_1_2 = scalar.addf %b1_rb_1_2, %b2r_rb_1_2 : f32
+              %b4r_rb_1_2, %b4u_rb_1_2 = kernel.subgroup.shuffle<xor> %b2_rb_1_2, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_1_2 = scalar.addf %b2_rb_1_2, %b4r_rb_1_2 : f32
+              %b8r_rb_1_2, %b8u_rb_1_2 = kernel.subgroup.shuffle<xor> %b4_rb_1_2, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_1_2 = scalar.addf %b4_rb_1_2, %b8r_rb_1_2 : f32
+              scf.yield %s_rb_1_2 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_1_2 = scalar.addf %s_nr_1_2, %rb_1_2 : f32
+            scf.yield %stot_1_2 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_2_2 = index.cmp ule, %kp_2, %pos_2 : index
+          %sc_2_2 = scf.if %val_2_2 -> (f32) {
+            %dist_2_2 = index.sub %pos_2, %kp_2 : index
+            %in_ext_2_2 = index.cmp ult, %dist_2_2, %cEXT : index
+            %rb_2_2 = scf.if %in_ext_2_2 -> (f32) {
+              %db_2_2 = index.assume %dist_2_2 [range(%dist_2_2, 0, 1023)] : index
+              %rbe_2_2 = view.load %rbv[%db_2_2, %c] : view<1024x16xf32> -> f32
+              %rbp_2_2 = scalar.mulf %r1_2, %rbe_2_2 : f32
+              %b1r_rb_2_2, %b1u_rb_2_2 = kernel.subgroup.shuffle<xor> %rbp_2_2, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_2_2 = scalar.addf %rbp_2_2, %b1r_rb_2_2 : f32
+              %b2r_rb_2_2, %b2u_rb_2_2 = kernel.subgroup.shuffle<xor> %b1_rb_2_2, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_2_2 = scalar.addf %b1_rb_2_2, %b2r_rb_2_2 : f32
+              %b4r_rb_2_2, %b4u_rb_2_2 = kernel.subgroup.shuffle<xor> %b2_rb_2_2, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_2_2 = scalar.addf %b2_rb_2_2, %b4r_rb_2_2 : f32
+              %b8r_rb_2_2, %b8u_rb_2_2 = kernel.subgroup.shuffle<xor> %b4_rb_2_2, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_2_2 = scalar.addf %b4_rb_2_2, %b8r_rb_2_2 : f32
+              scf.yield %s_rb_2_2 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_2_2 = scalar.addf %s_nr_2_2, %rb_2_2 : f32
+            scf.yield %stot_2_2 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_3_2 = index.cmp ule, %kp_2, %pos_3 : index
+          %sc_3_2 = scf.if %val_3_2 -> (f32) {
+            %dist_3_2 = index.sub %pos_3, %kp_2 : index
+            %in_ext_3_2 = index.cmp ult, %dist_3_2, %cEXT : index
+            %rb_3_2 = scf.if %in_ext_3_2 -> (f32) {
+              %db_3_2 = index.assume %dist_3_2 [range(%dist_3_2, 0, 1023)] : index
+              %rbe_3_2 = view.load %rbv[%db_3_2, %c] : view<1024x16xf32> -> f32
+              %rbp_3_2 = scalar.mulf %r1_3, %rbe_3_2 : f32
+              %b1r_rb_3_2, %b1u_rb_3_2 = kernel.subgroup.shuffle<xor> %rbp_3_2, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_3_2 = scalar.addf %rbp_3_2, %b1r_rb_3_2 : f32
+              %b2r_rb_3_2, %b2u_rb_3_2 = kernel.subgroup.shuffle<xor> %b1_rb_3_2, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_3_2 = scalar.addf %b1_rb_3_2, %b2r_rb_3_2 : f32
+              %b4r_rb_3_2, %b4u_rb_3_2 = kernel.subgroup.shuffle<xor> %b2_rb_3_2, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_3_2 = scalar.addf %b2_rb_3_2, %b4r_rb_3_2 : f32
+              %b8r_rb_3_2, %b8u_rb_3_2 = kernel.subgroup.shuffle<xor> %b4_rb_3_2, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_3_2 = scalar.addf %b4_rb_3_2, %b8r_rb_3_2 : f32
+              scf.yield %s_rb_3_2 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_3_2 = scalar.addf %s_nr_3_2, %rb_3_2 : f32
+            scf.yield %stot_3_2 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %ko_idx_3 = index.add %cr6, %hf : index
+          %kp_3 = index.add %p_base_nr, %ko_idx_3 : index
+          %val_0_3 = index.cmp ule, %kp_3, %pos_0 : index
+          %sc_0_3 = scf.if %val_0_3 -> (f32) {
+            %dist_0_3 = index.sub %pos_0, %kp_3 : index
+            %in_ext_0_3 = index.cmp ult, %dist_0_3, %cEXT : index
+            %rb_0_3 = scf.if %in_ext_0_3 -> (f32) {
+              %db_0_3 = index.assume %dist_0_3 [range(%dist_0_3, 0, 1023)] : index
+              %rbe_0_3 = view.load %rbv[%db_0_3, %c] : view<1024x16xf32> -> f32
+              %rbp_0_3 = scalar.mulf %r1_0, %rbe_0_3 : f32
+              %b1r_rb_0_3, %b1u_rb_0_3 = kernel.subgroup.shuffle<xor> %rbp_0_3, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_0_3 = scalar.addf %rbp_0_3, %b1r_rb_0_3 : f32
+              %b2r_rb_0_3, %b2u_rb_0_3 = kernel.subgroup.shuffle<xor> %b1_rb_0_3, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_0_3 = scalar.addf %b1_rb_0_3, %b2r_rb_0_3 : f32
+              %b4r_rb_0_3, %b4u_rb_0_3 = kernel.subgroup.shuffle<xor> %b2_rb_0_3, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_0_3 = scalar.addf %b2_rb_0_3, %b4r_rb_0_3 : f32
+              %b8r_rb_0_3, %b8u_rb_0_3 = kernel.subgroup.shuffle<xor> %b4_rb_0_3, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_0_3 = scalar.addf %b4_rb_0_3, %b8r_rb_0_3 : f32
+              scf.yield %s_rb_0_3 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_0_3 = scalar.addf %s_nr_0_3, %rb_0_3 : f32
+            scf.yield %stot_0_3 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_1_3 = index.cmp ule, %kp_3, %pos_1 : index
+          %sc_1_3 = scf.if %val_1_3 -> (f32) {
+            %dist_1_3 = index.sub %pos_1, %kp_3 : index
+            %in_ext_1_3 = index.cmp ult, %dist_1_3, %cEXT : index
+            %rb_1_3 = scf.if %in_ext_1_3 -> (f32) {
+              %db_1_3 = index.assume %dist_1_3 [range(%dist_1_3, 0, 1023)] : index
+              %rbe_1_3 = view.load %rbv[%db_1_3, %c] : view<1024x16xf32> -> f32
+              %rbp_1_3 = scalar.mulf %r1_1, %rbe_1_3 : f32
+              %b1r_rb_1_3, %b1u_rb_1_3 = kernel.subgroup.shuffle<xor> %rbp_1_3, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_1_3 = scalar.addf %rbp_1_3, %b1r_rb_1_3 : f32
+              %b2r_rb_1_3, %b2u_rb_1_3 = kernel.subgroup.shuffle<xor> %b1_rb_1_3, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_1_3 = scalar.addf %b1_rb_1_3, %b2r_rb_1_3 : f32
+              %b4r_rb_1_3, %b4u_rb_1_3 = kernel.subgroup.shuffle<xor> %b2_rb_1_3, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_1_3 = scalar.addf %b2_rb_1_3, %b4r_rb_1_3 : f32
+              %b8r_rb_1_3, %b8u_rb_1_3 = kernel.subgroup.shuffle<xor> %b4_rb_1_3, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_1_3 = scalar.addf %b4_rb_1_3, %b8r_rb_1_3 : f32
+              scf.yield %s_rb_1_3 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_1_3 = scalar.addf %s_nr_1_3, %rb_1_3 : f32
+            scf.yield %stot_1_3 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_2_3 = index.cmp ule, %kp_3, %pos_2 : index
+          %sc_2_3 = scf.if %val_2_3 -> (f32) {
+            %dist_2_3 = index.sub %pos_2, %kp_3 : index
+            %in_ext_2_3 = index.cmp ult, %dist_2_3, %cEXT : index
+            %rb_2_3 = scf.if %in_ext_2_3 -> (f32) {
+              %db_2_3 = index.assume %dist_2_3 [range(%dist_2_3, 0, 1023)] : index
+              %rbe_2_3 = view.load %rbv[%db_2_3, %c] : view<1024x16xf32> -> f32
+              %rbp_2_3 = scalar.mulf %r1_2, %rbe_2_3 : f32
+              %b1r_rb_2_3, %b1u_rb_2_3 = kernel.subgroup.shuffle<xor> %rbp_2_3, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_2_3 = scalar.addf %rbp_2_3, %b1r_rb_2_3 : f32
+              %b2r_rb_2_3, %b2u_rb_2_3 = kernel.subgroup.shuffle<xor> %b1_rb_2_3, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_2_3 = scalar.addf %b1_rb_2_3, %b2r_rb_2_3 : f32
+              %b4r_rb_2_3, %b4u_rb_2_3 = kernel.subgroup.shuffle<xor> %b2_rb_2_3, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_2_3 = scalar.addf %b2_rb_2_3, %b4r_rb_2_3 : f32
+              %b8r_rb_2_3, %b8u_rb_2_3 = kernel.subgroup.shuffle<xor> %b4_rb_2_3, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_2_3 = scalar.addf %b4_rb_2_3, %b8r_rb_2_3 : f32
+              scf.yield %s_rb_2_3 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_2_3 = scalar.addf %s_nr_2_3, %rb_2_3 : f32
+            scf.yield %stot_2_3 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_3_3 = index.cmp ule, %kp_3, %pos_3 : index
+          %sc_3_3 = scf.if %val_3_3 -> (f32) {
+            %dist_3_3 = index.sub %pos_3, %kp_3 : index
+            %in_ext_3_3 = index.cmp ult, %dist_3_3, %cEXT : index
+            %rb_3_3 = scf.if %in_ext_3_3 -> (f32) {
+              %db_3_3 = index.assume %dist_3_3 [range(%dist_3_3, 0, 1023)] : index
+              %rbe_3_3 = view.load %rbv[%db_3_3, %c] : view<1024x16xf32> -> f32
+              %rbp_3_3 = scalar.mulf %r1_3, %rbe_3_3 : f32
+              %b1r_rb_3_3, %b1u_rb_3_3 = kernel.subgroup.shuffle<xor> %rbp_3_3, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_3_3 = scalar.addf %rbp_3_3, %b1r_rb_3_3 : f32
+              %b2r_rb_3_3, %b2u_rb_3_3 = kernel.subgroup.shuffle<xor> %b1_rb_3_3, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_3_3 = scalar.addf %b1_rb_3_3, %b2r_rb_3_3 : f32
+              %b4r_rb_3_3, %b4u_rb_3_3 = kernel.subgroup.shuffle<xor> %b2_rb_3_3, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_3_3 = scalar.addf %b2_rb_3_3, %b4r_rb_3_3 : f32
+              %b8r_rb_3_3, %b8u_rb_3_3 = kernel.subgroup.shuffle<xor> %b4_rb_3_3, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_3_3 = scalar.addf %b4_rb_3_3, %b8r_rb_3_3 : f32
+              scf.yield %s_rb_3_3 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_3_3 = scalar.addf %s_nr_3_3, %rb_3_3 : f32
+            scf.yield %stot_3_3 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %ko_idx_4 = index.add %cr8, %hf : index
+          %kp_4 = index.add %p_base_nr, %ko_idx_4 : index
+          %val_0_4 = index.cmp ule, %kp_4, %pos_0 : index
+          %sc_0_4 = scf.if %val_0_4 -> (f32) {
+            %dist_0_4 = index.sub %pos_0, %kp_4 : index
+            %in_ext_0_4 = index.cmp ult, %dist_0_4, %cEXT : index
+            %rb_0_4 = scf.if %in_ext_0_4 -> (f32) {
+              %db_0_4 = index.assume %dist_0_4 [range(%dist_0_4, 0, 1023)] : index
+              %rbe_0_4 = view.load %rbv[%db_0_4, %c] : view<1024x16xf32> -> f32
+              %rbp_0_4 = scalar.mulf %r1_0, %rbe_0_4 : f32
+              %b1r_rb_0_4, %b1u_rb_0_4 = kernel.subgroup.shuffle<xor> %rbp_0_4, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_0_4 = scalar.addf %rbp_0_4, %b1r_rb_0_4 : f32
+              %b2r_rb_0_4, %b2u_rb_0_4 = kernel.subgroup.shuffle<xor> %b1_rb_0_4, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_0_4 = scalar.addf %b1_rb_0_4, %b2r_rb_0_4 : f32
+              %b4r_rb_0_4, %b4u_rb_0_4 = kernel.subgroup.shuffle<xor> %b2_rb_0_4, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_0_4 = scalar.addf %b2_rb_0_4, %b4r_rb_0_4 : f32
+              %b8r_rb_0_4, %b8u_rb_0_4 = kernel.subgroup.shuffle<xor> %b4_rb_0_4, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_0_4 = scalar.addf %b4_rb_0_4, %b8r_rb_0_4 : f32
+              scf.yield %s_rb_0_4 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_0_4 = scalar.addf %s_nr_0_4, %rb_0_4 : f32
+            scf.yield %stot_0_4 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_1_4 = index.cmp ule, %kp_4, %pos_1 : index
+          %sc_1_4 = scf.if %val_1_4 -> (f32) {
+            %dist_1_4 = index.sub %pos_1, %kp_4 : index
+            %in_ext_1_4 = index.cmp ult, %dist_1_4, %cEXT : index
+            %rb_1_4 = scf.if %in_ext_1_4 -> (f32) {
+              %db_1_4 = index.assume %dist_1_4 [range(%dist_1_4, 0, 1023)] : index
+              %rbe_1_4 = view.load %rbv[%db_1_4, %c] : view<1024x16xf32> -> f32
+              %rbp_1_4 = scalar.mulf %r1_1, %rbe_1_4 : f32
+              %b1r_rb_1_4, %b1u_rb_1_4 = kernel.subgroup.shuffle<xor> %rbp_1_4, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_1_4 = scalar.addf %rbp_1_4, %b1r_rb_1_4 : f32
+              %b2r_rb_1_4, %b2u_rb_1_4 = kernel.subgroup.shuffle<xor> %b1_rb_1_4, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_1_4 = scalar.addf %b1_rb_1_4, %b2r_rb_1_4 : f32
+              %b4r_rb_1_4, %b4u_rb_1_4 = kernel.subgroup.shuffle<xor> %b2_rb_1_4, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_1_4 = scalar.addf %b2_rb_1_4, %b4r_rb_1_4 : f32
+              %b8r_rb_1_4, %b8u_rb_1_4 = kernel.subgroup.shuffle<xor> %b4_rb_1_4, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_1_4 = scalar.addf %b4_rb_1_4, %b8r_rb_1_4 : f32
+              scf.yield %s_rb_1_4 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_1_4 = scalar.addf %s_nr_1_4, %rb_1_4 : f32
+            scf.yield %stot_1_4 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_2_4 = index.cmp ule, %kp_4, %pos_2 : index
+          %sc_2_4 = scf.if %val_2_4 -> (f32) {
+            %dist_2_4 = index.sub %pos_2, %kp_4 : index
+            %in_ext_2_4 = index.cmp ult, %dist_2_4, %cEXT : index
+            %rb_2_4 = scf.if %in_ext_2_4 -> (f32) {
+              %db_2_4 = index.assume %dist_2_4 [range(%dist_2_4, 0, 1023)] : index
+              %rbe_2_4 = view.load %rbv[%db_2_4, %c] : view<1024x16xf32> -> f32
+              %rbp_2_4 = scalar.mulf %r1_2, %rbe_2_4 : f32
+              %b1r_rb_2_4, %b1u_rb_2_4 = kernel.subgroup.shuffle<xor> %rbp_2_4, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_2_4 = scalar.addf %rbp_2_4, %b1r_rb_2_4 : f32
+              %b2r_rb_2_4, %b2u_rb_2_4 = kernel.subgroup.shuffle<xor> %b1_rb_2_4, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_2_4 = scalar.addf %b1_rb_2_4, %b2r_rb_2_4 : f32
+              %b4r_rb_2_4, %b4u_rb_2_4 = kernel.subgroup.shuffle<xor> %b2_rb_2_4, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_2_4 = scalar.addf %b2_rb_2_4, %b4r_rb_2_4 : f32
+              %b8r_rb_2_4, %b8u_rb_2_4 = kernel.subgroup.shuffle<xor> %b4_rb_2_4, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_2_4 = scalar.addf %b4_rb_2_4, %b8r_rb_2_4 : f32
+              scf.yield %s_rb_2_4 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_2_4 = scalar.addf %s_nr_2_4, %rb_2_4 : f32
+            scf.yield %stot_2_4 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_3_4 = index.cmp ule, %kp_4, %pos_3 : index
+          %sc_3_4 = scf.if %val_3_4 -> (f32) {
+            %dist_3_4 = index.sub %pos_3, %kp_4 : index
+            %in_ext_3_4 = index.cmp ult, %dist_3_4, %cEXT : index
+            %rb_3_4 = scf.if %in_ext_3_4 -> (f32) {
+              %db_3_4 = index.assume %dist_3_4 [range(%dist_3_4, 0, 1023)] : index
+              %rbe_3_4 = view.load %rbv[%db_3_4, %c] : view<1024x16xf32> -> f32
+              %rbp_3_4 = scalar.mulf %r1_3, %rbe_3_4 : f32
+              %b1r_rb_3_4, %b1u_rb_3_4 = kernel.subgroup.shuffle<xor> %rbp_3_4, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_3_4 = scalar.addf %rbp_3_4, %b1r_rb_3_4 : f32
+              %b2r_rb_3_4, %b2u_rb_3_4 = kernel.subgroup.shuffle<xor> %b1_rb_3_4, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_3_4 = scalar.addf %b1_rb_3_4, %b2r_rb_3_4 : f32
+              %b4r_rb_3_4, %b4u_rb_3_4 = kernel.subgroup.shuffle<xor> %b2_rb_3_4, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_3_4 = scalar.addf %b2_rb_3_4, %b4r_rb_3_4 : f32
+              %b8r_rb_3_4, %b8u_rb_3_4 = kernel.subgroup.shuffle<xor> %b4_rb_3_4, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_3_4 = scalar.addf %b4_rb_3_4, %b8r_rb_3_4 : f32
+              scf.yield %s_rb_3_4 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_3_4 = scalar.addf %s_nr_3_4, %rb_3_4 : f32
+            scf.yield %stot_3_4 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %ko_idx_5 = index.add %cr10, %hf : index
+          %kp_5 = index.add %p_base_nr, %ko_idx_5 : index
+          %val_0_5 = index.cmp ule, %kp_5, %pos_0 : index
+          %sc_0_5 = scf.if %val_0_5 -> (f32) {
+            %dist_0_5 = index.sub %pos_0, %kp_5 : index
+            %in_ext_0_5 = index.cmp ult, %dist_0_5, %cEXT : index
+            %rb_0_5 = scf.if %in_ext_0_5 -> (f32) {
+              %db_0_5 = index.assume %dist_0_5 [range(%dist_0_5, 0, 1023)] : index
+              %rbe_0_5 = view.load %rbv[%db_0_5, %c] : view<1024x16xf32> -> f32
+              %rbp_0_5 = scalar.mulf %r1_0, %rbe_0_5 : f32
+              %b1r_rb_0_5, %b1u_rb_0_5 = kernel.subgroup.shuffle<xor> %rbp_0_5, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_0_5 = scalar.addf %rbp_0_5, %b1r_rb_0_5 : f32
+              %b2r_rb_0_5, %b2u_rb_0_5 = kernel.subgroup.shuffle<xor> %b1_rb_0_5, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_0_5 = scalar.addf %b1_rb_0_5, %b2r_rb_0_5 : f32
+              %b4r_rb_0_5, %b4u_rb_0_5 = kernel.subgroup.shuffle<xor> %b2_rb_0_5, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_0_5 = scalar.addf %b2_rb_0_5, %b4r_rb_0_5 : f32
+              %b8r_rb_0_5, %b8u_rb_0_5 = kernel.subgroup.shuffle<xor> %b4_rb_0_5, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_0_5 = scalar.addf %b4_rb_0_5, %b8r_rb_0_5 : f32
+              scf.yield %s_rb_0_5 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_0_5 = scalar.addf %s_nr_0_5, %rb_0_5 : f32
+            scf.yield %stot_0_5 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_1_5 = index.cmp ule, %kp_5, %pos_1 : index
+          %sc_1_5 = scf.if %val_1_5 -> (f32) {
+            %dist_1_5 = index.sub %pos_1, %kp_5 : index
+            %in_ext_1_5 = index.cmp ult, %dist_1_5, %cEXT : index
+            %rb_1_5 = scf.if %in_ext_1_5 -> (f32) {
+              %db_1_5 = index.assume %dist_1_5 [range(%dist_1_5, 0, 1023)] : index
+              %rbe_1_5 = view.load %rbv[%db_1_5, %c] : view<1024x16xf32> -> f32
+              %rbp_1_5 = scalar.mulf %r1_1, %rbe_1_5 : f32
+              %b1r_rb_1_5, %b1u_rb_1_5 = kernel.subgroup.shuffle<xor> %rbp_1_5, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_1_5 = scalar.addf %rbp_1_5, %b1r_rb_1_5 : f32
+              %b2r_rb_1_5, %b2u_rb_1_5 = kernel.subgroup.shuffle<xor> %b1_rb_1_5, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_1_5 = scalar.addf %b1_rb_1_5, %b2r_rb_1_5 : f32
+              %b4r_rb_1_5, %b4u_rb_1_5 = kernel.subgroup.shuffle<xor> %b2_rb_1_5, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_1_5 = scalar.addf %b2_rb_1_5, %b4r_rb_1_5 : f32
+              %b8r_rb_1_5, %b8u_rb_1_5 = kernel.subgroup.shuffle<xor> %b4_rb_1_5, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_1_5 = scalar.addf %b4_rb_1_5, %b8r_rb_1_5 : f32
+              scf.yield %s_rb_1_5 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_1_5 = scalar.addf %s_nr_1_5, %rb_1_5 : f32
+            scf.yield %stot_1_5 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_2_5 = index.cmp ule, %kp_5, %pos_2 : index
+          %sc_2_5 = scf.if %val_2_5 -> (f32) {
+            %dist_2_5 = index.sub %pos_2, %kp_5 : index
+            %in_ext_2_5 = index.cmp ult, %dist_2_5, %cEXT : index
+            %rb_2_5 = scf.if %in_ext_2_5 -> (f32) {
+              %db_2_5 = index.assume %dist_2_5 [range(%dist_2_5, 0, 1023)] : index
+              %rbe_2_5 = view.load %rbv[%db_2_5, %c] : view<1024x16xf32> -> f32
+              %rbp_2_5 = scalar.mulf %r1_2, %rbe_2_5 : f32
+              %b1r_rb_2_5, %b1u_rb_2_5 = kernel.subgroup.shuffle<xor> %rbp_2_5, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_2_5 = scalar.addf %rbp_2_5, %b1r_rb_2_5 : f32
+              %b2r_rb_2_5, %b2u_rb_2_5 = kernel.subgroup.shuffle<xor> %b1_rb_2_5, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_2_5 = scalar.addf %b1_rb_2_5, %b2r_rb_2_5 : f32
+              %b4r_rb_2_5, %b4u_rb_2_5 = kernel.subgroup.shuffle<xor> %b2_rb_2_5, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_2_5 = scalar.addf %b2_rb_2_5, %b4r_rb_2_5 : f32
+              %b8r_rb_2_5, %b8u_rb_2_5 = kernel.subgroup.shuffle<xor> %b4_rb_2_5, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_2_5 = scalar.addf %b4_rb_2_5, %b8r_rb_2_5 : f32
+              scf.yield %s_rb_2_5 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_2_5 = scalar.addf %s_nr_2_5, %rb_2_5 : f32
+            scf.yield %stot_2_5 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_3_5 = index.cmp ule, %kp_5, %pos_3 : index
+          %sc_3_5 = scf.if %val_3_5 -> (f32) {
+            %dist_3_5 = index.sub %pos_3, %kp_5 : index
+            %in_ext_3_5 = index.cmp ult, %dist_3_5, %cEXT : index
+            %rb_3_5 = scf.if %in_ext_3_5 -> (f32) {
+              %db_3_5 = index.assume %dist_3_5 [range(%dist_3_5, 0, 1023)] : index
+              %rbe_3_5 = view.load %rbv[%db_3_5, %c] : view<1024x16xf32> -> f32
+              %rbp_3_5 = scalar.mulf %r1_3, %rbe_3_5 : f32
+              %b1r_rb_3_5, %b1u_rb_3_5 = kernel.subgroup.shuffle<xor> %rbp_3_5, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_3_5 = scalar.addf %rbp_3_5, %b1r_rb_3_5 : f32
+              %b2r_rb_3_5, %b2u_rb_3_5 = kernel.subgroup.shuffle<xor> %b1_rb_3_5, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_3_5 = scalar.addf %b1_rb_3_5, %b2r_rb_3_5 : f32
+              %b4r_rb_3_5, %b4u_rb_3_5 = kernel.subgroup.shuffle<xor> %b2_rb_3_5, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_3_5 = scalar.addf %b2_rb_3_5, %b4r_rb_3_5 : f32
+              %b8r_rb_3_5, %b8u_rb_3_5 = kernel.subgroup.shuffle<xor> %b4_rb_3_5, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_3_5 = scalar.addf %b4_rb_3_5, %b8r_rb_3_5 : f32
+              scf.yield %s_rb_3_5 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_3_5 = scalar.addf %s_nr_3_5, %rb_3_5 : f32
+            scf.yield %stot_3_5 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %ko_idx_6 = index.add %cr12, %hf : index
+          %kp_6 = index.add %p_base_nr, %ko_idx_6 : index
+          %val_0_6 = index.cmp ule, %kp_6, %pos_0 : index
+          %sc_0_6 = scf.if %val_0_6 -> (f32) {
+            %dist_0_6 = index.sub %pos_0, %kp_6 : index
+            %in_ext_0_6 = index.cmp ult, %dist_0_6, %cEXT : index
+            %rb_0_6 = scf.if %in_ext_0_6 -> (f32) {
+              %db_0_6 = index.assume %dist_0_6 [range(%dist_0_6, 0, 1023)] : index
+              %rbe_0_6 = view.load %rbv[%db_0_6, %c] : view<1024x16xf32> -> f32
+              %rbp_0_6 = scalar.mulf %r1_0, %rbe_0_6 : f32
+              %b1r_rb_0_6, %b1u_rb_0_6 = kernel.subgroup.shuffle<xor> %rbp_0_6, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_0_6 = scalar.addf %rbp_0_6, %b1r_rb_0_6 : f32
+              %b2r_rb_0_6, %b2u_rb_0_6 = kernel.subgroup.shuffle<xor> %b1_rb_0_6, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_0_6 = scalar.addf %b1_rb_0_6, %b2r_rb_0_6 : f32
+              %b4r_rb_0_6, %b4u_rb_0_6 = kernel.subgroup.shuffle<xor> %b2_rb_0_6, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_0_6 = scalar.addf %b2_rb_0_6, %b4r_rb_0_6 : f32
+              %b8r_rb_0_6, %b8u_rb_0_6 = kernel.subgroup.shuffle<xor> %b4_rb_0_6, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_0_6 = scalar.addf %b4_rb_0_6, %b8r_rb_0_6 : f32
+              scf.yield %s_rb_0_6 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_0_6 = scalar.addf %s_nr_0_6, %rb_0_6 : f32
+            scf.yield %stot_0_6 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_1_6 = index.cmp ule, %kp_6, %pos_1 : index
+          %sc_1_6 = scf.if %val_1_6 -> (f32) {
+            %dist_1_6 = index.sub %pos_1, %kp_6 : index
+            %in_ext_1_6 = index.cmp ult, %dist_1_6, %cEXT : index
+            %rb_1_6 = scf.if %in_ext_1_6 -> (f32) {
+              %db_1_6 = index.assume %dist_1_6 [range(%dist_1_6, 0, 1023)] : index
+              %rbe_1_6 = view.load %rbv[%db_1_6, %c] : view<1024x16xf32> -> f32
+              %rbp_1_6 = scalar.mulf %r1_1, %rbe_1_6 : f32
+              %b1r_rb_1_6, %b1u_rb_1_6 = kernel.subgroup.shuffle<xor> %rbp_1_6, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_1_6 = scalar.addf %rbp_1_6, %b1r_rb_1_6 : f32
+              %b2r_rb_1_6, %b2u_rb_1_6 = kernel.subgroup.shuffle<xor> %b1_rb_1_6, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_1_6 = scalar.addf %b1_rb_1_6, %b2r_rb_1_6 : f32
+              %b4r_rb_1_6, %b4u_rb_1_6 = kernel.subgroup.shuffle<xor> %b2_rb_1_6, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_1_6 = scalar.addf %b2_rb_1_6, %b4r_rb_1_6 : f32
+              %b8r_rb_1_6, %b8u_rb_1_6 = kernel.subgroup.shuffle<xor> %b4_rb_1_6, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_1_6 = scalar.addf %b4_rb_1_6, %b8r_rb_1_6 : f32
+              scf.yield %s_rb_1_6 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_1_6 = scalar.addf %s_nr_1_6, %rb_1_6 : f32
+            scf.yield %stot_1_6 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_2_6 = index.cmp ule, %kp_6, %pos_2 : index
+          %sc_2_6 = scf.if %val_2_6 -> (f32) {
+            %dist_2_6 = index.sub %pos_2, %kp_6 : index
+            %in_ext_2_6 = index.cmp ult, %dist_2_6, %cEXT : index
+            %rb_2_6 = scf.if %in_ext_2_6 -> (f32) {
+              %db_2_6 = index.assume %dist_2_6 [range(%dist_2_6, 0, 1023)] : index
+              %rbe_2_6 = view.load %rbv[%db_2_6, %c] : view<1024x16xf32> -> f32
+              %rbp_2_6 = scalar.mulf %r1_2, %rbe_2_6 : f32
+              %b1r_rb_2_6, %b1u_rb_2_6 = kernel.subgroup.shuffle<xor> %rbp_2_6, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_2_6 = scalar.addf %rbp_2_6, %b1r_rb_2_6 : f32
+              %b2r_rb_2_6, %b2u_rb_2_6 = kernel.subgroup.shuffle<xor> %b1_rb_2_6, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_2_6 = scalar.addf %b1_rb_2_6, %b2r_rb_2_6 : f32
+              %b4r_rb_2_6, %b4u_rb_2_6 = kernel.subgroup.shuffle<xor> %b2_rb_2_6, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_2_6 = scalar.addf %b2_rb_2_6, %b4r_rb_2_6 : f32
+              %b8r_rb_2_6, %b8u_rb_2_6 = kernel.subgroup.shuffle<xor> %b4_rb_2_6, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_2_6 = scalar.addf %b4_rb_2_6, %b8r_rb_2_6 : f32
+              scf.yield %s_rb_2_6 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_2_6 = scalar.addf %s_nr_2_6, %rb_2_6 : f32
+            scf.yield %stot_2_6 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_3_6 = index.cmp ule, %kp_6, %pos_3 : index
+          %sc_3_6 = scf.if %val_3_6 -> (f32) {
+            %dist_3_6 = index.sub %pos_3, %kp_6 : index
+            %in_ext_3_6 = index.cmp ult, %dist_3_6, %cEXT : index
+            %rb_3_6 = scf.if %in_ext_3_6 -> (f32) {
+              %db_3_6 = index.assume %dist_3_6 [range(%dist_3_6, 0, 1023)] : index
+              %rbe_3_6 = view.load %rbv[%db_3_6, %c] : view<1024x16xf32> -> f32
+              %rbp_3_6 = scalar.mulf %r1_3, %rbe_3_6 : f32
+              %b1r_rb_3_6, %b1u_rb_3_6 = kernel.subgroup.shuffle<xor> %rbp_3_6, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_3_6 = scalar.addf %rbp_3_6, %b1r_rb_3_6 : f32
+              %b2r_rb_3_6, %b2u_rb_3_6 = kernel.subgroup.shuffle<xor> %b1_rb_3_6, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_3_6 = scalar.addf %b1_rb_3_6, %b2r_rb_3_6 : f32
+              %b4r_rb_3_6, %b4u_rb_3_6 = kernel.subgroup.shuffle<xor> %b2_rb_3_6, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_3_6 = scalar.addf %b2_rb_3_6, %b4r_rb_3_6 : f32
+              %b8r_rb_3_6, %b8u_rb_3_6 = kernel.subgroup.shuffle<xor> %b4_rb_3_6, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_3_6 = scalar.addf %b4_rb_3_6, %b8r_rb_3_6 : f32
+              scf.yield %s_rb_3_6 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_3_6 = scalar.addf %s_nr_3_6, %rb_3_6 : f32
+            scf.yield %stot_3_6 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %ko_idx_7 = index.add %cr14, %hf : index
+          %kp_7 = index.add %p_base_nr, %ko_idx_7 : index
+          %val_0_7 = index.cmp ule, %kp_7, %pos_0 : index
+          %sc_0_7 = scf.if %val_0_7 -> (f32) {
+            %dist_0_7 = index.sub %pos_0, %kp_7 : index
+            %in_ext_0_7 = index.cmp ult, %dist_0_7, %cEXT : index
+            %rb_0_7 = scf.if %in_ext_0_7 -> (f32) {
+              %db_0_7 = index.assume %dist_0_7 [range(%dist_0_7, 0, 1023)] : index
+              %rbe_0_7 = view.load %rbv[%db_0_7, %c] : view<1024x16xf32> -> f32
+              %rbp_0_7 = scalar.mulf %r1_0, %rbe_0_7 : f32
+              %b1r_rb_0_7, %b1u_rb_0_7 = kernel.subgroup.shuffle<xor> %rbp_0_7, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_0_7 = scalar.addf %rbp_0_7, %b1r_rb_0_7 : f32
+              %b2r_rb_0_7, %b2u_rb_0_7 = kernel.subgroup.shuffle<xor> %b1_rb_0_7, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_0_7 = scalar.addf %b1_rb_0_7, %b2r_rb_0_7 : f32
+              %b4r_rb_0_7, %b4u_rb_0_7 = kernel.subgroup.shuffle<xor> %b2_rb_0_7, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_0_7 = scalar.addf %b2_rb_0_7, %b4r_rb_0_7 : f32
+              %b8r_rb_0_7, %b8u_rb_0_7 = kernel.subgroup.shuffle<xor> %b4_rb_0_7, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_0_7 = scalar.addf %b4_rb_0_7, %b8r_rb_0_7 : f32
+              scf.yield %s_rb_0_7 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_0_7 = scalar.addf %s_nr_0_7, %rb_0_7 : f32
+            scf.yield %stot_0_7 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_1_7 = index.cmp ule, %kp_7, %pos_1 : index
+          %sc_1_7 = scf.if %val_1_7 -> (f32) {
+            %dist_1_7 = index.sub %pos_1, %kp_7 : index
+            %in_ext_1_7 = index.cmp ult, %dist_1_7, %cEXT : index
+            %rb_1_7 = scf.if %in_ext_1_7 -> (f32) {
+              %db_1_7 = index.assume %dist_1_7 [range(%dist_1_7, 0, 1023)] : index
+              %rbe_1_7 = view.load %rbv[%db_1_7, %c] : view<1024x16xf32> -> f32
+              %rbp_1_7 = scalar.mulf %r1_1, %rbe_1_7 : f32
+              %b1r_rb_1_7, %b1u_rb_1_7 = kernel.subgroup.shuffle<xor> %rbp_1_7, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_1_7 = scalar.addf %rbp_1_7, %b1r_rb_1_7 : f32
+              %b2r_rb_1_7, %b2u_rb_1_7 = kernel.subgroup.shuffle<xor> %b1_rb_1_7, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_1_7 = scalar.addf %b1_rb_1_7, %b2r_rb_1_7 : f32
+              %b4r_rb_1_7, %b4u_rb_1_7 = kernel.subgroup.shuffle<xor> %b2_rb_1_7, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_1_7 = scalar.addf %b2_rb_1_7, %b4r_rb_1_7 : f32
+              %b8r_rb_1_7, %b8u_rb_1_7 = kernel.subgroup.shuffle<xor> %b4_rb_1_7, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_1_7 = scalar.addf %b4_rb_1_7, %b8r_rb_1_7 : f32
+              scf.yield %s_rb_1_7 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_1_7 = scalar.addf %s_nr_1_7, %rb_1_7 : f32
+            scf.yield %stot_1_7 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_2_7 = index.cmp ule, %kp_7, %pos_2 : index
+          %sc_2_7 = scf.if %val_2_7 -> (f32) {
+            %dist_2_7 = index.sub %pos_2, %kp_7 : index
+            %in_ext_2_7 = index.cmp ult, %dist_2_7, %cEXT : index
+            %rb_2_7 = scf.if %in_ext_2_7 -> (f32) {
+              %db_2_7 = index.assume %dist_2_7 [range(%dist_2_7, 0, 1023)] : index
+              %rbe_2_7 = view.load %rbv[%db_2_7, %c] : view<1024x16xf32> -> f32
+              %rbp_2_7 = scalar.mulf %r1_2, %rbe_2_7 : f32
+              %b1r_rb_2_7, %b1u_rb_2_7 = kernel.subgroup.shuffle<xor> %rbp_2_7, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_2_7 = scalar.addf %rbp_2_7, %b1r_rb_2_7 : f32
+              %b2r_rb_2_7, %b2u_rb_2_7 = kernel.subgroup.shuffle<xor> %b1_rb_2_7, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_2_7 = scalar.addf %b1_rb_2_7, %b2r_rb_2_7 : f32
+              %b4r_rb_2_7, %b4u_rb_2_7 = kernel.subgroup.shuffle<xor> %b2_rb_2_7, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_2_7 = scalar.addf %b2_rb_2_7, %b4r_rb_2_7 : f32
+              %b8r_rb_2_7, %b8u_rb_2_7 = kernel.subgroup.shuffle<xor> %b4_rb_2_7, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_2_7 = scalar.addf %b4_rb_2_7, %b8r_rb_2_7 : f32
+              scf.yield %s_rb_2_7 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_2_7 = scalar.addf %s_nr_2_7, %rb_2_7 : f32
+            scf.yield %stot_2_7 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %val_3_7 = index.cmp ule, %kp_7, %pos_3 : index
+          %sc_3_7 = scf.if %val_3_7 -> (f32) {
+            %dist_3_7 = index.sub %pos_3, %kp_7 : index
+            %in_ext_3_7 = index.cmp ult, %dist_3_7, %cEXT : index
+            %rb_3_7 = scf.if %in_ext_3_7 -> (f32) {
+              %db_3_7 = index.assume %dist_3_7 [range(%dist_3_7, 0, 1023)] : index
+              %rbe_3_7 = view.load %rbv[%db_3_7, %c] : view<1024x16xf32> -> f32
+              %rbp_3_7 = scalar.mulf %r1_3, %rbe_3_7 : f32
+              %b1r_rb_3_7, %b1u_rb_3_7 = kernel.subgroup.shuffle<xor> %rbp_3_7, %c1_i32, %c32_i32 : f32, i32, i32
+              %b1_rb_3_7 = scalar.addf %rbp_3_7, %b1r_rb_3_7 : f32
+              %b2r_rb_3_7, %b2u_rb_3_7 = kernel.subgroup.shuffle<xor> %b1_rb_3_7, %c2_i32, %c32_i32 : f32, i32, i32
+              %b2_rb_3_7 = scalar.addf %b1_rb_3_7, %b2r_rb_3_7 : f32
+              %b4r_rb_3_7, %b4u_rb_3_7 = kernel.subgroup.shuffle<xor> %b2_rb_3_7, %c4_i32, %c32_i32 : f32, i32, i32
+              %b4_rb_3_7 = scalar.addf %b2_rb_3_7, %b4r_rb_3_7 : f32
+              %b8r_rb_3_7, %b8u_rb_3_7 = kernel.subgroup.shuffle<xor> %b4_rb_3_7, %c8_i32, %c32_i32 : f32, i32, i32
+              %s_rb_3_7 = scalar.addf %b4_rb_3_7, %b8r_rb_3_7 : f32
+              scf.yield %s_rb_3_7 : f32
+            } else {
+              scf.yield %zero_f : f32
+            }
+            %stot_3_7 = scalar.addf %s_nr_3_7, %rb_3_7 : f32
+            scf.yield %stot_3_7 : f32
+          } else {
+            scf.yield %neg_inf : f32
+          }
+          %mx01_nr_0 = scalar.maxnumf %sc_0_0, %sc_0_1 : f32
+          %mx23_nr_0 = scalar.maxnumf %sc_0_2, %sc_0_3 : f32
+          %mx45_nr_0 = scalar.maxnumf %sc_0_4, %sc_0_5 : f32
+          %mx67_nr_0 = scalar.maxnumf %sc_0_6, %sc_0_7 : f32
+          %mx03_nr_0 = scalar.maxnumf %mx01_nr_0, %mx23_nr_0 : f32
+          %mx47_nr_0 = scalar.maxnumf %mx45_nr_0, %mx67_nr_0 : f32
+          %mxh_nr_0 = scalar.maxnumf %mx03_nr_0, %mx47_nr_0 : f32
+          %mx01_nr_1 = scalar.maxnumf %sc_1_0, %sc_1_1 : f32
+          %mx23_nr_1 = scalar.maxnumf %sc_1_2, %sc_1_3 : f32
+          %mx45_nr_1 = scalar.maxnumf %sc_1_4, %sc_1_5 : f32
+          %mx67_nr_1 = scalar.maxnumf %sc_1_6, %sc_1_7 : f32
+          %mx03_nr_1 = scalar.maxnumf %mx01_nr_1, %mx23_nr_1 : f32
+          %mx47_nr_1 = scalar.maxnumf %mx45_nr_1, %mx67_nr_1 : f32
+          %mxh_nr_1 = scalar.maxnumf %mx03_nr_1, %mx47_nr_1 : f32
+          %mx01_nr_2 = scalar.maxnumf %sc_2_0, %sc_2_1 : f32
+          %mx23_nr_2 = scalar.maxnumf %sc_2_2, %sc_2_3 : f32
+          %mx45_nr_2 = scalar.maxnumf %sc_2_4, %sc_2_5 : f32
+          %mx67_nr_2 = scalar.maxnumf %sc_2_6, %sc_2_7 : f32
+          %mx03_nr_2 = scalar.maxnumf %mx01_nr_2, %mx23_nr_2 : f32
+          %mx47_nr_2 = scalar.maxnumf %mx45_nr_2, %mx67_nr_2 : f32
+          %mxh_nr_2 = scalar.maxnumf %mx03_nr_2, %mx47_nr_2 : f32
+          %mx01_nr_3 = scalar.maxnumf %sc_3_0, %sc_3_1 : f32
+          %mx23_nr_3 = scalar.maxnumf %sc_3_2, %sc_3_3 : f32
+          %mx45_nr_3 = scalar.maxnumf %sc_3_4, %sc_3_5 : f32
+          %mx67_nr_3 = scalar.maxnumf %sc_3_6, %sc_3_7 : f32
+          %mx03_nr_3 = scalar.maxnumf %mx01_nr_3, %mx23_nr_3 : f32
+          %mx47_nr_3 = scalar.maxnumf %mx45_nr_3, %mx67_nr_3 : f32
+          %mxh_nr_3 = scalar.maxnumf %mx03_nr_3, %mx47_nr_3 : f32
+          %mxo_nr_0, %mxu_nr_0 = kernel.subgroup.shuffle<xor> %mxh_nr_0, %c16_i32, %c32_i32 : f32, i32, i32
+          %mxo_nr_1, %mxu_nr_1 = kernel.subgroup.shuffle<xor> %mxh_nr_1, %c16_i32, %c32_i32 : f32, i32, i32
+          %mxo_nr_2, %mxu_nr_2 = kernel.subgroup.shuffle<xor> %mxh_nr_2, %c16_i32, %c32_i32 : f32, i32, i32
+          %mxo_nr_3, %mxu_nr_3 = kernel.subgroup.shuffle<xor> %mxh_nr_3, %c16_i32, %c32_i32 : f32, i32, i32
+          %mxb_nr_0 = scalar.maxnumf %mxh_nr_0, %mxo_nr_0 : f32
+          %nm_nr_0 = scalar.maxnumf %m0_nr_in, %mxb_nr_0 : f32
+          %dm_nr_0 = scalar.subf %m0_nr_in, %nm_nr_0 : f32
+          %al_nr_0 = scalar.exp2f<afn> %dm_nr_0 : f32
+          %al8_nr_0 = vector.splat %al_nr_0 : vector<8xf32>
+          %l_sc_nr_0 = scalar.mulf %l0_nr_in, %al_nr_0 : f32
+          %o_sc_nr_0 = vector.mulf %o0_nr_in, %al8_nr_0 : vector<8xf32>
+          %ds_nr_0_0 = scalar.subf %sc_0_0, %nm_nr_0 : f32
+          %pe_nr_0_0 = scalar.exp2f<afn> %ds_nr_0_0 : f32
+          %p_nr_0_0 = scf.select %val_0_0, %pe_nr_0_0, %zero_f : f32
+          %l_nr_0_0 = scalar.addf %l_sc_nr_0, %p_nr_0_0 : f32
+          %ds_nr_0_1 = scalar.subf %sc_0_1, %nm_nr_0 : f32
+          %pe_nr_0_1 = scalar.exp2f<afn> %ds_nr_0_1 : f32
+          %p_nr_0_1 = scf.select %val_0_1, %pe_nr_0_1, %zero_f : f32
+          %l_nr_0_1 = scalar.addf %l_nr_0_0, %p_nr_0_1 : f32
+          %ds_nr_0_2 = scalar.subf %sc_0_2, %nm_nr_0 : f32
+          %pe_nr_0_2 = scalar.exp2f<afn> %ds_nr_0_2 : f32
+          %p_nr_0_2 = scf.select %val_0_2, %pe_nr_0_2, %zero_f : f32
+          %l_nr_0_2 = scalar.addf %l_nr_0_1, %p_nr_0_2 : f32
+          %ds_nr_0_3 = scalar.subf %sc_0_3, %nm_nr_0 : f32
+          %pe_nr_0_3 = scalar.exp2f<afn> %ds_nr_0_3 : f32
+          %p_nr_0_3 = scf.select %val_0_3, %pe_nr_0_3, %zero_f : f32
+          %l_nr_0_3 = scalar.addf %l_nr_0_2, %p_nr_0_3 : f32
+          %ds_nr_0_4 = scalar.subf %sc_0_4, %nm_nr_0 : f32
+          %pe_nr_0_4 = scalar.exp2f<afn> %ds_nr_0_4 : f32
+          %p_nr_0_4 = scf.select %val_0_4, %pe_nr_0_4, %zero_f : f32
+          %l_nr_0_4 = scalar.addf %l_nr_0_3, %p_nr_0_4 : f32
+          %ds_nr_0_5 = scalar.subf %sc_0_5, %nm_nr_0 : f32
+          %pe_nr_0_5 = scalar.exp2f<afn> %ds_nr_0_5 : f32
+          %p_nr_0_5 = scf.select %val_0_5, %pe_nr_0_5, %zero_f : f32
+          %l_nr_0_5 = scalar.addf %l_nr_0_4, %p_nr_0_5 : f32
+          %ds_nr_0_6 = scalar.subf %sc_0_6, %nm_nr_0 : f32
+          %pe_nr_0_6 = scalar.exp2f<afn> %ds_nr_0_6 : f32
+          %p_nr_0_6 = scf.select %val_0_6, %pe_nr_0_6, %zero_f : f32
+          %l_nr_0_6 = scalar.addf %l_nr_0_5, %p_nr_0_6 : f32
+          %ds_nr_0_7 = scalar.subf %sc_0_7, %nm_nr_0 : f32
+          %pe_nr_0_7 = scalar.exp2f<afn> %ds_nr_0_7 : f32
+          %p_nr_0_7 = scf.select %val_0_7, %pe_nr_0_7, %zero_f : f32
+          %l_nr_0_7 = scalar.addf %l_nr_0_6, %p_nr_0_7 : f32
+          %mxb_nr_1 = scalar.maxnumf %mxh_nr_1, %mxo_nr_1 : f32
+          %nm_nr_1 = scalar.maxnumf %m1_nr_in, %mxb_nr_1 : f32
+          %dm_nr_1 = scalar.subf %m1_nr_in, %nm_nr_1 : f32
+          %al_nr_1 = scalar.exp2f<afn> %dm_nr_1 : f32
+          %al8_nr_1 = vector.splat %al_nr_1 : vector<8xf32>
+          %l_sc_nr_1 = scalar.mulf %l1_nr_in, %al_nr_1 : f32
+          %o_sc_nr_1 = vector.mulf %o1_nr_in, %al8_nr_1 : vector<8xf32>
+          %ds_nr_1_0 = scalar.subf %sc_1_0, %nm_nr_1 : f32
+          %pe_nr_1_0 = scalar.exp2f<afn> %ds_nr_1_0 : f32
+          %p_nr_1_0 = scf.select %val_1_0, %pe_nr_1_0, %zero_f : f32
+          %l_nr_1_0 = scalar.addf %l_sc_nr_1, %p_nr_1_0 : f32
+          %ds_nr_1_1 = scalar.subf %sc_1_1, %nm_nr_1 : f32
+          %pe_nr_1_1 = scalar.exp2f<afn> %ds_nr_1_1 : f32
+          %p_nr_1_1 = scf.select %val_1_1, %pe_nr_1_1, %zero_f : f32
+          %l_nr_1_1 = scalar.addf %l_nr_1_0, %p_nr_1_1 : f32
+          %ds_nr_1_2 = scalar.subf %sc_1_2, %nm_nr_1 : f32
+          %pe_nr_1_2 = scalar.exp2f<afn> %ds_nr_1_2 : f32
+          %p_nr_1_2 = scf.select %val_1_2, %pe_nr_1_2, %zero_f : f32
+          %l_nr_1_2 = scalar.addf %l_nr_1_1, %p_nr_1_2 : f32
+          %ds_nr_1_3 = scalar.subf %sc_1_3, %nm_nr_1 : f32
+          %pe_nr_1_3 = scalar.exp2f<afn> %ds_nr_1_3 : f32
+          %p_nr_1_3 = scf.select %val_1_3, %pe_nr_1_3, %zero_f : f32
+          %l_nr_1_3 = scalar.addf %l_nr_1_2, %p_nr_1_3 : f32
+          %ds_nr_1_4 = scalar.subf %sc_1_4, %nm_nr_1 : f32
+          %pe_nr_1_4 = scalar.exp2f<afn> %ds_nr_1_4 : f32
+          %p_nr_1_4 = scf.select %val_1_4, %pe_nr_1_4, %zero_f : f32
+          %l_nr_1_4 = scalar.addf %l_nr_1_3, %p_nr_1_4 : f32
+          %ds_nr_1_5 = scalar.subf %sc_1_5, %nm_nr_1 : f32
+          %pe_nr_1_5 = scalar.exp2f<afn> %ds_nr_1_5 : f32
+          %p_nr_1_5 = scf.select %val_1_5, %pe_nr_1_5, %zero_f : f32
+          %l_nr_1_5 = scalar.addf %l_nr_1_4, %p_nr_1_5 : f32
+          %ds_nr_1_6 = scalar.subf %sc_1_6, %nm_nr_1 : f32
+          %pe_nr_1_6 = scalar.exp2f<afn> %ds_nr_1_6 : f32
+          %p_nr_1_6 = scf.select %val_1_6, %pe_nr_1_6, %zero_f : f32
+          %l_nr_1_6 = scalar.addf %l_nr_1_5, %p_nr_1_6 : f32
+          %ds_nr_1_7 = scalar.subf %sc_1_7, %nm_nr_1 : f32
+          %pe_nr_1_7 = scalar.exp2f<afn> %ds_nr_1_7 : f32
+          %p_nr_1_7 = scf.select %val_1_7, %pe_nr_1_7, %zero_f : f32
+          %l_nr_1_7 = scalar.addf %l_nr_1_6, %p_nr_1_7 : f32
+          %mxb_nr_2 = scalar.maxnumf %mxh_nr_2, %mxo_nr_2 : f32
+          %nm_nr_2 = scalar.maxnumf %m2_nr_in, %mxb_nr_2 : f32
+          %dm_nr_2 = scalar.subf %m2_nr_in, %nm_nr_2 : f32
+          %al_nr_2 = scalar.exp2f<afn> %dm_nr_2 : f32
+          %al8_nr_2 = vector.splat %al_nr_2 : vector<8xf32>
+          %l_sc_nr_2 = scalar.mulf %l2_nr_in, %al_nr_2 : f32
+          %o_sc_nr_2 = vector.mulf %o2_nr_in, %al8_nr_2 : vector<8xf32>
+          %ds_nr_2_0 = scalar.subf %sc_2_0, %nm_nr_2 : f32
+          %pe_nr_2_0 = scalar.exp2f<afn> %ds_nr_2_0 : f32
+          %p_nr_2_0 = scf.select %val_2_0, %pe_nr_2_0, %zero_f : f32
+          %l_nr_2_0 = scalar.addf %l_sc_nr_2, %p_nr_2_0 : f32
+          %ds_nr_2_1 = scalar.subf %sc_2_1, %nm_nr_2 : f32
+          %pe_nr_2_1 = scalar.exp2f<afn> %ds_nr_2_1 : f32
+          %p_nr_2_1 = scf.select %val_2_1, %pe_nr_2_1, %zero_f : f32
+          %l_nr_2_1 = scalar.addf %l_nr_2_0, %p_nr_2_1 : f32
+          %ds_nr_2_2 = scalar.subf %sc_2_2, %nm_nr_2 : f32
+          %pe_nr_2_2 = scalar.exp2f<afn> %ds_nr_2_2 : f32
+          %p_nr_2_2 = scf.select %val_2_2, %pe_nr_2_2, %zero_f : f32
+          %l_nr_2_2 = scalar.addf %l_nr_2_1, %p_nr_2_2 : f32
+          %ds_nr_2_3 = scalar.subf %sc_2_3, %nm_nr_2 : f32
+          %pe_nr_2_3 = scalar.exp2f<afn> %ds_nr_2_3 : f32
+          %p_nr_2_3 = scf.select %val_2_3, %pe_nr_2_3, %zero_f : f32
+          %l_nr_2_3 = scalar.addf %l_nr_2_2, %p_nr_2_3 : f32
+          %ds_nr_2_4 = scalar.subf %sc_2_4, %nm_nr_2 : f32
+          %pe_nr_2_4 = scalar.exp2f<afn> %ds_nr_2_4 : f32
+          %p_nr_2_4 = scf.select %val_2_4, %pe_nr_2_4, %zero_f : f32
+          %l_nr_2_4 = scalar.addf %l_nr_2_3, %p_nr_2_4 : f32
+          %ds_nr_2_5 = scalar.subf %sc_2_5, %nm_nr_2 : f32
+          %pe_nr_2_5 = scalar.exp2f<afn> %ds_nr_2_5 : f32
+          %p_nr_2_5 = scf.select %val_2_5, %pe_nr_2_5, %zero_f : f32
+          %l_nr_2_5 = scalar.addf %l_nr_2_4, %p_nr_2_5 : f32
+          %ds_nr_2_6 = scalar.subf %sc_2_6, %nm_nr_2 : f32
+          %pe_nr_2_6 = scalar.exp2f<afn> %ds_nr_2_6 : f32
+          %p_nr_2_6 = scf.select %val_2_6, %pe_nr_2_6, %zero_f : f32
+          %l_nr_2_6 = scalar.addf %l_nr_2_5, %p_nr_2_6 : f32
+          %ds_nr_2_7 = scalar.subf %sc_2_7, %nm_nr_2 : f32
+          %pe_nr_2_7 = scalar.exp2f<afn> %ds_nr_2_7 : f32
+          %p_nr_2_7 = scf.select %val_2_7, %pe_nr_2_7, %zero_f : f32
+          %l_nr_2_7 = scalar.addf %l_nr_2_6, %p_nr_2_7 : f32
+          %mxb_nr_3 = scalar.maxnumf %mxh_nr_3, %mxo_nr_3 : f32
+          %nm_nr_3 = scalar.maxnumf %m3_nr_in, %mxb_nr_3 : f32
+          %dm_nr_3 = scalar.subf %m3_nr_in, %nm_nr_3 : f32
+          %al_nr_3 = scalar.exp2f<afn> %dm_nr_3 : f32
+          %al8_nr_3 = vector.splat %al_nr_3 : vector<8xf32>
+          %l_sc_nr_3 = scalar.mulf %l3_nr_in, %al_nr_3 : f32
+          %o_sc_nr_3 = vector.mulf %o3_nr_in, %al8_nr_3 : vector<8xf32>
+          %ds_nr_3_0 = scalar.subf %sc_3_0, %nm_nr_3 : f32
+          %pe_nr_3_0 = scalar.exp2f<afn> %ds_nr_3_0 : f32
+          %p_nr_3_0 = scf.select %val_3_0, %pe_nr_3_0, %zero_f : f32
+          %l_nr_3_0 = scalar.addf %l_sc_nr_3, %p_nr_3_0 : f32
+          %ds_nr_3_1 = scalar.subf %sc_3_1, %nm_nr_3 : f32
+          %pe_nr_3_1 = scalar.exp2f<afn> %ds_nr_3_1 : f32
+          %p_nr_3_1 = scf.select %val_3_1, %pe_nr_3_1, %zero_f : f32
+          %l_nr_3_1 = scalar.addf %l_nr_3_0, %p_nr_3_1 : f32
+          %ds_nr_3_2 = scalar.subf %sc_3_2, %nm_nr_3 : f32
+          %pe_nr_3_2 = scalar.exp2f<afn> %ds_nr_3_2 : f32
+          %p_nr_3_2 = scf.select %val_3_2, %pe_nr_3_2, %zero_f : f32
+          %l_nr_3_2 = scalar.addf %l_nr_3_1, %p_nr_3_2 : f32
+          %ds_nr_3_3 = scalar.subf %sc_3_3, %nm_nr_3 : f32
+          %pe_nr_3_3 = scalar.exp2f<afn> %ds_nr_3_3 : f32
+          %p_nr_3_3 = scf.select %val_3_3, %pe_nr_3_3, %zero_f : f32
+          %l_nr_3_3 = scalar.addf %l_nr_3_2, %p_nr_3_3 : f32
+          %ds_nr_3_4 = scalar.subf %sc_3_4, %nm_nr_3 : f32
+          %pe_nr_3_4 = scalar.exp2f<afn> %ds_nr_3_4 : f32
+          %p_nr_3_4 = scf.select %val_3_4, %pe_nr_3_4, %zero_f : f32
+          %l_nr_3_4 = scalar.addf %l_nr_3_3, %p_nr_3_4 : f32
+          %ds_nr_3_5 = scalar.subf %sc_3_5, %nm_nr_3 : f32
+          %pe_nr_3_5 = scalar.exp2f<afn> %ds_nr_3_5 : f32
+          %p_nr_3_5 = scf.select %val_3_5, %pe_nr_3_5, %zero_f : f32
+          %l_nr_3_5 = scalar.addf %l_nr_3_4, %p_nr_3_5 : f32
+          %ds_nr_3_6 = scalar.subf %sc_3_6, %nm_nr_3 : f32
+          %pe_nr_3_6 = scalar.exp2f<afn> %ds_nr_3_6 : f32
+          %p_nr_3_6 = scf.select %val_3_6, %pe_nr_3_6, %zero_f : f32
+          %l_nr_3_6 = scalar.addf %l_nr_3_5, %p_nr_3_6 : f32
+          %ds_nr_3_7 = scalar.subf %sc_3_7, %nm_nr_3 : f32
+          %pe_nr_3_7 = scalar.exp2f<afn> %ds_nr_3_7 : f32
+          %p_nr_3_7 = scf.select %val_3_7, %pe_nr_3_7, %zero_f : f32
+          %l_nr_3_7 = scalar.addf %l_nr_3_6, %p_nr_3_7 : f32
+          %vh_nr_0_8 = vector.load %vpg_nr[%cr0, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_75 = index.mul %cr0, %kv8_7 : index
+          %kv8_76 = index.add %kv8_75, %hf : index
+          %kv8_77 = view.load %kv8_34[%kv8_76, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_78 = vector.splat %kv8_77 : vector<8xf16>
+          %kv8_79 = vector.sitofp %vh_nr_0_8 : vector<8xi8> to vector<8xf16>
+          %vh_nr_0 = vector.mulf %kv8_79, %kv8_78 : vector<8xf16>
+          %vf_nr_0 = vector.extf %vh_nr_0 : vector<8xf16> to vector<8xf32>
+          %pv_nr_0_0 = vector.splat %p_nr_0_0 : vector<8xf32>
+          %o_nr_0_0 = vector.fmaf %vf_nr_0, %pv_nr_0_0, %o_sc_nr_0 : vector<8xf32>
+          %pv_nr_1_0 = vector.splat %p_nr_1_0 : vector<8xf32>
+          %o_nr_1_0 = vector.fmaf %vf_nr_0, %pv_nr_1_0, %o_sc_nr_1 : vector<8xf32>
+          %pv_nr_2_0 = vector.splat %p_nr_2_0 : vector<8xf32>
+          %o_nr_2_0 = vector.fmaf %vf_nr_0, %pv_nr_2_0, %o_sc_nr_2 : vector<8xf32>
+          %pv_nr_3_0 = vector.splat %p_nr_3_0 : vector<8xf32>
+          %o_nr_3_0 = vector.fmaf %vf_nr_0, %pv_nr_3_0, %o_sc_nr_3 : vector<8xf32>
+          %vh_nr_1_8 = vector.load %vpg_nr[%cr1, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_80 = index.mul %cr1, %kv8_7 : index
+          %kv8_81 = index.add %kv8_80, %hf : index
+          %kv8_82 = view.load %kv8_34[%kv8_81, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_83 = vector.splat %kv8_82 : vector<8xf16>
+          %kv8_84 = vector.sitofp %vh_nr_1_8 : vector<8xi8> to vector<8xf16>
+          %vh_nr_1 = vector.mulf %kv8_84, %kv8_83 : vector<8xf16>
+          %vf_nr_1 = vector.extf %vh_nr_1 : vector<8xf16> to vector<8xf32>
+          %pv_nr_0_1 = vector.splat %p_nr_0_1 : vector<8xf32>
+          %o_nr_0_1 = vector.fmaf %vf_nr_1, %pv_nr_0_1, %o_nr_0_0 : vector<8xf32>
+          %pv_nr_1_1 = vector.splat %p_nr_1_1 : vector<8xf32>
+          %o_nr_1_1 = vector.fmaf %vf_nr_1, %pv_nr_1_1, %o_nr_1_0 : vector<8xf32>
+          %pv_nr_2_1 = vector.splat %p_nr_2_1 : vector<8xf32>
+          %o_nr_2_1 = vector.fmaf %vf_nr_1, %pv_nr_2_1, %o_nr_2_0 : vector<8xf32>
+          %pv_nr_3_1 = vector.splat %p_nr_3_1 : vector<8xf32>
+          %o_nr_3_1 = vector.fmaf %vf_nr_1, %pv_nr_3_1, %o_nr_3_0 : vector<8xf32>
+          %vh_nr_2_8 = vector.load %vpg_nr[%cr2, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_85 = index.mul %cr2, %kv8_7 : index
+          %kv8_86 = index.add %kv8_85, %hf : index
+          %kv8_87 = view.load %kv8_34[%kv8_86, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_88 = vector.splat %kv8_87 : vector<8xf16>
+          %kv8_89 = vector.sitofp %vh_nr_2_8 : vector<8xi8> to vector<8xf16>
+          %vh_nr_2 = vector.mulf %kv8_89, %kv8_88 : vector<8xf16>
+          %vf_nr_2 = vector.extf %vh_nr_2 : vector<8xf16> to vector<8xf32>
+          %pv_nr_0_2 = vector.splat %p_nr_0_2 : vector<8xf32>
+          %o_nr_0_2 = vector.fmaf %vf_nr_2, %pv_nr_0_2, %o_nr_0_1 : vector<8xf32>
+          %pv_nr_1_2 = vector.splat %p_nr_1_2 : vector<8xf32>
+          %o_nr_1_2 = vector.fmaf %vf_nr_2, %pv_nr_1_2, %o_nr_1_1 : vector<8xf32>
+          %pv_nr_2_2 = vector.splat %p_nr_2_2 : vector<8xf32>
+          %o_nr_2_2 = vector.fmaf %vf_nr_2, %pv_nr_2_2, %o_nr_2_1 : vector<8xf32>
+          %pv_nr_3_2 = vector.splat %p_nr_3_2 : vector<8xf32>
+          %o_nr_3_2 = vector.fmaf %vf_nr_2, %pv_nr_3_2, %o_nr_3_1 : vector<8xf32>
+          %vh_nr_3_8 = vector.load %vpg_nr[%cr3, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_90 = index.mul %cr3, %kv8_7 : index
+          %kv8_91 = index.add %kv8_90, %hf : index
+          %kv8_92 = view.load %kv8_34[%kv8_91, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_93 = vector.splat %kv8_92 : vector<8xf16>
+          %kv8_94 = vector.sitofp %vh_nr_3_8 : vector<8xi8> to vector<8xf16>
+          %vh_nr_3 = vector.mulf %kv8_94, %kv8_93 : vector<8xf16>
+          %vf_nr_3 = vector.extf %vh_nr_3 : vector<8xf16> to vector<8xf32>
+          %pv_nr_0_3 = vector.splat %p_nr_0_3 : vector<8xf32>
+          %o_nr_0_3 = vector.fmaf %vf_nr_3, %pv_nr_0_3, %o_nr_0_2 : vector<8xf32>
+          %pv_nr_1_3 = vector.splat %p_nr_1_3 : vector<8xf32>
+          %o_nr_1_3 = vector.fmaf %vf_nr_3, %pv_nr_1_3, %o_nr_1_2 : vector<8xf32>
+          %pv_nr_2_3 = vector.splat %p_nr_2_3 : vector<8xf32>
+          %o_nr_2_3 = vector.fmaf %vf_nr_3, %pv_nr_2_3, %o_nr_2_2 : vector<8xf32>
+          %pv_nr_3_3 = vector.splat %p_nr_3_3 : vector<8xf32>
+          %o_nr_3_3 = vector.fmaf %vf_nr_3, %pv_nr_3_3, %o_nr_3_2 : vector<8xf32>
+          %vh_nr_4_8 = vector.load %vpg_nr[%cr4, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_95 = index.mul %cr4, %kv8_7 : index
+          %kv8_96 = index.add %kv8_95, %hf : index
+          %kv8_97 = view.load %kv8_34[%kv8_96, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_98 = vector.splat %kv8_97 : vector<8xf16>
+          %kv8_99 = vector.sitofp %vh_nr_4_8 : vector<8xi8> to vector<8xf16>
+          %vh_nr_4 = vector.mulf %kv8_99, %kv8_98 : vector<8xf16>
+          %vf_nr_4 = vector.extf %vh_nr_4 : vector<8xf16> to vector<8xf32>
+          %pv_nr_0_4 = vector.splat %p_nr_0_4 : vector<8xf32>
+          %o_nr_0_4 = vector.fmaf %vf_nr_4, %pv_nr_0_4, %o_nr_0_3 : vector<8xf32>
+          %pv_nr_1_4 = vector.splat %p_nr_1_4 : vector<8xf32>
+          %o_nr_1_4 = vector.fmaf %vf_nr_4, %pv_nr_1_4, %o_nr_1_3 : vector<8xf32>
+          %pv_nr_2_4 = vector.splat %p_nr_2_4 : vector<8xf32>
+          %o_nr_2_4 = vector.fmaf %vf_nr_4, %pv_nr_2_4, %o_nr_2_3 : vector<8xf32>
+          %pv_nr_3_4 = vector.splat %p_nr_3_4 : vector<8xf32>
+          %o_nr_3_4 = vector.fmaf %vf_nr_4, %pv_nr_3_4, %o_nr_3_3 : vector<8xf32>
+          %vh_nr_5_8 = vector.load %vpg_nr[%cr5, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_100 = index.mul %cr5, %kv8_7 : index
+          %kv8_101 = index.add %kv8_100, %hf : index
+          %kv8_102 = view.load %kv8_34[%kv8_101, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_103 = vector.splat %kv8_102 : vector<8xf16>
+          %kv8_104 = vector.sitofp %vh_nr_5_8 : vector<8xi8> to vector<8xf16>
+          %vh_nr_5 = vector.mulf %kv8_104, %kv8_103 : vector<8xf16>
+          %vf_nr_5 = vector.extf %vh_nr_5 : vector<8xf16> to vector<8xf32>
+          %pv_nr_0_5 = vector.splat %p_nr_0_5 : vector<8xf32>
+          %o_nr_0_5 = vector.fmaf %vf_nr_5, %pv_nr_0_5, %o_nr_0_4 : vector<8xf32>
+          %pv_nr_1_5 = vector.splat %p_nr_1_5 : vector<8xf32>
+          %o_nr_1_5 = vector.fmaf %vf_nr_5, %pv_nr_1_5, %o_nr_1_4 : vector<8xf32>
+          %pv_nr_2_5 = vector.splat %p_nr_2_5 : vector<8xf32>
+          %o_nr_2_5 = vector.fmaf %vf_nr_5, %pv_nr_2_5, %o_nr_2_4 : vector<8xf32>
+          %pv_nr_3_5 = vector.splat %p_nr_3_5 : vector<8xf32>
+          %o_nr_3_5 = vector.fmaf %vf_nr_5, %pv_nr_3_5, %o_nr_3_4 : vector<8xf32>
+          %vh_nr_6_8 = vector.load %vpg_nr[%cr6, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_105 = index.mul %cr6, %kv8_7 : index
+          %kv8_106 = index.add %kv8_105, %hf : index
+          %kv8_107 = view.load %kv8_34[%kv8_106, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_108 = vector.splat %kv8_107 : vector<8xf16>
+          %kv8_109 = vector.sitofp %vh_nr_6_8 : vector<8xi8> to vector<8xf16>
+          %vh_nr_6 = vector.mulf %kv8_109, %kv8_108 : vector<8xf16>
+          %vf_nr_6 = vector.extf %vh_nr_6 : vector<8xf16> to vector<8xf32>
+          %pv_nr_0_6 = vector.splat %p_nr_0_6 : vector<8xf32>
+          %o_nr_0_6 = vector.fmaf %vf_nr_6, %pv_nr_0_6, %o_nr_0_5 : vector<8xf32>
+          %pv_nr_1_6 = vector.splat %p_nr_1_6 : vector<8xf32>
+          %o_nr_1_6 = vector.fmaf %vf_nr_6, %pv_nr_1_6, %o_nr_1_5 : vector<8xf32>
+          %pv_nr_2_6 = vector.splat %p_nr_2_6 : vector<8xf32>
+          %o_nr_2_6 = vector.fmaf %vf_nr_6, %pv_nr_2_6, %o_nr_2_5 : vector<8xf32>
+          %pv_nr_3_6 = vector.splat %p_nr_3_6 : vector<8xf32>
+          %o_nr_3_6 = vector.fmaf %vf_nr_6, %pv_nr_3_6, %o_nr_3_5 : vector<8xf32>
+          %vh_nr_7_8 = vector.load %vpg_nr[%cr7, %hf, %kh, %c, %c0] : view<8x2x8x16x8xi8> -> vector<8xi8>
+          %kv8_110 = index.mul %cr7, %kv8_7 : index
+          %kv8_111 = index.add %kv8_110, %hf : index
+          %kv8_112 = view.load %kv8_34[%kv8_111, %kh, %kv8_10] : view<16x8x4xf16> -> f16
+          %kv8_113 = vector.splat %kv8_112 : vector<8xf16>
+          %kv8_114 = vector.sitofp %vh_nr_7_8 : vector<8xi8> to vector<8xf16>
+          %vh_nr_7 = vector.mulf %kv8_114, %kv8_113 : vector<8xf16>
+          %vf_nr_7 = vector.extf %vh_nr_7 : vector<8xf16> to vector<8xf32>
+          %pv_nr_0_7 = vector.splat %p_nr_0_7 : vector<8xf32>
+          %o_nr_0_7 = vector.fmaf %vf_nr_7, %pv_nr_0_7, %o_nr_0_6 : vector<8xf32>
+          %pv_nr_1_7 = vector.splat %p_nr_1_7 : vector<8xf32>
+          %o_nr_1_7 = vector.fmaf %vf_nr_7, %pv_nr_1_7, %o_nr_1_6 : vector<8xf32>
+          %pv_nr_2_7 = vector.splat %p_nr_2_7 : vector<8xf32>
+          %o_nr_2_7 = vector.fmaf %vf_nr_7, %pv_nr_2_7, %o_nr_2_6 : vector<8xf32>
+          %pv_nr_3_7 = vector.splat %p_nr_3_7 : vector<8xf32>
+          %o_nr_3_7 = vector.fmaf %vf_nr_7, %pv_nr_3_7, %o_nr_3_6 : vector<8xf32>
+          scf.yield %nm_nr_0, %l_nr_0_7, %o_nr_0_7, %nm_nr_1, %l_nr_1_7, %o_nr_1_7, %nm_nr_2, %l_nr_2_7, %o_nr_2_7, %nm_nr_3, %l_nr_3_7, %o_nr_3_7 : f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>, f32, f32, vector<8xf32>
+        }
+        %mfln_0 = scalar.mulf %mf0, %ln2_f : f32
+        %lp_0, %lpu_0 = kernel.subgroup.shuffle<xor> %lf0, %c16_i32, %c32_i32 : f32, i32, i32
+        %ltot_0 = scalar.addf %lf0, %lp_0 : f32
+        %oe_0_0 = vector.extract %of0[%cr0] : vector<8xf32> -> f32
+        %op_0_0, %opu_0_0 = kernel.subgroup.shuffle<xor> %oe_0_0, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_0_0 = scalar.addf %oe_0_0, %op_0_0 : f32
+        %oe_0_1 = vector.extract %of0[%cr1] : vector<8xf32> -> f32
+        %op_0_1, %opu_0_1 = kernel.subgroup.shuffle<xor> %oe_0_1, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_0_1 = scalar.addf %oe_0_1, %op_0_1 : f32
+        %oe_0_2 = vector.extract %of0[%cr2] : vector<8xf32> -> f32
+        %op_0_2, %opu_0_2 = kernel.subgroup.shuffle<xor> %oe_0_2, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_0_2 = scalar.addf %oe_0_2, %op_0_2 : f32
+        %oe_0_3 = vector.extract %of0[%cr3] : vector<8xf32> -> f32
+        %op_0_3, %opu_0_3 = kernel.subgroup.shuffle<xor> %oe_0_3, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_0_3 = scalar.addf %oe_0_3, %op_0_3 : f32
+        %oe_0_4 = vector.extract %of0[%cr4] : vector<8xf32> -> f32
+        %op_0_4, %opu_0_4 = kernel.subgroup.shuffle<xor> %oe_0_4, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_0_4 = scalar.addf %oe_0_4, %op_0_4 : f32
+        %oe_0_5 = vector.extract %of0[%cr5] : vector<8xf32> -> f32
+        %op_0_5, %opu_0_5 = kernel.subgroup.shuffle<xor> %oe_0_5, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_0_5 = scalar.addf %oe_0_5, %op_0_5 : f32
+        %oe_0_6 = vector.extract %of0[%cr6] : vector<8xf32> -> f32
+        %op_0_6, %opu_0_6 = kernel.subgroup.shuffle<xor> %oe_0_6, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_0_6 = scalar.addf %oe_0_6, %op_0_6 : f32
+        %oe_0_7 = vector.extract %of0[%cr7] : vector<8xf32> -> f32
+        %op_0_7, %opu_0_7 = kernel.subgroup.shuffle<xor> %oe_0_7, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_0_7 = scalar.addf %oe_0_7, %op_0_7 : f32
+        %otot_0 = vector.from_elements %ot_0_0, %ot_0_1, %ot_0_2, %ot_0_3, %ot_0_4, %ot_0_5, %ot_0_6, %ot_0_7 : vector<8xf32>
+        %mfln_1 = scalar.mulf %mf1, %ln2_f : f32
+        %lp_1, %lpu_1 = kernel.subgroup.shuffle<xor> %lf1, %c16_i32, %c32_i32 : f32, i32, i32
+        %ltot_1 = scalar.addf %lf1, %lp_1 : f32
+        %oe_1_0 = vector.extract %of1[%cr0] : vector<8xf32> -> f32
+        %op_1_0, %opu_1_0 = kernel.subgroup.shuffle<xor> %oe_1_0, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_1_0 = scalar.addf %oe_1_0, %op_1_0 : f32
+        %oe_1_1 = vector.extract %of1[%cr1] : vector<8xf32> -> f32
+        %op_1_1, %opu_1_1 = kernel.subgroup.shuffle<xor> %oe_1_1, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_1_1 = scalar.addf %oe_1_1, %op_1_1 : f32
+        %oe_1_2 = vector.extract %of1[%cr2] : vector<8xf32> -> f32
+        %op_1_2, %opu_1_2 = kernel.subgroup.shuffle<xor> %oe_1_2, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_1_2 = scalar.addf %oe_1_2, %op_1_2 : f32
+        %oe_1_3 = vector.extract %of1[%cr3] : vector<8xf32> -> f32
+        %op_1_3, %opu_1_3 = kernel.subgroup.shuffle<xor> %oe_1_3, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_1_3 = scalar.addf %oe_1_3, %op_1_3 : f32
+        %oe_1_4 = vector.extract %of1[%cr4] : vector<8xf32> -> f32
+        %op_1_4, %opu_1_4 = kernel.subgroup.shuffle<xor> %oe_1_4, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_1_4 = scalar.addf %oe_1_4, %op_1_4 : f32
+        %oe_1_5 = vector.extract %of1[%cr5] : vector<8xf32> -> f32
+        %op_1_5, %opu_1_5 = kernel.subgroup.shuffle<xor> %oe_1_5, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_1_5 = scalar.addf %oe_1_5, %op_1_5 : f32
+        %oe_1_6 = vector.extract %of1[%cr6] : vector<8xf32> -> f32
+        %op_1_6, %opu_1_6 = kernel.subgroup.shuffle<xor> %oe_1_6, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_1_6 = scalar.addf %oe_1_6, %op_1_6 : f32
+        %oe_1_7 = vector.extract %of1[%cr7] : vector<8xf32> -> f32
+        %op_1_7, %opu_1_7 = kernel.subgroup.shuffle<xor> %oe_1_7, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_1_7 = scalar.addf %oe_1_7, %op_1_7 : f32
+        %otot_1 = vector.from_elements %ot_1_0, %ot_1_1, %ot_1_2, %ot_1_3, %ot_1_4, %ot_1_5, %ot_1_6, %ot_1_7 : vector<8xf32>
+        %mfln_2 = scalar.mulf %mf2, %ln2_f : f32
+        %lp_2, %lpu_2 = kernel.subgroup.shuffle<xor> %lf2, %c16_i32, %c32_i32 : f32, i32, i32
+        %ltot_2 = scalar.addf %lf2, %lp_2 : f32
+        %oe_2_0 = vector.extract %of2[%cr0] : vector<8xf32> -> f32
+        %op_2_0, %opu_2_0 = kernel.subgroup.shuffle<xor> %oe_2_0, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_2_0 = scalar.addf %oe_2_0, %op_2_0 : f32
+        %oe_2_1 = vector.extract %of2[%cr1] : vector<8xf32> -> f32
+        %op_2_1, %opu_2_1 = kernel.subgroup.shuffle<xor> %oe_2_1, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_2_1 = scalar.addf %oe_2_1, %op_2_1 : f32
+        %oe_2_2 = vector.extract %of2[%cr2] : vector<8xf32> -> f32
+        %op_2_2, %opu_2_2 = kernel.subgroup.shuffle<xor> %oe_2_2, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_2_2 = scalar.addf %oe_2_2, %op_2_2 : f32
+        %oe_2_3 = vector.extract %of2[%cr3] : vector<8xf32> -> f32
+        %op_2_3, %opu_2_3 = kernel.subgroup.shuffle<xor> %oe_2_3, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_2_3 = scalar.addf %oe_2_3, %op_2_3 : f32
+        %oe_2_4 = vector.extract %of2[%cr4] : vector<8xf32> -> f32
+        %op_2_4, %opu_2_4 = kernel.subgroup.shuffle<xor> %oe_2_4, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_2_4 = scalar.addf %oe_2_4, %op_2_4 : f32
+        %oe_2_5 = vector.extract %of2[%cr5] : vector<8xf32> -> f32
+        %op_2_5, %opu_2_5 = kernel.subgroup.shuffle<xor> %oe_2_5, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_2_5 = scalar.addf %oe_2_5, %op_2_5 : f32
+        %oe_2_6 = vector.extract %of2[%cr6] : vector<8xf32> -> f32
+        %op_2_6, %opu_2_6 = kernel.subgroup.shuffle<xor> %oe_2_6, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_2_6 = scalar.addf %oe_2_6, %op_2_6 : f32
+        %oe_2_7 = vector.extract %of2[%cr7] : vector<8xf32> -> f32
+        %op_2_7, %opu_2_7 = kernel.subgroup.shuffle<xor> %oe_2_7, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_2_7 = scalar.addf %oe_2_7, %op_2_7 : f32
+        %otot_2 = vector.from_elements %ot_2_0, %ot_2_1, %ot_2_2, %ot_2_3, %ot_2_4, %ot_2_5, %ot_2_6, %ot_2_7 : vector<8xf32>
+        %mfln_3 = scalar.mulf %mf3, %ln2_f : f32
+        %lp_3, %lpu_3 = kernel.subgroup.shuffle<xor> %lf3, %c16_i32, %c32_i32 : f32, i32, i32
+        %ltot_3 = scalar.addf %lf3, %lp_3 : f32
+        %oe_3_0 = vector.extract %of3[%cr0] : vector<8xf32> -> f32
+        %op_3_0, %opu_3_0 = kernel.subgroup.shuffle<xor> %oe_3_0, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_3_0 = scalar.addf %oe_3_0, %op_3_0 : f32
+        %oe_3_1 = vector.extract %of3[%cr1] : vector<8xf32> -> f32
+        %op_3_1, %opu_3_1 = kernel.subgroup.shuffle<xor> %oe_3_1, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_3_1 = scalar.addf %oe_3_1, %op_3_1 : f32
+        %oe_3_2 = vector.extract %of3[%cr2] : vector<8xf32> -> f32
+        %op_3_2, %opu_3_2 = kernel.subgroup.shuffle<xor> %oe_3_2, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_3_2 = scalar.addf %oe_3_2, %op_3_2 : f32
+        %oe_3_3 = vector.extract %of3[%cr3] : vector<8xf32> -> f32
+        %op_3_3, %opu_3_3 = kernel.subgroup.shuffle<xor> %oe_3_3, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_3_3 = scalar.addf %oe_3_3, %op_3_3 : f32
+        %oe_3_4 = vector.extract %of3[%cr4] : vector<8xf32> -> f32
+        %op_3_4, %opu_3_4 = kernel.subgroup.shuffle<xor> %oe_3_4, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_3_4 = scalar.addf %oe_3_4, %op_3_4 : f32
+        %oe_3_5 = vector.extract %of3[%cr5] : vector<8xf32> -> f32
+        %op_3_5, %opu_3_5 = kernel.subgroup.shuffle<xor> %oe_3_5, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_3_5 = scalar.addf %oe_3_5, %op_3_5 : f32
+        %oe_3_6 = vector.extract %of3[%cr6] : vector<8xf32> -> f32
+        %op_3_6, %opu_3_6 = kernel.subgroup.shuffle<xor> %oe_3_6, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_3_6 = scalar.addf %oe_3_6, %op_3_6 : f32
+        %oe_3_7 = vector.extract %of3[%cr7] : vector<8xf32> -> f32
+        %op_3_7, %opu_3_7 = kernel.subgroup.shuffle<xor> %oe_3_7, %c16_i32, %c32_i32 : f32, i32, i32
+        %ot_3_7 = scalar.addf %oe_3_7, %op_3_7 : f32
+        %otot_3 = vector.from_elements %ot_3_0, %ot_3_1, %ot_3_2, %ot_3_3, %ot_3_4, %ot_3_5, %ot_3_6, %ot_3_7 : vector<8xf32>
+        scf.if %is_hf0 {
+          vector.store %otot_0, %po_v[%tok_0, %hd, %sp, %c, %c0] : vector<8xf32>, view<[%tokens]x24x64x16x8xf32>
+        }
+        scf.if %is_l0 {
+          view.store %mfln_0, %pm_v[%tok_0, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+          view.store %ltot_0, %pl_v[%tok_0, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+        }
+        scf.if %has_1 {
+          scf.if %is_hf0 {
+            vector.store %otot_1, %po_v[%tok_1, %hd, %sp, %c, %c0] : vector<8xf32>, view<[%tokens]x24x64x16x8xf32>
+          }
+          scf.if %is_l0 {
+            view.store %mfln_1, %pm_v[%tok_1, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+            view.store %ltot_1, %pl_v[%tok_1, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+          }
+        }
+        scf.if %has_2 {
+          scf.if %is_hf0 {
+            vector.store %otot_2, %po_v[%tok_2, %hd, %sp, %c, %c0] : vector<8xf32>, view<[%tokens]x24x64x16x8xf32>
+          }
+          scf.if %is_l0 {
+            view.store %mfln_2, %pm_v[%tok_2, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+            view.store %ltot_2, %pl_v[%tok_2, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+          }
+        }
+        scf.if %has_3 {
+          scf.if %is_hf0 {
+            vector.store %otot_3, %po_v[%tok_3, %hd, %sp, %c, %c0] : vector<8xf32>, view<[%tokens]x24x64x16x8xf32>
+          }
+          scf.if %is_l0 {
+            view.store %mfln_3, %pm_v[%tok_3, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+            view.store %ltot_3, %pl_v[%tok_3, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+          }
+        }
+      } else {
+        scf.if %is_hf0 {
+          vector.store %zero8, %po_v[%tok_0, %hd, %sp, %c, %c0] : vector<8xf32>, view<[%tokens]x24x64x16x8xf32>
+        }
+        scf.if %is_l0 {
+          view.store %neg_inf, %pm_v[%tok_0, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+          view.store %zero_f, %pl_v[%tok_0, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+        }
+        scf.if %has_1 {
+          scf.if %is_hf0 {
+            vector.store %zero8, %po_v[%tok_1, %hd, %sp, %c, %c0] : vector<8xf32>, view<[%tokens]x24x64x16x8xf32>
+          }
+          scf.if %is_l0 {
+            view.store %neg_inf, %pm_v[%tok_1, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+            view.store %zero_f, %pl_v[%tok_1, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+          }
+        }
+        scf.if %has_2 {
+          scf.if %is_hf0 {
+            vector.store %zero8, %po_v[%tok_2, %hd, %sp, %c, %c0] : vector<8xf32>, view<[%tokens]x24x64x16x8xf32>
+          }
+          scf.if %is_l0 {
+            view.store %neg_inf, %pm_v[%tok_2, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+            view.store %zero_f, %pl_v[%tok_2, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+          }
+        }
+        scf.if %has_3 {
+          scf.if %is_hf0 {
+            vector.store %zero8, %po_v[%tok_3, %hd, %sp, %c, %c0] : vector<8xf32>, view<[%tokens]x24x64x16x8xf32>
+          }
+          scf.if %is_l0 {
+            view.store %neg_inf, %pm_v[%tok_3, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+            view.store %zero_f, %pl_v[%tok_3, %hd, %sp] : f32, view<[%tokens]x24x64xf32>
+          }
+        }
+      }
+    }
+  }
+  kernel.return
+}

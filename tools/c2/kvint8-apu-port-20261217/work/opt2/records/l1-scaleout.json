@@ -1,0 +1,121 @@
+{
+ "ab": {
+  "base_outputs_bit_identical_to_recorded_baseline": true,
+  "comparator_tolerances": {
+   "pl": "1e-2 abs + 1e-3 rel",
+   "pm": "1e-3 abs",
+   "po": "1e-2 abs + 1e-3 rel"
+  },
+  "note": "not bit-identical by construction: rounding moves from per-element f16 (code*scale in f16, then extf) to post-dot f32 (exact i8->f32 codes, dot, then scalar f32 mulf by extf(scale)); deltas are f16-epsilon level and scaleout is closer to the f32 oracle on pm and po (identical on pl).",
+  "scaleout_outputs_bit_identical_to_baseline": false,
+  "scaleout_vs_base_max_abs_delta": {
+   "pl": 3.814697265625e-06,
+   "pm": 2.2351741790771484e-08,
+   "po": 2.384185791015625e-07
+  },
+  "tick_span_note": "per-workgroup tick spans sum 852440 -> 844248 (-0.96%), but the dispatch envelope (first wg begin -> last wg end) is 3074 ticks in BOTH arms; simulated ticks are not cycles (AGENTS.md section 4) - secondary signal only.",
+  "wave_instructions_delta": -132024,
+  "wave_instructions_pct": -4.734,
+  "within_recorded_tolerance": true
+ },
+ "arms": {
+  "base": {
+   "bridge_rc": 0,
+   "hsaco_sha256": "42cad52048cec0234b34741e6a763cc167b3c21a31a5467ff5092bee4eea8bf0",
+   "inactive_exact": true,
+   "oracle_max_abs_delta": {
+    "pl": 4.518676004039435e-06,
+    "pm": 1.7671073784808478e-08,
+    "po": 1.8614246788395405e-07
+   },
+   "oracle_n_over": {
+    "pl": 0,
+    "pm": 0,
+    "po": 0
+   },
+   "oracle_verdict": "PASS",
+   "outputs_sha256": {
+    "pl.raw": "9a87b33a821a9af219ac0b1e6a1c2261477c4a02e6da4434f82d3fab956c1bbd",
+    "pm.raw": "7f1031dbb2379ccf9aec2d45a9a44e06ad54d8a2bf535b910ace72ca9293ca09",
+    "po.raw": "45d55932008dca05f4ce8b21d356cc950df54a67d73dcc2a9d42f33874ba9e92"
+   },
+   "q1_simulated_ticks_dispatch11": 3074,
+   "q1_tick_span": {
+    "dispatch_envelope_simulated_ticks": 3074,
+    "per_wg_ticks_sum": 852440
+   },
+   "q1_wave_instructions": 2788584,
+   "sentinel_ok": true
+  },
+  "scaleout": {
+   "bridge_rc": 0,
+   "hsaco_sha256": "5a417466b92fb5eac594e3234723b26f70f5525698f8e43ccf5d7df1923b7426",
+   "inactive_exact": true,
+   "oracle_max_abs_delta": {
+    "pl": 4.518676004039435e-06,
+    "pm": 1.7493815118729827e-08,
+    "po": 1.665416380358664e-07
+   },
+   "oracle_n_over": {
+    "pl": 0,
+    "pm": 0,
+    "po": 0
+   },
+   "oracle_verdict": "PASS",
+   "outputs_sha256": {
+    "pl.raw": "b7d14e3f7ec2a9631aa82aae6ac9ac731ffa63682656d1e6991017bc2ec72732",
+    "pm.raw": "076e47e1b935814ca92796535f35d4e95924cbdc25695bffbbf9301e01346b17",
+    "po.raw": "070dbc718158168e478cc0b658689dcad053c1de7eb4c5a6e85ae534999dfabc"
+   },
+   "q1_simulated_ticks_dispatch11": 3074,
+   "q1_tick_span": {
+    "dispatch_envelope_simulated_ticks": 3074,
+    "per_wg_ticks_sum": 844248
+   },
+   "q1_wave_instructions": 2656560,
+   "sentinel_ok": true
+  }
+ },
+ "campaign": "kvint8-apu-port-20261217",
+ "date": "2026-12-18T04:03:30",
+ "pins": {
+  "base_variant_copy": {
+   "path": "variants/base.loom",
+   "sha256": "5ade575ff7f7adbe235d2c7d117479f1b0f9f295d4a8247488b2a4ca27045a59"
+  },
+  "bridge": "QUAL=/home/austinsr/rocjitsu-venus PRESET=gfx1151 HARNESS=guest/harness-gfx1151 run_bridge.sh <rundir> <spec> 900",
+  "compiler": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile (SDK 0.3.0)",
+  "deployed_program": {
+   "path": "../../out/llm.int8.loom",
+   "read_back": true,
+   "sha256": "5ade575ff7f7adbe235d2c7d117479f1b0f9f295d4a8247488b2a4ca27045a59"
+  },
+  "diff": {
+   "path": "diffs/scaleout-vs-base.diff",
+   "sha256": "d1e75efc713504e30d9ef76fbf651af8158617254d4cbf550637c684b7ff5f0e"
+  },
+  "fixture": {
+   "files": {
+    "arena.raw": "9a057f7cd97661a9aa7eac62dfbd1ea0ceecfbe6e315de98861340c01137b778",
+    "expected.npz": "69052b29acd1858cd0a6747e912a4a2da918f1fd1143ab0fd9d1e36245d755de",
+    "metadata.raw": "92fdad6a5616cf9b19c0d67e1f6fdf92143bc2a4c829f16a3d19298c1ff2b169",
+    "origins.raw": "ae618b17220d949402bdb7140679489f4ebe992e33c10ed13619bce50df1d0af",
+    "q_in.raw": "f2511d7cfb278df17a80d255006c62924477e5a121f9aa447cb7653317a44108",
+    "r_in.raw": "5e2795343b17a44d4099bab31c047fb5397fa0cde5674415ad29bddb586376db",
+    "rel_bias.raw": "579587013b7c3bc0d2d03cf6bf6a4ce3f3709bd227fc73216091489d1a17e9ae"
+   },
+   "geometry": "pool=1056 blocks=66 tokens=1 spans=1 layer=0 length=1 start=1040 (l1-reader R8)",
+   "source": "work/l1-reader/runs/q1/int8"
+  },
+  "scaleout_variant": {
+   "path": "variants/scaleout.loom",
+   "sha256": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe"
+  },
+  "transform": {
+   "path": "apply_scaleout.py",
+   "sha256": "e1cc9979514d99559f62111b0681c29ac1755794378b62f7625d8ba7466442f7"
+  }
+ },
+ "scope": "q1 only at L1 (l1-reader R8 fixture); q2/q4 structural + compile acceptance only",
+ "task": "optimization variant 2: scale_out (block scales out of q1/q2/q4 vector dequant)"
+}
