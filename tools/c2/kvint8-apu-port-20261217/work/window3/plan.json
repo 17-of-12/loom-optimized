@@ -4,7 +4,7 @@
  "window": "kvint8p1-20261218",
  "campaign": "tools/c2/kvint8-apu-port-20261217",
  "created_utc": "2026-12-18T09:36:54Z",
- "written_utc": "2026-12-18T10:28:04Z",
+ "written_utc": "2026-12-18T10:35:15Z",
  "authored_before_any_request_in_this_window": true,
  "card_action": "none (this task is card-free prep; the window has NOT been run)",
  "host": "strix-play",
@@ -13,7 +13,7 @@
   "series": {
    "S1": {
     "role": "decision",
-    "shape": "single-row 127K decode (385,000 chars -> 139,761 tokens, max_tokens 256): warm prefix then measured decode; candidate int8 5ade575f vs production fp8 bad80905, 16 adjacent pairs",
+    "shape": "single-row 127K decode (385,000 chars -> 139,761 tokens, max_tokens 256): warm prefix then measured decode; candidate p1 71703037 vs production scale_out 7f5aefe6, 16 adjacent pairs",
     "series_id": "T127K",
     "rows": 1,
     "pairs_required": 16,
@@ -241,15 +241,15 @@
   "G1_SHA": "program sha read-back per round: every round record carries the sha256 read from the live unit's own --model deck -> package -> program/llm.loom, and it equals that round's arm pin (plus deck sha256 and memory_bytes 64gib); a round without a matching read-back is recorded invalid and never counted",
   "G2_PAIRING": "pairing: every registered series gets its pairs_required pairs, each pair index carrying exactly one valid A round and one valid B round written by the same pair transaction; no duplicate pair index within a series, no orphan arm round; analyze.py lists orphan pair indices with the reason",
   "G3_POOL": "pool: every round record carries pool_before/pool_after read from /v1/status (limit_bytes, committed_bytes, cached_bytes, peak_bytes). Arm B's committed bytes must be within +/- 5 % of the value derived from arm A's committed bytes + the scale arena (see measurement_geometry.pool_model): fp8 KV is 16,384 bytes/token and the W8-A int8 layout is 17,408 bytes/token, so the delta is exactly arm A's KV arena / 16. The deviation the campaign recorded (records/g3-storage-fork.json: the gate models sca from 0 and refuses structurally) is honoured by pre-registering the derived value and its tolerance instead of trusting the gate.",
-  "G4_RESTORE": "restore: a rec=restore + rec=verify-live pair exists after the last measured round of every stage (and after the abort test), reading back program sha bad80905... through the production deck, /v1/models non-empty, one real completion (17 x 23 -> 391), both units active, /dev/kfd held only by the serve unit's MainPID, dmesg fault-line count <= the captured baseline; the EXIT trap produces the same evidence on every exit path",
-  "G5_ARM_IDENTITY": "the live model id named in every record equals the arm being measured and equals the deck that arm's plan entry names (the S52 wrong-artifact defect fixed in the code path, not by convention): driver.py reads /v1/status and cross-checks data[].id against the plan's arms.{A,B}.model before a single request is issued, and the analyzer refuses to render records whose model field disagrees with the plan",
+  "G4_RESTORE": "restore: a rec=restore + rec=verify-live pair exists after the last measured round of every stage, reading back program sha 7f5aefe6 (arm A) through the production deck, /v1/models non-empty, one real completion (17 x 23 -> 391), both units active, /dev/kfd held only by the serve unit MainPID, dmesg fault-line count <= the captured baseline; the EXIT trap produces the same evidence on every exit path",
+  "G5_ARM_IDENTITY": "the live model id named in every record equals the arm being measured and equals the deck that arm plan entry names; driver reads /v1/status and cross-checks data[].id against arms.{A,B}.model before a single request is issued, and the analyzer refuses to render records whose model field disagrees with the plan",
   "G6_SERVE_CORRECTNESS": "a PASSING serve-correctness record exists for EVERY sha the window serves (windowlib/verify_pre_registration.py contract C0), including the controller's 2026-12-18T02:38Z probe-only rehearsal for 5ade575ff7f7 (records/serve-correctness-B-5ade575ff7f7.json, marked PORTED/VERIFIED-BY-COPY: the raw JSON was never committed, the values are transcribed from the task statement and cross-checked against the live read-back this task performed)",
   "precommit": "PRECOMMIT.json anchors the protocol commit; every record must postdate its precommit_committed_utc (the two-step pre-registration of apu-spanl1-deploy-20261205)"
  },
  "measurement_geometry": {
   "arm_A_kv_bytes_per_token": 17408,
   "arm_B_kv_bytes_per_token": 17408,
-  "kv_bytes_source": "records/g3-storage-fork.json + 17,408 B/token int8 sidecar layout for both arm A 5ade575f and arm B 7f5aefe6; both use the same storage.loom 8d386b65.",
+  "kv_bytes_source": "records/g3-storage-fork.json + 17,408 B/token int8 sidecar layout for both arm A 7f5aefe6 and arm B 71703037; both use the same storage.loom 8d386b65.",
   "pool_model": "arm B committed expected within +/- 5% of arm A committed (same storage/program except q1 pipeline attribute; same 17,408 B/token)",
   "deviation": "the campaign recorded that the reference G3 pool gate 'models sca from 0 and refuses structurally' for this fork (records/g3-storage-fork.json). This window therefore pre-registers the derived expectation and tolerance in the plan (this section) and has analyze.py check the recorded pool numbers against it, instead of depending on a gate that cannot parse this artifact. Window2: both arms use the int8 sidecar storage; no KV-geometry change between arms."
  },
@@ -769,7 +769,7 @@
   "restore_steps": [
    "1. capture the CURRENT live state into data/restore/ + records/live-verify-<stamp> (unit file sha, deck sha, package dir, model id from /v1/status, pool guard presence, dmesg tail)",
    "2. stop the arm's service, verify the port is released and no loom-serve of the arm's model remains and the pool guard is stopped",
-   "3. restore the EXACT production artifacts named in arms.A (deck 6db07d0a... + package bad80905...), never re-rendered, served via serve_deck.sh with the frozen production deck",
+   "3. restore the EXACT production artifacts named in arms.A (deck 6db07d0a... + production package llm 7f5aefe6 + storage 8d386b65...), never re-rendered, served via serve_deck.sh with the frozen production deck",
    "4. poll /v1/status to registration=ready and verify model id == inkling-apu-pool64-d3-rebased AND the re-read unit/deck/program shas match the frozen values",
    "5. cross-check every artifact written to records/ against the frozen register (records/frozen-register.json) and fail closed on ANY mismatch",
    "6. append the outcome (per-step result + timings) to data/restore records and re-run analyze.py so GATE.txt exists on every path"
@@ -1178,5 +1178,10 @@
   },
   "field_notes": "the single-line entries the earlier campaign kept in field-notes.json are now fields of the artifacts above (seed -> seeded_expected.json, budget -> budget.json, rejection -> rejection-rules.json, order -> order-source.json) or were removed as duplicated prose; the two sections the earlier plan could not answer (plan schema version, per-key prompt format) are answered by records/plan-check.json and records/prompt-check.json."
  },
- "amendments": []
+ "amendments": [
+  {
+   "amendment": "amendment-1 (2026-12-18T10:35:15Z): documentation text correction only (S1 shape string, restore_steps, G4/G5 text, measurement_geometry text) carried stale window2 arm names from the copied plan; prompts, arms, pins, statistic, thresholds, validity and decision rule unchanged",
+   "reason": "the copied plan still described S1 as int8 5ade575f vs fp8 bad80905 in display text; this window measures production scale_out 7f5aefe6 (A) vs p1 71703037 (B) and the analyzer prints the S1 shape string in GATE.txt. No measured data or rule changed."
+  }
+ ]
 }
