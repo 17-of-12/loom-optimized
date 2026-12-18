@@ -1,0 +1,38 @@
+compile-table.json independent verification (6 rows)
+target=amdgpu:gfx1151 compiler=/home/austinsr/loom-0.3.0/.venv/bin/loom-compile
+
+variants/base.loom sha256                                      OK  5ade575ff7f7adbe (8073742 bytes)
+  == out/llm.int8.loom                                         OK  byte-identical to the deployed/committed artifact
+  == this session's regenerated copy                           OK  matches work/verify-scaleout/repro-int8all.loom
+variants/scaleout.loom sha256                                  OK  7f5aefe6f9d12452 (8077502 bytes)
+  == out/llm.int8so.loom                                       OK  byte-identical to the deployed/committed artifact
+  == this session's regenerated copy                           OK  matches work/verify-scaleout/repro.loom
+
+base:q1  (12 fields vs report json + hsaco sha)                OK  all match
+base:q2  (12 fields vs report json + hsaco sha)                OK  all match
+base:q4  (12 fields vs report json + hsaco sha)                OK  all match
+scaleout:q1  (12 fields vs report json + hsaco sha)            OK  all match
+scaleout:q2  (12 fields vs report json + hsaco sha)            OK  all match
+scaleout:q4  (12 fields vs report json + hsaco sha)            OK  all match
+
+provenance q1 expected==got (normalised)                       OK  expected [92, 100, '16', 4352] got [92, 100, 16, 4352] ok=True (types differ: expected tier is str, got tier is int)
+  provenance matches table base:q1 row                         OK  [92, 100, 16, 4352] vs table base row vgpr=92 occ=100 tier=16 lds=4352
+provenance q2 expected==got (normalised)                       OK  expected [120, 75, '12', 0] got [120, 75, 12, 0] ok=True (types differ: expected tier is str, got tier is int)
+  provenance matches table base:q2 row                         OK  [120, 75, 12, 0] vs table base row vgpr=120 occ=75 tier=12 lds=0
+provenance q4 expected==got (normalised)                       OK  expected [172, 50, '8', 0] got [172, 50, 8, 0] ok=True (types differ: expected tier is str, got tier is int)
+  provenance matches table base:q4 row                         OK  [172, 50, 8, 0] vs table base row vgpr=172 occ=50 tier=8 lds=0
+gate block == scaleout q1 row                                  OK  gate [88, 100, 16, 0, 16] vs row vgpr=88 occ=100 tier=16 spill=0 best=16
+gate.rounded_vgpr_le_96 ok and value==row.vgpr_rounded         OK  gate {'ok': True, 'value': 96} row 96
+failures list empty                                            OK  failures=[]
+compile/deployed-q1-check.hsaco sha == table deployed hsaco    OK  42cad52048cec023
+compile/scaleout-q1-recompile.hsaco sha == table scaleout hsaco OK  5a417466b92fb5ea
+
+opt2 q1 wave instructions 2,656,560 (scaleout)                 OK  regex /2,656,560/ found in opt2 REPORT.md
+opt2 base q1 wave instructions 2,788,584                       OK  regex /2,788,584/ found in opt2 REPORT.md
+opt4 p1 wave instructions 2,628,504                            OK  regex /2,628,504/ found in opt4 REPORT.md
+opt4 -1.06% vs scaleout                                        OK  regex /1\.06/ found in opt4 REPORT.md
+opt4 p1 program sha 71703037 quoted in opt4 REPORT.md          OK  grep in work/opt4/REPORT.md
+p1 sha quoted in opt4 REPORT.md is a prefix of out/llm.int8p1.loom OK  REPORT.md quotes ['7170303753'] (10-char short form); full sha verified elsewhere
+opt4/records/apply_p1.json output_sha256 == out/llm.int8p1.loom OK  apply_p1 71703037531c75f4 (input 7f5aefe6f9d1)
+opt4/records/apply_p1.json input_sha256 == scaleout 7f5aefe6   OK  p1 was derived from the scaleout program, as claimed
+opt4 p1 program sha matches out/llm.int8p1.loom and this session's repro OK  71703037... reproduced by gen --opt-variant all_scaleout_p1

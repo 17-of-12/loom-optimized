@@ -10,8 +10,9 @@
   `driver.py` + byte-copied analyzer `analyze.py` (s52 decision primitives). 111 records, 32 round
   records; analysis output `records/GATE-int8so-20261218.txt`.
 - Verdict: CONFIRMED, 16/16 positive, median A 23.369 ms/tok, B 21.482 ms/tok, gain +8.032%
-  (median pair ratio 0.08022), one-sided p=1.5e-05, bar 1%. Gates G1/G2/G4 PASS; G3 PASS by absence
-  of pool fields in records (telemetry gap, recorded in RESULTS.md).
+  (median pair ratio 0.08022), one-sided p=1.5e-05, bar 1%. Gates G1/G2/G4 PASS; G3 PASS **with
+  values** after the amendment-3 analyzer fix (arm A and arm B committed median 27,081,981,952 B,
+  0 B values outside +/-5 %; it had reported "pool data absent in the records available so far");
 - Restore: final rollback at 10:26:14Z, serve_deck OK, registration ready 0.3 s, verify-live PASS
   program 5ade575ff7f7, probe 391, units active, dmesg faults 15 baseline.
 - Amendments: amendment-1 fixed run.sh missing `--series S1` before any valid measured round;
@@ -39,3 +40,13 @@ round records that must be archived/filtered manually.
 - Deployed `all` variant carries known +2.41% executed-instruction cost on q1 fixture (prior opt
   report); scale_out removes it.
 - `q1_far_sharepos` was a codegen no-op yet remains in the deployed program source.
+- `analyze.py` (this window's copy and window3's are byte-identical, both ported from
+  `work/s52-q011t-v2-20261212/`) read pool data only from flat `committed` / `committed_bytes`
+  keys while `driver.py` writes the /v1/status snapshot nested under `retained`, so G3_POOL passed
+  by absence on every real record; its `--selftest` part (2) also crashed with `KeyError:
+  'service'` because prereg-v2 plans have no `service` section. Both fixed post-window (this
+  window's amendment-3 / window3's amendment-2, one patched file, md5 `7e55b4f7d8ddb25c83e2681fe9bc38d9`,
+  now `SELFTEST: ALL EXPECTATIONS MET`); the verdicts in both windows are unchanged. One
+  residual left as-is because it is the decision rule itself: `verdict_prereg` hardcodes the NULL
+  threshold at 2.5 % while both plans pre-register `a_null` at 1 % — window2's +8.032 % (CONFIRMED)
+  and window3's +0.047 % (NULL) read the same verdict under either threshold.

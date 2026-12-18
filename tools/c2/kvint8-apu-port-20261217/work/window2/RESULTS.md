@@ -10,9 +10,12 @@
 - Per-pair ratios (A ms/tok / B ms/tok / gain): all 16 positive, 6.36%-8.69%; pair 8 A was 22.898
   (resumed without service restart after a transient ssh reset; see amendment-2), all others 23.23-23.53.
 - Gates: G1_SHA PASS (32 round records, all postdate precommit 25ce1bb 2026-12-18T09:11:39Z);
-  G2_PAIRING PASS (16 complete valid pairs, 0 orphan); G3_POOL PASS (pool data absent in records —
-  telemetry gap, not a failure); G4_RESTORE PASS (4 restore/verify-live records at/after last round,
-  4 verified).
+  G2_PAIRING PASS (16 complete valid pairs, 0 orphan); G3_POOL **PASS with values** — arm A
+  committed median 27,081,981,952 B, arm B committed median 27,081,981,952 B, 0 B values outside
+  the pre-registered +/-5 %, memory_bytes seen 64gib (exactly what the amended
+  measurement_geometry predicts at 17,408 B/token for both arms; the gate had reported "pool data
+  absent" until the amendment-3 analyzer fix); G4_RESTORE PASS (4 restore/verify-live records
+  at/after last round, 4 verified).
 - Restores: every pair serves A and B through serve_deck.sh; after pair 16 rollback restored production
   A (5ade575ff7f7, storage 8d386b65), verify-live PASS, 17x23 -> 391, units active, dmesg faults 15
   baseline (no new amdgpu faults).
@@ -26,6 +29,18 @@
   active on arm A 5ade575f (verified 5/5 ssh probes, 17x23 -> 391, dmesg 15). Pair 8 arm A round
   (program_sha256 None, unpaired) archived in records/records-pre-amendment2.jsonl and removed; pairs
   1-7 kept untouched; resumed pairs 8..16. Final rollback/restore/analyze passed.
+- amendment-3 (2026-12-18T12:41:53Z, post-window, analyzer input parsing only): `analyze.py`
+  `pool_committed()` read only the flat pool keys `committed` / `committed_bytes`, while driver.py
+  records the /v1/status snapshot nested (`pool_after.retained.committed_bytes`), so every round
+  yielded None and G3_POOL passed by absence. The reader now prefers the nested value (both flat
+  forms still accepted) and the plan-side pool size is resolved schema-agnostically
+  (`service.memory_bytes` when present, else the arm entries). Re-running the analyzer on the
+  unchanged records yields the G3 values quoted above with the verdict, the statistic and every
+  other gate line byte-identical; the pre-fix gate files are archived as
+  `records/GATE-pre-g3fix-20261218.txt` and `records/GATE-int8so-20261218-pre-g3fix.txt`.
+  `analyze.py --selftest` also gained the G3 pool fixtures (both pool schemas, inside and outside
+  the band) and now reports SELFTEST: ALL EXPECTATIONS MET; the patched file is byte-identical to
+  the window3 copy.
 
 ## Candidate artifact (arm B)
 - out/llm.int8so.loom sha256 7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe,

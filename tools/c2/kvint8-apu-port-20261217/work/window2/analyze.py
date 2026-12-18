@@ -14,10 +14,17 @@ number this window predicts against. That is not decoration:
     analyze.py --selftest
 
 re-runs the whole pipeline on that window's own records and must reproduce its published
-RESULT dict and its published verdict (PASS, ratio 0.24172, 16/16, p = 1.5e-05) plus five
-synthetic cases (inverted, null, out-of-band, sign-poor, insufficient). That is the proof
-that the analyzer is not inverted — an analyzer that reports the anchor window's -24.2 %
-as a regression would fail the first expectation.
+RESULT dict and its published verdict (PASS, ratio 0.24172, 16/16, p = 1.5e-05) plus the
+synthetic windows covering every verdict this window's plan pre-registers (CONFIRMED, the
+null / out-of-band / no-sign falsifiers, insufficient, and the two gate failures). That is
+the proof that the analyzer is not inverted — an analyzer that reports the anchor window's
+-24.2 % as a regression would fail the first expectation.
+
+It also runs the G3_POOL cases added on 2026-12-18: synthetic 16-pair windows whose
+pool_after carries the committed bytes in each of the two shapes the campaign records (the
+flat {"committed": N} of the anchor schema, the nested {"retained": {"committed_bytes": N}}
+of driver.py) must be read, must pass inside the pre-registered +/-5 % band and must FAIL
+outside it — the s52 read of flat keys alone made G3 pass by absence on real records.
 
 Usage:
   analyze.py --records PATH [--plan PATH] [--out PATH] [--quiet]
@@ -119,6 +126,21 @@ def series_spec(plan, series):
     return None
 
 
+def plan_memory_bytes(plan):
+    """Pool-size strings the plan declares, schema-agnostic. The s52 anchor plan declares
+    them in `service.memory_bytes`; this campaign's prereg-v2 plans leave `service` null and
+    declare `memory_bytes` per arm entry (both arms '64gib'). An empty set means the plan
+    declares nothing, which the G3 rule accepts exactly as its own `[]` alternative did."""
+    out = set()
+    service = plan.get("service")
+    if isinstance(service, dict) and service.get("memory_bytes") is not None:
+        out.add(str(service["memory_bytes"]))
+    for arm in (plan.get("arms") or {}).values():
+        if isinstance(arm, dict) and arm.get("memory_bytes") is not None:
+            out.add(str(arm["memory_bytes"]))
+    return out
+
+
 def bar_spec(plan):
     b = (plan.get("statistic") or {}).get("bar")
     if isinstance(b, dict):
@@ -198,10 +220,27 @@ def round_series(rec):
 
 
 def pool_committed(rec, key="pool_after"):
+    """Committed pool bytes of a round record, schema-agnostic.
+
+    Two pool schemas exist in this campaign's records:
+      * driver.py (windows 2 and 3) records the /v1/status snapshot nested:
+        {"backing": ..., "retained": {"limit_bytes", "reserved_bytes", "committed_bytes",
+        "cached_bytes", "peak_bytes", ...}, "storage": {...}, "workspace": {...}}
+      * the s52/apu-spanl1 anchor schema wrote it flat: {"committed": N} (or a bare number).
+    Reading only the flat keys made every real round of windows 2 and 3 return None, so
+    G3_POOL passed by absence while the bytes were in the records all along (fixed
+    2026-12-18; recorded as an amendment in each plan). The nested value is preferred when
+    both forms are present, then `committed`, then `committed_bytes`, then a bare number."""
     p = rec.get(key)
     if isinstance(p, dict):
-        return _num(p.get("committed")) if p.get("committed") is not None else _num(
-            p.get("committed_bytes"))
+        retained = p.get("retained")
+        if isinstance(retained, dict):
+            nested = _num(retained.get("committed_bytes"))
+            if nested is not None:
+                return nested
+        if _num(p.get("committed")) is not None:
+            return _num(p.get("committed"))
+        return _num(p.get("committed_bytes"))
     return _num(p)
 
 
@@ -384,7 +423,9 @@ def gates_prereg(records, plan, records_path):
         ref = median(a_pools)
         out = [v for v in b_pools if ref and abs(v - ref) > 0.05 * ref]
         limits = sorted({(r.get("memory_bytes") or "") for r in series_rounds(records, "S1")})
-        g.append(("G3_POOL", not out and limits in ([plan["service"]["memory_bytes"]], []),
+        declared = plan_memory_bytes(plan)
+        limits_ok = (not limits) or (not declared) or set(limits) <= declared
+        g.append(("G3_POOL", bool(not out and limits_ok),
                   "arm A committed median %s B committed median %s, %d B values outside +/-5%%; "
                   "memory_bytes seen: %s" % (ref, median(b_pools), len(out), ",".join(limits))))
     # G4 — restore evidence after the last measured round
@@ -568,7 +609,27 @@ def _classic_result(plan, stat, bar):
 
 
 # ---------------------------------------------------------------- self-test (anti-inversion)
+# The documented default is the s52 layout (the anchor window next to this window's dir). In
+# this campaign's tree the anchor lives at tools/c2/apu-spanl1-lds-20261203 — three levels up
+# from work/<window>/ — so the value pointed at nothing and `analyze.py --selftest` died in
+# part (1) with FileNotFoundError before any check ran (fixed 2026-12-18 by resolving the
+# known layouts; an explicit --prior-window that exists is still used verbatim).
 PRIOR_WINDOW_DEFAULT = os.path.normpath(os.path.join(HERE, "..", "apu-spanl1-lds-20261203"))
+PRIOR_WINDOW_CANDIDATES = (
+    os.path.join(HERE, "..", "apu-spanl1-lds-20261203"),            # s52 layout (the default)
+    os.path.join(HERE, "..", "..", "apu-spanl1-lds-20261203"),      # work/<window>/ layout
+    os.path.join(HERE, "..", "..", "..", "apu-spanl1-lds-20261203"),  # tools/c2/<campaign>/work/x
+)
+
+
+def resolve_prior_window(path):
+    """The anchor window's tree: `path` if it exists, else the first existing known layout."""
+    if os.path.isdir(path):
+        return os.path.normpath(path)
+    for candidate in PRIOR_WINDOW_CANDIDATES:
+        if os.path.isdir(candidate):
+            return os.path.normpath(candidate)
+    return os.path.normpath(path)
 
 PUBLISHED_PRIOR = {
     "source": "tools/c2/apu-spanl1-lds-20261203/data/GATE.txt (and REPORT.md §1 Verdict)",
@@ -577,6 +638,41 @@ PUBLISHED_PRIOR = {
                "bar": 0.05, "d_median_ms": 45.757, "k": 13, "n": 16, "p_one_sided": 1.5e-05,
                "ratio": 0.24172, "sign_pos": 16, "sign_ties": 0},
 }
+
+
+def _nested_pool(committed, limit=68719476736, reserved=97776619520, cached=47177728,
+                 released=1376256):
+    """The pool_before/pool_after shape driver.py writes (byte-verified against the committed
+    records.jsonl of windows 2 and 3): the committed figure lives under `retained`, not at the
+    top level. The numbers default to the values both windows actually recorded."""
+    return {"backing": "elastic",
+            "retained": {"limit_bytes": limit, "reserved_bytes": reserved,
+                         "committed_bytes": committed, "abandoned_bytes": 0,
+                         "cached_bytes": cached, "pending_bytes": 0, "releasing_bytes": 0,
+                         "peak_bytes": committed, "released_bytes": released},
+            "storage": {"reserved_bytes": 412647424, "committed_bytes": 412647424,
+                        "abandoned_bytes": 0}}
+
+
+def _pool_field(pool):
+    """pool_after for a synthetic round: an int is the flat anchor form {"committed": N}, a
+    dict is taken verbatim (the driver's nested form from _nested_pool)."""
+    if pool is None:
+        return None
+    if isinstance(pool, dict):
+        return dict(pool)
+    return {"committed": pool}
+
+
+def _production_sha(plan):
+    """The program sha a restore/verify-live record reads back. The anchor plan declares it as
+    service.production_program_sha256; the prereg-v2 plans have no service section and their
+    control arm IS live production, so arm A's pin is the same value (the s52 copy raised
+    KeyError 'service' on this campaign's plans — fixed 2026-12-18)."""
+    service = plan.get("service")
+    if isinstance(service, dict) and service.get("production_program_sha256"):
+        return service["production_program_sha256"]
+    return (plan.get("arms") or {}).get("A", {}).get("program_sha256") or ""
 
 
 def _synth_round(arm, idx, value, rows=4, shape="S1", sha=None, pool=None, utc=None,
@@ -595,12 +691,19 @@ def _synth_round(arm, idx, value, rows=4, shape="S1", sha=None, pool=None, utc=N
             "wall_s": 83.8, "valid": True if valid is None else valid,
             "program_sha256": sha or "", "deck_sha256": "",
             "memory_bytes": "64gib",
-            "pool_after": {"committed": pool} if pool is not None else None,
+            "pool_after": _pool_field(pool),
             "utc": utc or "2026-12-12T00:00:00Z"}
 
 
-def _synth_window(a_vals, b_vals, plan, rows=4, sha_a=None, sha_b=None, pool_a=None,
+def _synth_window(a_vals, b_vals, plan, rows=None, sha_a=None, sha_b=None, pool_a=None,
                   pool_b=None, with_restore=True, shape="S1"):
+    """A whole synthetic window for `plan`. rows defaults to the plan's own per-series row
+    count — validity is recomputed from the plan by round_valid(), so a window built with the
+    s52 default of 4 rows is simply invalid against a 1-row prereg-v2 plan and every pair is
+    dropped (measured 2026-12-18: with the KeyError fixed, all of the s52 copy's part-(2)
+    cases read INSUFFICIENT on this campaign's plans)."""
+    if rows is None:
+        rows = int((series_spec(plan, shape) or {}).get("rows", 1) or 1)
     recs = []
     for i, v in enumerate(a_vals, 1):
         recs.append(_synth_round("A", i, v, rows=rows, shape=shape,
@@ -612,14 +715,66 @@ def _synth_window(a_vals, b_vals, plan, rows=4, sha_a=None, sha_b=None, pool_a=N
                                  pool=pool_b, utc="2026-12-12T%02d:30:00Z" % (i % 24)))
     if with_restore:
         recs.append({"rec": "verify-live", "label": "restore-check", "ok": True,
-                     "program_sha256": plan["service"]["production_program_sha256"],
+                     "program_sha256": _production_sha(plan),
                      "utc": "2026-12-12T23:59:59Z"})
     return recs
 
 
+G3_PROBE_COMMITTED = 27081981952   # the committed_bytes both arms of window2 recorded in 2026-12
+
+
+def _selftest_g3(plan):
+    """G3_POOL expectations against a prereg-v2 plan (the s52 copy could not evaluate them at
+    all: it read only flat pool keys, while driver.py writes them nested under `retained`, so
+    every real round returned None and the gate passed by absence — fixed 2026-12-18). Every
+    case is a full 16-pair synthetic window carrying the pool in one of the two recorded
+    shapes, so it also proves the fix moved no other gate and no verdict."""
+    base = G3_PROBE_COMMITTED
+    cases = [
+        ("flat equal", base, base, "PASS"),
+        ("flat +4 % inside band", base, int(base * 1.04), "PASS"),
+        ("flat +6 % outside band", base, int(base * 1.06), "FAIL"),
+        ("flat -6 % outside band", base, int(base * 0.94), "FAIL"),
+        ("nested equal", _nested_pool(base), _nested_pool(base), "PASS"),
+        ("nested +4 % inside band", _nested_pool(base), _nested_pool(int(base * 1.04)), "PASS"),
+        ("nested +6 % outside band", _nested_pool(base), _nested_pool(int(base * 1.06)), "FAIL"),
+        ("nested -6 % outside band", _nested_pool(base), _nested_pool(int(base * 0.94)), "FAIL"),
+        ("nested preferred over flat", dict(_nested_pool(base), committed=1),
+         dict(_nested_pool(int(base * 1.06)), committed=1), "FAIL"),
+        ("no pool data (pass-by-absence)", None, None, "PASS"),
+    ]
+    checks = [("g3.%s" % label,
+               render("<synthetic>", plan, _synth_window([200.0] * 16, [160.0] * 16, plan,
+                                                          pool_a=pool_a, pool_b=pool_b))[1]
+               ["gates"]["G3_POOL"], want)
+              for label, pool_a, pool_b, want in cases]
+    for label, rec, want in (
+            ("reader.nested retained", {"pool_after": _nested_pool(base)}, base),
+            ("reader.flat committed", {"pool_after": {"committed": base}}, base),
+            ("reader.flat committed_bytes", {"pool_after": {"committed_bytes": base}}, base),
+            ("reader.nested wins", {"pool_after": dict(_nested_pool(base), committed=1)}, base),
+            ("reader.bare number", {"pool_after": base}, base),
+            ("reader.unparsable dict", {"pool_after": {"backing": "elastic"}}, None),
+            ("reader.absent", {}, None),
+            ("reader.pool_before nested", {"pool_before": _nested_pool(base)}, None)):
+        checks.append(("g3.%s" % label, pool_committed(rec), want))
+    checks.append(("g3.reader.pool_before key",
+                   pool_committed({"pool_before": _nested_pool(base)}, key="pool_before"), base))
+    return checks
+
+
+def _pair_values(a_val, gain_pct, n, ties=0):
+    """(a_vals, b_vals) for n pairs: every B is `gain_pct` below A, and `ties` of the pairs are
+    replaced by B == A (d = 0), which is how the sign-poor case is built."""
+    pos = max(n - ties, 0)
+    return ([a_val] * n,
+            [round(a_val * (1.0 - gain_pct / 100.0), 6)] * pos + [a_val] * ties)
+
+
 def selftest(verbose=False):
-    """The two proofs: (1) the anchor window's real records reproduce its published verdict;
-    (2) five synthetic windows trigger exactly the verdicts the pre-registration assigns."""
+    """The three proofs: (1) the anchor window's real records reproduce its published verdict;
+    (2) the synthetic windows trigger exactly the verdicts the pre-registration assigns;
+    (3) G3_POOL parses both pool schemas (flat and nested) and can fail the +/-5 % rule."""
     here_plan = load_plan(os.path.join(HERE, "plan.json"))
     checks = []
 
@@ -634,37 +789,48 @@ def selftest(verbose=False):
     if verbose:
         print("\n".join(lines))
 
-    # (2) synthetic cases against this window's plan (prereg-v2 grammar)
+    # (2) synthetic cases against this window's plan (prereg-v2 grammar). The arm values come
+    # from the plan, not from the s52 hardcoding ([200]/[160]/[198]/[120], 16 pairs): those
+    # numbers fit only the s52 prediction band — measured 2026-12-18 (the second defect the
+    # part-(2) crash had been hiding): on window2's band [-15, +50] its
+    # "out-of-band (too big)" 40 % case reads CONFIRMED, and on window3's band [-10, +30] its
+    # "confirmed" 20 % case would read OUT-OF-BAND. The expectations stay hardcoded: they are
+    # the plan's own verdict set (CONFIRMED, the a_null / b_out_of_band / c_no_sign falsifiers,
+    # INSUFFICIENT, FAIL-GATES) — only the values move, so the rule under test is unchanged.
     plan = json.loads(json.dumps(here_plan))
     plan["arms"]["B"]["program_sha256"] = "b" * 64
+    band = [float(x) for x in (plan.get("prediction") or {}).get("band_pct") or [0.0, 100.0]]
+    n_req = int(((plan.get("measurement") or {}).get("series") or {}).get("S1", {})
+                .get("pairs_required", 16))
+    g_conf = min(max(band[1] - 0.5, 2.6), 20.0)      # a gain inside the band, above the floor
+    n_short = max(n_req - 8, 1)
+    n_ties = max(n_req - k_for(n_req) + 1, 0)
     cases = [
-        ("confirmed", [200.0] * 16, [160.0] * 16, "CONFIRMED"),
-        ("inverted (B slower)", [200.0] * 16, [210.0] * 16, "NO-SIGN"),
-        ("null (inside noise)", [200.0] * 16, [198.0] * 16, "NULL"),
-        ("out-of-band (too big)", [200.0] * 16, [120.0] * 16, "OUT-OF-BAND"),
-        ("insufficient (8 pairs)", [200.0] * 8, [160.0] * 8, "INSUFFICIENT"),
+        #  (label,                          gain %,      pairs,   ties,             expected)
+        ("confirmed (in band)", g_conf, n_req, 0, "CONFIRMED"),
+        ("inverted (B slower)", -5.0, n_req, 0, "NO-SIGN"),
+        ("null (below the floor)", 0.4, n_req, 0, "NULL"),
+        ("out-of-band (above hi)", band[1] + 5.0, n_req, 0, "OUT-OF-BAND"),
+        ("insufficient (%d pairs)" % n_short, g_conf, n_short, 0, "INSUFFICIENT"),
+        ("sign-poor (%d/%d, %d ties)" % (k_for(n_req) - 1, n_req, n_ties),
+         g_conf, n_req, n_ties, "NO-SIGN"),
     ]
-    for name, av, bv, expect in cases:
-        recs = _synth_window(av, bv, plan)
-        _l, o = render("<synthetic>", plan, recs)
+    for name, gain, n_pairs, ties, expect in cases:
+        av, bv = _pair_values(200.0, gain, n_pairs, ties)
+        _l, o = render("<synthetic>", plan, _synth_window(av, bv, plan))
         checks.append(("synth.%s" % name, o.get("verdict"), expect))
 
-    # sign-poor: 16 pairs, 12 positive and 4 ties (inside the band): the sign test needs
-    # k(16)=13 positives, so a good median gain with a weak sign test must not read CONFIRMED
-    av = [200.0] * 16
-    bv = [160.0] * 12 + [200.0, 200.0, 200.0, 200.0]
-    _l, o = render("<synthetic>", plan, _synth_window(av, bv, plan))
-    checks.append(("synth.sign-poor (12/16, 4 ties)", o.get("verdict"), "NO-SIGN"))
-
     # gate failure: arm B round sha does not match the pin -> FAIL-GATES
-    recs = _synth_window([200.0] * 16, [160.0] * 16, plan, sha_b="f" * 64)
-    _l, o = render("<synthetic>", plan, recs)
+    av, bv = _pair_values(200.0, g_conf, n_req)
+    _l, o = render("<synthetic>", plan, _synth_window(av, bv, plan, sha_b="f" * 64))
     checks.append(("synth.bad arm-B sha", o.get("verdict"), "FAIL-GATES"))
 
     # no restore record after the rounds -> FAIL-GATES (G4)
-    recs = _synth_window([200.0] * 16, [160.0] * 16, plan, with_restore=False)
-    _l, o = render("<synthetic>", plan, recs)
+    _l, o = render("<synthetic>", plan, _synth_window(av, bv, plan, with_restore=False))
     checks.append(("synth.no restore", o.get("verdict"), "FAIL-GATES"))
+
+    # (3) the G3 pool reader and its +/-5 % rule, on both recorded pool schemas
+    checks.extend(_selftest_g3(plan))
 
     ok = True
     print("analyze.py --selftest")
@@ -693,7 +859,7 @@ def main():
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
 
-    PRIOR_WINDOW_DEFAULT = os.path.normpath(args.prior_window)
+    PRIOR_WINDOW_DEFAULT = resolve_prior_window(args.prior_window)
 
     if args.selftest:
         return selftest(args.verbose)

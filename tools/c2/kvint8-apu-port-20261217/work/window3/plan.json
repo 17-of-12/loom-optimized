@@ -1182,6 +1182,10 @@
   {
    "amendment": "amendment-1 (2026-12-18T10:35:15Z): documentation text correction only (S1 shape string, restore_steps, G4/G5 text, measurement_geometry text) carried stale window2 arm names from the copied plan; prompts, arms, pins, statistic, thresholds, validity and decision rule unchanged",
    "reason": "the copied plan still described S1 as int8 5ade575f vs fp8 bad80905 in display text; this window measures production scale_out 7f5aefe6 (A) vs p1 71703037 (B) and the analyzer prints the S1 shape string in GATE.txt. No measured data or rule changed."
+  },
+  {
+   "amendment": "amendment-2 (2026-12-18T12:41:53Z): post-window analyzer input-parsing correction \u2014 G3_POOL now evaluates the recorded pool instead of passing by absence; no rule, threshold, pair value, arm pin or measured record changed",
+   "reason": "Identical to window2's amendment-3 and to the same patched analyzer (the two analyze.py copies are byte-identical, md5 7e55b4f7d8ddb25c83e2681fe9bc38d9): pool_committed() read only the flat pool keys while driver.py nests the figure at pool_after.retained.committed_bytes, so G3_POOL reported \"PASS \u2014 pool data absent in the records available so far\" on real records. Re-run on the untouched records/records.jsonl: arm A committed median 27,081,981,952 B (per-round 26,880,655,360..27,081,981,952), arm B committed median 27,081,981,952 B, 0 B values outside the pre-registered +/-5% (measurement_geometry: both arms 17,408 B/token on the same storage.loom 8d386b65) -> G3_POOL PASS with values. Verdict unchanged (NULL: A 21.381 -> B 21.375 ms/tok, +0.047%, p=0.40181, 16 pairs; p1 71703037 NOT PROMOTED, production stays 7f5aefe6) and the G1_SHA / G2_PAIRING / G4_RESTORE lines are byte-identical to the pre-fix file, archived at records/GATE-pre-g3fix-20261218.txt. analyze.py --selftest (extended with G3 fixtures for both pool schemas; part-(2) crashes fixed) reports SELFTEST: ALL EXPECTATIONS MET. No decision rule, band, bar, prompt set or validity rule changed."
   }
  ]
 }

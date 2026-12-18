@@ -1,0 +1,44 @@
+window2 independent verification — records 111 lines, 111 records
+record-type counts: {'init': 1, 'preflight': 1, 'capture': 1, 'swap': 33, 'warm': 33, 'round': 32, 'refusal': 1, 'pair_abort': 1, 'verify-live': 4, 'restore': 4}
+plan: window=kvint8so-20261218 plan_version=prereg-v1-scaleout precommit=n/a
+
+round records == 32                                        OK  got 32
+all rounds series S1                                       OK  series seen: ['S1']
+arm pins match every round record (model/program/deck/mem) OK  mismatches: none
+zero None program_sha256 among 32 rounds                   OK  A=16 B=16 shas, distinct: ['5ade575ff7f7', '7f5aefe6f9d1']
+pair indices 1..16, each with both arms                    OK  indices [1, 2, 3, '...', 16]; complete 16/16
+no orphan pair index (G2)                                  OK  16 distinct pair indices
+all 32 rounds valid (recomputed)                           OK  invalid: []
+16/16 pairs positive (B faster)                            OK  min 0.06363 max 0.08688
+A median 23.369 ms/tok                                     OK  23.369
+B median 21.482 ms/tok                                     OK  21.482
+gain_pct 8.032 == 100*median(d)/median(A) (prereg form)    OK  d_median 1.877 / A 23.369 = 0.08032 -> 8.032% (alt 1-B/A would be 8.075%)
+d_median_ms 1.877                                          OK  1.877
+median pair ratio 0.08022                                  OK  0.08022
+one-sided sign p 1.5e-05 = P(X>=16|16,0.5) = 2**-16        OK  exact 1.525879e-05, report rounds to 1.5e-05; sign_pos=16, k(16)=13 so P2 true
+drift A 23.377/23.315 B 21.486/21.471                      OK  A 23.377/23.315 B 21.486/21.471
+
+per-pair (pair A ms/tok B ms/tok gain%):
+  1:23.230/21.465/7.60  2:23.367/21.488/8.04  3:23.527/21.516/8.55  4:23.371/21.520/7.92  5:23.520/21.500/8.59  6:23.383/21.484/8.12  7:23.473/21.480/8.49  8:22.898/21.441/6.36  9:23.289/21.461/7.85  10:23.391/21.480/8.17  11:23.297/21.492/7.75  12:23.469/21.430/8.69  13:23.309/21.559/7.51  14:23.430/21.555/8.00  15:23.320/21.402/8.22  16:23.250/21.398/7.97
+
+G1: no round predates precommit 2026-12-18T09:11:39Z       OK  32 rounds, 0 predate
+G4: >=1 verified restore at/after last round               OK  4 restore/verify-live at/after 2026-12-18T10:26:04Z, 4 verified
+serve-correctness files in records/: serve-correctness-A-5ade575ff7f7.json,serve-correctness-B-7f5aefe6f9d1.json
+  serve-correctness-A-5ade575ff7f7.json -> {"arm": "A", "program_sha256": "5ade575ff7f7adbe235d2c7d117479f1b0f9f295d4a8247488b2a4ca27045a59", "utc": "2026-12-18T10:22:04Z", "probe": {"rc": 0, "ok": true, "content": "391"}}
+  serve-correctness-B-7f5aefe6f9d1.json -> {"arm": "B", "program_sha256": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe", "utc": "2026-12-18T10:24:18Z", "probe": {"rc": 0, "ok": true, "content": "391"}}
+G3 extractor finds no pool value (explains 'PASS by absence') OK  0/32 non-None from pool_after.committed[_bytes]
+pool_after/pool_before field keys present in records (56): pool_after.retained.abandoned_bytes,pool_after.retained.cached_bytes,pool_after.retained.committed_bytes,pool_after.retained.limit_bytes,pool_after.retained.peak_bytes,pool_after.retained.pending_bytes,pool_after.retained.released_bytes,pool_after.retained.releasing_bytes,pool_after.retained.reserved_bytes,pool_after.storage.abandoned_bytes,pool_after.storage.committed_bytes,pool_after.storage.reserved_bytes,pool_after.workspace.budget_limit,pool_after.workspace.committed_bytes,pool_after.workspace.exhausted_count,pool_after.workspace.free_bytes,pool_after.workspace.fresh_count,pool_after.workspace.over_budget_count,pool_after.workspace.quarantine_eviction_count,pool_after.workspace.quarantined_bytes,pool_after.workspace.release_count,pool_after.workspace.reservation_count,pool_after.workspace.reserve_count,pool_after.workspace.reserved_bytes,pool_after.workspace.reuse_count,pool_after.workspace.reuse_miss_count,pool_after.workspace.slab_count,pool_after.workspace.wait_count,pool_before.retained.abandoned_bytes,pool_before.retained.cached_bytes,pool_before.retained.committed_bytes,pool_before.retained.limit_bytes,pool_before.retained.peak_bytes,pool_before.retained.pending_bytes,pool_before.retained.released_bytes,pool_before.retained.releasing_bytes,pool_before.retained.reserved_bytes,pool_before.storage.abandoned_bytes,pool_before.storage.committed_bytes,pool_before.storage.reserved_bytes,pool_before.workspace.budget_limit,pool_before.workspace.committed_bytes,pool_before.workspace.exhausted_count,pool_before.workspace.free_bytes,pool_before.workspace.fresh_count,pool_before.workspace.over_budget_count,pool_before.workspace.quarantine_eviction_count,pool_before.workspace.quarantined_bytes,pool_before.workspace.release_count,pool_before.workspace.reservation_count,pool_before.workspace.reserve_count,pool_before.workspace.reserved_bytes,pool_before.workspace.reuse_count,pool_before.workspace.reuse_miss_count,pool_before.workspace.slab_count,pool_before.workspace.wait_count
+  pool_after.retained.committed_bytes    A median   27081981952.0  B median   27081981952.0  dev +0.000%  within +/-5%
+  pool_after.storage.committed_bytes     A median     412647424.0  B median     412647424.0  dev +0.000%  within +/-5%
+  pool_before.retained.committed_bytes   A median   26880655360.0  B median   26880655360.0  dev +0.000%  within +/-5%
+  pool_before.storage.committed_bytes    A median     412647424.0  B median     412647424.0  dev +0.000%  within +/-5%
+NOTE plan has no top-level 'service' key; analyze.py's populated-G3 branch reads
+     plan['service']['memory_bytes'] and would raise KeyError if pool data were found.
+
+amendment-2 orphan archived once in records-pre-amendment2.jsonl OK  archived {"rec": "round", "arm": "A", "pair_index": 8, "program_sha256": null, "utc": "2026-12-18T09:45:07Z"}
+orphan absent from records.jsonl (pair 8 A now carries 5ade575f) OK  pair 8 records: [('A', '5ade575ff7f7', '2026-12-18T09:47:59Z'), ('B', '7f5aefe6f9d1', '2026-12-18T09:50:12Z')]
+pair_abort record for index 8 present (amendment-2 paper trail) OK  why=serve B failed utc=2026-12-18T09:45:17Z
+amendment-1 archive exists (pre-amendment1 aborted runner) OK  16 records archived
+
+RESULT: ALL CHECKS OK (0 checks failed)
+

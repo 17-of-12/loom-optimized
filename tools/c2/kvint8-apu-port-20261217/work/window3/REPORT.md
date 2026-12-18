@@ -15,7 +15,9 @@
   Per-pair gains −2.104%..+0.856% (only pair 14 outside ±0.9%). Falsifier a_null fired.
 - **p1 NOT PROMOTED. Production remains 7f5aefe6** (scale_out int8, window2 CONFIRMED +8.032%).
 - Gates: G1_SHA PASS (0/32 rounds predate precommit); G2_PAIRING PASS (16/16, 0 orphan);
-  G3_POOL PASS with window2's telemetry-gap note (pool fields absent from round records);
+  G3_POOL PASS **with values** after the amendment-2 analyzer fix (arm A committed median
+  27,081,981,952 B, arm B 27,081,981,952 B, 0 B values outside +/-5 %; it had read "pool data
+  absent from round records", the flat-vs-nested key bug shared with window2);
   G4_RESTORE PASS (4 restore/verify-live records ≥ last round, 4 verified).
 - Restore: trap at 11:39:18Z served the frozen production deck, registration ready 0.3 s,
   verify-live PASS `7f5aefe6f9d1…`, probe 391, verify-only pass 11:39:37Z. Closeout ssh
@@ -58,8 +60,17 @@ absent from round records (telemetry gap carried over from window2, gate passes 
 - `analyze.py --selftest` is half-broken since the s52 copy, identically in window2 and
   window3 (byte-identical code region, verified by diff): part (1) passes — the s52 prior
   window's records reproduce its published PASS verdict with 0 result mismatches (re-run
-  2026-12-18); part (2)'s synthetic cases crash `KeyError: 'service'` because neither this
-  window's nor window2's plan.json carries a `service` section. Also `PRIOR_WINDOW_DEFAULT`
-  (analyze.py:571) points at `work/apu-spanl1-lds-20261203` (does not exist); the real tree
-  `tools/c2/apu-spanl1-lds-20261203` works via `--prior-window`. Decision path unaffected:
-  window3's GATE.txt rendered all gates and the verdict from the real records.
+  2026-12-18); part (2)'s synthetic cases used to crash `KeyError: 'service'` because neither this
+  window's nor window2's plan.json carries a `service` section — the same read also made G3_POOL
+  pass by absence on real records (it looked for flat `committed` keys while driver.py writes the
+  /v1/status snapshot nested under `retained`). Fixed post-window (this window's amendment-2 /
+  window2's amendment-3, one shared patched file, md5 `7e55b4f7d8ddb25c83e2681fe9bc38d9`): the
+  pool reader now parses both shapes, `_production_sha()` falls back to `arms.A.program_sha256`,
+  the synthetic windows take their row count and arm values from the plan, and the G3 rules have
+  their own fixtures, so `--selftest` now prints `SELFTEST: ALL EXPECTATIONS MET` in both windows
+  and this window's G3 reports 27,081,981,952 B committed on both arms (verdict unchanged).
+  Also `PRIOR_WINDOW_DEFAULT` (analyze.py:571) points at `work/apu-spanl1-lds-20261203` (does not
+  exist); the real tree `tools/c2/apu-spanl1-lds-20261203` works via `--prior-window` — left
+  as-is, it costs nothing but still misleads a bare `--selftest`. Remaining, left alone because it
+  is the decision rule itself: `verdict_prereg` hardcodes the NULL threshold at 2.5 % while this
+  plan pre-registers `a_null` at 1 % — the measured +0.047 % reads NULL under either.

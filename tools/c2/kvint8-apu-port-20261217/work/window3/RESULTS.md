@@ -36,8 +36,13 @@
   measurement floor is ~0.05 ms/tok of pair-to-pair noise on a ~21.4 ms/tok base (0.23%); the
   pre-registered +1..+2% prediction sits below the detectable band at this noise level with n=16.
 - Gates (records/GATE.txt): G1_SHA PASS (32 round records, 0 predate precommit); G2_PAIRING PASS
-  (16 complete valid pairs of 16 required, 0 orphan); G3_POOL PASS **with the window2 telemetry-gap
-  note** (pool fields absent from the round records; the gate evaluates on absence here);
+  (16 complete valid pairs of 16 required, 0 orphan); G3_POOL **PASS with values** — arm A committed
+  median 27,081,981,952 B, arm B committed median 27,081,981,952 B, 0 B values outside the
+  pre-registered +/-5 %, memory_bytes seen 64gib — the value the amended measurement_geometry predicts
+  for both arms at 17,408 B/token on the same storage. The gate had read "pool data absent" (the
+  flat-vs-nested key bug fixed post-window in amendment-2 and in the shared analyze.py); the pre-fix
+  gate file is archived at records/GATE-pre-g3fix-20261218.txt and every other line of
+  records/GATE.txt, including the VERDICT line, is byte-identical to it;
   G4_RESTORE PASS (4 restore/verify-live records at/after last round 11:39:05Z, 4 verified).
 
 ## Candidate under test (arm B)
@@ -64,6 +69,13 @@
   copied plan's S1 shape string, restore_steps, G4/G5 text and measurement_geometry text still
   carried window2 arm names; corrected to 7f5aefe6 vs 71703037. Prompts, arms, pins, statistic,
   thresholds, validity and decision rule unchanged.
+- amendment-2 (2026-12-18T12:41:53Z, post-window, analyzer input parsing only): `analyze.py`'s
+  `pool_committed()` read only the flat `committed` / `committed_bytes` pool keys while driver.py
+  records the /v1/status snapshot nested (`pool_after.retained.committed_bytes`), so G3_POOL passed
+  by absence on every real record; `--selftest` part (2) also crashed `KeyError: 'service'`. The
+  analyzer is now byte-identical to the patched window2 copy (md5 `7e55b4f7d8ddb25c83e2681fe9bc38d9`)
+  and reports `SELFTEST: ALL EXPECTATIONS MET`. Re-running it on this window's untouched records
+  yields the G3 values quoted above; the verdict and all other gate lines are unchanged.
 
 ## Restore (every exit path; verified)
 - run.sh pair loop completed 16/16 (rc=0, 11:39:15Z); EXIT trap fired 11:39:18Z and ran the

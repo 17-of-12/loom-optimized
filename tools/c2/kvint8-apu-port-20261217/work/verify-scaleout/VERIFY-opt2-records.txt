@@ -1,0 +1,78 @@
+l1-scaleout.json — independent verification
+task  : optimization variant 2: scale_out (block scales out of q1/q2/q4 vector dequant)
+scope : q1 only at L1 (l1-reader R8 fixture); q2/q4 structural + compile acceptance only
+date  : 2026-12-18T04:03:30   campaign: kvint8-apu-port-20261217
+
+PINS (every path in the record re-hashed)
+  bridge   : QUAL=/home/austinsr/rocjitsu-venus PRESET=gfx1151 HARNESS=guest/harness-gfx1151 run_bridge.sh <rundir> <spec> 900
+  compiler : /home/austinsr/loom-0.3.0/.venv/bin/loom-compile (SDK 0.3.0)
+pins.transform -> work/opt2/apply_scaleout.py                      OK  e1cc9979514d9955 (26316 B)
+pins.base_variant_copy -> work/opt2/variants/base.loom             OK  5ade575ff7f7adbe (8073742 B)
+pins.scaleout_variant -> work/opt2/variants/scaleout.loom          OK  7f5aefe6f9d12452 (8077502 B)
+pins.deployed_program -> out/llm.int8.loom                         OK  5ade575ff7f7adbe (8073742 B)
+pins.diff -> work/opt2/diffs/scaleout-vs-base.diff                 OK  d1e75efc713504e3 (87378 B)
+  fixture geometry: pool=1056 blocks=66 tokens=1 spans=1 layer=0 length=1 start=1040 (l1-reader R8) (source work/l1-reader/runs/q1/int8)
+pins.fixture.files[arena.raw]                                      OK  9a057f7cd97661a9 (17436672 B)
+pins.fixture.files[expected.npz]                                   OK  69052b29acd1858c (1598170 B)
+pins.fixture.files[metadata.raw]                                   OK  92fdad6a5616cf9b (52 B)
+pins.fixture.files[origins.raw]                                    OK  ae618b17220d9494 (304 B)
+pins.fixture.files[q_in.raw]                                       OK  f2511d7cfb278df1 (12288 B)
+pins.fixture.files[r_in.raw]                                       OK  5e2795343b17a44d (1536 B)
+pins.fixture.files[rel_bias.raw]                                   OK  579587013b7c3bc0 (65536 B)
+
+ARMS (record vs work/opt2/runs/q1/<arm>/ + saved hsacos)
+arms.base.hsaco_sha256 == work/opt2/runs/q1/base/kernel.hsaco      OK  42cad52048cec023
+arms.base vs work/opt2/runs/q1/base/compare.json                   OK  verdict=PASS sentinel_ok=True inactive_exact=True n_active=33 (record: PASS/True/True)
+arms.base.oracle_max_abs_delta[pl] == compare.json                 OK  4.518676004039435e-06 (n=792 n_over=0)
+arms.base.oracle_max_abs_delta[pm] == compare.json                 OK  1.7671073784808478e-08 (n=792 n_over=0)
+arms.base.oracle_max_abs_delta[po] == compare.json                 OK  1.8614246788395405e-07 (n=101376 n_over=0)
+arms.base.outputs_sha256[pm.raw] on disk                           OK  7f1031dbb2379ccf
+arms.base.outputs_sha256[pl.raw] on disk                           OK  9a87b33a821a9af2
+arms.base.outputs_sha256[po.raw] on disk                           OK  45d55932008dca05
+arms.scaleout.hsaco_sha256 == work/opt2/runs/q1/scaleout/kernel.hsaco OK  5a417466b92fb5ea
+arms.scaleout vs work/opt2/runs/q1/scaleout/compare.json           OK  verdict=PASS sentinel_ok=True inactive_exact=True n_active=33 (record: PASS/True/True)
+arms.scaleout.oracle_max_abs_delta[pl] == compare.json             OK  4.518676004039435e-06 (n=792 n_over=0)
+arms.scaleout.oracle_max_abs_delta[pm] == compare.json             OK  1.7493815118729827e-08 (n=792 n_over=0)
+arms.scaleout.oracle_max_abs_delta[po] == compare.json             OK  1.665416380358664e-07 (n=101376 n_over=0)
+arms.scaleout.outputs_sha256[pm.raw] on disk                       OK  076e47e1b935814c
+arms.scaleout.outputs_sha256[pl.raw] on disk                       OK  b7d14e3f7ec2a963
+arms.scaleout.outputs_sha256[po.raw] on disk                       OK  070dbc718158168e
+
+PLUGIN LOGS (q1 numbers re-extracted from the saved rocjitsu logs)
+runs/q1/base/throughput.log q1 wave_instructions                   OK  log 2788584 vs record 2788584
+runs/q1/base/instruction-mix.log q1 wave_instructions              OK  log 2788584 vs record 2788584
+runs/q1/base q1 tick-span envelope                                 OK  log 3074 vs record 3074 (also arms.base.q1_simulated_ticks_dispatch11=3074)
+runs/q1/base q1 per-workgroup tick sum                             OK  log 852440 vs record 852440
+runs/q1/scaleout/throughput.log q1 wave_instructions               OK  log 2656560 vs record 2656560
+runs/q1/scaleout/instruction-mix.log q1 wave_instructions          OK  log 2656560 vs record 2656560
+runs/q1/scaleout q1 tick-span envelope                             OK  log 3074 vs record 3074 (also arms.scaleout.q1_simulated_ticks_dispatch11=3074)
+runs/q1/scaleout q1 per-workgroup tick sum                         OK  log 844248 vs record 844248
+ab.wave_instructions_delta == scaleout - base                      OK  2656560 - 2788584 = -132024 (record -132024)
+ab.wave_instructions_pct                                           OK  -4.734% vs recorded -4.734%
+ab.tick_span_note base->scaleout per-wg sums match arms            OK  note: per-workgroup tick spans sum 852440 -> 844248 (-0.96%), but the dispatch envelope (first wg begi
+
+CROSS-RECORD (q1 L1 numbers produced by three different tasks)
+  l1-reader/runs/q1/int8/compare.json        pm=1.7671073784808478e-08 pl=4.518676004039435e-06 po=1.8614246788395405e-07
+  opt2/runs/q1/base/compare.json             pm=1.7671073784808478e-08 pl=4.518676004039435e-06 po=1.8614246788395405e-07
+  opt2/runs/q1/scaleout/compare.json         pm=1.7493815118729827e-08 pl=4.518676004039435e-06 po=1.665416380358664e-07
+  opt4/records/compare_base.json             pm=1.7493815118729827e-08 pl=4.518676004039435e-06 po=1.665416380358664e-07 (hsaco 5a417466b92fb5ea)
+  opt4/records/compare_p1.json               pm=1.7493815118729827e-08 pl=4.518676004039435e-06 po=1.665416380358664e-07 (hsaco 0e9142c2779a9e1d)
+  opt4/records/compare_s.json                pm=1.7493815118729827e-08 pl=4.518676004039435e-06 po=1.665416380358664e-07 (hsaco 4dea9f97b98604fc)
+  opt4/records/compare_v_all.json            pm=1.7493815118729827e-08 pl=4.518676004039435e-06 po=1.665416380358664e-07 (hsaco 6a6cc70cc76d860b)
+opt2 base compare.json == l1-reader baseline compare.json (3 buffers) OK  identical
+opt4's four compare_* records are one identical delta set (opt4 bit-identical claim) OK  4 arms -> 1 distinct oracle_cmp
+opt4 compare_base == opt2 SCALEOUT arm (opt4's base is 7f5aefe6, not 5ade575f) OK  opt4's base is the scale-out build (pm 1.7493815118729827e-08); opt2's unoptimised base reports pm 1.7671073784808478e-08, so the two 'base' labels differ by data
+opt4 records/compare_base.json == runs/base/compare.out            OK  parsed JSON equal (record is the pretty-printed copy of the run output)
+opt4 records/compare_p1.json == runs/p1/compare.out                OK  parsed JSON equal (record is the pretty-printed copy of the run output)
+opt4 records/compare_s.json == runs/s/compare.out                  OK  parsed JSON equal (record is the pretty-printed copy of the run output)
+opt4 records/compare_v_all.json == runs/v_all/compare.out          OK  parsed JSON equal (record is the pretty-printed copy of the run output)
+opt4 q1 fixture arena == opt2 fixture arena (sha-pinned copy)      OK  9a057f7cd97661a9 == pins.fixture.files[arena.raw]
+
+APPLY-RECORD (work/opt2/records/apply-scaleout.json vs this session's rerun)
+regenerated record == committed record (ignoring input/output paths) OK  variant/log/output_sha256 identical; committed paths /home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/work/opt2/variants/base.loom -> variants/scaleout.loom, mine out/llm.int8.loom -> work/verify-scaleout/repro-opt2-scaleout.loom
+regenerated output sha == out/llm.int8so.loom                      OK  7f5aefe6f9d12452
+regenerated input sha == out/llm.int8.loom (5ade575f)              OK  5ade575ff7f7adbe
+committed record output sha == out/llm.int8so.loom                 OK  7f5aefe6f9d12452
+transform log non-empty                                            OK  log entries: 6
+
+RESULT: ALL CHECKS OK (0 failures)
