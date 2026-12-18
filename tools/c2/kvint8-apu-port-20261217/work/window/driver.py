@@ -904,6 +904,56 @@ def _verify_production(box, rb=None):
 
 
 # -------------------------------------------------------------------- round
+REMOTE_STREAM = r"""
+import sys, json, time, urllib.request
+body = json.load(sys.stdin)
+req = urllib.request.Request("http://127.0.0.1:8402/v1/chat/completions",
+                             data=json.dumps(body).encode(),
+                             headers={"Content-Type": "application/json",
+                                      "Accept": "text/event-stream"}, method="POST")
+t0 = time.time(); first = None; last = None; content = []; reasoning = []; usage = None
+finish = None; n = 0; err = None
+try:
+    with urllib.request.urlopen(req, timeout=float(body.get("_timeout", 900))) as r:
+        for raw in r:
+            now = time.time()
+            last = now
+            s = raw.decode("utf-8", "replace").strip()
+            if not s.startswith("data:"):
+                continue
+            payload = s[5:].strip()
+            if payload == "[DONE]":
+                break
+            try:
+                d = json.loads(payload)
+            except Exception:
+                continue
+            ch = (d.get("choices") or [{}])[0]
+            dl = ch.get("delta") or {}
+            c, rr = dl.get("content"), dl.get("reasoning_content")
+            if c:
+                content.append(c)
+            if rr:
+                reasoning.append(rr)
+            if c or rr:
+                n += 1
+                if first is None:
+                    first = now
+            finish = ch.get("finish_reason") or finish
+            if d.get("usage"):
+                usage = d["usage"]
+except Exception as e:
+    err = type(e).__name__ + ": " + str(e)[:300]
+ttft = None if first is None else round(first - t0, 3)
+gen = None if first is None else round((last or first) - first, 3)
+print(json.dumps({"ok": err is None and bool(content or reasoning),
+                  "error": err, "finish": finish, "chunks": n,
+                  "content": "".join(content), "reasoning": "".join(reasoning),
+                  "usage": usage, "ttft_s": ttft, "gen_s": gen,
+                  "wall_s": round((last or t0) - t0, 1)}))
+"""
+
+
 def chat_one(box, model, prompt_text, max_tokens, session, temperature, timeout):
     """One streaming completion, captured the way the reference harness captures it: the
     content AND reasoning channels, the raw usage object, and the first/last chunk times
@@ -911,51 +961,77 @@ def chat_one(box, model, prompt_text, max_tokens, session, temperature, timeout)
     body = {"model": model, "messages": [{"role": "user", "content": prompt_text}],
             "max_tokens": max_tokens, "temperature": temperature, "stream": True,
             "stream_options": {"include_usage": True}}
-    rc, lines, wall = box.stream(body, timeout=timeout)
-    content, reasoning, usage_raw, finish, n, first = [], [], None, None, 0, None
-    for _t, line in lines:
-        s = (line or "").strip()
-        if not s.startswith("data:"):
-            continue
-        payload = s[5:].strip()
-        if payload == "[DONE]":
-            break
+    if box.mode == "ssh":
+        # strix-play's service is local to the box; stream there with per-chunk timestamps,
+        # because the ssh pipe cannot give arrival times to the local parser.
+        p = dict(body, _timeout=timeout)
+        rc, out = box.run("python3 -c " + shlex.quote(REMOTE_STREAM), timeout=timeout + 45,
+                          stdin=json.dumps(p))
         try:
-            d = json.loads(payload)
-        except Exception:                                           # noqa: BLE001
-            continue
-        ch = (d.get("choices") or [{}])[0]
-        dl = ch.get("delta") or {}
-        c, r = dl.get("content"), dl.get("reasoning_content")
-        if c:
-            content.append(c)
-        if r:
-            reasoning.append(r)
-        if c or r:
-            n += 1
-            if first is None and _t is not None:
-                first = _t
-        finish = ch.get("finish_reason") or finish
-        if d.get("usage"):
-            usage_raw = d["usage"]
-    ct = "".join(content)
-    ok = rc == 0 and (content or reasoning)
-    row = {"session": session, "ok": bool(ok), "finish": finish, "chunks": n,
-           "content_sha256": cb.sha256_text(ct) if ok else None,
-           "content_sha_ws": cb.content_sha(ct) if ok else None,
-           "reasoning_sha256": cb.sha256_text("".join(reasoning)) if ok else None,
-           "usage_raw": usage_raw}
+            d = json.loads(out.strip().splitlines()[-1])
+        except Exception as exc:                                    # noqa: BLE001
+            d = {"ok": False, "error": "stream-parser %s: %s" % (type(exc).__name__,
+                                                                  out[-200:])}
+    else:
+        rc, lines, wall = box.stream(body, timeout=timeout)
+        content, reasoning, usage_raw, finish, n, first, last = [], [], None, None, 0, None, None
+        for _t, line in lines:
+            s = (line or "").strip()
+            if not s.startswith("data:"):
+                continue
+            payload = s[5:].strip()
+            if payload == "[DONE]":
+                break
+            try:
+                dd = json.loads(payload)
+            except Exception:                                       # noqa: BLE001
+                continue
+            ch = (dd.get("choices") or [{}])[0]
+            dl = ch.get("delta") or {}
+            c, r = dl.get("content"), dl.get("reasoning_content")
+            if c:
+                content.append(c)
+            if r:
+                reasoning.append(r)
+            if c or r:
+                n += 1
+                if first is None and _t is not None:
+                    first = _t
+            if _t is not None:
+                last = _t
+            finish = ch.get("finish_reason") or finish
+            if dd.get("usage"):
+                usage_raw = dd["usage"]
+        d = {"ok": rc == 0 and bool(content or reasoning),
+             "error": None if rc == 0 else "stream rc=%s" % rc,
+             "finish": finish, "chunks": n, "content": "".join(content),
+             "reasoning": "".join(reasoning), "usage": usage_raw,
+             "ttft_s": first, "gen_s": (None if first is None or last is None
+                                        else round(last - first, 3)),
+             "wall_s": wall if isinstance(wall, float) else None}
+    ct = d.get("content") or ""
+    rt = d.get("reasoning") or ""
+    usage_raw = d.get("usage")
+    row = {"session": session, "ok": bool(d.get("ok")), "finish": d.get("finish"),
+           "chunks": d.get("chunks", 0),
+           "content_sha256": cb.sha256_text(ct) if d.get("ok") else None,
+           "content_sha_ws": cb.content_sha(ct) if d.get("ok") else None,
+           "reasoning_sha256": cb.sha256_text(rt) if d.get("ok") else None,
+           "usage_raw": usage_raw, "ttft_s": d.get("ttft_s"), "gen_s": d.get("gen_s"),
+           "wall_s": d.get("wall_s")}
     if isinstance(usage_raw, dict):
-        row["prompt_tokens"] = usage_raw.get("prompt_tokens")
-        row["cached_tokens"] = (usage_raw.get("prompt_tokens_details") or {}).get("cached_tokens")
-        row["completion_tokens"] = usage_raw.get("completion_tokens")
-    row["wall_s"] = wall if isinstance(wall, float) else None
-    if row.get("completion_tokens") and row.get("wall_s"):
-        row["decode_ms_tok"] = round(1000.0 * row["wall_s"] / row["completion_tokens"], 3)
+        row["prompt"] = usage_raw.get("prompt_tokens")
+        row["prompt_tokens"] = row["prompt"]
+        row["cached"] = (usage_raw.get("prompt_tokens_details") or {}).get("cached_tokens")
+        row["cached_tokens"] = row["cached"]
+        row["completion"] = usage_raw.get("completion_tokens")
+        row["completion_tokens"] = row["completion"]
+    if row.get("completion") and row.get("gen_s") is not None:
+        row["decode_ms_tok"] = round(1000.0 * row["gen_s"] / row["completion"], 3)
     else:
         row["decode_ms_tok"] = None
-    if rc != 0:
-        row["error"] = "stream rc=%s" % rc
+    if not d.get("ok"):
+        row["error"] = d.get("error") or "no content"
     return row
 
 
