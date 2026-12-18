@@ -100,27 +100,21 @@ def rows_for(side: str) -> list[tuple[str, int, list[int]]]:
 def head_prediction(values: np.ndarray) -> tuple[bytes, bytes, int, int]:
     """(codes 128 B, scales 8 B, n_exact, n_ambiguous) for one head's f32 values.
 
-    Runs the oracle's real arithmetic on the head: `k_norm_candidates` (the
-    L44514 sqrt + L44517 clamp, whose candidate set can hold several f32 values)
-    and `quantize_block` (L44519 mul, L44521..35 amax, L44536 d16, L44542..45
-    select/div/round/fptosi) for each of the head's four 32-code groups.  A
-    group with more than one possible byte is marked 0xEE and counted
-    ambiguous -- never guessed.
+    Folds the K normalization (`k_norm_candidates`: L44514 sqrt + L44517 clamp,
+    whose candidate set can hold several f32 values) with each of the head's
+    four blocks (`block_quantize`: L44519 mul, L44521..35 amax, L44536 d16,
+    L44542..45 select/div/round/fptosi).  Any slot with more than one possible
+    byte is emitted as 0xEE and counted ambiguous -- never guessed.
     """
-    norms, _cert = o.k_norm_candidates(values)        # (32,4) -> candidates
+    norms, _cert = o.k_norm_candidates(values)          # (32,4) -> candidates
     codes, scales = bytearray(), bytearray()
     n_exact = n_amb = 0
     for g in range(4):
-        bp = o.quantize_block(values[g * 8:(g + 1) * 8], norms, "k", 0, g, True)
-        sb = sorted(bp.scale_bits)
-        scales += struct.pack("<H", sb[0]) if len(sb) == 1 else b"\xee\xee"
-        n_exact += 2 if len(sb) == 1 else 0
-        n_amb += 0 if len(sb) == 1 else 2
-        for l in range(8):
-            cs = sorted(bp.codes[l])
-            codes += bytes([cs[0] if len(cs) == 1 else 0xEE] * o.VEC)
-            n_exact += o.VEC if len(cs) == 1 else 0
-            n_amb += 0 if len(cs) == 1 else o.VEC
+        cb, sb, _r, nx, na = o.block_quantize(values[g * 8:(g + 1) * 8], norms)
+        codes += cb
+        scales += sb
+        n_exact += nx
+        n_amb += na
     return bytes(codes), bytes(scales), n_exact, n_amb
 
 
@@ -143,11 +137,11 @@ def head_f32(bits: int, codes: list[int]) -> np.ndarray:
 ARMS = {
     "A": dict(program="int8", pool=16, blocks=1, mapping=[5],
               rows=[(0, 5)], layer=2),
-    "B": dict(program="int8", pool=64, blocks=2, mapping=[1, 0],
-              rows=[(0, 3), (1, 35)], layer=4),
+    "B": dict(program="int8", pool=64, blocks=4, mapping=[1, 3, 0, 2],
+              rows=[(0, 3), (1, 35), (2, 51)], layer=4),
     "C": dict(program="int8", pool=1088, blocks=68,
               mapping=[3] + [4] * 4 + [0] + [5] * 62,
-              rows=[(i, 17 * i + 3) for i in range(68)], layer=6),
+              rows=[(i, 16 * i + 3) for i in range(68)], layer=6),
 }
 
 

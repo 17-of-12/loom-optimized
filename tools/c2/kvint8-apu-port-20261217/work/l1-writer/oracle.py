@@ -807,6 +807,58 @@ def coverage_of(spec: dict) -> dict:
     return {p: {k: sorted(v) for k, v in d.items()} for p, d in out.items()}
 
 
+def block_quantize(vecs, norms):
+    """Exact byte-level prediction for one 32-code block (8 lanes x 4 elements).
+
+    `vecs` is the block's (8,4) f32 values, `norms` the candidate normalizers
+    for the owning head (see `k_norm_candidates`).  Folds L44519 (mul),
+    L44521..35 (amax), L44536 (d16), L44542..45 (select/divf/round/fptosi) over
+    every candidate normalizer and returns
+
+        (code_bytes 32 B, scale_bytes 2 B, ratios[8][4], n_exact, n_ambiguous)
+
+    A slot with more than one possible byte (or a scale with more than one
+    possible f16 pattern) is emitted as 0xEE and counted ambiguous, never
+    guessed.  This is the shape-exact path: the kernel loads `vector<4xf32>`
+    (L44508/L44519) and stores `vector<4xi8>`, so a block is 4 elements per
+    lane, 8 lanes, and one f16 scale per block.
+    """
+    n_lane, n_elem = len(vecs), len(vecs[0])
+    codesets = [[set() for _ in range(n_elem)] for _ in range(n_lane)]
+    scalesets: set[int] = set()
+    ratios: list[list[list[float]]] = [[[] for _ in range(n_elem)] for _ in range(n_lane)]
+    for norm in norms:
+        out = [f32(f32(vecs[l]) * norm) for l in range(n_lane)]      # L44519
+        amax = f32(max(float(np.max(np.abs(o))) for o in out))       # L44521..35
+        if amax == 0:                                                # L44542 false
+            d16, cs = {0}, [[0] * n_elem for _ in range(n_lane)]
+        else:
+            d16 = {f16_bits(f32(amax / D127_F32))}                   # L44536
+            d = f32(f16_from_bits(next(iter(d16))))                  # L44543 extf
+            cs = [[fptosi_i8(round_away(float(f32(out[l][e]) / d)))   # L44543..45
+                   for e in range(n_elem)] for l in range(n_lane)]
+        scalesets |= d16
+        for l in range(n_lane):
+            for e in range(n_elem):
+                codesets[l][e] |= {cs[l][e]}
+                ratios[l][e].append(float(f32(out[l][e]) / (d if amax != 0 else f32(1.0))))
+    code_bytes = bytearray()
+    n_exact = n_amb = 0
+    for l in range(n_lane):
+        for e in range(n_elem):
+            c = sorted(codesets[l][e])
+            code_bytes.append(c[0] if len(c) == 1 else 0xEE)
+            n_exact += 1 if len(c) == 1 else 0
+            n_amb += 0 if len(c) == 1 else 1
+    if len(scalesets) == 1:
+        scale_bytes = struct.pack("<H", next(iter(scalesets)))
+        n_exact += 2
+    else:
+        scale_bytes = b"\xee\xee"
+        n_amb += 2
+    return bytes(code_bytes), scale_bytes, ratios, n_exact, n_amb
+
+
 def selftest() -> int:
     """Deterministic checks needing no emulator: tables, addresses, round-trips."""
     check_tables()
