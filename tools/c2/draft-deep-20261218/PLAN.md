@@ -69,3 +69,13 @@ Only `loom-serve-apu` and `loom-pool-guard-apu` are restarted; no program/storag
 Driver writes `requests.jsonl`, `status-*.json(.meta.json)`, `metrics-*.txt`, `serve-*.log`,
 `restore.json`, `DONE` to `/home/austinsr/draft-deep-20261218/` on strix-play. `analyze.py` is the only
 interpreter; its selftest (GAIN/LOSS/NEUTRAL/INVALID) passes before card contact.
+
+## Amendment 1 (2026-12-18, before any scored round)
+
+Attempt 1 deploy A1 completed, its uncounted warm round finished, then the driver raised
+`TypeError: write() argument must be str, not None` in the after-round metrics fetch because
+`settle_fetch()` returns `(result, None)` and the driver unpacked it as `(obs, raw)`. No scored
+round was recorded. Fixed to use `settle_fetch(...)[0]` for `metrics_observations` and
+`save_status`; driver sha updated in `plan.json`; attempt-1 files archived under
+`attempt1-failed/`. Production was restored to arm B and verified (shas, units, registration,
+391 probe). No protocol, validity, threshold, prompt or pin changed.

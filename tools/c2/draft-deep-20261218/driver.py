@@ -347,10 +347,11 @@ def run_long_round(w, arm, label, prompts, max_tokens=LONG_MAX, warm=False):
             res.update(prompt_key=pkey, requested_tokens=mtok)
             results.append(res)
     wall = time.time() - t0
-    obs_after, raw_after = settle_fetch(lambda: metrics_observations(URL, model))
+    obs_after, raw_after = settle_fetch(lambda: metrics_observations(URL, model))[0]
     with open(os.path.join(w.outdir, "metrics-%s-after.txt" % tag), "w") as fh:
         fh.write(raw_after)
-    comps_after = settle_fetch(lambda: save_status(w, URL, model, tag + "-after", rows, total))
+    comps_after = settle_fetch(
+        lambda: save_status(w, URL, model, tag + "-after", rows, total))[0]
     for r in sorted(results, key=lambda x: x["session"]):
         r.update(rec="request", arm=arm, shape="long", kind=kind, label=label, depth=depth,
                  model=model)

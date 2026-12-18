@@ -1,89 +1,150 @@
 {
-  "schema": "draft-deep-plan/1",
-  "window": "draftdeep-20261218",
-  "campaign": "tools/c2/draft-deep-20261218",
-  "created_utc": "2026-12-18T15:50:27Z",
-  "status": "pre-registered; no card contact yet",
-  "card_action": "paired 4x192K decode window on strix-play; production restored to d3 on every exit",
-  "host": "strix-play 192.168.6.143 (gfx1151 Radeon 8060S, 40 CU, 124.5 GiB GTT)",
-  "question": "Does draft_depth 3 give a significant decode uplift over draft_depth 0 on the current deployed Inkling program at the production 4x192K shape? If not, the next workstream is fixing the deep-context decode path itself.",
-  "arms": {
-    "A": {
-      "label": "draft_depth 0 control",
-      "model_id": "inkling-apu-pool64",
-      "deck": "/home/austinsr/loom-decks/inkling-apu-pool64.json",
-      "deck_sha256": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
-      "draft_depth": 0
-    },
-    "B": {
-      "label": "draft_depth 3 treatment (also current production)",
-      "model_id": "inkling-apu-pool64-d3-rebased",
-      "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
-      "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
-      "draft_depth": 3
-    }
+ "schema": "draft-deep-plan/1",
+ "window": "draftdeep-20261218",
+ "campaign": "tools/c2/draft-deep-20261218",
+ "created_utc": "2026-12-18T15:50:27Z",
+ "status": "pre-registered; no card contact yet",
+ "card_action": "paired 4x192K decode window on strix-play; production restored to d3 on every exit",
+ "host": "strix-play 192.168.6.143 (gfx1151 Radeon 8060S, 40 CU, 124.5 GiB GTT)",
+ "question": "Does draft_depth 3 give a significant decode uplift over draft_depth 0 on the current deployed Inkling program at the production 4x192K shape? If not, the next workstream is fixing the deep-context decode path itself.",
+ "arms": {
+  "A": {
+   "label": "draft_depth 0 control",
+   "model_id": "inkling-apu-pool64",
+   "deck": "/home/austinsr/loom-decks/inkling-apu-pool64.json",
+   "deck_sha256": "890fbb841b699166fdc4df7131beff03b0f1c9de111308ae892bd216f84a1a0d",
+   "draft_depth": 0
   },
-  "package": "/home/austinsr/models/Inkling-attnv2-pool64",
-  "program_path": "/home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom",
-  "program_sha256": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
-  "storage_path": "/home/austinsr/models/Inkling-attnv2-pool64/program/storage.loom",
-  "storage_sha256": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
-  "deck_diff_allowed_keys": ["name", "definition.draft_depth", "definition.options.notes"],
-  "deck_diff_asserted_before_first_request": true,
-  "prompts": {
-    "path_on_box": "/home/austinsr/prompts-4x192k.json",
-    "path_in_repo": "tools/c2/kvint8-apu-port-20261217/work/window/prompts/prompts-4x192k.json",
-    "sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
-    "count": 4,
-    "target_tokens_each": 191996,
-    "same_prompts_all_arms_rounds": true
-  },
-  "sampling": {"temperature": 1.0, "top_p": 1.0, "top_k": 20, "min_p": 0.0, "seed": 1234},
-  "protocol": {
-    "shape": "4 concurrent rows x ~192K tokens, cached prefix decode; max_tokens 256 scored",
-    "deploy_order": [["A", "a1"], ["B", "b1"], ["B", "b2"], ["A", "a2"]],
-    "per_deploy": ["one uncounted warm round max_tokens 8", "two scored rounds max_tokens 256"],
-    "pairs": [
-      {"pair": "p1", "A": "A a1-r1", "B": "B b1-r1", "order": "A first"},
-      {"pair": "p2", "A": "A a1-r2", "B": "B b1-r2", "order": "A first"},
-      {"pair": "p3", "A": "A a2-r1", "B": "B b2-r1", "order": "B first"},
-      {"pair": "p4", "A": "A a2-r2", "B": "B b2-r2", "order": "B first"}
-    ],
-    "serve_tool": "/home/austinsr/kvint8-apu-port-20261217/serve_deck.sh (sha256 77b18b7c3f4b3aa723bde04b4ef73b636cc6776934f5318c50fb2af24b084fde)",
-    "serve_memory": "64gib",
-    "preflight": "pin hashes; deck diff subset; 4 prompt sha check; production B live; probe 391",
-    "measurement_record": "requests.jsonl: per-row ttft/gen_s/chunks/usage/finish; per-round pool/status/metrics before+after; deploy logs; raw metrics lines"
-  },
-  "validity": {
-    "scored_round_valid_iff": [
-      "4/4 rows ok",
-      "every row finish_reason in {stop,length}",
-      "every row usage.cached >= 180000",
-      "every row ttft_s <= 120.0",
-      "every row usage.completion == 256"
-    ],
-    "round_value": "median over 4 rows of 1000 * gen_s / completion_tokens (recomputed by analyze.py from rows)",
-    "pair_value": "delta_pct = (B_ms - A_ms) / A_ms * 100; negative means d3 faster; uplift_pct = -delta_pct",
-    "invalid_pair": "missing/validity-failing round makes the window INVALID; no verdict substituted"
-  },
-  "decision_rule": {
-    "GAIN": "median(delta_pct) <= -5.0 and at least 3/4 pairs negative -> significant uplift from drafting",
-    "LOSS": "median(delta_pct) >= +5.0 and at least 3/4 pairs positive -> drafting significantly slower",
-    "NEUTRAL": "otherwise (mixed signs or effect below 5%); NOT a significant uplift",
-    "INVALID": "any pair invalid/incomplete",
-    "consequence": "GAIN: drafting is a deep-context lever; otherwise the next workstream is fixing the deep-context decode path. This window alone does not edit the production deck."
-  },
-  "prior": "Old pre-rebase 4x192K (2026-12-03) d3 was ~4% slower than d0 with acceptance 0.74%; current program is 7f5aefe6 with int8 scale_out KV and soak d3 medians 117.57/117.61 ms/tok. No current-program paired d0/d3 result exists.",
-  "safety": {
-    "current_production": "arm B (draft_depth 3)",
-    "restore": "driver finally-block always restores B via serve_deck, retries once, then verifies shas, both units active, /v1/models registration ready, and 391 probe; writes restore.json",
-    "no_other_changes": "only loom-serve-apu and loom-pool-guard-apu restarted through serve_deck; no package/program/storage edits; no casper contact"
-  },
-  "scripts": {
-    "driver": "tools/c2/draft-deep-20261218/driver.py",
-    "driver_sha256": "bb60d8c43404de75d8df55ae8d1e160e4c9cceeffbc554af7d0ad4605e661857",
-    "analyzer": "tools/c2/draft-deep-20261218/analyze.py",
-    "analyzer_sha256": "eaeebe41b4be3d67532be7b2748ee39690e4b0bf514fb3e83742bf4128fbf3eb",
-    "analyzer_selftest": "GAIN/LOSS/NEUTRAL/INVALID PASS before card contact"
+  "B": {
+   "label": "draft_depth 3 treatment (also current production)",
+   "model_id": "inkling-apu-pool64-d3-rebased",
+   "deck": "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json",
+   "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+   "draft_depth": 3
   }
+ },
+ "package": "/home/austinsr/models/Inkling-attnv2-pool64",
+ "program_path": "/home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom",
+ "program_sha256": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+ "storage_path": "/home/austinsr/models/Inkling-attnv2-pool64/program/storage.loom",
+ "storage_sha256": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+ "deck_diff_allowed_keys": [
+  "name",
+  "definition.draft_depth",
+  "definition.options.notes"
+ ],
+ "deck_diff_asserted_before_first_request": true,
+ "prompts": {
+  "path_on_box": "/home/austinsr/prompts-4x192k.json",
+  "path_in_repo": "tools/c2/kvint8-apu-port-20261217/work/window/prompts/prompts-4x192k.json",
+  "sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+  "count": 4,
+  "target_tokens_each": 191996,
+  "same_prompts_all_arms_rounds": true
+ },
+ "sampling": {
+  "temperature": 1.0,
+  "top_p": 1.0,
+  "top_k": 20,
+  "min_p": 0.0,
+  "seed": 1234
+ },
+ "protocol": {
+  "shape": "4 concurrent rows x ~192K tokens, cached prefix decode; max_tokens 256 scored",
+  "deploy_order": [
+   [
+    "A",
+    "a1"
+   ],
+   [
+    "B",
+    "b1"
+   ],
+   [
+    "B",
+    "b2"
+   ],
+   [
+    "A",
+    "a2"
+   ]
+  ],
+  "per_deploy": [
+   "one uncounted warm round max_tokens 8",
+   "two scored rounds max_tokens 256"
+  ],
+  "pairs": [
+   {
+    "pair": "p1",
+    "A": "A a1-r1",
+    "B": "B b1-r1",
+    "order": "A first"
+   },
+   {
+    "pair": "p2",
+    "A": "A a1-r2",
+    "B": "B b1-r2",
+    "order": "A first"
+   },
+   {
+    "pair": "p3",
+    "A": "A a2-r1",
+    "B": "B b2-r1",
+    "order": "B first"
+   },
+   {
+    "pair": "p4",
+    "A": "A a2-r2",
+    "B": "B b2-r2",
+    "order": "B first"
+   }
+  ],
+  "serve_tool": "/home/austinsr/kvint8-apu-port-20261217/serve_deck.sh (sha256 77b18b7c3f4b3aa723bde04b4ef73b636cc6776934f5318c50fb2af24b084fde)",
+  "serve_memory": "64gib",
+  "preflight": "pin hashes; deck diff subset; 4 prompt sha check; production B live; probe 391",
+  "measurement_record": "requests.jsonl: per-row ttft/gen_s/chunks/usage/finish; per-round pool/status/metrics before+after; deploy logs; raw metrics lines"
+ },
+ "validity": {
+  "scored_round_valid_iff": [
+   "4/4 rows ok",
+   "every row finish_reason in {stop,length}",
+   "every row usage.cached >= 180000",
+   "every row ttft_s <= 120.0",
+   "every row usage.completion == 256"
+  ],
+  "round_value": "median over 4 rows of 1000 * gen_s / completion_tokens (recomputed by analyze.py from rows)",
+  "pair_value": "delta_pct = (B_ms - A_ms) / A_ms * 100; negative means d3 faster; uplift_pct = -delta_pct",
+  "invalid_pair": "missing/validity-failing round makes the window INVALID; no verdict substituted"
+ },
+ "decision_rule": {
+  "GAIN": "median(delta_pct) <= -5.0 and at least 3/4 pairs negative -> significant uplift from drafting",
+  "LOSS": "median(delta_pct) >= +5.0 and at least 3/4 pairs positive -> drafting significantly slower",
+  "NEUTRAL": "otherwise (mixed signs or effect below 5%); NOT a significant uplift",
+  "INVALID": "any pair invalid/incomplete",
+  "consequence": "GAIN: drafting is a deep-context lever; otherwise the next workstream is fixing the deep-context decode path. This window alone does not edit the production deck."
+ },
+ "prior": "Old pre-rebase 4x192K (2026-12-03) d3 was ~4% slower than d0 with acceptance 0.74%; current program is 7f5aefe6 with int8 scale_out KV and soak d3 medians 117.57/117.61 ms/tok. No current-program paired d0/d3 result exists.",
+ "safety": {
+  "current_production": "arm B (draft_depth 3)",
+  "restore": "driver finally-block always restores B via serve_deck, retries once, then verifies shas, both units active, /v1/models registration ready, and 391 probe; writes restore.json",
+  "no_other_changes": "only loom-serve-apu and loom-pool-guard-apu restarted through serve_deck; no package/program/storage edits; no casper contact"
+ },
+ "scripts": {
+  "driver": "tools/c2/draft-deep-20261218/driver.py",
+  "driver_sha256": "9343981b3765e3e4b4f2ac4a9e164e831f1f388872d074c11a25d1feeb50993d",
+  "analyzer": "tools/c2/draft-deep-20261218/analyze.py",
+  "analyzer_sha256": "eaeebe41b4be3d67532be7b2748ee39690e4b0bf514fb3e83742bf4128fbf3eb",
+  "analyzer_selftest": "GAIN/LOSS/NEUTRAL/INVALID PASS before card contact"
+ },
+ "amendments": [
+  {
+   "utc": "2026-12-18T16:07:00Z",
+   "kind": "driver defect fixed before any scored round",
+   "what": "driver.py unpacked settle_fetch(lambda: metrics_observations(...)) as (obs, raw), but settle_fetch returns (result, None); raw_after became None and write() raised TypeError after the A1 warm round completed, before any scored round or request record was emitted.",
+   "fix": "use settle_fetch(...)[0] for both metrics_observations and save_status after-round fetches; driver sha updated in scripts.driver_sha256.",
+   "data_scope": "No scored round was recorded in attempt 1; the A1 warm round was uncounted and its per-request records were lost before emission. attempt1 requests/log/restore archived under attempt1-failed/.",
+   "restore": "attempt 1 restored production arm B d3, verified shas/units/registration/probe 391 (restore.json ok true).",
+   "rule_or_pins_changed": false
+  }
+ ]
 }
