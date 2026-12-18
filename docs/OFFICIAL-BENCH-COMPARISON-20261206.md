@@ -80,9 +80,12 @@ Against that, three corrections to the table above:
 3. **The gap that remains is explained first by speculation, not by support.** The official arm
    runs drafted (acceptance 0.55-0.71); our deck runs `draft_depth 0`. At acceptance ~0.6 and depth
    2-4, speculation is worth roughly 1.5-2x, which is the size of the whole remaining single-stream
-   gap. Our drafting was turned off for a reason (trap 45: depth 2 retained 21.4 GiB of pool and
-   produced a terminal code 8) - but that was measured on the 28 GiB R9700 deck, not on the APU's
-   64 GiB pool, and it has not been re-tested there.
+   gap. Our drafting was turned off then (a depth-2 4×60K burst hit terminal code 8 on the 28 GiB
+   R9700 deck). The "21.4 GiB of draft state" explanation was later retracted: those bytes were
+   deactivated primary weights left cached after the failed burst, not the in-model MTP head (~0.36 GiB
+   weights + ~0.7-1.7 GiB region/state; `docs/POSTMORTEM-DSPARK-POOL-20261202.md` corrections). On the
+   rebased APU program d3 was later measured at +19.8 % D32 / +35.4 % D132 and adopted at ledger row 18
+   (`docs/DRAFTING-RECORD-20261206.md`).
 
 What this does **not** change: our kernels are not a duplicate of the published work. In the same
 thread the author states that Strix Halo programs **do not run on RDNA4** ("there are some
@@ -107,6 +110,10 @@ that is wrong. On the APU at 32K with the production program, and the model's ow
 The head accepts at 46 % and still costs ~9 % of decode at this depth, so it is not the gap and
 enabling it is not a win at 32K. It is consistent with the earlier APU measurement (+12 % at 2.9K,
 -4 % at 4x192K): the head pays only at short context on this box.
+
+**2026-12-18 correction:** that -9 % row is the old pre-rebase BF program `854354a3…`; do not quote
+it against the rebased program `c8ab834b…`, where d3 measured **+19.8 % at 32K and +35.4 % at 132K**
+over d0 (`docs/DRAFTING-RECORD-20261206.md`, `tools/c2/apu-deployed-d3-decode-20261207/REPORT.md`).
 
 Where the 1.8x single-row gap to the official run then lives is **unexplained** -- candidates are
 the looped-layer schedule in the published port (48 visits with the middle 12 repeated, which a

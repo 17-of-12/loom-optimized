@@ -53,7 +53,7 @@ values:
 | `context_capacity` | 16384 | **196608** | per-row logical context limit |
 | `prefill_capacity` | 512 | **2048** | max tokens admitted to one submission across all rows |
 | `max_tokens` | 512 | **4096** | default output limit |
-| `draft_depth` | 0 | **0** | speculation proposals per anchor, **0..7** — the program's own `@require` cap (`prepare.loom:95`; runtime code 3 outside 0/1..7). Memory consequence at 192K: a nonzero depth retains ~21.4 GiB of pool `cached` state per 4×60K burst → terminal code 8; `draft_depth 0` is the validated setting (`docs/POSTMORTEM-DSPARK-POOL-20261202.md`) |
+| `draft_depth` | 0 | **0** | speculation proposals per anchor, **0..7** — the program's own `@require` cap (`prepare.loom:95`; runtime code 3 outside 0/1..7). The 2026-12-02 "~21.4 GiB of drafter state" claim is **retracted**: the 21.406 GiB `cached` after the failed 4×60K burst was deactivated primary weights, not the in-model MTP head; head cost is ~0.36 GiB weights + ~0.7-1.7 GiB draft region/state (`docs/POSTMORTEM-DSPARK-POOL-20261202.md` corrections). Casper rows=4 uses 0 because the rows>1 draft gate makes d>0 pure cost (ledger row 21); strix-play rebased program uses 3 (ledger row 18; d3 +19.8 % D32 / +35.4 % D132 over d0) |
 | `checkpoint_capacity` | 0 | default | explicitly pinned endpoint slots |
 | `session_cache_capacity` | automatic | default | evictable idle histories beyond resident rows |
 | `prefix_cache_capacity` | automatic | default | evictable exact intermediate-prefix endpoints |
@@ -82,7 +82,7 @@ with the server's own counters. Measured behaviour that makes them interesting (
 | 4 | `admission_overtakes` | with 2 agents, a fitting request waiting behind a long prefill is latency the operator feels | JSON + restart | fairness |
 | 5 | `rows`/`max_sessions` | concurrency ceiling; memory-bound at 2 x 192K | JSON + restart | OOM |
 | 6 | kernel source transforms (Flash2 tiling, dispatch order) | unknown upside; no profiler, no config surface, no oracle yet | days | high |
-| 7 | `draft_depth` | speculation; **measured 2026-12-02**: 21.4 GiB of pool `cached` retained per 4×60K burst at depth 2 vs 0.010 GiB at 0 → terminal code 8 on the 28 GiB pool; valid range 0..7, keep 0 at 192K (`docs/POSTMORTEM-DSPARK-POOL-20261202.md`) | JSON + restart | memory + semantics |
+| 7 | `draft_depth` | speculation; 2026-12-02 **21.4 GiB "drafter state" attribution retracted** (that cache was deactivated primary weights; head is in-model, ~0.4 GiB weights + ~1-2 GiB draft region/state). On the rebased APU program d3 measured **+19.8 % D32 / +35.4 % D132** vs d0 (`tools/c2/apu-deployed-d3-decode-20261207/REPORT.md`); casper rows=4 gate makes d>0 pure cost (ledger row 21). Valid range 0..7 (`docs/DRAFTING-RECORD-20261206.md`) | JSON + restart | memory + semantics |
 
 ## 5. Things explicitly NOT in the space
 

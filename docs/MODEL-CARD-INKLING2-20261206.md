@@ -55,8 +55,9 @@ Consequences:
   sha256 `2ec78510da837e8fc3be54a14757a0c5fbd2d8d9e85a0d92853fafdf674f3773`) is correct and is the
   same file casper serves.
 - Depth is bounded by the trained block: llama.cpp clamps `--spec-draft-n-max` to 7, defaults to
-  3, and Unsloth measured **2** fastest for this model. **Casper's live deck runs `draft_depth 2`;
-  ours ran 0.**
+  3, and Unsloth measured **2** fastest for this model. **Live 2026-12-18:** casper runs
+  `draft_depth 0` since ledger row 21 (rows>1 draft gate makes d>0 pure cost at rows=4); strix-play
+  runs `draft_depth 3` since ledger row 18 on the rebased program (`docs/DRAFTING-RECORD-20261206.md`).
 
 ## Measured on the APU (2026-12-06, production program BF, 38,426-token prompt, T=1.0)
 
@@ -70,6 +71,12 @@ own per-step cost is not repaid by 1.46 tokens per step. This is consistent with
 measurement (+12 % at 2.9K, -4 % at 4x192K): the head pays only at short context here. It does
 **not** explain the gap to the official benchmark, which was the claim it was supposed to support.
 That claim is withdrawn in `docs/OFFICIAL-BENCH-COMPARISON-20261206.md`.
+
+**2026-12-18 correction:** the table above is the old pre-rebase BF program `854354a3…`; under trap
+47b do not carry its -9 % to the rebased program `c8ab834b…`, where d3 measured **+19.8 % at 32K
+and +35.4 % at 132K** over d0 (`tools/c2/apu-deployed-d3-decode-20261207/REPORT.md`). The in-model
+head's measured cost is ~0.36 GiB weights + ~0.7-1.7 GiB draft region/state; the old 21.4 GiB
+"retained state" figure was deactivated primary weights and is retracted (`docs/POSTMORTEM-DSPARK-POOL-20261202.md`).
 
 Open question worth one window: is the deficit in the drafter kernels (`@g_dsp_*`, 45 of them) or
 in the verify step's batching? A 2.9K A/B and a 32K A/B with acceptance counters on both sides

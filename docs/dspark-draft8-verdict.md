@@ -1,5 +1,15 @@
 # DSpark speculator on Inkling-2-Mini: draft_depth 8 legality, pool state, and speed at depth
 
+> **POST-RUN CORRECTION (restated 2026-12-18): the measurements stand; the 21.4 GiB attribution does not.**
+> The 21.406 GiB in the pool's `cached` bucket after the d2 burst was **deactivated primary weights**,
+> left cached because the burst produced zero tokens and never reactivated the target -- not drafter
+> state. The in-model MTP head costs ~0.36 GiB of weights plus roughly 0.7-1.7 GiB of draft
+> region/state; the "21 GiB draft state" claim is retracted (`docs/POSTMORTEM-DSPARK-POOL-20261202.md`,
+> both Correction sections). Depth 8 illegality (code 3) and the d2 0-token burst are real. The
+> `draft_depth 0` recommendation below is for the old 28 GiB pre-rebase package; the current APU
+> package runs `draft_depth 3` since ledger row 18 (rebased-program d3: +19.8 % at 32K, +35.4 % at
+> 132K, `docs/DRAFTING-RECORD-20261206.md`).
+
 **Date:** 2026-12-02 · **Host:** strix-play (192.168.6.143), AMD 8060S (Strix Halo), clean box
 (measured pre-run: 0 kfd clients, 5 % gpu_busy, 44 MB GTT used, 124 GB RAM available,
 `halogen.service` inactive, no game — `strix-watch` fail-closed screen probe is a headless artifact)
@@ -13,8 +23,8 @@ pays full state cost for a quarter of the draft. Does `draft_depth 8` (a) regist
 (b) retain less/more pool state than 2, (c) beat 0 and 2 on speed at depth?
 
 **Bottom line.** (a) **No** — 8 is rejected at registration by the program's own `draft_depth <= 7`
-guard before any weight is loaded. (b) At depth 2 a 4×60 K concurrent burst retains **21.406 GiB** of
-draft state as pool `cached` (vs 0.010–0.052 GiB at depth 0) and takes the pool to
+guard before any weight is loaded. (b) At depth 2 a 4×60 K concurrent burst left **21.406 GiB** in
+pool `cached` (vs 0.010–0.052 GiB at depth 0) and took the pool to
 26.805 / 28 GiB committed — the model goes non-resident with **code 8** and the second burst is
 4×503. Depth 8 could not be measured (illegal); structurally the drafter's per-span state does not
 shrink with depth (the full 8-slot block is what is trained and proposed), so 8 would retain *at
@@ -141,7 +151,8 @@ Findings:
 
 1. **Startup reservation barely differs** — 48.067 (d2) vs 47.578 (d0) GiB virtual reservation,
    the same pattern as casper's 48.06 vs 47.58. The cost is not booking; it is runtime retention.
-2. **Depth 2 retains ~21.4 GiB of draft state that depth 0 does not.** After the first burst the
+2. **[Attribution retracted — see top banner: this was deactivated primary weights, not draft state.]
+   The d2 burst left ~21.4 GiB more cached state than depth 0.** After the first burst the
    pool's `cached` bucket holds 21.406 GiB (d2) vs 0.010 GiB (d0). That retained state is never
    released — the burst 2 snapshot is byte-identical to burst 1's — and committed state sits at
    26.250 / 26.805 peak against the 28 GiB elastic limit.
@@ -163,7 +174,8 @@ Findings:
    The pool exposes one `cached` bucket, so the byte composition of the 21.406 GiB (drafter hybrid
    KV vs ctx-tap copies vs spec-span packed reservations, `control.loom:4010`) is not itemized here.
 
-**Answer to (b):** depth 2 retains **~21.4 GiB more** pool state than depth 0 at equal load; depth 8
+**Answer to (b) [attribution retracted: the 21.4 GiB was deactivated primary weights, see banner]:**
+depth 2 left **~21.4 GiB more** cached state than depth 0 at equal load; depth 8
 could not be measured (illegal) but per the contract the per-span drafter state is the full trained
 8-slot block (its own 3-slot hybrid KV + Markov state + depth+1 packed verify reservation), so a
 legal depth-7 setting would retain *at least* the per-span state depth 2 pays — the "paying full
@@ -193,24 +205,28 @@ depth at which speculation currently pays on this card at this pool size.
   prepare (`draft_depth <= 7`, `prepare.loom:95/101`; `@llm.width` range 2..8, `llm.loom:66595`):
   error code 3, "llm requires pooled epochs without MTP, at most 128 shapes and a context of at most
   1048576", 0.37 s, zero pool bytes. The drafter's trained block is anchor + 7 — you cannot draft 8.
-- **(b) Pool state:** depth 0 retains ~0 (0.010–0.052 GiB `cached`) at 4×60 K; depth 2 retains
-  **21.406 GiB** `cached` and holds the pool at 26.8 / 28 GiB committed → code 8, non-resident,
-  next burst 4×503. Startup virtual reservation is near-identical (48.07 vs 47.58), so the cost is
-  runtime retention of draft state, exactly as casper measured (21.4 GiB there too). Depth 8's state
+- **(b) Pool state:** depth 0 retains ~0 (0.010–0.052 GiB `cached`) at 4×60 K; depth 2 left
+  **21.406 GiB** `cached` and held the pool at 26.8 / 28 GiB committed → code 8, non-resident,
+  next burst 4×503. Startup virtual reservation was near-identical (48.07 vs 47.58). **Later
+  correction: that 21.406 GiB was deactivated primary weights left cached after the 0-token burst,
+  not draft state** (`docs/POSTMORTEM-DSPARK-POOL-20261202.md` Correction sections); actual head
+  cost is ~0.36 GiB weights + ~0.7-1.7 GiB draft region/state. Depth 8's state
   is unmeasurable; structurally it would be ≥ depth 2's per-span state.
 - **(c) Speed:** depth 0 = 18.08–18.32 tok/s at 127 K (anchor-matching). Depth 2 produced **0
   tokens** on all burst requests and then took the pool down; no speed comparison exists, and none
-  can be favorable. **Keep the deployment at `draft_depth 0`.** If speculation is ever revisited on
-  this card, it needs a much larger pool (the 21.4 GiB retention alone is ~3.5× the 6 GiB headroom
-  a 4×60 K load leaves under the 28 GiB limit) and a fix for the empty-completion behavior of the
-  draft path under concurrency — neither of which is available in hrx-loom 0.3.0 today.
+  can be favorable. **Keep that old 28 GiB pre-rebase deployment at `draft_depth 0`** (the current
+  APU 64 GiB package runs `draft_depth 3`, ledger row 18). The original "21.4 GiB retention" reason
+  above is retracted: that cache was deactivated primary weights, not draft state. The real reasons
+  to test carefully are the empty-completion/verification behavior at a burst shape and the much
+  smaller ~1-2 GiB draft region/state (`docs/POSTMORTEM-DSPARK-POOL-20261202.md` corrections).
 - **Cross-check:** the llama.cpp ecosystem ships the same drafter with `--spec-draft-n-max` default
   3 (Unsloth Studio uses 2, "measured fastest at its default sampling", "values up to 7 are
   accepted: longer drafts land more tokens per step but spend more draft compute on tokens the
   target rejects") — i.e. even where it works, the ecosystem runs these drafters at depths 2–3,
   and on this card even depth 2 breaks the pool at 192 K context. `PARAMETER-SPACE.md`'s
   "draft_depth 0..15" should read **0..7**, and its rank-7 lever "costs KV memory this card does
-  not have at 192K" is now measured: 21.4 GiB of retention plus a dead draft path.
+  not have at 192K" was measured as a dead draft path and 21.4 GiB of cached deactivated weights
+  (later attributed correctly; not draft state — see the top banner).
 
 ## 6. Protocol, artifacts, and reproduction
 

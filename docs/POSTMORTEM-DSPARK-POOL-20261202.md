@@ -1,4 +1,13 @@
-# POSTMORTEM-DSPARK-POOL-20261202 — DSpark draft_depth 2 at 4×192K: 21.4 GiB of retained pool state, not a capacity shortfall
+# POSTMORTEM-DSPARK-POOL-20261202 — DSpark draft_depth 2 at 4×192K: 21.4 GiB of cached deactivated weights (original drafter-state headline retracted)
+
+> **READ THIS FIRST (restated 2026-12-18).** The original headline and "The actual mechanism"
+> section below attributed the 21.406 GiB `cached` bucket to drafter state. That attribution is
+> **retracted** by the two Correction sections at the end of this page: the bytes were
+> **deactivated primary weights** left cached after a failed 4×60K burst that produced 0 tokens
+> and never reactivated them. The drafter is the model's **in-model MTP head** (converted GGUF
+> ~402 MB, token embeddings and LM head borrowed from the target); its measured serving cost is
+> ~0.36 GiB of weights plus ~0.7-1.7 GiB of draft region/state, not 21 GiB. Do not quote the
+> original headline or the 21.4 GiB figure as a drafting memory requirement.
 
 Date 2026-12-02. Scope: the card (casper, R9700 gfx1201, `loom-serve-gfx12` :8402) plus a clean gfx1151
 reproduction on strix-play. No blame: both were made from the best numbers available at the time.
@@ -14,6 +23,8 @@ until the pool filled again. The telemetry read as a capacity problem — commit
 investigations that followed chased that reading.
 
 ## The actual mechanism
+
+> **The analysis in this section is the original, retracted attribution; kept for the record.**
 
 The deploy enabled DSpark speculative decoding (`draft_depth 2`) on a pool sized for 4×192K at `draft_depth 0`.
 The drafter is the model's own MTP block exported standalone

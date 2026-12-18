@@ -1,5 +1,13 @@
 # CARD-DEPLOY-CONFIG — production card (casper, R9700 gfx1201, loom-serve-gfx12 :8402)
 
+> **2026-12-18 note:** this is the 2026-12-01/02 card snapshot. The "drafter retains ~21.4 GiB"
+> explanation below is retracted: the 21.406 GiB `cached` after the failed 4×60K burst was
+> deactivated primary weights, not drafter state; the in-model MTP head costs ~0.36 GiB weights +
+> ~0.7-1.7 GiB draft region/state (`docs/POSTMORTEM-DSPARK-POOL-20261202.md` corrections). Casper's
+> live deck later moved `draft_depth 2 -> 0` at ledger row 21 because the rows>1 draft gate makes
+> drafting pure cost at rows=4; strix-play runs `draft_depth 3` since ledger row 18
+> (`docs/DRAFTING-RECORD-20261206.md`).
+
 Every field below is either measured or explicitly undetermined with the settling measurement named.
 Verified read-only on the card 2026-12-01; sources are absolute repo paths unless noted.
 
@@ -11,11 +19,13 @@ Verified read-only on the card 2026-12-01; sources are absolute repo paths unles
   sha256 `061b6f95468ff5f2bc62fd3ac11f53f2d541c8af36ee2f776b8cfa57754c1a2d`
 - Fields: `max_sessions 4, rows 4, context_capacity 196608, prefill_capacity 4096, max_tokens 32768,
   draft_depth 2, continuation_epochs 1, prefix_cache_capacity 2`
-- **2026-12-02 correction:** the `draft_depth 2` in that doc is the root cause of the code-8 pool
-  failure — the drafter retains ~21.4 GiB of pool `cached` state per 4×60K burst, and the SDK escalates
-  the refusal into a terminal `registration: failed` that only a restart clears. `draft_depth 0` is
-  required for 4×192K; the fixed deck is checked in as `deploy/deploy-fp8-4x192k-big.draft0.json`.
-  Full record: `docs/POSTMORTEM-DSPARK-POOL-20261202.md`.
+- **2026-12-02 correction (reasoning updated 2026-12-18):** the `draft_depth 2` deck hit the code-8
+  pool failure; the 21.406 GiB `cached` left by the failed burst was **deactivated primary weights**,
+  not drafter state (the original attribution is retracted; see `docs/POSTMORTEM-DSPARK-POOL-20261202.md`
+  corrections). The in-model head costs ~0.36 GiB weights + ~0.7-1.7 GiB draft region/state.
+  `draft_depth 0` is required for this 28 GiB 4×192K deck; the fixed deck is checked in as
+  `deploy/deploy-fp8-4x192k-big.draft0.json`. Casper's later live deck also uses `draft_depth 0`
+  (ledger row 21, rows>1 draft gate makes d>0 pure cost).
 - Cmdline (MainPID 160460): `--pool_backing=elastic --memory_bytes=28gib --parameter_idle_ms=15000
   --listen=0.0.0.0:8402 --model=…draft2.json` (no `--workspace_idle_ms`)
 - `/v1/status`: registration `ready`, incarnation 1; pool limit 30,064,771,072 B (28 GiB), committed
@@ -40,7 +50,7 @@ Verified read-only on the card 2026-12-01; sources are absolute repo paths unles
 | field | loaded | recommend | source (why) |
 |---|---|---|---|
 | prefix_cache_capacity | 2 | **2 now; 8 only after a re-test window** | Benefit real: cap8 K2 122,880/122,926 cached, TTFT 38.753→0.286 s; APU 139,264/139,781, 285.92→3.19 s, ~2 GiB pin/head (`cap8-deploy-20261128/RESULTS.md`; FINDINGS.md:232-235). Against it: under 4×124k concurrency retention is ~1 deep head at *either* cap — retention is bounded by pool bytes, not entry count (`tools/c2/capwin-20261129/NOTES.md`); the 2026-11-29 revert (docs/34:169); and resid-20261129 (below). Settling measurement: the FINDINGS.md:248 open item — cap-8 re-test under the resid-20261129 soak discipline. |
-| draft_depth | 2 | **0** | `docs/POSTMORTEM-DSPARK-POOL-20261202.md` (2026-12-02): depth 2 retains 21.4 GiB of pool `cached` per 4×60K burst (0.010 GiB at 0) → terminal code 8 on a pool sized for 4×192K. The draft195b SHIP C win (G5 1.4873 vs gate 1.0209) was measured on the 2×196,608×64 shape — 64-token outputs, two sessions — and never at the deployed 4×192K retention. Supersedes this document's earlier `**2**` recommendation. |
+| draft_depth | 2 | **0** | `docs/POSTMORTEM-DSPARK-POOL-20261202.md` (2026-12-02; **2026-12-18 correction**): depth 2 hit terminal code 8 in the 28 GiB 4×192K deck; the 21.406 GiB `cached` was deactivated primary weights, **not** drafter state — the 21.4 GiB "drafter state" claim is retracted; the in-model head costs ~0.36 GiB weights + ~0.7-1.7 GiB region/state. Casper's later deck moved to 0 again at ledger row 21 because the rows>1 draft gate suppresses proposals at rows=4 (d2 cost +2.7 % wall with 0 accepted). On the rebased APU program d3 is +19.8 % D32 / +35.4 % D132 over d0 (ledger row 18). |
 | continuation_epochs | 1 | **1** | `docs/FP8-RESULTS.md:623-625`: epochs=2 + depth ≥60K crashes the server with no log line. Loaded epochs=1, so the crash condition does not apply; do not raise to 2 without a window. |
 | prefill_capacity | 4096 | **4096** | `docs/FP8-RESULTS.md:650-660`: 4096 beats 2048 from 32.8k up (4,741 vs 4,590 tok/s at 32.8k). ≥8192 does not compile on gfx1151 (FINDINGS.md:236-239); never measured on the card — no basis to raise. |
 | max_tokens | 32768 | **32768 — undetermined, keep** | No measurement discriminates it; inherited by every 4×192k doc; all recorded soaks ran 64 decode tokens. Settling measurement: none planned; revisit only if a >32k-token generation is required. |
@@ -53,7 +63,7 @@ Verified read-only on the card 2026-12-01; sources are absolute repo paths unles
 
 ```
 - prefix_cache_capacity 2      unchanged (8 gated on the re-test window, §4)
-~ draft_depth 2 → 0            the 2026-12-02 fix (postmortem); the loaded doc's draft2 is the root cause
+~ draft_depth 2 → 0            the 2026-12-02 fix; the loaded doc's draft2 caused the failed burst (21.4 GiB cache was deactivated weights, not drafter state — postmortem corrections)
 - continuation_epochs 1, prefill_capacity 4096, max_tokens 32768,
   rows 4, max_sessions 4, context_capacity 196608     unchanged
 ~ options.notes                rewritten per §2 (stale cap-8 claim → decided record)
