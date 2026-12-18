@@ -1,0 +1,170 @@
+{
+  "task": "nemochonk-20261218",
+  "generated": "2026-12-19",
+  "model": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+  "ref_repo": {
+    "path": "tools/c2/nemochonk-20261218/ref/Mistral5-NemoChonk-Preview",
+    "remote": "github.com/MistralAI/vllm (Mistral5-NemoChonk-Preview)",
+    "commit": "16916ca8d880553d3fa46e40715654c1b6d2f2c3",
+    "note": "README.md:49 'this is not max brrrr ... a reference implementation'; README.md:14 names Mistral 5 Nano (95B-A7B)"
+  },
+  "inputs": {
+    "params_json": {"path": "docs/params.json", "sha256": "71eac6d54e6636845b090254b840e7950992e0be5ff4a0fe0ef5e8fa03b4a297"},
+    "index_json": {"path": "docs/consolidated.safetensors.index.json", "sha256": "9e0350894488e0523c593261ce9a952fb89ef2c8b086ad75cba7943c848bd36c", "total_size": 63283851710, "tensors": 60861},
+    "headers_dir": "records/headers/",
+    "inventory": "records/model-inventory.json",
+    "docs_read": ["docs/README.md", "docs/WEIGHTS.md", "docs/EXTERNAL-RESEARCH.md", "docs/LICENSE.md"]
+  },
+  "sections": {
+    "identification": {
+      "authoritative_package": "vllm/models/mistral/mistral_large5/nvidia/ (+ vllm/models/mistral/common/)",
+      "parallel_variant": "vllm/models/nemotron_shortcut/nvidia/ (registered as Nemotron4ForConditionalGeneration; same architecture, NVIDIA naming)",
+      "files": [
+        {"file": "vllm/model_executor/models/registry.py", "lines": "180-186", "what": "MistralLarge5ForCausalLM / MistralLarge5MTP / MistralLarge5ForConditionalGeneration entries"},
+        {"file": "vllm/model_executor/models/registry.py", "lines": "578-581,595-598,798-801", "what": "ML5 conditional-gen + Nemotron4ForConditionalGeneration + NemotronShortcutMTPModel entries"},
+        {"file": "vllm/transformers_utils/configs/mistral.py", "lines": "41-42,65-67", "what": "params.json detection (hybrid_layer_pattern+gdp) -> architectures=[MistralLarge5ForCausalLM]"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/model.py", "lines": "234-301", "what": "ML5 weight-name mapping (layers.N.* / model.layers.N.*)"},
+        {"file": "vllm/models/mistral/common/moe_weight_loading.py", "lines": "151-159", "what": "layers.{N}.ffn.ffn.{w1,w2,wN.qscale_weight} regex (matches checkpoint exactly)"},
+        {"file": "tests/models/mistral/test_mistral_large5.py", "lines": "51-54", "what": "ML5_NANO_PATTERN byte-identical to docs/params.json hybrid_layer_pattern"},
+        {"file": "tests/models/mistral/test_mistral_large5.py", "lines": "250-271", "what": "Nano params (dim 3072) -> ML5 arch, num_hidden_layers==40, layer_types.count('F')==8"},
+        {"file": "tests/models/nemotron_shortcut/configuration_nemotron4.py", "lines": "13-19", "what": "Nemotron4 config shim (attention.fp8 enum, hidden_act squared_relu_fast)"},
+        {"file": "tests/models/nemotron_shortcut/test_mtp.py", "lines": "19-30", "what": "nemotron naming map: model.layers.3.self_attn.* / .moe.experts.0.wN.qscale_weight"},
+        {"file": "README.md", "lines": "14,49,54,55,92,211,214,215,216,229", "what": "fork identity, reference-impl disclaimer, MXFP4 MoE + 3-token MTP, tekken v15, serve recipe"}
+      ]
+    },
+    "layer_schedule": {
+      "files": [
+        {"file": "vllm/models/mistral/common/layer_pattern.py", "lines": "9-17", "what": "M/* /E/-. symbol tables (GDN_ATTN, full attention, moe, dense)"},
+        {"file": "vllm/models/mistral/common/layer_pattern.py", "lines": "19-42,44-52", "what": "parse_hybrid_layer_pattern pairing rule + blocks_of_sublayers"},
+        {"file": "vllm/transformers_utils/configs/mistral.py", "lines": "125-163", "what": "_expand_ml5_layer_pattern: 72 sublayers -> 40 blocks, layer_types[3]=sparse_mla"},
+        {"file": "vllm/transformers_utils/configs/mistral.py", "lines": "495-503,536-541,577-587", "what": "pattern length check vs n_layers=72; ffn_layer_types derivation"},
+        {"file": "vllm/models/mistral/common/config_normalization.py", "lines": "40-41", "what": "dsa sharing full->F shared->S off->D alias"},
+        {"file": "docs/params.json", "lines": "hybrid_layer_pattern", "what": "M-M-M*EMEMEM*EMEMEMEM*EMEMEMEM*EMEMEMEM*EMEMEMEM*EMEMEM*EMEM-M- (32M 8* 28E 4-)"},
+        {"file": "records/model-inventory.json", "lines": "architecture", "what": "44 layer indices == M union * union - positions; *=[5,12,21,30,39,48,57,64]; -=[1,3,69,71]"}
+      ]
+    },
+    "attention_dsa": {
+      "files": [
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/sparse_mqa.py", "lines": "1-54", "what": "ML5 DSA module header (16 heads x 256, KV specs)"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/model.py", "lines": "917-971", "what": "ML5Attention/MistralLarge5Attention assembly incl. topk buffer"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/model.py", "lines": "712-719", "what": "shared topk_indices_buffer [tokens,2048] int32 (-1 pad)"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/model.py", "lines": "528-531,67", "what": "MISTRAL5_FP32_LINEARS: attention gate forced fp32"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/model.py", "lines": "1070-1081", "what": "LogitsProcessor None when softmax_tanh_gating null; fp32 ParallelLMHead"},
+        {"file": "vllm/models/mistral/common/attention.py", "lines": "54-81,683-690", "what": "is_mla(q_lora_rank...) false for Nano; soft-cap construction"},
+        {"file": "vllm/models/mistral/common/multi_token_attention.py", "lines": "77-91,107-124", "what": "bf16 KV shape [num_tokens,2,256]; extra MTP key paged spec"},
+        {"file": "vllm/models/mistral/common/indexer.py", "lines": "215-333", "what": "DSA indexer module (wq_b/wk/weights_proj/k_norm)"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/indexer.py", "lines": "1-3,30-33,93-100,169,609-623", "what": "ML5 indexer w/ LayerNorm scaling; fused fp8 q-quant; KimiK3IndexerBackend; amax floors"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/sparse_mqa_triton.py", "lines": "5-16,56-62,64-71,74-117", "what": "Triton sparse-MQA SM90+SM100; fp8 528B rows scale/round; nvfp4 row math; prefill dequant heuristic"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/sparse_mqa.py", "lines": "145-152", "what": "FlashMLA SM100 kernels vs Triton fallback"},
+        {"file": "vllm/models/nemotron_shortcut/nvidia/model.py", "lines": "79-141,144-221,107-113,116,148-160", "what": "NemotronShortcutAttention (16x256 MQA) + sparse variant asserts (topk in {512,2048}, all-F) + NoPE comment"},
+        {"file": "vllm/models/nemotron_shortcut/nvidia/sdsa/backend.py", "lines": "79-87", "what": "SDSA_CORE_HEAD_SIZE=256; fp8 page_bytes=2*PAGE*nvfp4_kv_cache_full_dim(256)"},
+        {"file": "vllm/models/nemotron_shortcut/nvidia/sdsa/prefill.py", "lines": "1-22,44,51-54,152-154", "what": "sdpa page 64, indexer formats nvfp4/bf16, topk-only prefill contract (RANK_AND_CAPACITY 2048/512)"},
+        {"file": "vllm/config/vllm.py", "lines": "523-527", "what": "DCP world size 1 required for fp8 DSA + head_dim 256"}
+      ],
+      "params": {"n_heads": 16, "head_dim": 256, "n_kv_heads": 1, "nope": "nope", "dsa": {"topk": 2048, "n_heads": 4, "head_dim": 128, "rope_head_dim": 0, "match_nope": true, "norm_eps": 1e-06, "ssmax_scaling": false, "fp8_indexer": true, "fp8_kv_cache": false}}
+    },
+    "gdp": {
+      "files": [
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/gdp.py", "lines": "684-700", "what": "MistralGDPAttention(GatedDeltaNetAttention)"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/gdp.py", "lines": "129-152,160-173,172", "what": "householder q-expansion; conv_dim=key_dim+n*(key_dim+value_dim)=16896; chunked GDR prefill"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/gdp.py", "lines": "731-754,792-800", "what": "single state [[K|V],24,128]; RMSNormGated o_norm (group 64, silu, norm_before_gate=False)"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/gdp.py", "lines": "96-119,247,700-765", "what": "backends: NVRTC gdn_prefill_sm{90,100}, FlashInfer cake (SM90/SM100), cuDNN Frost SM100/103/107, FLA fallback, VLLM_MISTRAL_GDN_VERIFY_GLUE"},
+        {"file": "vllm/models/nemotron_shortcut/nvidia/gdp_recur.py", "lines": "1-20,49-51", "what": "exact recurrence alpha/L/M/N formulas; HEAD_K=128 HEAD_V=64 NHH=3, 256-token state tile"},
+        {"file": "vllm/models/nemotron_shortcut/nvidia/gdp.py", "lines": "79-100,380,435-453,580,624", "what": "gdp_state_dtype/shape, NemotronShortcutGDPMixer, in_proj block loaders, clamp_decay_input (softplus threshold 20)"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/mamba1_config_shim.py", "lines": "121-136", "what": "GDN weight naming shim (attention.wk/k_conv1d, wv/v_conv1d)"},
+        {"file": "docs/params.json", "lines": "gdp", "what": "n_qk_heads 24, n_v_heads 24, qk_head_dim 128, v_head_dim 64, conv_kernel_size 4, output_gate mamba2, decay softplus (lower_bound null), num_householder 3"}
+      ]
+    },
+    "moe": {
+      "files": [
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/moe.py", "lines": "~52,212-268,~355,~640", "what": "MistralLatentMoE; CLAMPED_RELU2_NO_MUL; humming sm90 auto-select; shared=intermediate*n_shared; single-expert variant"},
+        {"file": "vllm/models/mistral/common/gate.py", "lines": "1-15,77-130,160-176,177-191", "what": "fp32 router GEMM; sigmoid+topk NORMALIZED_SIGMOID renorm; router_biases fp32; group router collapse"},
+        {"file": "vllm/models/mistral/common/moe.py", "lines": "936-981,~3054", "what": "routed_expert_up_proj+RMSNorm loader (moe_use_norm_before_up_proj); pack_mxfp4_routed_experts registration"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/mlp.py", "lines": "81-96", "what": "ClampedReLU2FeedForward: relu(16*tanh(x/16))^2 (shared/dense FFN)"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/model.py", "lines": "344-352,486-523,561-564", "what": "mlp.shortcut_wide_residual + forward(hidden,residual,expert_input); default_to_moe routed_scale=3.16"},
+        {"file": "vllm/models/nemotron_shortcut/nvidia/model.py", "lines": "401-482", "what": "ShortcutMoELayer docstring: routed branch reads block input (pos-1), shared reads post-mixer"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/mxfp4_routed_experts.py", "lines": "1-35,57-80,114,226", "what": "packed MXFP4 transport (e2m1 nibbles + e8m0/32); CuTe MMA scale layout; MistralBf16Mxfp4Mxfp8RoutedExpertsConfig; use_sub_byte_indexing=False"},
+        {"file": "docs/params.json", "lines": "moe", "what": "512 experts, top-10, 1 shared, expert_hidden_dim 4096, expert_latent_dim 768 + rmsnorm, routed_scale 3.16, NORMALIZED_SIGMOID, load-balancing bias (score space), experts_fake_quant mxfp4, shortcut_moe_pos1 true"},
+        {"file": "docs/WEIGHTS.md", "lines": "sec.4", "what": "U8 packed w1.weight [4096,384] + scale [4096,24]; w2.weight [768,2048] + scale [768,128]; even=low nibble; 4.25 bits/param; empirical check experts.103"}
+      ]
+    },
+    "wide_residual": {
+      "files": [
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/wide_residual.py", "lines": "1-30", "what": "fused write+read+RMSNorm(+MXFP8 quant) module"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/model.py", "lines": "225-246", "what": "read = RMSNorm(x_i)*sigmoid(read_logit), per-stream norm weights [3]"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/model.py", "lines": "247-278", "what": "write Y_k = gamma_k X_k + 2*sigmoid(w_k) U; retention = 1 - max_forget*sigmoid(-r); gammas"},
+        {"file": "vllm/transformers_utils/configs/mistral.py", "lines": "714", "what": "residual.wide_residual -> wide_residual_config alias"},
+        {"file": "docs/params.json", "lines": "residual", "what": "num_residuals 3, wide_embedding false, write_init_scale 0.01, retention init 0.999 max_forget 0.1, residual_discount null"},
+        {"file": "docs/WEIGHTS.md", "lines": "sec.5", "what": "71 [3] logit tensors incl. wide_residual_readout.read_logit; unemb fp32; untied embeddings 2x[262144,3072]"}
+      ]
+    },
+    "norms_logits": {
+      "files": [
+        {"file": "vllm/transformers_utils/configs/mistral.py", "lines": "228,747", "what": "norm_eps->rms_norm_eps (1e-5); logits_dtype->logits_fp32"},
+        {"file": "vllm/models/mistral/common/norm.py", "lines": "211", "what": "bf16 norms under fp8 serving"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/model.py", "lines": "1070-1081", "what": "fp32 ParallelLMHead (unemb_logits_in_fp32 true)"}
+      ]
+    },
+    "vision": {
+      "files": [
+        {"file": "vllm/transformers_utils/configs/mistral.py", "lines": "172-177", "what": "vision_encoder.transformer.layers.N.* remap (pixtral naming)"},
+        {"file": "vllm/model_executor/models/registry.py", "lines": "578-581", "what": "MistralLarge5ForConditionalGeneration -> pixtral.py wrapper"},
+        {"file": "vllm/models/nemotron_shortcut/nvidia/vision.py", "lines": "1-60,92-113", "what": "EVO2 NoPE tower, RoPE 589824, video_patch_conv (absent in this checkpoint)"},
+        {"file": "docs/params.json", "lines": "vision_encoder", "what": "hidden 2048, 30 layers, 16 heads, intermediate 6144, patch 14, image 1540, spatial_merge 2, pre_mm norm, gelu tanh, image ids 10/12/13"}
+      ]
+    },
+    "mtp": {
+      "files": [
+        {"file": "vllm/transformers_utils/configs/mistral.py", "lines": "850-940", "what": "get_mistral_large_5_mtp_config: n_layers 1, depth->mtp_depth, n_predict 1 single-module path, eagle|megatron norms, mtp.dsa.sharing must be null"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/mtp.py", "lines": "56-84", "what": "mtp_* -> MistralLarge5MTP weight map (mtp_linear->eagle_linear, mtp_norm/_e/_h)"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/mtp.py", "lines": "86-103", "what": "MistralLarge5MTPInputProjection: [inputs_embeds, hidden_states] -> 3072"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/mtp.py", "lines": "119-168", "what": "MTPDecoderLayer: single-residual SparseMQA(has_indexer) + MistralLatentMoE(uses_wide_residual=False)"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/mtp.py", "lines": "246-268", "what": "get_target_cache_config: reuse target KV spec + extra_mtp_key_spec"},
+        {"file": "vllm/models/mistral/common/mtp.py", "lines": "124", "what": "shortcut_moe_attn MTP family detection"},
+        {"file": "vllm/models/mistral/common/mtp_sdsa_cache.py", "lines": "51-101,70-79,130-140", "what": "MTPSdsaIndexStrategy v1/v2/v3 + CUTLASS builder; bf16 rows when fp8 off"},
+        {"file": "README.md", "lines": "55,215,229", "what": "built-in 3-token MTP; speculative-config method mtp num_speculative_tokens 3"},
+        {"file": "docs/params.json", "lines": "mtp", "what": "n_layers 1 depth 3 target_activation_layers -1 norm_strategy megatron is_moe true shortcut_moe true nope dsa{fp8_indexer true, fp8_kv_cache false}"}
+      ]
+    },
+    "quantization": {
+      "files": [
+        {"file": "vllm/transformers_utils/configs/mistral.py", "lines": "41-58,319-341", "what": "modelopt MXFP8 (+OCP format) + PackMxfp4RoutedExperts -> mistral_modelopt_mxfp8_mxfp4_mxfp8_routed_experts"},
+        {"file": "vllm/model_executor/layers/quantization/__init__.py", "lines": "41-42", "what": "quant method registry entry"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/model.py", "lines": "133-207,1014-1019", "what": "prepare_ml5_weights: requantize bf16+qscale to MXFP8 u8 at load"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/fp8_scales.py", "lines": "1-27", "what": "unscaled-module exclusion list (delta-net projections, latent projections)"},
+        {"file": "docs/params.json", "lines": "quantization", "what": "fp8_e4m3 weights block[1x32] ue8m0; dynamic fp8 activations; quantize_attn_projections/indexer_q true; quantize_kv_a false"},
+        {"file": "docs/WEIGHTS.md", "lines": "sec.2-4", "what": "dtype census U8/BF16/F32; qscale sidecars exact powers of two (tested); MTP norm_e/norm_h never quantized (mtp.py:97-101)"}
+      ]
+    },
+    "tokenizer": {
+      "files": [
+        {"file": "docs/WEIGHTS.md", "lines": "sec.5", "what": "tekken.json v15, 262144 ids (261144 BPE + 1000 special), specials incl. [IMG]10 [IMG_BREAK]12 [IMG_END]13; n4-v6 (docs/README.md:85)"},
+        {"file": "README.md", "lines": "92", "what": "mistral-common >= 2.0.0rc1 (tekken.json v15)"},
+        {"file": "vllm/reasoning/mistral_reasoning_parser.py", "lines": "3-6", "what": "-> MistralParserReasoningAdapter (vllm/parser/engine/adapters.py:140, parser_engine.py:185-227) [THINK]/[THINK_END] -> message.reasoning"},
+        {"file": "vllm/tool_parsers/mistral_tool_parser.py", "lines": "file", "what": "--tool-call-parser mistral"},
+        {"file": "vllm/entrypoints/openai/chat_completion/protocol.py", "lines": "294", "what": "reasoning_effort field"},
+        {"file": "README.md", "lines": "216,229", "what": "reasoning+tool parsing recipe; effort low|high|max, defaults low when omitted (conflicts with docs/README.md:87 'default: High')"},
+        {"file": "docs/README.md", "lines": "69,85,87,233", "what": "model-card: effort low/high/max default High; sampling temp 1.0 top_p 1.0 min_p 0.005"}
+      ]
+    },
+    "cuda_kernels": {
+      "files": [
+        {"file": "csrc/attention/fusions/fc1_relu2q_sm100.py", "what": "SM100-only fc1+relu2+quant fusion"},
+        {"file": "csrc/attention/fusions/all_reduce_wide_residual.py / sp_residual.py", "what": "fused all-reduce + wide-residual (SM100 fusions, model.py:752,766-772)"},
+        {"file": "csrc/moe/lut_b_moe_sm107.cu, csrc/moe/marlin_moe_wna16, csrc/moe/topk_*", "what": "MoE kernel set incl. SM107 LUT, Marlin W4A16, topk softplus variants"},
+        {"file": "csrc/flashkda_registration.cpp, csrc/mamba/, csrc/concat_mla_q.cuh, csrc/dsv3_fused_a_gemm.cu, csrc/fp32_router_gemm.cu", "what": "chunked kda/GDN + MLA concat + fp32 router GEMM kernels"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/gdp.py", "lines": "96-119,247,700-765", "what": "arch-tiered GDN backends (SM90/SM100/SM103/SM107 tiers)"},
+        {"file": "vllm/models/mistral/mistral_large5/nvidia/moe.py", "lines": "263-268", "what": "humming_w4a8 auto-select on SM90 vs flashinfer cute-dsl on Blackwell"},
+        {"note": "no AMD/ROCm target exists anywhere in the fork; port contracts = math + weight formats"}
+      ]
+    }
+  },
+  "unresolved": [
+    "Loom format portability on gfx1151 (native MXFP4/528B fp8 rows vs dequant) - decide via hrx-loom SDK docs",
+    "reasoning_effort default: fork README says low, model README says High",
+    "head_dim_att/rope_style are conversion-only aliases, absent from Nano params",
+    "moe_intermediate_size field absent (expert_hidden_dim used)",
+    "95.2B vs stored 100.2B param counting convention (not_attempted in WEIGHTS.md)",
+    "vision video path absent for Nano (image-only)"
+  ]
+}

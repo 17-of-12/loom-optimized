@@ -1,0 +1,521 @@
+{
+ "schema": "loom-optimized/external-research/1",
+ "task": "nemochonk-20261218",
+ "generated": "2026-12-18",
+ "scope": "external public research for the NemoChonk / Mistral 5 Nano port lane; no weights downloaded, no service touched, no card, no git",
+ "tiers": {
+  "measured": "read from the bytes or a command run in this session",
+  "published": "primary vendor/runtime source, URL+date",
+  "extrapolation": "arithmetic over measured/published values",
+  "hypothesis": "plausible, unverified"
+ },
+ "sources": [
+  {
+   "id": "S1",
+   "kind": "primary",
+   "url": "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview",
+   "local": "docs/README.md",
+   "date": "2026-12-17",
+   "note": "model card, release 2026-12-17, lastModified 2026-12-17T22:03Z, sha 734979ee6f2e51b194a223139ce58b00f7a6dde2"
+  },
+  {
+   "id": "S2",
+   "kind": "primary",
+   "url": "https://mistral.ai/news/mistral-5/",
+   "date": "2026-12-17",
+   "note": "announcement: NemoChonks, Nemotron Coalition, DSX AI Factory, pricing, AA index 35.6 (chart)"
+  },
+  {
+   "id": "S3",
+   "kind": "primary",
+   "url": "https://github.com/mistral/Mistral5-NemoChonk-Preview",
+   "local": "ref/Mistral5-NemoChonk-Preview",
+   "date": "2026-12-17",
+   "note": "commit 16916ca8d880553d3fa46e40715654c1b6d2f2c3 (2026-12-17T15:33:13Z); files vllm/models/mistral/mistral_large5/nvidia/{model,gdp,sparse_mqa,indexer,moe,wide_residual,mlp,mtp}.py, vllm/models/mistral/common/layer_pattern.py"
+  },
+  {
+   "id": "S4",
+   "kind": "primary",
+   "url": "https://github.com/mistral/Mistral5-NemoChonk-Preview/blob/main/README.md",
+   "date": "2026-12-17",
+   "note": "Blackwell CuTe-DSL W4A8 experts; Hopper Humming kernels; Triton sparse-MQA on Hopper; ~58 GiB MXFP4; 1x H100/H200"
+  },
+  {
+   "id": "S5",
+   "kind": "primary",
+   "url": "https://github.com/mistral/Mistral5-NemoChonk-Preview/pull/13",
+   "date": "2026-12-17",
+   "note": "ROCm RDNA4 gfx1201 port (open): fused MXFP4 Triton MoE unpacking E2M1+E8M0 in registers; 2x R9700 TP2, 28.31 GiB/GPU, decode 64.9 tok/s (MTP 64-80), prefill 1663-2151 tok/s, 122268 KV tokens at max_model_len 32768; lists the ROCm guard gaps"
+  },
+  {
+   "id": "S6",
+   "kind": "measured",
+   "url": "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/resolve/main/consolidated-0000{1..4}-of-00004.safetensors",
+   "date": "2026-12-18",
+   "note": "safetensors header JSON read by HTTP range request (header lengths 2,132,120 / 2,489,560 / 1,880,672 / 228,448 B); 60,861 tensors"
+  },
+  {
+   "id": "S7",
+   "kind": "primary",
+   "url": "https://rocm.github.io/hrx-system/loom/targets/",
+   "date": "2026-12-18",
+   "note": "gfx1151 RDNA 3.5: HSACO, native execution, kernels yes, correctness broad, performance tuned"
+  },
+  {
+   "id": "S8",
+   "kind": "local-kb",
+   "url": "https://github.com/loom-fun/loom-skills",
+   "local": "/home/austinsr/.pi/agent/skills/loom-kb",
+   "date": "2026-12-06",
+   "note": "quant/{q8_0,mxfp4,mxfp4s}; device/rdna4/README.md (matrix_fp4_native_kind none on gfx12); device/rdna3/strix-halo"
+  },
+  {
+   "id": "S9",
+   "kind": "primary",
+   "url": "https://loom-fun.github.io/loom-dev/",
+   "date": "2026-12-18",
+   "note": "85 loom-fun packages; hybrid GDN+MoE Qwen3.5-35B-A3B port on Strix Halo+R9700"
+  },
+  {
+   "id": "S10",
+   "kind": "primary",
+   "url": "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/blob/main/LICENSE.md",
+   "local": "docs/LICENSE.md",
+   "date": "2026-12-17",
+   "note": "Mistral 5 Ecosystem Open-Weight License: MIT-like; separate commercial licence for Model-as-a-Service or >1B USD 12-month revenue; benchmarking exempt"
+  },
+  {
+   "id": "S12",
+   "kind": "primary",
+   "url": "https://github.com/ggml-org/llama.cpp",
+   "date": "2026-12-17/18",
+   "note": "PR #35028 merged 2026-12-17T22:02:16Z (1011+/36-, src/models/nemochonk.cpp 403 lines); PR #35052 merged 2026-12-18T00:21:20Z (built-in MTP); PR #35025 open (GDP recurrent replay; Metal 28.7 tok/s no draft, 33.6 MTP-1); issue #35027"
+  },
+  {
+   "id": "S13",
+   "kind": "secondary",
+   "url": "https://www.pondhouse-data.com/blog/mistral-5-nano-nemochonk-local-benchmark",
+   "date": "2026-12-17",
+   "note": "Strix Halo 128 GB, llama.cpp Vulkan: MXFP4 GGUF 55.78 GiB fully on iGPU, 20.18 tok/s tg128, 22.15 with MTP-2, pp512 336.59 tok/s, load 31.20 s; documents the qscale_weight trap; upstream vLLM PR open; no SGLang/Ollama/Halogen"
+  },
+  {
+   "id": "S14",
+   "kind": "primary",
+   "url": "https://huggingface.co/1337Hero/nemochonk-nano-native-radiance",
+   "date": "2026-12-18",
+   "note": "radiance .rad repacks on ROCm RDNA4: native 58.79 GiB, IQ8R 56.09 GiB (152 weights, FWHT-128 rotated int8, per-(row,256) u8 scale + bf16 row scale, worst rel err 7.05e-3), ~20% faster decode, 25-40% faster prefill, TP2, ctx 262144, KV bf16, 20.53 GiB KV/card = 2,097,168 tokens"
+  },
+  {
+   "id": "S15",
+   "kind": "primary",
+   "url": "https://github.com/vllm-project/vllm/pull/75326",
+   "date": "2026-12-17",
+   "note": "upstream vLLM NemoChonk PR still open; B300 GSM8K 0.972 / GPQA 0.896; Nano MXFP4 experts + MXFP8 linears, Flash BF16 linears"
+  },
+  {
+   "id": "S16",
+   "kind": "primary",
+   "url": "https://github.com/vllm-project/vllm/pull/75400",
+   "date": "2026-12-18",
+   "note": "separate ROCm path for MI355X gfx950 (Nano TP2, Flash TP4), packed MXFP4 routed experts; explicitly does not claim gfx1201/gfx1151"
+  },
+  {
+   "id": "S17",
+   "kind": "primary",
+   "url": "https://github.com/vllm-project/vllm/pull/75369",
+   "date": "2026-12-17",
+   "note": "HiSparse support for Mistral sparse MQA; planner KV per request at 1M FP8: Nano TP1 5.21 GiB -> 1.19 GiB with HiSparse"
+  },
+  {
+   "id": "S19",
+   "kind": "primary",
+   "url": "https://docs.nvidia.com/cuda/parallel-thread-execution/index.html",
+   "date": "2026",
+   "note": "PTX ISA 9.5: tcgen05.mma .kind::mxf4 / .kind::mxf4nvf4 = native FP4 matrix op on Blackwell"
+  },
+  {
+   "id": "S20",
+   "kind": "primary",
+   "url": "https://docs.nvidia.com/cudnn/operations/sparse_attention/dsa",
+   "date": "2026",
+   "note": "cuDNN CuTe-DSL DSA module: sparse attention fwd, indexer forward, combined indexer+top-k, SM90/SM100"
+  },
+  {
+   "id": "S21",
+   "kind": "primary",
+   "url": "https://github.com/sgl-project/sglang/issues/15025",
+   "date": "2025-12-12",
+   "note": "SGLang DSA/DeepSeek-V3.2 path (indexer top-k, flashmla); server args: FP4 queries/index-K in DSA lightning indexer require SM100"
+  },
+  {
+   "id": "S22",
+   "kind": "measured",
+   "url": "https://raw.githubusercontent.com/ggml-org/llama.cpp/master/ggml/src/ggml-cuda/mmq.cu",
+   "date": "2026-12-18",
+   "note": "grep: GGML_TYPE_MXFP4 -> mul_mat_q_case<MXFP4,GGML_PREC_Q8>; blackwell_mma_available gates only the NVFP4/MXFP4 MMA fast path; ggml-vulkan has matmul_mxfp4_q8_1 pipelines"
+  },
+  {
+   "id": "S23",
+   "kind": "secondary",
+   "url": "https://www.reddit.com/r/radeon/comments/1rlobkk/",
+   "date": "2026-03-05",
+   "note": "third-party claim that fp8 e4m3 on RDNA3.5 goes through WMMA; NOT verified here"
+  },
+  {
+   "id": "S24",
+   "kind": "local-record",
+   "url": "",
+   "local": "docs/APU-KNOBS-20261202.md, docs/APU-CAPACITY-CEILING-20261203.md",
+   "date": "2026-12-02",
+   "note": "APU: int8 KV wins from ~32K (+3.6% at 32K, +9.2% at 127K, up to 2x under load) but is not a capacity lever"
+  },
+  {
+   "id": "S25",
+   "kind": "sibling-lane",
+   "url": "",
+   "local": "records/model-inventory.json, docs/WEIGHTS.md (same campaign, different lane)",
+   "date": "2026-12-18",
+   "note": "independent on-disk parse of the downloaded shards: same dtype histogram (U8 59392 / BF16 1328 / F32 141), same 63,283,851,710 B, same 32 GDP / 8 DSA / 28 MoE / 4 dense census, bytes_per_expert 3,342,336 x 14,336 + 512 MTP, layer-mapping rule 'checkpoint index == sublayer position, E folded onto the preceding mixer, - owns an index' (present-set == M|*|-), nibble order even=low, UE8M0 bias 127"
+  }
+ ],
+ "measurements": {
+  "shard_bytes": [
+   19998636842,
+   19978548978,
+   19998712196,
+   3314684526
+  ],
+  "total_size_bytes": 63283851710,
+  "total_tensors": 60861,
+  "dtype_census": {
+   "F32": {
+    "tensors": 141,
+    "bytes": 163244032,
+    "GiB": 0.152
+   },
+   "BF16": {
+    "tensors": 1328,
+    "bytes": 13493602750,
+    "GiB": 12.567
+   },
+   "U8": {
+    "tensors": 59392,
+    "bytes": 49627004928,
+    "GiB": 46.219
+   }
+  },
+  "category_census_GiB": {
+   "routed_experts_mxfp4_weights": 42.0,
+   "attn_mixer_bf16": 4.101,
+   "vision": 3.079,
+   "embeddings_lm_head": 3.0,
+   "routed_expert_e8m0_scales": 2.625,
+   "mtp_drafter": 1.749,
+   "shared_expert_bf16": 1.395,
+   "dense_ffn_bf16": 0.598,
+   "latent_moe_projections": 0.246,
+   "router": 0.082,
+   "other": 0.032,
+   "dsa_indexer_bf16": 0.031,
+   "wide_residual_scalars": 0.0
+  },
+  "layer_census": {
+   "sublayer_slots_used": 44,
+   "slots": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    7,
+    9,
+    11,
+    12,
+    14,
+    16,
+    18,
+    20,
+    21,
+    23,
+    25,
+    27,
+    29,
+    30,
+    32,
+    34,
+    36,
+    38,
+    39,
+    41,
+    43,
+    45,
+    47,
+    48,
+    50,
+    52,
+    54,
+    56,
+    57,
+    59,
+    61,
+    63,
+    64,
+    66,
+    68,
+    69,
+    70,
+    71
+   ],
+   "gdp_mixers": 32,
+   "dsa_mixers": 8,
+   "dsa_indices": [
+    5,
+    12,
+    21,
+    30,
+    39,
+    48,
+    57,
+    64
+   ],
+   "dsa_sharing_full_positions": [
+    5,
+    12,
+    21,
+    30,
+    39,
+    48,
+    57,
+    64
+   ],
+   "moe_ffn": 28,
+   "dense_ffn": 4,
+   "dense_indices": [
+    1,
+    3,
+    69,
+    71
+   ],
+   "mixers_without_ffn": [
+    0,
+    2,
+    4,
+    7,
+    9,
+    11,
+    14,
+    16,
+    18,
+    20,
+    23,
+    25,
+    27,
+    29,
+    32,
+    34,
+    36,
+    38,
+    41,
+    43,
+    45,
+    47,
+    50,
+    52,
+    54,
+    56,
+    59,
+    61,
+    63,
+    66,
+    68,
+    70
+   ]
+  },
+  "trunk_routed_expert_params": 90194313216,
+  "kv_bytes_per_token": {
+   "kv_kv": 4096,
+   "indexer": 1024,
+   "total": 5120
+  },
+  "expert_tensor": {
+   "w1": {
+    "dtype": "U8",
+    "shape": [
+     4096,
+     384
+    ],
+    "scale": [
+     4096,
+     24
+    ]
+   },
+   "w2": {
+    "dtype": "U8",
+    "shape": [
+     768,
+     2048
+    ],
+    "scale": [
+     768,
+     128
+    ]
+   },
+   "params_per_expert": 6291456,
+   "weights_bytes": 3145728,
+   "scales_bytes": 196608
+  },
+  "repo_git_commit": "16916ca8d880553d3fa46e40715654c1b6d2f2c3",
+  "trunk_bf16_bytes_outside_experts_GiB": -31.906
+ },
+ "derived": {
+  "total_GiB": 58.94,
+  "routed_experts_GiB": 44.62,
+  "routed_experts_bits_per_param": 4.25,
+  "experts_at_q8_0_GiB": 89.2,
+  "trunk_bf16_GiB": 14.32,
+  "trunk_at_q8_0_GiB": 7.61,
+  "kv_GiB_at_32k": 0.156,
+  "kv_GiB_at_128k": 0.625,
+  "kv_GiB_at_1m": 5.0,
+  "native_plus_kv1m_GiB": 63.9
+ },
+ "findings": [
+  {
+   "id": "F1",
+   "tier": "measured",
+   "claim": "The checkpoint is 63,283,851,710 B (58.94 GiB) in 60,861 tensors: U8 49.627 GB (59,392 t), BF16 13.494 GB (1,328 t), F32 0.163 GB (141 t). MXFP4 covers only the routed experts (42.00 GiB packed E2M1 + 2.62 GiB E8M0 scales = 44.62 GiB for 90.2 G params, 4.25 bpw); every other weight is BF16 with optional F32 block-32 fp8 scale metadata.",
+   "sources": [
+    "S6"
+   ]
+  },
+  {
+   "id": "F2",
+   "tier": "measured",
+   "claim": "72 sublayers map to 44 Megatron slots: 32 GDP mixers, 8 DSA mixers (5,12,21,30,39,48,57,64, exactly the 8 'full' entries of dsa.sharing), 28 MoE FFN, 4 dense FFN at slots 1,3,69,71, 8 mixers with no FFN. Independently reproduced by the sibling weights lane from the on-disk shards (records/model-inventory.json), including the mapping rule: checkpoint index == sublayer position, E folded onto the preceding mixer's index, '-' owns an index.",
+   "sources": [
+    "S6",
+    "S1",
+    "S25"
+   ]
+  },
+  {
+   "id": "F3",
+   "tier": "measured",
+   "claim": "GDP layer geometry: 24 qk heads x128, 24 v heads x64, q/k/v depthwise conv k=4, num_householder=3 (wk 9216=3x24x128, wv 4608=3x24x64, w_beta 72=3x24), softplus decay via A_log/dt_bias/w_decay, mamba2 output gate. DSA layer geometry: 16 Q x256, 1 KV head x256, indexer 4x128.",
+   "sources": [
+    "S6",
+    "S1"
+   ]
+  },
+  {
+   "id": "F4",
+   "tier": "measured",
+   "claim": "The trunk's BF16 weights carry real values while qscale_weight only describes the FP8 grid (max|W/scale|=448). A converter that multiplies by qscale divides by ~4000 and produces looping output at full speed.",
+   "sources": [
+    "S13"
+   ]
+  },
+  {
+   "id": "F5",
+   "tier": "published",
+   "claim": "No engine has a NemoChonk path for gfx1151. AMD support is gfx950 (vLLM PR 75400, CDNA4 MI355X) and gfx1201 (Mistral-fork PR 13, 2x R9700). llama.cpp's only Strix Halo figure is Vulkan: 20.18 tok/s tg128 / 22.15 with MTP-2 / pp512 336.59 tok/s.",
+   "sources": [
+    "S16",
+    "S5",
+    "S12",
+    "S13"
+   ]
+  },
+  {
+   "id": "F6",
+   "tier": "published",
+   "claim": "MXFP4 has no native matrix instruction on AMD: Loom's gfx12 compile report says matrix_fp4_native_kind none; the RDNA4 port emulates it in Triton by unpacking nibbles+E8M0 in registers; llama.cpp runs MXFP4 through a Q8 MMQ path with a Blackwell-only MMA fast path. Native FP4 MMA exists on Blackwell (tcgen05 .kind::mxf4).",
+   "sources": [
+    "S8",
+    "S5",
+    "S22",
+    "S19"
+   ]
+  },
+  {
+   "id": "F7",
+   "tier": "published",
+   "claim": "Loom supports the container Nano's experts are already in: mxfp4s (split U8 weight/scale planes, element 2j in the low nibble, 2^(e-127) per 32), plus q8_0 with an int8 activation path, both verified on rdna3/rdna4. No fp8 weight container.",
+   "sources": [
+    "S8"
+   ]
+  },
+  {
+   "id": "F8",
+   "tier": "measured",
+   "claim": "Loom has no NemoChonk/GDP/DSA/wide-residual/latent-MoE port (85 loom-fun packages, none Mistral 5; loom-kb has no householder/indexer/sparse-attention notes). Its closest reusable blocks are hybrid GDN+MoE (Qwen3.5/Qwen4), MXFP4-expert MoE, vision towers and drafters.",
+   "sources": [
+    "S9",
+    "S8"
+   ]
+  },
+  {
+   "id": "F9",
+   "tier": "extrapolation",
+   "claim": "KV is 640 B/token/layer-group (512 B K+V + 128 B indexer key per DSA layer x 8) = 5 KiB/token: 160 MiB at 32K, 640 MiB at 128K, 5 GiB at 1M. Matches vLLM's 5.21 GiB planner figure at 1M and radiance's 10.5 KiB/token across 2 ranks.",
+   "sources": [
+    "S6",
+    "S17",
+    "S14"
+   ]
+  },
+  {
+   "id": "F10",
+   "tier": "extrapolation",
+   "claim": "8-bit on this model can only mean the trunk: the 14.32 GiB of non-expert BF16 becomes ~7.6 GiB (radiance measured 58.79->56.09 GiB for 152 weights), while putting the 90.2 G expert params at Q8_0 would be ~89 GiB - infeasible in 124.5 GiB. Native 58.94 GiB + 5 GiB KV at 1M already fits the APU.",
+   "sources": [
+    "S6",
+    "S14"
+   ]
+  },
+  {
+   "id": "F11",
+   "tier": "published",
+   "claim": "Three independent runtimes already carry the architecture within a day: llama.cpp (#35028 merged 2026-12-17T22:02Z, 403-line nemochonk.cpp, DSA+MTP+vision; GDP replay PR #35025 still open), the Mistral fork (CUDA+ROCm-ML4 gfx950 + open RDNA4 PR), radiance (open plugin PR #1394). Upstream vLLM has not merged #75326.",
+   "sources": [
+    "S12",
+    "S3",
+    "S14",
+    "S15"
+   ]
+  },
+  {
+   "id": "F12",
+   "tier": "measured",
+   "claim": "llvm-mc (LLVM 21.1.8) assembles v_wmma_f32_16x16x16_f16, v_dot4_i32_i8, v_dot8_i32_i4 and v_dot2_f32_f16 for gfx1151; the fp8/bf8 WMMA and fp8 MFMA mnemonics tried did not assemble for gfx1151, gfx1201 or gfx950 in that build (inconclusive about hardware).",
+   "sources": [
+    "S6"
+   ]
+  },
+  {
+   "id": "F13",
+   "tier": "measured",
+   "claim": "Expert nibbles are packed even=low along K (vLLM/Quark order) with UE8M0 bias-127 scales, so the checkpoint matches Loom's mxfp4s reader and NOT ggml's MXFP4 order (value j low, j+16 high); a GGUF-style repack must swap nibbles.",
+   "sources": [
+    "S25",
+    "S8"
+   ]
+  }
+ ],
+ "unknowns": [
+  "Any NemoChonk/GDP/DSA path for gfx1151 in any engine (vLLM, llama.cpp ROCm, radiance, Loom), and whether llama.cpp's ROCm backend reproduces the Vulkan Strix Halo throughput (20.18 / 22.15 tok/s with MTP-2).",
+  "Any 8-bit expert quantization of this model (none published; the expert block is already 4.25 bpw).",
+  "SGLang / TensorRT-LLM / Ollama / Halogen support for NemoChonk as of 2026-12-18 (SGLang has DSA for DeepSeek-V3.2/GLM-5 only).",
+  "Whether gfx1151 has fp8/bf8 WMMA (llvm-mc probes inconclusive; loom-kb documents fp8 only for gfx12), and any measured throughput of an 8-bit Nano build or an int8-dot kernel on this weight distribution on Strix Halo."
+ ],
+ "reproduction": [
+  "curl -sSL -r 0-7 <shard-url> | python3 -c 'import struct,sys;print(struct.unpack(\"<Q\",sys.stdin.buffer.read())[0])'  # header length",
+  "curl -sSL -r 0-<len+7> <shard-url> > hdr; python3 -c 'import struct,json;b=open(\"hdr\",\"rb\").read();n=struct.unpack(\"<Q\",b[:8])[0];print(len(json.loads(b[8:8+n])))'",
+  "llvm-mc -triple=amdgcn -mcpu=gfx1151 -show-encoding <<< 'v_dot4_i32_i8 v0, v1, v2, v3'",
+  "bash gate/check.sh   # in the repo root; passes with no blocking defect both before and after this record"
+ ],
+ "resolved": [
+  "hybrid_layer_pattern 40 mixer blocks vs 44 checkpoint slots: 40 mixer slots + 4 dense-only slots; E sublayers fold onto the preceding mixer (sibling lane records/model-inventory.json verifies present-set == M|*|-)"
+ ]
+}

@@ -1,0 +1,133 @@
+{
+  "schema": "loom-kb/record/1",
+  "campaign": "nemochonk-20261218",
+  "artifact": "loom-capability-survey",
+  "subject": "NemoChonk-Nano-95B-A7B-Preview",
+  "host": "strix-play (192.168.6.143, gfx1151, 124.5 GiB unified, production loom-serve-apu not touched)",
+  "observed_at": "2026-12-18T06:05:00Z",
+  "status": "analysis",
+  "method": "documentation + SDK/KB inspection + safetensors header arithmetic; no Loom run of this model exists",
+  "documents": [
+    {"path": "docs/LOOM-CAPABILITY-SURVEY.md", "sha256": "604fbda2b9f8f130105c1a745282e652c8da91a0bbcb6fa8ad1ad80a89231e91", "lines": 250},
+    {"path": "work/loom-survey/headers.json", "sha256": "37c9357a78477879e9f81a0ac1c631e39488390de7cff6b8145a96b84900047f", "note": "60,861 parsed safetensors tensor headers (all 4 shards), {file|name: [dtype, shape]}"},
+    {"path": "work/loom-survey/composition.txt", "sha256": "eca2e6fccf9e2db2adb57ce02681dadbdd1af797b595490cc220b379ddf4b840", "note": "layer-by-layer signature table vs params.json hybrid_layer_pattern"},
+    {"path": "work/loom-survey/size_table.txt", "sha256": "f7a4d8512c963a55e31e626c152b32bf584a3f7015273714791bd44553bff21d", "note": "per-dtype and per-tensor-class byte totals"},
+    {"path": "work/loom-survey/model-card.v1.schema.json", "sha256": "551be0b33f9a5705fe9758911123cd65590b76d7e956d4bb7b910f6e4c722a17", "note": "extracted from hrx_loom-0.3.0-py3-none-manylinux_2_39_x86_64.whl"},
+    {"path": "work/loom-survey/hdr.py", "sha256": "2126231b018145870151277f41f6b6b040bb85dbc74312a2e2555c2c70a8956f", "note": "safetensors header parser used to build headers.json"}
+  ],
+  "model_census": {
+    "source": ["docs/WEIGHTS.md", "docs/consolidated.safetensors.index.json", "docs/params.json", "work/loom-survey/headers.json"],
+    "weight_bytes_on_disk": 63290582542,
+    "index_total_size": 63283851710,
+    "tensors": 60861,
+    "by_dtype": {"U8": {"tensors": 59392, "bytes": 49627004928}, "BF16": {"tensors": 1328, "bytes": 13493602750}, "F32": {"tensors": 141, "bytes": 163244032}},
+    "u8_split": {"nibble_planes": {"tensors": 29696, "bytes": 46707769344}, "e8m0_scale_planes": {"tensors": 29696, "bytes": 2919235584}},
+    "materialised_layers": 44,
+    "mtp_layers": 1,
+    "params_json_n_layers": 72,
+    "layer_signature": {"attention_plus_moe": 28, "attention_only": 12, "dense_ffn_only": 4, "empty_E_indices": 28},
+    "dsa_layers_0indexed": [5, 12, 21, 30, 39, 48, 57, 64],
+    "hybrid_layer_pattern_counts": {"M": 32, "E": 28, "*": 8, "-": 4},
+    "routed_expert_params": 93390273792,
+    "expert_matrix_bytes": {"w1_weight": 1572864, "w1_weight_scale": 98304, "w2_weight": 1572864, "w2_weight_scale": 98304},
+    "quantization": {"qformat_weight": "fp8_e4m3", "qscheme_weight": "BLOCK", "block_size_in": 32, "use_ue8m0_for_qscales": true, "quantize_attn_projections": true, "PackMxfp4RoutedExperts": true, "experts_fake_quant": "mxfp4"},
+    "note": "the checkpoint is 58.94 GiB, not ~95 GB: 78.4% of bytes are 4.25 bpw expert planes, the rest is fp8-e4m3 values stored as BF16 with F32 qscale sidecars"
+  },
+  "answers": {
+    "q1_weight_and_kv_formats": {
+      "answer": "Loom 0.3.0 supports 14 tensor formats (f32, bf16, f16, q8_0, q6_k, q5_k, q5_0, q4_k, q4_0, iq4_nl, iq4_xs, q3_k, iq3_s, mxfp4) plus mxfp4s for non-MoE tensors. On gfx1151 the matrix unit is wmma16 (f16/bf16 fragments) only: fp8 weights are not hardware-accelerated and have no format node at all; int8 (q8_0/q5_0/q4_k/q5_k/q6_k) has a real int8 dot path (ktest matvec+gemm green); q4_0/iq4_nl/q3_k/iq3_s go through the low-bit op instead of the matrix unit. The natural 8-bit accelerated choice for strix-play is q8_0, with q6_k/q5_k and the factory's Q4_K_M file quant as the gate-proven alternatives.",
+      "evidence": [
+        {"claim": "14 named tensor formats with block_size/bytes_per_block/bits_per_weight/low_bit/int8_path/moe/ktest flags", "source": "/home/austinsr/.pi/agent/skills/loom-kb/quant/*/format.json (all 14 nodes read; rendered in docs/LOOM-CAPABILITY-SURVEY.md S1a)"},
+        {"claim": "GGUF file quants the loom factory accepts, in preference order: Q4_K_M, Q4_K_S, Q5_K_M, Q5_K_S, Q6_K, Q8_0", "source": "/home/austinsr/.pi/agent/skills/loom-kb/quant/file_quants.json"},
+        {"claim": "rdna3 matrix unit: matrix.isa=wmma16, matrix.fragment=vector<16xf16>, wave_size 32, status supported; no fp8 matrix op on the family", "source": "/home/austinsr/.pi/agent/skills/loom-kb/device/rdna3/family.json"},
+        {"claim": "mxfp4s (the format these experts ship in) is documented as non-ggml, no int8 path, and NOT usable for MoE experts (moe: false)", "source": "/home/austinsr/.pi/agent/skills/loom-kb/quant/mxfp4s/format.json"},
+        {"claim": "mxfp4s layout is vLLM/Quark element order, not ggml's j/j+16 order (row correlation 0.990 vs 0.06), and the SDK reads both planes as stored instead of repacking", "source": "/home/austinsr/.pi/agent/skills/loom-kb/quant/mxfp4s/README.md lines 3-28"},
+        {"claim": "no bf8/fp8 weight format node exists in the KB; fp8 work is decode-to-f16", "source": "loom-kb/quant directory listing (bf16 f16 f32 iq3_s iq4_nl iq4_xs mxfp4 mxfp4s q3_k q4_0 q4_k q5_0 q5_k q6_k q8_0)"},
+        {"claim": "gen_moe.FMT = {q4_0, q4_k, q5_k, q6_k, q8_0, q5_0, mxfp4} - mxfp4s absent from the expert format set", "source": "/home/austinsr/.pi/agent/skills/loom-port-llm/starter/gen_moe.py line 17"}
+      ],
+      "kv_formats": {
+        "weight_vs_kv": "weight formats are the 14 above; the KV side has f16/bf16 caches and q8_0 KV (project record KVINT8-COMPLETE.md / MODEL-CARD-INKLING2-20261206.md); there is no fp8 KV format node, so dsa.fp8_indexer=true and mtp.dsa.fp8_kv_cache=false have no Loom equivalent",
+        "kv_bytes_per_token_dsa": 512,
+        "kv_bytes_1m_context_dsa_layers": 4294967296,
+        "derivation": "8 DSA layers x 2 latent rows x 128 values x 2 B = 512 B/token; 1,048,576 tokens = 4.0 GiB"
+      },
+      "capacity_options": [
+        {"option": "A as shipped", "resident_bytes": 63283851710, "note": "4.25 bpw experts + BF16 values; needs a new mxfp4s expert format"},
+        {"option": "B experts mxfp4 + rest q8_0", "resident_bytes": 56380000000, "note": "49.63 GB experts + 6.75 GB q8_0, blended ~4.8 bpw"},
+        {"option": "C q4_k everywhere", "resident_bytes": 53550000000, "note": "requires requantising the experts, which Loom forbids for already-quantised tensors"},
+        {"option": "D q8_0 everywhere", "resident_bytes": 101000000000, "note": "the task's ~95 GB figure; 23 GB KV headroom; full requantisation"}
+      ],
+      "throughput_estimate": {
+        "device_bw": 228000000000.0,
+        "device_bw_source": "/home/austinsr/.pi/agent/skills/loom-kb/device/rdna3/strix-halo/device.json roofline.presets.strix-halo.bw (MEASURED, Loom 1 GiB streaming read)",
+        "bytes_per_token_single_row": 14600000000,
+        "derivation": "13.66 GB non-expert weights (all read every token) + 28 x 3,342,336 B active experts (936 MB)",
+        "decode_ceiling_tok_s": 15.6,
+        "at_recorded_efficiency_tok_s": "11-14 (KB records Eff 0.72 for LFM2.5-24B-A2B, 0.78 for Flint 256x6 int4, 0.90 for dense Nemotron-3.5-Bolt-E4B)",
+        "four_row_aggregate_tok_s": 53,
+        "compute_ceiling": "43.8 TFLOP/s at the 85 W default power mode, 59 TFLOP/s spec",
+        "caveat": "arithmetic on measured byte counts and the KB's measured bandwidth; no Loom run of this model exists"
+      }
+    },
+    "q2_architecture_coverage": {
+      "answer": "Dense GEMM/GEMV, conv1d, MTP/drafting, attention kernels and one hyper-connection implementation exist; the expert format+routing shape, the 3-Householder GDN geometry, the squared_relu/tanh activation, the DSA indexer format and the exact vision family do not.",
+      "components": [
+        {"component": "dense GEMM/GEMV", "status": "exists", "evidence": "gen_llm.py + gen_gemm.py, all 14 formats, rdna3 f16/bf16 WMMA, per-tensor mixed formats allowed"},
+        {"component": "MoE routing / gather / grouped GEMM", "status": "partial", "detail": "gen_moe supports q4_0/q4_k/q5_k/q6_k/q8_0/q5_0/mxfp4 experts and documented families up to 256 experts top-8 (inkling2 128 top-8); mxfp4s experts unsupported, 512-expert top-10 unverified", "evidence": "/home/austinsr/.pi/agent/skills/loom-port-llm/starter/gen_moe.py:17; arch/llm/moe/README.md; arch/llm/moe/inkling2/README.md"},
+        {"component": "latent MoE (shared 3072->768 down, per-expert 768<->4096, shared 768->3072 up, routed_expert_norm, shortcut_moe_pre_norm/reader)", "status": "partial", "detail": "new cfg shape, not a new kernel; inkling2 expert layouts and moe_pad are the nearest precedent", "evidence": "docs/params.json moe block; work/loom-survey/headers.json names"},
+        {"component": "squared_relu + tanh clamp FFN", "status": "gap", "detail": "gen_llm activation set (silu/gelu/geglu/paired geglu) has no squared-relu-with-clamp variant", "evidence": "gen_llm.py docstring activation list; docs/params.json ffn_type squared_relu, squared_relu_tanh_clamp_scale 16.0"},
+        {"component": "DSA sparse attention (4x128 indexer, topk 2048, match_nope, fp8_indexer)", "status": "partial", "detail": "QSA exists only as family-specific qwen4exp work; no fp8 indexer key format; index sharing (64 off entries reuse the nearest indexer) is not modelled", "evidence": "arch/llm/moe/qwen4exp; ref/Mistral5-NemoChonk-Preview/vllm/models/mistral/common/layer_spec.py"},
+        {"component": "GDN/GDP/mamba recurrence", "status": "exists-wrong-geometry", "detail": "gen_gdn.py (gdn_geometry, gdn_kernels, recurrence_pf, chunk/fused modes, split_qgate) sizes state from one k/v set per v-head; this model has num_householder 3 (wk 9216 = 3x24x128, wv 4608 = 3x24x64, w_beta 72 = 3x24) and v_head_dim 64 vs qk 128", "evidence": "/home/austinsr/.pi/agent/skills/loom-port-llm/starter/gen_gdn.py; headers.json shapes; docs/params.json gdp block"},
+        {"component": "conv1d k=4", "status": "exists", "detail": "gen_gdn conv stage + hybrid conv/norm fusions; widths are config", "evidence": "arch/llm/hybrid/README.md; gen_gdn.py"},
+        {"component": "wide residual / hyper-connections (3 streams, read/write logits, retention discount)", "status": "partial", "detail": "gen_hc.py + gen_hc_gemm.py implement the sigmoid-gate HC form (mixed = (1/HC) sum sigmoid(gate_s)*xn_s; x_s += y*2*sigmoid(inj_s)); NemoChonk's softmax-logit + discount/retention parameterisation needs a new mix kernel", "evidence": "/home/austinsr/.pi/agent/skills/loom-port-llm/starter/gen_hc.py docstring; docs/params.json residual.wide_residual"},
+        {"component": "MTP / drafter", "status": "exists", "detail": "draft/gen_draft.py: @llm_mtp_warm, @llm_mtp_propose, draft_depth rounds, GDN pre-conv capture + replay for speculative spans; needs the GDN geometry fix first", "evidence": "/home/austinsr/.pi/agent/skills/loom-port-llm/starter/draft/gen_draft.py docstring; docs/params.json mtp block"},
+        {"component": "sliding window / 1M context", "status": "partial", "detail": "shipped windowed kernels are structurally 1024 (WIN1 1023, WIN 1024, RING 1040); the model's window 131072 is outside them", "evidence": "inkling guarded.loom window constants (this session's earlier round); facet/kv-le2/decode.md for <=2 KV head spans"},
+        {"component": "vision encoder (30x2048, 16 heads, intermediate 6144, patch_conv [2048,3,2,14,14], patch_merger, vision_language_adapter)", "status": "partial", "detail": "gen_vision.py/encoder.py FAMILIES = gemma4v, qwen3vl_merger, qwen2.5vl_merger, muse-glimmer, granite4_vision, minicpmv4_7; conv3d patch embed and 2x2 merge exist but no family matches this ViT - new family map, not new kernels", "evidence": "/home/austinsr/.pi/agent/skills/loom-port-llm/starter/vision/encoder.py:11; arch/vision/porting.md"},
+        {"component": "tokenizer", "status": "gap", "detail": "repo ships tekken.json only (33,528,416 B), no tokenizer.json; card schema needs programs.tokenizers", "evidence": "HF tree API listing (this session); docs/WEIGHTS.md S1; work/loom-survey/model-card.v1.schema.json"}
+      ]
+    },
+    "q3_packaging": {
+      "answer": "A Loom model is model.json (schema model-card.v1) + programs (config/parameters/tokenizers/voices) + services/variants/presets, with weight origins in safetensors/gguf/cxx/loombc. HF safetensors load natively - no GGUF conversion for bf16/f16/f32 or the mxfp4s pair - but the expert format gap and the 40 GB preload rule are the practical constraints.",
+      "evidence": [
+        {"claim": "card schema fields programs{config,parameters,tokenizers,voices}, services, variants, presets, serviceVariant.tokenizers, memory.weights_bytes; origin format values safetensors/gguf/cxx/loombc observed", "source": "work/loom-survey/model-card.v1.schema.json (from the 0.3.0 wheel) + /home/austinsr/loom-0.3.0/library/model/*/*/model.json (6 cards: Qwen/Qwen3.8-27B, Qwen/Qwen3.8-Flash-Next, Qwen/Qwen3-Embedding-0.6B, krea/Krea-2-Turbo, kyutai/pocket-tts, moonshine-ai/moonshine-streaming-tiny)"},
+        {"claim": "loom-serve CLI: --model=path[/model.json] repeatable, --preset=NAME required for multi-preset cards", "source": "hrx_loom-0.3.0.data/scripts/loom-serve strings (help text)"},
+        {"claim": "gfx1151 device record: family rdna3, aliases gfx1151/strix, memory null, fit_table null, card.serve_args [--pool_backing=fixed], preload_max_weight_bytes 40,000,000,000 with note 'the 35B-A3B class passed, the 122B OOMs'", "source": "/home/austinsr/.pi/agent/skills/loom-kb/device/rdna3/strix-halo/device.json"},
+        {"claim": "Quark MXFP4 safetensors (X.weight U8 [rows,K/2] + X.weight_scale U8 [rows,K/32]) are a documented, ported producer pattern", "source": "loom-kb model node model/amd-Qwen3.8-27B-Quark-AWQ-MXFP4-loom; quant/mxfp4s/README.md"},
+        {"claim": "/home/austinsr/loom03 does not exist on this host; the 0.3.0 venv ships only part of the python package (loom/dialect/**, no loom/format/**)", "source": "ls /home/austinsr/loom-0.3.0 (library, loom-install.json, wheel-pypi, .venv); find for formats.json"},
+        {"claim": "one loom-serve per device (project rule) - a NemoChonk instance competes with the live loom-serve-apu for the same 124.5 GiB", "source": "/home/user/projects/loom-optimized/AGENTS.md S4"}
+      ]
+    },
+    "q4_gaps_and_spike": {
+      "gaps_ranked": [
+        {"rank": 1, "gap": "mxfp4s experts unsupported by gen_moe (moe: false) while 78.4% of the file bytes are in that format", "move": "add the split-plane expert format (dense precedent @g_mxfp4s_values exists; layout differs from ggml mxfp4, so a repack is a permutation, not a requantisation)"},
+        {"rank": 2, "gap": "512-expert / top-10 routing unverified against gen_moe.MOE_DEFAULTS (documented families stop at 256 x 8)", "move": "read MOE_DEFAULTS + router_biases support before writing kernels"},
+        {"rank": 3, "gap": "63.28 GB exceeds the recorded 40 GB preload_max_weight_bytes cap; the 122 GB case OOMed - this model sits in the untested band", "move": "measure resident bytes with the default parameter mode before a full load; options B (56.4 GB) / C (53.5 GB) reduce exposure"},
+        {"rank": 4, "gap": "3-Householder GDN geometry (3 k-sets, 3 v-sets, 3 betas, v 64 vs qk 128)", "move": "new gdn_geometry + 3-term recurrence variant in gen_gdn.py, reuse slot storage"},
+        {"rank": 5, "gap": "wide-residual formula differs from the shipped sigmoid HC kernels", "move": "new mix kernel beside gen_hc.py"},
+        {"rank": 6, "gap": "squared_relu + tanh clamp activation", "move": "one gen_llm activation variant"},
+        {"rank": 7, "gap": "DSA indexer key format (fp8_indexer) and index sharing between layers", "move": "port qwen4exp QSA with an f16 indexer key for phase 1, add the shared-indexer rule"},
+        {"rank": 8, "gap": "tokenizer available only as tekken.json", "move": "export to HF tokenizer.json, then add programs.tokenizers"},
+        {"rank": 9, "gap": "window 131072 vs structural 1024 window; no fp8 KV format", "move": "phase 2"},
+        {"rank": 10, "gap": "no matching vision family", "move": "phase 2, new family map"}
+      ],
+      "spike_order": [
+        "1. resolve resident bytes on strix-play (gap 3) - decides servability at all",
+        "2. one MoE layer, 512 experts, top-10, mxfp4s planes -> gen_moe -> on-device kernel test vs scalar reference",
+        "3. one 3-Householder GDN layer on device vs the ref/Mistral5-NemoChonk-Preview math",
+        "4. assemble a 3-layer llm.loom spike program (1 DSA+MoE, 1 GDN-only, 1 dense-FFN)"
+      ]
+    }
+  },
+  "unknowns": [
+    "no Loom run of this architecture exists, so every correctness statement is structural",
+    "whether 63.28 GB is resident-capable on 124.5 GiB with loom-serve-apu stopped (KB records no RAM size or fit table; only the 40 GB preload cap and the 122 GB OOM note exist)",
+    "whether gen_moe supports top-10 routing and 512 experts",
+    "whether the 28 weight-less E layer indices are a Preview export truncation or intentional (params.json says n_layers 72; 44 indices carry tensors)"
+  ],
+  "friction": [
+    "task named /home/austinsr/loom03, which does not exist; the 0.3.0 venv ships only part of the python package, so the format list had to come from the KB and the wheel",
+    "params.json n_layers 72 vs 44 materialised layer indices, unexplained by any campaign document",
+    "KB records no memory_bytes and no fit_table for strix-halo while carrying a hard preload_max_weight_bytes rule",
+    "the 40 GB cap / 122 GB OOM pair is prose inside preload_note, not machine-checkable"
+  ]
+}
