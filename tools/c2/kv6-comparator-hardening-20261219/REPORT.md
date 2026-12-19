@@ -118,3 +118,15 @@ Missing tooling: none — the audit's suggested 20-line fail-closed selftest is 
 2. F6 (q2/q4 no numeric oracle) and F9 (`_v2` launched, unL1'd) untouched — still open.
 3. `kv6-reader-l1` has no negative-control fixture of its own; this campaign ports the
    control *logic* but the reader-l1 arm itself still has no in-campaign control.
+
+## 10. Adopted in place (2026-12-19 housekeeping sweep)
+The hardened comparators were copied over the source campaign comparators after the
+clean-arm re-run showed zero verdict changes and the 20/20 discrimination self-test passed:
+`kv6-reader-l1-20261219/compare_l1.py`, `kv6-reader-q1-20261219/compare_q1.py`,
+`kv6-reader-span-20261219/compare.py`, `kv6-reader-dspfull-20261219/compare_dspfull.py`, and the
+two byte-identical chain copies `kv6-chain-writer-reader-20261219/work/compare_l1.py` and
+`kv6-chain-writer-q1-20261219/work/compare_q1.py`. Canonical originals remain under `orig/`
+with `SHA256SUMS.orig`; the hardened files are the tracked source in `hardened/`.
+
+This closes the adoption half of `lean-kernel:docs/50` row 468; the int8 `compare_q1.py`
+tolerance-design item (row 449) remains open.

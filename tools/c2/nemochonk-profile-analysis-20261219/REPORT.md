@@ -43,7 +43,7 @@ Whole capture excl command, short / 2k / 32k: moe 52.3 / 43.1 / 37.8 % · gdp 21
 | `nc_gdp_prefill_f16_panel_k64` | 384 | 967.8 | 2,520 | 5.2 % |
 | `nc_dsa_prefill_sparse_wmma_panel_k64` | 96 | 789.6 | 8,225 | 4.3 % |
 
-Roofline [d]: qkvg GEMM = grid ceil(4096/128)×72 panels × K=3072 (`nc_linear_wmma.loom:13830-13841`) = 463.9 GFLOP/launch → **41.0 TFLOP/s = 94 % of the 43.8 TFLOP/s i8-WMMA peak** (`nemochonk-20261218/FACTS.md`). Whole prefill: 643 TFLOP → **34.8 TFLOP/s** over 18.49 s; 99.9 % device-busy. **No kernel is anomalously slow vs roofline** — the 94 % GEMM is the ceiling; anomalies are DSA (§5) and short's cold decode tail (§6). MoE pf pair spreads 5.4–9.9 ms/launch — data-dependent tiling (`workgroups(16, max_tiles)`, `nc_moe_mxfp4_pf.loom:2443-2450`), not variance.
+Roofline [d]: qkvg GEMM = grid ceil(4096/128)×72 panels × K=3072 (`nc_linear_wmma.loom:13830-13841`) = 463.9 GFLOP/launch → **41.0 TFLOP/s** (no supported peak anchor: all 1,322 `vector.mma` sites are `vector<16xf16>`; the earlier 43.8 TFLOP/s i8-WMMA peak is retracted in `nemochonk-kernel-review-20261219`). Whole prefill: 643 TFLOP → **34.8 TFLOP/s** over 18.49 s; 99.9 % device-busy. **No kernel is anomalously slow vs roofline** — the qkvg GEMM is the measured ceiling; anomalies are DSA (§5) and short's cold decode tail (§6). MoE pf pair spreads 5.4–9.9 ms/launch — data-dependent tiling (`workgroups(16, max_tiles)`, `nc_moe_mxfp4_pf.loom:2443-2450`), not variance.
 
 ## 5. DSA: runtime dense→sparse path switch, then superlinear growth [m]
 
@@ -72,7 +72,7 @@ Residuals: cold activation (host weight load between prep dispatches), dropped r
 ## 9. Ranked opportunities vs hardware-bound work
 
 Hardware-bound (at/near a recorded ceiling — treat as done):
-1. **GDP qkvg prefill GEMM — 23.5 % of prefill at 41.0 TFLOP/s = 94 % of i8-WMMA peak.** Only fewer FLOPs/bytes help; quant already Q8_0. Evidence: §4.
+1. **GDP qkvg prefill GEMM — 23.5 % of prefill at 41.0 TFLOP/s (no supported peak anchor; f16 WMMA kernel).** Only fewer FLOPs/bytes help; quant already Q8_0. Evidence: §4.
 2. **Prefill host/launch overhead — 99.9 % device-busy, command records ≤0.37 %.** Nothing to reclaim.
 3. **GDP in-proj decode — ~60 MB/launch at 271 µs ≈ 222 GB/s** vs 256 theoretical / ~240 peak / 165–197 effective anchors (`docs/STRIX-HALO-DEPLOY.md:88-90`). Bandwidth-bound; lever is bytes (Q4_K/Q5_K trunk). Confirm: golden+KL gate **and** step-time A/B.
 
