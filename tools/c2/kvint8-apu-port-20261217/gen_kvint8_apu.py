@@ -67,6 +67,7 @@ TARGET = "amdgpu:gfx1151"
 INPUT_SHA256 = "bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501"
 RECORDS = os.path.join(CROOT, "records")
 TMPDIR = os.path.join(CROOT, "tmp")
+os.makedirs(TMPDIR, exist_ok=True)
 LOGDIR = os.path.join(RECORDS, "compile-logs")
 
 #: Emitted once per patched definition and once in the cloned addresser, so that a
