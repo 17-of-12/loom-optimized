@@ -1,5 +1,8 @@
 # TODO — loom-optimized
 
+> Superseded for active optimization planning by `/home/user/projects/loom-optimized/TODO_CAMPAIGN.md`.
+> Keep this file as historical context only; do not add active bundles here.
+
 Ordered by what unblocks the most, not by size. Every item names its evidence so the next session does
 not re-derive it. Anything not on this list is in `ROADMAP.md` (direction) or `docs/` (findings).
 

@@ -1,5 +1,8 @@
 # Roadmap
 
+> Superseded for active optimization planning by `/home/user/projects/loom-optimized/TODO_CAMPAIGN.md`.
+> Historical direction record only.
+
 Short, and limited to things this project can actually finish. Nothing here is a commitment to
 maintain an inference engine.
 

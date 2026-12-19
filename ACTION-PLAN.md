@@ -1,5 +1,8 @@
 # ACTION PLAN — 2026-12-02, waiting on the operator
 
+> Superseded for active optimization planning by `/home/user/projects/loom-optimized/TODO_CAMPAIGN.md`.
+> Historical record only.
+
 Written overnight. Everything below is either measured or explicitly marked as a decision needed from you.
 Ledger: `FINDINGS.md`. Nothing here requires a card window except where it says so.
 
