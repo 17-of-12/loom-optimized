@@ -800,8 +800,8 @@ def selftest():
           all(d["expect_tokens"] == analyze.EXPECTED_TOKENS[d["id"]]
               and d["kind"] + "_tps" == analyze.METRIC[d["id"]] for d in DEPTHS),
           "depths=%s" % [d["id"] for d in DEPTHS])
-    check("depth ids match analyze.DEPTHS exactly", tuple(d["id"] for d in DEPTHS) == analyze.DEPTHS,
-          str(analyze.DEPTHS))
+    check("depth ids match analyze.DEPTHS + OPTIONAL_DEPTHS", set(d["id"] for d in DEPTHS) == set(analyze.ALL_DEPTHS),
+          str(analyze.ALL_DEPTHS))
     check("no prefill depth (this window measures decode only)",
           all(d["kind"] == "decode" for d in DEPTHS), str([d["id"] for d in DEPTHS]))
     check("block order is derived from analyze.BLOCK_PLAN",

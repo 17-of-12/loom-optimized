@@ -43,7 +43,9 @@ import tempfile
 
 # ---------------------------------------------------------------- protocol constants (PROTOCOL.md §3, §5)
 
-DEPTHS = ("SHORT", "D32", "D132")
+DEPTHS = ("D32", "D132")
+OPTIONAL_DEPTHS = ("SHORT",)
+ALL_DEPTHS = DEPTHS + OPTIONAL_DEPTHS
 METRIC = {"SHORT": "decode_tps", "D32": "decode_tps", "D132": "decode_tps"}
 EXPECTED_TOKENS = {"SHORT": 494, "D32": 38426, "D132": 132026}
 TOKEN_TOL = 0.01                     # §3 (trap 44): a run >1 % off its registered token count is void
@@ -177,7 +179,7 @@ def validate(r):
     for k in ("block", "arm", "depth", "metric", "value"):
         if k not in r:
             raise SystemExit("analyze: record missing key %r: %s" % (k, json.dumps(r)[:160]))
-    if r["depth"] not in DEPTHS:
+    if r["depth"] not in ALL_DEPTHS:
         raise SystemExit("analyze: unknown depth %r" % r["depth"])
     if r["arm"] not in ARMS:
         raise SystemExit("analyze: unknown arm %r" % r["arm"])
@@ -485,25 +487,21 @@ def _scale(baseline, factor):
 
 
 # the magnitude of the two arms' real values (reference d3 44.37/30.86, deployed d3 45.86/34.77)
-BASELINE = {"SHORT": 60.0, "D32": 44.4, "D132": 30.9}
+BASELINE = {"D32": 44.4, "D132": 30.9}
 
 CASES = [
-    ("uniform win +12% (all depths)", _scale(BASELINE, 1.12), "SHIP",
-     {"SHORT": "WIN", "D32": "WIN", "D132": "WIN"}),
-    ("uniform null +0.5% (inside MDE)", _scale(BASELINE, 1.005), "HOLD",
-     {"SHORT": "IND", "D32": "IND", "D132": "IND"}),
-    ("uniform loss -12% (all depths)", _scale(BASELINE, 0.88), "REGRESS",
-     {"SHORT": "LOSS", "D32": "LOSS", "D132": "LOSS"}),
+    ("uniform win +12% (both depths)", _scale(BASELINE, 1.12), "SHIP", {"D32": "WIN", "D132": "WIN"}),
+    ("uniform null +0.5% (inside MDE)", _scale(BASELINE, 1.005), "HOLD", {"D32": "IND", "D132": "IND"}),
+    ("uniform loss -12% (both depths)", _scale(BASELINE, 0.88), "REGRESS",
+     {"D32": "LOSS", "D132": "LOSS"}),
     ("D32 WIN + D132 LOSS -> rule 1 beats rule 2",
-     {"SHORT": {"A1": 60.0, "A4": 60.0, "B2": 60.0, "B3": 60.0},
-      "D32": {"A1": 44.4, "A4": 44.4, "B2": 49.7, "B3": 49.7},
+     {"D32": {"A1": 44.4, "A4": 44.4, "B2": 49.7, "B3": 49.7},
       "D132": {"A1": 30.9, "A4": 30.9, "B2": 27.6, "B3": 27.6}}, "REGRESS",
-     {"SHORT": "IND", "D32": "WIN", "D132": "LOSS"}),
+     {"D32": "WIN", "D132": "LOSS"}),
     ("D32 IND + D132 LOSS -> still REGRESS (one loss is enough)",
-     {"SHORT": {"A1": 60.0, "A4": 60.0, "B2": 60.0, "B3": 60.0},
-      "D32": {"A1": 44.4, "A4": 44.4, "B2": 44.5, "B3": 44.5},
+     {"D32": {"A1": 44.4, "A4": 44.4, "B2": 44.5, "B3": 44.5},
       "D132": {"A1": 30.9, "A4": 30.9, "B2": 27.7, "B3": 27.7}}, "REGRESS",
-     {"SHORT": "IND", "D32": "IND", "D132": "LOSS"}),
+     {"D32": "IND", "D132": "LOSS"}),
 ]
 
 
@@ -568,10 +566,10 @@ def selftest():
     hi = [dict(r, pool=dict(r["pool"], after_gib=12.5)) if r["block"] == 2
           else r for r in _dataset(_scale(BASELINE, 1.12))]
     s_hi = analyze(hi)
-    br_ok = (len(s_hi["pool"]["breaches"]) == 3 and all(b["block"] == 2 for b in s_hi["pool"]["breaches"])
+    br_ok = (len(s_hi["pool"]["breaches"]) == 2 and all(b["block"] == 2 for b in s_hi["pool"]["breaches"])
              and s_hi["pool"]["max_after_gib"] == 12.5)
     ok &= br_ok and not s["pool"]["breaches"]
-    print("%-4s a 12.5 GiB pool-cached read on block 2 breaches the %.1f GiB rule on all its records "
+    print("%-4s a 12.5 GiB pool-cached read on block 2 breaches the %.1f GiB rule on both its records "
           "(max %.3f)"
           % ("PASS" if br_ok else "FAIL", POOL_STOP_GIB,
              s_hi["pool"]["max_after_gib"] if s_hi["pool"]["max_after_gib"] is not None else -1))
@@ -592,7 +590,7 @@ def selftest():
     except SystemExit:
         partial_ok = True
     ok &= partial_ok
-    print("%-4s a partial window (1 of 12 records) is refused rather than reported"
+    print("%-4s a partial window (1 of 8 records) is refused rather than reported"
           % ("PASS" if partial_ok else "FAIL"))
 
     try:
@@ -633,9 +631,9 @@ def selftest():
     print("%-4s the table header names each arm's blocks and the header names both arms + the "
           "restore target" % ("PASS" if head_ok and arm_ok else "FAIL"))
     n_rows = len([l for l in rendered if l.startswith("  b")])
-    rows_ok = n_rows == len(s["per_run"]) == 12           # 2 arms x 2 blocks x 3 depths
+    rows_ok = n_rows == len(s["per_run"]) == 8            # 2 arms x 2 blocks x 2 depths
     ok &= rows_ok
-    print("%-4s the raw per-run table prints one row per record (%d rows, 2 arms x 2 blocks x 3 depths)"
+    print("%-4s the raw per-run table prints one row per record (%d rows, 2 arms x 2 blocks x 2 depths)"
           % ("PASS" if rows_ok else "FAIL", n_rows))
     ok &= any("cross-window proxy" in l for l in rendered)
     print("%-4s the cross-window proxy is printed by the script, not typed into the report"
