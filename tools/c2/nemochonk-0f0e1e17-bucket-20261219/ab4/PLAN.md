@@ -16,11 +16,12 @@ target `amdgpu:gfx1151`, `--compile-report=details`; all rc=0; reports under `ab
 | `@nc_moe_pf_dn_tm128_f16ys` | `kernel/nc_moe_mxfp4_pf.loom` | 160 / 141 | 48 | 34,816 | 56 | vgpr | <= 144 |
 | `@nc_moe_mxfp4_up_act_t6_b16` | `kernel/nc_moe_mxfp4_dec.loom` | 70 / 70 | 20 | 0 | 100 | max_waves | — |
 | `@nc_moe_mxfp4_dn_km_sk2_w16` | `kernel/nc_moe_mxfp4_dn_km.loom` | 64 / 57 | 32 | 8,192 | 100 | max_waves | — |
-| `@nc_t8e_moe_in_t4` | `kernel/nc_linear_t8de.loom` | 116 / 116 | 30 | 16,384 | 75 | vgpr | <= 96 |
-| `@nc_t8d_shdn_latup_t8` | `kernel/nc_linear_t8.loom` | 120 / 120 | 18 | 8,448 | 75 | vgpr | <= 96 |
+| `@nc_t8e_moe_in_t4` | `kernel/nc_linear_t8de.loom` | 116 / 98 | 30 | 16,384 | 75 | vgpr | <= 96 |
+| `@nc_t8d_shdn_latup_t8` | `kernel/nc_linear_t8.loom` | 120 / 95 | 18 | 8,448 | 75 | vgpr | <= 96 |
 
-Workgroup 256 for all roots. 0.2.0 and 0.3.0 reports agree on the four shared roots
-(192/160/70/64 VGPR final) — the SDK swap does not change the static picture.
+Workgroup per root (`records/d2p-static.json` `workgroup_flat`): pfup 256, pfdn 512, upact 64,
+dnkm 512, t8e 256, t8d 128. Only the 0.3.0 reports are committed for this lane; the
+0.2.0/0.3.0 agreement claim is not retained (no committed 0.2.0 reports on disk).
 
 **Arm (ii) LDS consequence (verified against the 0.3.0 numbers):**
 - UP: 20,480 + 32,768 (f16 double buffer) = 53,248 B <= 64 KB/CU → fits; WG/CU drops 3 -> 1.
@@ -41,9 +42,11 @@ These are expectations for the arm compile reports; the arms are not built yet (
   (strix-play paths, sha256-pinned from `model.json.lock`, re-hashed on host 2026-12-19):
   `.../UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf`
   (`acaa1922…`) and `-00002-of-00002.gguf` (`c874ab8b…`). The script verifies the shas
-  before use (fail closed), dequantizes Q8_0, requantizes MXFP4 (per-32 E8M0, e4m3fn RNE —
-  the `e4m3_rne` primitive verified against an independent bit-level oracle, 0 mismatches on
-  89,136 values incl. all exact midpoints) and reports per-tensor rel_rms + GEMV relative
+  before use (fail closed), dequantizes Q8_0 (refuses cols % 256 != 0 instead of dropping a
+  trailing partial block), requantizes MXFP4 (per-32 E8M0, e4m3fn RNE — the earlier
+  "independent bit-level oracle, 0 mismatches on 89,136 values" claim is NOT retained: no
+  committed test/output substantiates it, and it is not part of the gate) and reports
+  per-tensor rel_rms + GEMV relative
   error against the pre-registered gate **rel_rms <= 0.05 and GEMV <= 0.03**
   (PLAN-ARCHITECT-v2 D1 ab1 line). The plain per-32 E8M0 scheme is an error UPPER bound for
   the shipped 2-bit E8M0-delta variant (`dec.loom:1068,1172-1190`).

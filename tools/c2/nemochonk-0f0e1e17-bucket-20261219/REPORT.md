@@ -26,9 +26,14 @@ GGUF identity correction (2026-12-19, reviewer pass 2): the roofline was origina
 **sparse stub** (metadata-only, ~1 MB, tensors empty, from `tmp/roofline-gguf/` — the `load()` reader
 never touches tensor bytes, so a stub passed). The record's `gguf.source` now names the real remote
 shards, re-hashed on the host 2026-12-19 and matching `model.json.lock` exactly:
-`acaa1922f46335486157212268b084710f982b44167b2966869f4d25294818e6` /
-`c874ab8b85e02c5c551a010e8d93219983087d3a24c8f5c3c0e3a1c42f1e85b6` (the lock is
-`<sha> <size> <remote_path>`; only the path form differed).
+`acaa1922b5c5ec587179a7781ae1d144a985b7929406e9a21c4d59dc0a594c8d` (00001, 49,524,185,280 B) /
+`c874ab8b2eac25887ac94889ef1bf966f91945e35f107f020d1f1b84b94ff5c4` (00002, 3,858,659,584 B).
+The lock is per-file JSON (`origin`/`size`/`sha256`), read back from the 0f0e1e17 package checkout
+`tools/c2/nemochonk-20261218/upstream/gguf-loom-0f0e1e17/model.json.lock`; the same two values are
+in `bench/roofline-nemochonk.json` (`source_gguf_sha256`) and `records/ab4-cpu-status.json`
+(`quant_error_required_inputs`). The full hashes printed in an earlier version of this section
+(`acaa1922f463…` / `c874ab8b85e0…`) were corrupt — they agreed with the lock only in the first
+8 hex chars — and are replaced by the lock values above (receipt-integrity fix, 2026-12-19).
 
 Corrected roofline headline (undrafted, 85 W):
 - decode ceiling 40.9 tok/s, target 31.9, stretch 36.0; @2k 40.8 / 31.8 / 35.9;
@@ -156,8 +161,8 @@ under `ab4/compile/` and the summary `records/d2p-static.json` (pf_up 192 VGPR (
 0 spill / 50 % / 20,480 B LDS, VGPR-limited, next tier <= 168; pf_dn 160 (peak 141) / 48 / 0 / 56 % /
 34,816 B, VGPR-limited, next tier <= 144; up_act 70 / 20 / 0 / 100 % / 0 B, max_waves; dn_km 64 (peak
 57) / 32 / 0 / 100 % / 8,192 B, max_waves; t8e 116 / 30 / 0 / 75 % / 16,384 B and t8d 120 / 18 / 0 /
-75 % / 8,448 B, both VGPR-limited, next tier <= 96). 0.2.0 and 0.3.0 reports agree on the four shared
-roots. The D1 ab1 layout verification (pinned-source anchors + closing arithmetic) passes via
+75 % / 8,448 B, both VGPR-limited, next tier <= 96). Only the 0.3.0 reports are committed for this lane; no
+0.2.0 cross-check is retained. The D1 ab1 layout verification (pinned-source anchors + closing arithmetic) passes via
 `ab4/ab1_quant_error.py --layout-only` (rc 0); the quant-error run itself is `not_attempted` locally
 (real GGUF shards are pinned to strix-play, sha-verified contract; no ssh/copy per boundaries). See
 `ab4/PLAN.md` and `records/ab4-cpu-status.json`. A5 is blocked on the PLAN-v2 + ablation record

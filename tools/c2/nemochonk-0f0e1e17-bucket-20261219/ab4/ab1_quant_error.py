@@ -185,6 +185,10 @@ def mxfp4_requant(w32):
 def q8_0_dequant(raw, rows, cols):
     """GGUF Q8_0: 256-element blocks, 256 int8 + one f32 d; v = d * data."""
     import numpy as np
+    if cols % 256 != 0:
+        raise ValueError(
+            f"Q8_0 dequant refusal: cols={cols} is not a multiple of 256; a trailing partial "
+            f"block would be silently dropped (fail closed)")
     buf = np.frombuffer(raw, dtype=np.uint8)
     out = np.zeros((rows, cols), dtype=np.float32)
     nb = cols // 256
@@ -240,7 +244,12 @@ def run_quant_error(gguf_dir, tensor_regex, max_tensors):
         shape = t.shape  # (cols, rows) in gguf convention
         cols, rows = int(shape[0]), int(shape[1])
         raw = t.data.tobytes()
-        w = q8_0_dequant(raw, rows, cols)
+        try:
+            w = q8_0_dequant(raw, rows, cols)
+        except ValueError as e:
+            return {"status": "refused",
+                    "reason": f"{name}: {e}",
+                    "required_inputs": REQUIRED_GGUF}
         wq = mxfp4_requant(w)
         rel_rms = float(np.linalg.norm(w - wq) / np.linalg.norm(w))
         x = rng.standard_normal(cols).astype(np.float32)
