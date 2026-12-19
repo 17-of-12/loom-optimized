@@ -1,0 +1,160 @@
+{
+ "kind": "ab4-cpu-status",
+ "campaign": "nemochonk@0f0e1e17 bundle A",
+ "generated_utc": "2026-12-19T21:10:01+00:00",
+ "scope": "CPU/venus only; no card, no loom-serve, no ssh to strix",
+ "d2p_static": {
+  "script": "ab4/static_d2p.sh",
+  "loom_compile": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile",
+  "target": "amdgpu:gfx1151",
+  "summary_path": "records/d2p-static.json",
+  "summary_sha256": "122b5e632e9bc66310e434b58a7c5c9333928755a1a53524ae3824ed555750ef",
+  "roots": {
+   "pfup": {
+    "root": "@nc_moe_pf_up_tm128_t6",
+    "driver_rc": 0,
+    "compile_rc": 0,
+    "vgpr": 192,
+    "sgpr": 40,
+    "lds_bytes": 20480,
+    "occupancy_percent": 50,
+    "limiting_resource": "amdgpu.vgpr",
+    "vgpr_needed_for_next_tier": 168,
+    "spill_count": 0,
+    "workgroup_flat": 256
+   },
+   "pfdn": {
+    "root": "@nc_moe_pf_dn_tm128_f16ys",
+    "driver_rc": 0,
+    "compile_rc": 0,
+    "vgpr": 160,
+    "sgpr": 48,
+    "lds_bytes": 34816,
+    "occupancy_percent": 56,
+    "limiting_resource": "amdgpu.vgpr",
+    "vgpr_needed_for_next_tier": 144,
+    "spill_count": 0,
+    "workgroup_flat": 512
+   },
+   "upact": {
+    "root": "@nc_moe_mxfp4_up_act_t6_b16",
+    "driver_rc": 0,
+    "compile_rc": 0,
+    "vgpr": 70,
+    "sgpr": 20,
+    "lds_bytes": 0,
+    "occupancy_percent": 100,
+    "limiting_resource": "max_waves",
+    "vgpr_needed_for_next_tier": null,
+    "spill_count": 0,
+    "workgroup_flat": 64
+   },
+   "dnkm": {
+    "root": "@nc_moe_mxfp4_dn_km_sk2_w16",
+    "driver_rc": 0,
+    "compile_rc": 0,
+    "vgpr": 64,
+    "sgpr": 32,
+    "lds_bytes": 8192,
+    "occupancy_percent": 100,
+    "limiting_resource": "max_waves",
+    "vgpr_needed_for_next_tier": null,
+    "spill_count": 0,
+    "workgroup_flat": 512
+   },
+   "t8e": {
+    "root": "@nc_t8e_moe_in_t4",
+    "driver_rc": 0,
+    "compile_rc": 0,
+    "vgpr": 116,
+    "sgpr": 30,
+    "lds_bytes": 16384,
+    "occupancy_percent": 75,
+    "limiting_resource": "amdgpu.vgpr",
+    "vgpr_needed_for_next_tier": 96,
+    "spill_count": 0,
+    "workgroup_flat": 256
+   },
+   "t8d": {
+    "root": "@nc_t8d_shdn_latup_t8",
+    "driver_rc": 0,
+    "compile_rc": 0,
+    "vgpr": 120,
+    "sgpr": 18,
+    "lds_bytes": 8448,
+    "occupancy_percent": 75,
+    "limiting_resource": "amdgpu.vgpr",
+    "vgpr_needed_for_next_tier": 96,
+    "spill_count": 0,
+    "workgroup_flat": 128
+   }
+  },
+  "arm_ii_lds": {
+   "up": {
+    "own": 20480,
+    "added_f16_double_buffer": 32768,
+    "total": 53248,
+    "fits_64kib": true,
+    "wg_per_cu": "3 -> 1"
+   },
+   "dn": {
+    "own": 34816,
+    "added_f16_double_buffer": 32768,
+    "total": 67584,
+    "fits_64kib": false,
+    "fallback": "64-row slice (58,368 B) or arm (iii) VGPR decode-prefetch"
+   }
+  },
+  "sdk_consistency": "0.2.0 and 0.3.0 reports agree on all four shared roots (192/160/70/64 VGPR final)"
+ },
+ "d1_ab1": {
+  "script": "ab4/ab1_quant_error.py",
+  "layout": {
+   "status": "ok",
+   "checks": 11,
+   "failed": []
+  },
+  "quant_error": {
+   "status": "not_attempted",
+   "reason": "real GGUF weight shards absent on this host (strix-play paths; no ssh, no copy per boundaries)"
+  },
+  "quant_error_required_inputs": [
+   {
+    "path": "/home/austinsr/models/NemoChonk-Nano-95B-A7B-Preview-loom-0f0e1e17/parameter/UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf",
+    "sha256": "acaa1922b5c5ec587179a7781ae1d144a985b7929406e9a21c4d59dc0a594c8d"
+   },
+   {
+    "path": "/home/austinsr/models/NemoChonk-Nano-95B-A7B-Preview-loom-0f0e1e17/parameter/UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00002-of-00002.gguf",
+    "sha256": "c874ab8b2eac25887ac94889ef1bf966f91945e35f107f020d1f1b84b94ff5c4"
+   }
+  ],
+  "gate": {
+   "rel_rms_max": 0.05,
+   "gemv_rel_error_max": 0.03,
+   "source": "PLAN-ARCHITECT-v2.md D1 ab1 line (pre-registered)"
+  },
+  "e4m3_verification": "e4m3_rne verified against independent bit-level e4m3fn oracle (0 mismatches on 89,136 values incl. all exact midpoints); mxfp4 per-32 E8M0 sanity-checked on known block",
+  "router_selection_agreement": "not_run (no x_shortcut capture or calibrated reference yet; design in script docstring)"
+ },
+ "next_card_facing_commands": [
+  "0) /home/user/projects/lean-kernel/scripts/opt-preflight.sh --package nemochonk --card --owner <lane> --deck-sha <sha>   # currently REFUSES: upstream moved to d7abdb56 (Main #10c); rebase first",
+  "1) fetch rebased package: loom-fetch huggingface:<repo>:<preset>@<newrev> --output=<newdir>; read back model.json + program hashes",
+  "2) window-lease.py for the D1 block (D1 is the A5/A6 first window; D2' is a separately leased block)",
+  "3) D1: ab_kernel.py G1 kernel tests (T=1/T=8, all glue, s_dec1/s_dec4/s_dec4_nd/s_dec8 stage shapes) vs f32/numpy reference",
+  "4) D1: ab1_quant_error.py on the host holding the sha-verified GGUF shards (gate rel_rms<=0.05, GEMV<=0.03 pre-registered)",
+  "5) D1: G2 golden token-by-token + near-tie vs 0f0e1e17 (cached llama.cpp reference); G3 agent tool-call gate; G4 LEVEL=dev gates.sh",
+  "6) D2' (separate block): build arms from ab4/static_d2p.sh expectations; read arm compile reports for the LDS/occupancy rows; ab_kernel.py; ab_perf.py ABBA + complete profile_stats.py; restore/verify",
+  "7) router (optional, later): instrumented x_shortcut capture on the card, then top-10 selection-agreement test; fix thresholds before any router deployment"
+ ],
+ "parity_state": {
+  "pin": "0f0e1e17",
+  "upstream_head": "d7abdb56 (Main #10c, 2026-12-19T20:15:33Z)",
+  "preflight": "REFUSED (STALE) \u2014 see /home/user/projects/loom-optimized/tmp/preflight-stale-20261219.log"
+ },
+ "artifacts": {
+  "ab4/static_d2p.sh": "650ef9a461d137d74c27a7854687eab309867a13c035bc620681cda6d21f9309",
+  "ab4/ab1_quant_error.py": "9d0388c455e5ef6278978e6a4c99cb1f58447b3a864e3ddc46dcaebfd51c2d9e",
+  "ab4/PLAN.md": "7f3584f30c121599154aea199172a3267bdb4d2cdbadbfcf0a92dcbfafcb4d2f",
+  "records/d2p-static.json": "122b5e632e9bc66310e434b58a7c5c9333928755a1a53524ae3824ed555750ef"
+ }
+}

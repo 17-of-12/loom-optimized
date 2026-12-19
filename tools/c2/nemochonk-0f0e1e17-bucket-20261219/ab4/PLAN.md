@@ -1,0 +1,79 @@
+# ab4 — CPU-only ablation prep for D1 and D2' (nemochonk@0f0e1e17, bundle A)
+
+Date: 2026-12-19 (UTC). Scope: CPU/venus only — no card, no `loom-serve`, no ssh to strix.
+All artifacts: `ab4/` (scripts + compile outputs) and `records/` (machine-readable status).
+Plan source: `PLAN-ARCHITECT-v2.md` (post reviewer pass 2); review record: `PLAN-REVIEW.md`.
+
+## What is done here (CPU, evidence on disk)
+
+### D2' static pre-check — `static_d2p.sh` + `records/d2p-static.json`
+Six pinned roots compiled with the **0.3.0** loom-compile (`/home/austinsr/loom-0.3.0/.venv/bin/loom-compile`),
+target `amdgpu:gfx1151`, `--compile-report=details`; all rc=0; reports under `ab4/compile/`.
+
+| root | file | VGPR (final/peak) | SGPR | LDS | occ % | limiting | next-tier VGPR |
+|---|---|---|---|---|---|---|---|
+| `@nc_moe_pf_up_tm128_t6` | `kernel/nc_moe_mxfp4_pf.loom` | 192 / 189 | 40 | 20,480 | 50 | vgpr | <= 168 |
+| `@nc_moe_pf_dn_tm128_f16ys` | `kernel/nc_moe_mxfp4_pf.loom` | 160 / 141 | 48 | 34,816 | 56 | vgpr | <= 144 |
+| `@nc_moe_mxfp4_up_act_t6_b16` | `kernel/nc_moe_mxfp4_dec.loom` | 70 / 70 | 20 | 0 | 100 | max_waves | — |
+| `@nc_moe_mxfp4_dn_km_sk2_w16` | `kernel/nc_moe_mxfp4_dn_km.loom` | 64 / 57 | 32 | 8,192 | 100 | max_waves | — |
+| `@nc_t8e_moe_in_t4` | `kernel/nc_linear_t8de.loom` | 116 / 116 | 30 | 16,384 | 75 | vgpr | <= 96 |
+| `@nc_t8d_shdn_latup_t8` | `kernel/nc_linear_t8.loom` | 120 / 120 | 18 | 8,448 | 75 | vgpr | <= 96 |
+
+Workgroup 256 for all roots. 0.2.0 and 0.3.0 reports agree on the four shared roots
+(192/160/70/64 VGPR final) — the SDK swap does not change the static picture.
+
+**Arm (ii) LDS consequence (verified against the 0.3.0 numbers):**
+- UP: 20,480 + 32,768 (f16 double buffer) = 53,248 B <= 64 KB/CU → fits; WG/CU drops 3 -> 1.
+- DN: 34,816 + 32,768 = 67,584 B > 64 KB/CU → does NOT fit → DN arm (ii) must use the
+  64-row slice (58,368 B) or arm (iii) VGPR decode-prefetch.
+These are expectations for the arm compile reports; the arms are not built yet (card-phase design).
+
+### D1 ab1 — `ab1_quant_error.py`
+- **Layout part (run, PASS, rc 0):** pinned-source anchors verified by grep
+  (stride 1,671,168 x7 in dec.loom; scale offset 1,572,864 x3 dec.loom + x2 pf.loom;
+  q8_0 views 13,369,344 / 2,506,752 / 3,145,728 in nc_verify.loom; router staged
+  6,291,456 -> 3,145,728 in nc_weights.loom) and closing arithmetic:
+  shared 16,384 rows x (384+24) = 6,684,672 = half the pinned 13,369,344 view;
+  lat 6,144 rows x (192+12) = 1,253,376 = half of 2,506,752;
+  router 8,192 rows x (96+6) = 835,584 (3.76x of the current 3,145,728 table —
+  the current router format is not the shared/lat q8_0 row layout, no 1/2 claim made).
+- **Quant-error part: `not_attempted` locally.** Requires the real GGUF shards
+  (strix-play paths, sha256-pinned from `model.json.lock`, re-hashed on host 2026-12-19):
+  `.../UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf`
+  (`acaa1922…`) and `-00002-of-00002.gguf` (`c874ab8b…`). The script verifies the shas
+  before use (fail closed), dequantizes Q8_0, requantizes MXFP4 (per-32 E8M0, e4m3fn RNE —
+  the `e4m3_rne` primitive verified against an independent bit-level oracle, 0 mismatches on
+  89,136 values incl. all exact midpoints) and reports per-tensor rel_rms + GEMV relative
+  error against the pre-registered gate **rel_rms <= 0.05 and GEMV <= 0.03**
+  (PLAN-ARCHITECT-v2 D1 ab1 line). The plain per-32 E8M0 scheme is an error UPPER bound for
+  the shipped 2-bit E8M0-delta variant (`dec.loom:1068,1172-1190`).
+- **Router top-10 selection agreement: NOT RUN.** Design in the script docstring:
+  agreement fraction + boundary rank correlation between q8_0 and MXFP4 router GEMVs on an
+  instrumented x_shortcut capture. No capture and no calibrated reference exist yet
+  (PLAN-REVIEW pass 2); thresholds to be fixed before any router deployment.
+
+## What remains card-only (not attemptable in this lane)
+
+| item | why card-only | next command (when a lease exists) |
+|---|---|---|
+| D1 ab1 quant-error on real weights | shards live on strix-play (no ssh/copy here) | run `ab1_quant_error.py` on the host holding the sha-verified shards |
+| D1 G1 kernel tests | `ab_kernel.py` runs kernels against the device | per `ab_kernel.py` harness (T=1/T=8 + all glue + stage shapes) |
+| D2' arm builds + G1 | arms modify the pf kernels; verdict is a single-kernel A/B | build arms, `ab_kernel.py`, then **separately leased** ABBA block |
+| D1 G2-G4 | golden token-by-token, agent gate, LEVEL=dev gates.sh | standard campaign gates on a leased block |
+| D2' ABBA end-to-end | card window | `ab_perf.py` ABBA, complete `profile_stats.py`, restore/verify |
+| Router capture | instrumented x_shortcut serve on the card | card-facing instrumentation, then agreement test |
+
+**Card-candidate order (plan v2):** D1 is the A5/A6 first window; D2' is a **separately
+leased block**, not the same single-block A5. Before ANY card window:
+`/home/user/projects/lean-kernel/scripts/opt-preflight.sh --package nemochonk --card --owner <lane> --deck-sha <sha>`
+plus `window-lease.py`. **Current state: preflight REFUSES** — upstream moved to
+`d7abdb56` (Main #10c, 2026-12-19T20:15:33Z) during this lane, so pin `0f0e1e17` is STALE;
+rebase onto the new revision before any window (records here are valid for 0f0e1e17 only).
+
+## File map
+- `ab4/static_d2p.sh` — committed D2' static pre-check (0.3.0, fail-closed, deterministic)
+- `ab4/compile/{pfup,pfdn,upact,dnkm,t8e,t8d}.{hsaco,report.json,log,rc}` — 0.3.0 outputs
+- `ab4/ab1_quant_error.py` — committed ab1 (layout + quant-error + router-design placeholder)
+- `records/d2p-static.json` — D2' static summary (generated by the script)
+- `records/ab4-cpu-status.json` — checkpoint-2 status + next card-facing commands
+- `ab4/PLAN.md` — this file
