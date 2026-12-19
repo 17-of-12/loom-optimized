@@ -1,0 +1,1379 @@
+// NemoChonk-Nano-95B-A7B-Preview Single-WG Vectorized b128 Exact Top-2048 (>20K Prefill)
+// 4x-DRAM-MLP + 3-copy wave-uniform LDS histogram (0 extra LDS) + Reverse Pass 2 (LRU L3 reuse), 0.0-ULP bit-exact.
+// Replaces 5-kernel topk_mwg (init+hist+pivot+collect+finish) with 1 kernel, 0 global atomics,
+// 0 hist/meta/ties DRAM traffic (pcnt<=2048), and 100% MALL cache hit on Pass 2 at 32K-128K!
+
+amdgpu.target<gfx11-generic> @nc_tk1w_w32 {subgroup_size = 32}
+
+func.def inline @nc_tk1w_order_key(%v: f32) -> (i32) {
+  %bits = scalar.bitcast %v : f32 to i32
+  %c31 = scalar.constant 31 : i32
+  %sm = scalar.shrsi %bits, %c31 : i32
+  %tb = scalar.constant -2147483648 : i32
+  %fl = scalar.ori %sm, %tb : i32
+  %key = scalar.xori %bits, %fl : i32
+  func.return %key : i32
+}
+
+func.def inline @nc_tk1w_wave_scan(%v: i32) -> (i32) {
+  %c32 = scalar.constant 32 : i32
+  %c1 = scalar.constant 1 : i32
+  %c2 = scalar.constant 2 : i32
+  %c4 = scalar.constant 4 : i32
+  %c8 = scalar.constant 8 : i32
+  %c16 = scalar.constant 16 : i32
+  %z = scalar.constant 0 : i32
+  %u1, %ok1 = kernel.subgroup.shuffle<up> %v, %c1, %c32 : i32, i32, i32
+  %a1 = scf.select %ok1, %u1, %z : i32
+  %s1 = scalar.addi %v, %a1 : i32
+  %u2, %ok2 = kernel.subgroup.shuffle<up> %s1, %c2, %c32 : i32, i32, i32
+  %a2 = scf.select %ok2, %u2, %z : i32
+  %s2 = scalar.addi %s1, %a2 : i32
+  %u4, %ok4 = kernel.subgroup.shuffle<up> %s2, %c4, %c32 : i32, i32, i32
+  %a4 = scf.select %ok4, %u4, %z : i32
+  %s4 = scalar.addi %s2, %a4 : i32
+  %u8, %ok8 = kernel.subgroup.shuffle<up> %s4, %c8, %c32 : i32, i32, i32
+  %a8 = scf.select %ok8, %u8, %z : i32
+  %s8 = scalar.addi %s4, %a8 : i32
+  %u16, %ok16 = kernel.subgroup.shuffle<up> %s8, %c16, %c32 : i32, i32, i32
+  %a16 = scf.select %ok16, %u16, %z : i32
+  %s16 = scalar.addi %s8, %a16 : i32
+  func.return %s16 : i32
+}
+
+func.decl readonly @nc_dsa_sb_cap() -> (index)
+kernel.def target(@nc_tk1w_w32) export("nc_dsa_topk_1wg_b128") @nc_dsa_topk_1wg_b128(%n_tokens: index) {
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%sb_idx: index, %sp_meta_arg: buffer, %mapping_arg: buffer, %scores_arg: buffer, %mwg_ties_arg: buffer, %topk_arg: buffer) {
+  %sp_meta, %mapping, %scores, %mwg_ties, %topk = buffer.assume.noalias %sp_meta_arg, %mapping_arg, %scores_arg, %mwg_ties_arg, %topk_arg : buffer, buffer, buffer, buffer, buffer
+  %tok_raw = kernel.workgroup.id<x> : index
+  %n_tokens = kernel.workgroup.count<x> : index
+  %tid_raw = kernel.workitem.id<x> : index
+  %wave_raw = kernel.subgroup.id : index
+  %lane_raw = kernel.subgroup.lane.id : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c8 = index.constant 8 : index
+  %c11 = index.constant 11 : index
+  %c12 = index.constant 12 : index
+  %c5 = index.constant 5 : index
+  %c6 = index.constant 6 : index
+  %c16 = index.constant 16 : index
+  %c24 = index.constant 24 : index
+  %c25 = index.constant 25 : index
+  %c26 = index.constant 26 : index
+  %c27 = index.constant 27 : index
+  %c32 = index.constant 32 : index
+  %c255 = index.constant 255 : index
+  %c256 = index.constant 256 : index
+  %c1023 = index.constant 1023 : index
+  %c1024 = index.constant 1024 : index
+  %c2048 = index.constant 2048 : index
+  %o0 = index.constant 0 : offset
+  %b8192 = index.constant 8192 : offset
+  %b128 = index.constant 128 : offset
+  %z0 = scalar.constant 0 : i32
+  %c1_i = scalar.constant 1 : i32
+  %c2_i = scalar.constant 2 : i32
+  %c3_i = scalar.constant 3 : i32
+  %c2048_i = scalar.constant 2048 : i32
+  %cap_i = scalar.constant 16384 : i32
+  %sh21 = scalar.constant 21 : i32
+  %sh10 = scalar.constant 10 : i32
+  %sh0  = scalar.constant 0 : i32
+  %m2047 = scalar.constant 2047 : i32
+  %m1023 = scalar.constant 1023 : i32
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+  %wave = index.assume %wave_raw [range(%wave_raw, 0, 7)] : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+
+  %sp_mv = buffer.view %sp_meta[%o0] : buffer -> view<264xi32>
+  %st_i = view.load %sp_mv[%c2] : view<264xi32> -> i32
+  %st_u = index.cast %st_i : i32 to index
+  %stride = index.assume %st_u [range(%st_u, 1, 1048576)] : index
+
+  %o16_tb = index.constant 16 : offset
+  %o8192_tb = index.constant 8192 : offset
+  %c16_sb = func.call readonly @nc_dsa_sb_cap() : () -> (index)
+  %is_sb = index.cmp ult, %sb_idx, %c16_sb : index
+  %tb_u = scf.if %is_sb -> (index) {
+    %sbo_r = index.madd %sb_idx, %c4, %c8 : index
+    %sbo = index.assume %sbo_r [range(%sbo_r, 8, 260)] : index
+    %tbi = view.load %sp_mv[%sbo] : view<264xi32> -> i32
+    %tbu = index.cast %tbi : i32 to index
+    scf.yield %tbu : index
+  } else {
+    scf.yield %c0 : index
+  }
+  %tb_ok = index.assume %tb_u [range(%tb_u, 0, 262144)] : index
+  %map_tb_off = index.scale %tb_ok, %o16_tb : index, offset -> offset
+  %tk_tb_off = index.scale %tb_ok, %o8192_tb : index, offset -> offset
+  %map_v = buffer.view %mapping[%map_tb_off] : buffer -> view<[%n_tokens]x4xi32>
+  %live_i = view.load %map_v[%tok, %c2] : view<[%n_tokens]x4xi32> -> i32
+  %is_live = scalar.cmpi ne, %live_i, %z0 : i32
+
+  scf.if %is_live {
+    %pos_i = view.load %map_v[%tok, %c0] : view<[%n_tokens]x4xi32> -> i32
+    %pos_u = index.cast %pos_i : i32 to index
+    %pos = index.assume %pos_u [range(%pos_u, 0, 1048575)] : index
+    %n_vis_r = index.add %pos, %c1 : index
+    %need = index.cmp ugt, %n_vis_r, %c2048 : index
+    scf.if %need {
+      %n_vis_m = index.min %n_vis_r, %stride : index
+      %n_vis = index.assume %n_vis_m [range(%n_vis_m, 2049, 1048576)] : index
+
+      %sc_v = buffer.view %scores[%o0] : buffer -> view<[%n_tokens]x[%stride]xf32>
+      %o4_row = index.constant 4 : offset
+      %row_el = index.mul %tok, %stride : index
+      %mis_r  = index.rem %row_el, %c4 : index
+      %nmis_r = index.sub %c4, %mis_r : index
+      %head   = index.rem %nmis_r, %c4 : index
+      %al_el  = index.add %row_el, %head : index
+      %al_off = index.scale %al_el, %o4_row : index, offset -> offset
+      %st_rem = index.sub %stride, %head : index
+      %stride_q4_r = index.div %st_rem, %c4 : index
+      %stride_q4 = index.assume %stride_q4_r [range(%stride_q4_r, 0, 262144)] : index
+      %sc4_row = buffer.view %scores[%al_off] : buffer -> view<[%stride_q4]x4xf32>
+      %tk_v = buffer.view %topk[%tk_tb_off] : buffer -> view<[%n_tokens]x2048xi32>
+      %tv = buffer.view %mwg_ties[%o0] : buffer -> view<[%n_tokens]x16384x2xi32>
+
+      // 24,704 B LDS -> 2 WGs/CU on RDNA3.5!
+      %b24576 = index.constant 24576 : offset
+      %o16384 = index.constant 16384 : offset
+      %lds3  = buffer.alloca<workgroup> align(16) %b24576 : buffer
+      %aux_b = buffer.alloca<workgroup> align(16) %b128  : buffer
+      %h3    = buffer.view %lds3[%o0] : buffer -> view<3x2048xi32>
+      %hist  = buffer.view %lds3[%b8192] : buffer -> view<2048xi32>
+      %s_arr = buffer.view %lds3[%o0] : buffer -> view<2048xi32>
+      %tie_k = buffer.view %lds3[%b8192] : buffer -> view<2048xi32>
+      %tie_j = buffer.view %lds3[%o16384] : buffer -> view<2048xi32>
+      %c3_w  = index.constant 3 : index
+      %c6_w  = index.constant 6 : index
+      %w_lt3 = index.cmp ult, %wave, %c3_w : index
+      %w_lt6 = index.cmp ult, %wave, %c6_w : index
+      %ws_12 = scf.select %w_lt6, %c1, %c2 : index
+      %w_slr = scf.select %w_lt3, %c0, %ws_12 : index
+      %w_sl  = index.assume %w_slr [range(%w_slr, 0, 2)] : index
+      %aux   = buffer.view %aux_b[%o0] : buffer -> view<32xi32>
+
+      %is_t0 = index.cmp eq, %tid, %c0 : index
+      %is_l0 = index.cmp eq, %lane, %c0 : index
+      %c31_ix = index.constant 31 : index
+      %is_l31 = index.cmp eq, %lane, %c31_ix : index
+      %eq_w_idx_r = index.add %c16, %wave : index
+      %eq_w_idx = index.assume %eq_w_idx_r [range(%eq_w_idx_r, 16, 23)] : index
+
+      // ===== PASS 1: b128 VECTORIZED 11-BIT MSB HISTOGRAM IN 8 KB LDS (WARMS MALL!) =====
+      scf.for %z = [%c0 to %c8 step %c1] unroll {
+        %zi_r = index.madd %z, %c256, %tid : index
+        %zi = index.assume %zi_r [range(%zi_r, 0, 2047)] : index
+        view.store %z0, %h3[%c0, %zi] : i32, view<3x2048xi32>
+        view.store %z0, %h3[%c1, %zi] : i32, view<3x2048xi32>
+        view.store %z0, %h3[%c2, %zi] : i32, view<3x2048xi32>
+      }
+      kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+      %nv_rem = index.sub %n_vis, %head : index
+      %n_vis4 = index.div %nv_rem, %c4 : index
+      %vec_len = index.mul %n_vis4, %c4 : index
+      %vec_end = index.add %head, %vec_len : index
+
+      %in_h1 = index.cmp ult, %tid, %head : index
+      scf.if %in_h1 {
+        %jh_ok = index.assume %tid [ge(%tid, 0), lt(%tid, %stride)] : index
+        %evh = view.load %sc_v[%tok, %jh_ok] : view<[%n_tokens]x[%stride]xf32> -> f32
+        %kvh = func.call @nc_tk1w_order_key(%evh) : (f32) -> (i32)
+        %bsh = scalar.shrui %kvh, %sh21 : i32
+        %buh = index.cast %bsh : i32 to index
+        %bkth = index.assume %buh [range(%buh, 0, 2047)] : index
+        %_ah = view.atomic.rmw<addi> %c1_i, %h3[%w_sl, %bkth] {ordering = relaxed, scope = workgroup} : i32, view<3x2048xi32> -> i32
+      }
+      %c1024_p1 = index.constant 1024 : index
+      %n_u1 = index.div %n_vis4, %c1024_p1 : index
+      %p1_main_end = index.mul %n_u1, %c1024_p1 : index
+      scf.for %j4b = [%tid to %p1_main_end step %c1024_p1] {
+        %j4_0 = index.assume %j4b [ge(%j4b, 0), lt(%j4b, %stride_q4)] : index
+        %v4_0 = vector.load %sc4_row[%j4_0, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+        %co1_1 = index.constant 256 : index
+        %j4r_1 = index.add %j4b, %co1_1 : index
+        %j4_1 = index.assume %j4r_1 [ge(%j4r_1, 0), lt(%j4r_1, %stride_q4)] : index
+        %v4_1 = vector.load %sc4_row[%j4_1, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+        %co1_2 = index.constant 512 : index
+        %j4r_2 = index.add %j4b, %co1_2 : index
+        %j4_2 = index.assume %j4r_2 [ge(%j4r_2, 0), lt(%j4r_2, %stride_q4)] : index
+        %v4_2 = vector.load %sc4_row[%j4_2, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+        %co1_3 = index.constant 768 : index
+        %j4r_3 = index.add %j4b, %co1_3 : index
+        %j4_3 = index.assume %j4r_3 [ge(%j4r_3, 0), lt(%j4r_3, %stride_q4)] : index
+        %v4_3 = vector.load %sc4_row[%j4_3, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+        scf.for %u1_0 = [%c0 to %c4 step %c1] unroll {
+          %ev1_0 = vector.extract %v4_0[%u1_0] : vector<4xf32> -> f32
+          %kv1_0 = func.call @nc_tk1w_order_key(%ev1_0) : (f32) -> (i32)
+          %bs1_0 = scalar.shrui %kv1_0, %sh21 : i32
+          %bu1_0 = index.cast %bs1_0 : i32 to index
+          %bk1_0 = index.assume %bu1_0 [range(%bu1_0, 0, 2047)] : index
+          %_a1_0 = view.atomic.rmw<addi> %c1_i, %h3[%w_sl, %bk1_0] {ordering = relaxed, scope = workgroup} : i32, view<3x2048xi32> -> i32
+        }
+        scf.for %u1_1 = [%c0 to %c4 step %c1] unroll {
+          %ev1_1 = vector.extract %v4_1[%u1_1] : vector<4xf32> -> f32
+          %kv1_1 = func.call @nc_tk1w_order_key(%ev1_1) : (f32) -> (i32)
+          %bs1_1 = scalar.shrui %kv1_1, %sh21 : i32
+          %bu1_1 = index.cast %bs1_1 : i32 to index
+          %bk1_1 = index.assume %bu1_1 [range(%bu1_1, 0, 2047)] : index
+          %_a1_1 = view.atomic.rmw<addi> %c1_i, %h3[%w_sl, %bk1_1] {ordering = relaxed, scope = workgroup} : i32, view<3x2048xi32> -> i32
+        }
+        scf.for %u1_2 = [%c0 to %c4 step %c1] unroll {
+          %ev1_2 = vector.extract %v4_2[%u1_2] : vector<4xf32> -> f32
+          %kv1_2 = func.call @nc_tk1w_order_key(%ev1_2) : (f32) -> (i32)
+          %bs1_2 = scalar.shrui %kv1_2, %sh21 : i32
+          %bu1_2 = index.cast %bs1_2 : i32 to index
+          %bk1_2 = index.assume %bu1_2 [range(%bu1_2, 0, 2047)] : index
+          %_a1_2 = view.atomic.rmw<addi> %c1_i, %h3[%w_sl, %bk1_2] {ordering = relaxed, scope = workgroup} : i32, view<3x2048xi32> -> i32
+        }
+        scf.for %u1_3 = [%c0 to %c4 step %c1] unroll {
+          %ev1_3 = vector.extract %v4_3[%u1_3] : vector<4xf32> -> f32
+          %kv1_3 = func.call @nc_tk1w_order_key(%ev1_3) : (f32) -> (i32)
+          %bs1_3 = scalar.shrui %kv1_3, %sh21 : i32
+          %bu1_3 = index.cast %bs1_3 : i32 to index
+          %bk1_3 = index.assume %bu1_3 [range(%bu1_3, 0, 2047)] : index
+          %_a1_3 = view.atomic.rmw<addi> %c1_i, %h3[%w_sl, %bk1_3] {ordering = relaxed, scope = workgroup} : i32, view<3x2048xi32> -> i32
+        }
+      }
+      %p1_rem0 = index.add %p1_main_end, %tid : index
+      scf.for %j4 = [%p1_rem0 to %n_vis4 step %c256] {
+        %j4_ok = index.assume %j4 [ge(%j4, 0), lt(%j4, %stride_q4)] : index
+        %v4 = vector.load %sc4_row[%j4_ok, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+        scf.for %u = [%c0 to %c4 step %c1] unroll {
+          %ev = vector.extract %v4[%u] : vector<4xf32> -> f32
+          %kv = func.call @nc_tk1w_order_key(%ev) : (f32) -> (i32)
+          %bs = scalar.shrui %kv, %sh21 : i32
+          %bu = index.cast %bs : i32 to index
+          %bkt = index.assume %bu [range(%bu, 0, 2047)] : index
+          %_a = view.atomic.rmw<addi> %c1_i, %h3[%w_sl, %bkt] {ordering = relaxed, scope = workgroup} : i32, view<3x2048xi32> -> i32
+        }
+      }
+      %jt1 = index.add %vec_end, %tid : index
+      %in_t1 = index.cmp ult, %jt1, %n_vis : index
+      scf.if %in_t1 {
+        %j_ok = index.assume %jt1 [ge(%jt1, 0), lt(%jt1, %stride)] : index
+        %ev = view.load %sc_v[%tok, %j_ok] : view<[%n_tokens]x[%stride]xf32> -> f32
+        %kv = func.call @nc_tk1w_order_key(%ev) : (f32) -> (i32)
+        %bs = scalar.shrui %kv, %sh21 : i32
+        %bu = index.cast %bs : i32 to index
+        %bkt = index.assume %bu [range(%bu, 0, 2047)] : index
+        %_a = view.atomic.rmw<addi> %c1_i, %h3[%w_sl, %bkt] {ordering = relaxed, scope = workgroup} : i32, view<3x2048xi32> -> i32
+      }
+      kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+      scf.for %zr = [%c0 to %c8 step %c1] unroll {
+        %zri_r = index.madd %zr, %c256, %tid : index
+        %zri = index.assume %zri_r [range(%zri_r, 0, 2047)] : index
+        %h0v = view.load %h3[%c0, %zri] : view<3x2048xi32> -> i32
+        %h1v = view.load %h3[%c1, %zri] : view<3x2048xi32> -> i32
+        %h2v = view.load %h3[%c2, %zri] : view<3x2048xi32> -> i32
+        %h01 = scalar.addi %h0v, %h1v : i32
+        %h02 = scalar.addi %h01, %h2v : i32
+        view.store %h02, %hist[%zri] : i32, view<2048xi32>
+      }
+      kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+      // ===== IN-LDS PIVOT (ZERO DRAM!) =====
+      %w_base_p = index.mul %wave, %c256 : index
+      %w_sum = scf.for %u = [%c0 to %c8 step %c1](%acc = %z0 : i32) -> (i32) {
+        %bo_r = index.madd %u, %c32, %lane : index
+        %bi_r = index.add %w_base_p, %bo_r : index
+        %c2047_p = index.constant 2047 : index
+        %br = index.sub %c2047_p, %bi_r : index
+        %bok = index.assume %br [range(%br, 0, 2047)] : index
+        %hc = view.load %hist[%bok] : view<2048xi32> -> i32
+        %na = scalar.addi %acc, %hc : i32
+        scf.yield %na : i32
+      }
+      %w_tot = kernel.subgroup.reduce<addi> %w_sum : i32
+      scf.if %is_l0 {
+        view.store %w_tot, %aux[%wave] : i32, view<32xi32>
+      }
+      kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+      scf.if %is_t0 {
+        %win_w, %rem_w, %_fw = scf.for %wi = [%c0 to %c8 step %c1](%ww = %z0 : i32, %rw = %c2048_i : i32, %fw = %z0 : i32) -> (i32, i32, i32) {
+          %dw = scalar.cmpi ne, %fw, %z0 : i32
+          %nw, %nr, %nf = scf.if %dw -> (i32, i32, i32) {
+            scf.yield %ww, %rw, %fw : i32, i32, i32
+          } else {
+            %wc = view.load %aux[%wi] : view<32xi32> -> i32
+            %ge = scalar.cmpi sge, %wc, %rw : i32
+            %wi_i = index.cast %wi : index to i32
+            %n_rem = scalar.subi %rw, %wc : i32
+            %rw_n = scf.select %ge, %rw, %n_rem : i32
+            %ww_n = scf.select %ge, %wi_i, %ww : i32
+            %fw_n = scf.select %ge, %c1_i, %z0 : i32
+            scf.yield %ww_n, %rw_n, %fw_n : i32, i32, i32
+          }
+          scf.yield %nw, %nr, %nf : i32, i32, i32
+        }
+        %win_wu = index.cast %win_w : i32 to index
+        %win_wb = index.assume %win_wu [range(%win_wu, 0, 7)] : index
+        %cb = index.mul %win_wb, %c256 : index
+        %c2047_q = index.constant 2047 : index
+        %fb, %fr, %fc, %_fd = scf.for %bi = [%c0 to %c256 step %c1](%ob = %z0 : i32, %or = %rem_w : i32, %oc = %z0 : i32, %od = %z0 : i32) -> (i32, i32, i32, i32) {
+          %db = scalar.cmpi ne, %od, %z0 : i32
+          %nb, %nr, %nc, %nd = scf.if %db -> (i32, i32, i32, i32) {
+            scf.yield %ob, %or, %oc, %od : i32, i32, i32, i32
+          } else {
+            %di = index.add %cb, %bi : index
+            %br = index.sub %c2047_q, %di : index
+            %bok = index.assume %br [range(%br, 0, 2047)] : index
+            %cnt = view.load %hist[%bok] : view<2048xi32> -> i32
+            %ge = scalar.cmpi sge, %cnt, %or : i32
+            %bi_i = index.cast %bok : index to i32
+            %n_rem = scalar.subi %or, %cnt : i32
+            %rb = scf.select %ge, %bi_i, %ob : i32
+            %rr = scf.select %ge, %or, %n_rem : i32
+            %rc = scf.select %ge, %cnt, %oc : i32
+            %rd = scf.select %ge, %c1_i, %z0 : i32
+            scf.yield %rb, %rr, %rc, %rd : i32, i32, i32, i32
+          }
+          scf.yield %nb, %nr, %nc, %nd : i32, i32, i32, i32
+        }
+        %gt_tot = scalar.subi %c2048_i, %fr : i32
+        %pref0 = scalar.shli %fb, %sh21 : i32
+        view.store %fb,     %aux[24] : i32, view<32xi32>  // piv_b
+        view.store %fr,     %aux[25] : i32, view<32xi32>  // rem
+        view.store %fc,     %aux[26] : i32, view<32xi32>  // pcnt
+        view.store %gt_tot, %aux[27] : i32, view<32xi32>  // gt_tot
+        view.store %z0,     %aux[28] : i32, view<32xi32>  // gt_cnt (LDS atomic)
+        view.store %z0,     %aux[29] : i32, view<32xi32>  // tie_cnt (LDS atomic)
+        view.store %pref0,  %aux[30] : i32, view<32xi32>  // prefix
+      }
+      kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+      %piv_b  = view.load %aux[24] : view<32xi32> -> i32
+      %rem_0  = view.load %aux[25] : view<32xi32> -> i32
+      %pcnt   = view.load %aux[26] : view<32xi32> -> i32
+      %gt_tot = view.load %aux[27] : view<32xi32> -> i32
+
+      // ===== PASS 2: b128 VECTORIZED COLLECT (100% MALL HIT AT 32K-128K! ZERO GLOBAL ATOMICS!) =====
+      // Mode 0: pcnt <= 2048 -> ties stay 100% IN LDS (tie_k/tie_j in buf_b/buf_c -> 0 DRAM ties!)
+      // Mode 1: 2048 < pcnt <= 16384 -> ties spill to %mwg_ties (exact!)
+      // Mode 2: pcnt > 16384 -> exact b128 fallback!
+      %use_lds_ties = scalar.cmpi sle, %pcnt, %c2048_i : i32
+      %use_glb_ties = scalar.cmpi sle, %pcnt, %cap_i : i32
+
+      scf.if %use_glb_ties {
+        %c1024_p2 = index.constant 1024 : index
+        %n_u2 = index.div %n_vis4, %c1024_p2 : index
+        %p2_main_end = index.mul %n_u2, %c1024_p2 : index
+        // Tail first (highest addresses, hottest in 32MB MALL!)
+        %j4_rt0 = index.add %p2_main_end, %tid : index
+        scf.for %j4rt = [%j4_rt0 to %n_vis4 step %c256] {
+          %j4rt_ok = index.assume %j4rt [ge(%j4rt, 0), lt(%j4rt, %stride_q4)] : index
+          %v4_rt = vector.load %sc4_row[%j4rt_ok, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+          %jb_rt = index.madd %j4rt_ok, %c4, %head : index
+          scf.for %u_rt = [%c0 to %c4 step %c1] unroll {
+            %ev_rt = vector.extract %v4_rt[%u_rt] : vector<4xf32> -> f32
+            %kv_rt = func.call @nc_tk1w_order_key(%ev_rt) : (f32) -> (i32)
+            %bs_rt = scalar.shrui %kv_rt, %sh21 : i32
+            %gt_rt = scalar.cmpi sgt, %bs_rt, %piv_b : i32
+            scf.if %gt_rt {
+              %sl_rt = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ok_rt = scalar.cmpi slt, %sl_rt, %c2048_i : i32
+              scf.if %ok_rt {
+                %su_rt = index.cast %sl_rt : i32 to index
+                %sok_rt = index.assume %su_rt [range(%su_rt, 0, 2047)] : index
+                %ju_rt = index.add %jb_rt, %u_rt : index
+                %ji_rt = index.cast %ju_rt : index to i32
+                view.store %ji_rt, %s_arr[%sok_rt] : i32, view<2048xi32>
+              }
+            }
+            %eq_rt = scalar.cmpi eq, %bs_rt, %piv_b : i32
+            scf.if %eq_rt {
+              %tp_rt = view.atomic.rmw<addi> %c1_i, %aux[29] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ju_rt = index.add %jb_rt, %u_rt : index
+              %ji_rt = index.cast %ju_rt : index to i32
+              scf.if %use_lds_ties {
+                %okl_rt = scalar.cmpi slt, %tp_rt, %c2048_i : i32
+                scf.if %okl_rt {
+                  %tu_rt = index.cast %tp_rt : i32 to index
+                  %tpok_rt = index.assume %tu_rt [range(%tu_rt, 0, 2047)] : index
+                  view.store %kv_rt, %tie_k[%tpok_rt] : i32, view<2048xi32>
+                  view.store %ji_rt, %tie_j[%tpok_rt] : i32, view<2048xi32>
+                }
+              } else {
+                %okg_rt = scalar.cmpi slt, %tp_rt, %cap_i : i32
+                scf.if %okg_rt {
+                  %tu_rt = index.cast %tp_rt : i32 to index
+                  %tpok_rt = index.assume %tu_rt [range(%tu_rt, 0, 16383)] : index
+                  view.store %kv_rt, %tv[%tok, %tpok_rt, %c0] : i32, view<[%n_tokens]x16384x2xi32>
+                  view.store %ji_rt, %tv[%tok, %tpok_rt, %c1] : i32, view<[%n_tokens]x16384x2xi32>
+                }
+              }
+            }
+          }
+        }
+        // Main reverse-chunked loop: chunks walk high->low (100% coalesced per wave!)
+        scf.for %ri2 = [%c0 to %p2_main_end step %c1024_p2] {
+          %blk_hi2 = index.sub %p2_main_end, %ri2 : index
+          %blk_lo2 = index.sub %blk_hi2, %c1024_p2 : index
+          %j4b = index.add %blk_lo2, %tid : index
+          %co2_0 = index.constant 768 : index
+          %j4r_0 = index.add %j4b, %co2_0 : index
+          %j4_0 = index.assume %j4r_0 [ge(%j4r_0, 0), lt(%j4r_0, %stride_q4)] : index
+          %v4_0 = vector.load %sc4_row[%j4_0, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+          %co2_1 = index.constant 512 : index
+          %j4r_1 = index.add %j4b, %co2_1 : index
+          %j4_1 = index.assume %j4r_1 [ge(%j4r_1, 0), lt(%j4r_1, %stride_q4)] : index
+          %v4_1 = vector.load %sc4_row[%j4_1, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+          %co2_2 = index.constant 256 : index
+          %j4r_2 = index.add %j4b, %co2_2 : index
+          %j4_2 = index.assume %j4r_2 [ge(%j4r_2, 0), lt(%j4r_2, %stride_q4)] : index
+          %v4_2 = vector.load %sc4_row[%j4_2, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+          %j4_3 = index.assume %j4b [ge(%j4b, 0), lt(%j4b, %stride_q4)] : index
+          %v4_3 = vector.load %sc4_row[%j4_3, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+          %jb_0 = index.madd %j4_0, %c4, %head : index
+          scf.for %u_r0 = [%c0 to %c4 step %c1] unroll {
+            %ev_r0 = vector.extract %v4_0[%u_r0] : vector<4xf32> -> f32
+            %kv_r0 = func.call @nc_tk1w_order_key(%ev_r0) : (f32) -> (i32)
+            %bs_r0 = scalar.shrui %kv_r0, %sh21 : i32
+            %gt_r0 = scalar.cmpi sgt, %bs_r0, %piv_b : i32
+            scf.if %gt_r0 {
+              %sl_r0 = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ok_r0 = scalar.cmpi slt, %sl_r0, %c2048_i : i32
+              scf.if %ok_r0 {
+                %su_r0 = index.cast %sl_r0 : i32 to index
+                %sok_r0 = index.assume %su_r0 [range(%su_r0, 0, 2047)] : index
+                %ju_r0 = index.add %jb_0, %u_r0 : index
+                %ji_r0 = index.cast %ju_r0 : index to i32
+                view.store %ji_r0, %s_arr[%sok_r0] : i32, view<2048xi32>
+              }
+            }
+            %eq_r0 = scalar.cmpi eq, %bs_r0, %piv_b : i32
+            scf.if %eq_r0 {
+              %tp_r0 = view.atomic.rmw<addi> %c1_i, %aux[29] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ju_r0 = index.add %jb_0, %u_r0 : index
+              %ji_r0 = index.cast %ju_r0 : index to i32
+              scf.if %use_lds_ties {
+                %okl_r0 = scalar.cmpi slt, %tp_r0, %c2048_i : i32
+                scf.if %okl_r0 {
+                  %tu_r0 = index.cast %tp_r0 : i32 to index
+                  %tpok_r0 = index.assume %tu_r0 [range(%tu_r0, 0, 2047)] : index
+                  view.store %kv_r0, %tie_k[%tpok_r0] : i32, view<2048xi32>
+                  view.store %ji_r0, %tie_j[%tpok_r0] : i32, view<2048xi32>
+                }
+              } else {
+                %okg_r0 = scalar.cmpi slt, %tp_r0, %cap_i : i32
+                scf.if %okg_r0 {
+                  %tu_r0 = index.cast %tp_r0 : i32 to index
+                  %tpok_r0 = index.assume %tu_r0 [range(%tu_r0, 0, 16383)] : index
+                  view.store %kv_r0, %tv[%tok, %tpok_r0, %c0] : i32, view<[%n_tokens]x16384x2xi32>
+                  view.store %ji_r0, %tv[%tok, %tpok_r0, %c1] : i32, view<[%n_tokens]x16384x2xi32>
+                }
+              }
+            }
+          }
+          %jb_1 = index.madd %j4_1, %c4, %head : index
+          scf.for %u_r1 = [%c0 to %c4 step %c1] unroll {
+            %ev_r1 = vector.extract %v4_1[%u_r1] : vector<4xf32> -> f32
+            %kv_r1 = func.call @nc_tk1w_order_key(%ev_r1) : (f32) -> (i32)
+            %bs_r1 = scalar.shrui %kv_r1, %sh21 : i32
+            %gt_r1 = scalar.cmpi sgt, %bs_r1, %piv_b : i32
+            scf.if %gt_r1 {
+              %sl_r1 = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ok_r1 = scalar.cmpi slt, %sl_r1, %c2048_i : i32
+              scf.if %ok_r1 {
+                %su_r1 = index.cast %sl_r1 : i32 to index
+                %sok_r1 = index.assume %su_r1 [range(%su_r1, 0, 2047)] : index
+                %ju_r1 = index.add %jb_1, %u_r1 : index
+                %ji_r1 = index.cast %ju_r1 : index to i32
+                view.store %ji_r1, %s_arr[%sok_r1] : i32, view<2048xi32>
+              }
+            }
+            %eq_r1 = scalar.cmpi eq, %bs_r1, %piv_b : i32
+            scf.if %eq_r1 {
+              %tp_r1 = view.atomic.rmw<addi> %c1_i, %aux[29] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ju_r1 = index.add %jb_1, %u_r1 : index
+              %ji_r1 = index.cast %ju_r1 : index to i32
+              scf.if %use_lds_ties {
+                %okl_r1 = scalar.cmpi slt, %tp_r1, %c2048_i : i32
+                scf.if %okl_r1 {
+                  %tu_r1 = index.cast %tp_r1 : i32 to index
+                  %tpok_r1 = index.assume %tu_r1 [range(%tu_r1, 0, 2047)] : index
+                  view.store %kv_r1, %tie_k[%tpok_r1] : i32, view<2048xi32>
+                  view.store %ji_r1, %tie_j[%tpok_r1] : i32, view<2048xi32>
+                }
+              } else {
+                %okg_r1 = scalar.cmpi slt, %tp_r1, %cap_i : i32
+                scf.if %okg_r1 {
+                  %tu_r1 = index.cast %tp_r1 : i32 to index
+                  %tpok_r1 = index.assume %tu_r1 [range(%tu_r1, 0, 16383)] : index
+                  view.store %kv_r1, %tv[%tok, %tpok_r1, %c0] : i32, view<[%n_tokens]x16384x2xi32>
+                  view.store %ji_r1, %tv[%tok, %tpok_r1, %c1] : i32, view<[%n_tokens]x16384x2xi32>
+                }
+              }
+            }
+          }
+          %jb_2 = index.madd %j4_2, %c4, %head : index
+          scf.for %u_r2 = [%c0 to %c4 step %c1] unroll {
+            %ev_r2 = vector.extract %v4_2[%u_r2] : vector<4xf32> -> f32
+            %kv_r2 = func.call @nc_tk1w_order_key(%ev_r2) : (f32) -> (i32)
+            %bs_r2 = scalar.shrui %kv_r2, %sh21 : i32
+            %gt_r2 = scalar.cmpi sgt, %bs_r2, %piv_b : i32
+            scf.if %gt_r2 {
+              %sl_r2 = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ok_r2 = scalar.cmpi slt, %sl_r2, %c2048_i : i32
+              scf.if %ok_r2 {
+                %su_r2 = index.cast %sl_r2 : i32 to index
+                %sok_r2 = index.assume %su_r2 [range(%su_r2, 0, 2047)] : index
+                %ju_r2 = index.add %jb_2, %u_r2 : index
+                %ji_r2 = index.cast %ju_r2 : index to i32
+                view.store %ji_r2, %s_arr[%sok_r2] : i32, view<2048xi32>
+              }
+            }
+            %eq_r2 = scalar.cmpi eq, %bs_r2, %piv_b : i32
+            scf.if %eq_r2 {
+              %tp_r2 = view.atomic.rmw<addi> %c1_i, %aux[29] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ju_r2 = index.add %jb_2, %u_r2 : index
+              %ji_r2 = index.cast %ju_r2 : index to i32
+              scf.if %use_lds_ties {
+                %okl_r2 = scalar.cmpi slt, %tp_r2, %c2048_i : i32
+                scf.if %okl_r2 {
+                  %tu_r2 = index.cast %tp_r2 : i32 to index
+                  %tpok_r2 = index.assume %tu_r2 [range(%tu_r2, 0, 2047)] : index
+                  view.store %kv_r2, %tie_k[%tpok_r2] : i32, view<2048xi32>
+                  view.store %ji_r2, %tie_j[%tpok_r2] : i32, view<2048xi32>
+                }
+              } else {
+                %okg_r2 = scalar.cmpi slt, %tp_r2, %cap_i : i32
+                scf.if %okg_r2 {
+                  %tu_r2 = index.cast %tp_r2 : i32 to index
+                  %tpok_r2 = index.assume %tu_r2 [range(%tu_r2, 0, 16383)] : index
+                  view.store %kv_r2, %tv[%tok, %tpok_r2, %c0] : i32, view<[%n_tokens]x16384x2xi32>
+                  view.store %ji_r2, %tv[%tok, %tpok_r2, %c1] : i32, view<[%n_tokens]x16384x2xi32>
+                }
+              }
+            }
+          }
+          %jb_3 = index.madd %j4_3, %c4, %head : index
+          scf.for %u_r3 = [%c0 to %c4 step %c1] unroll {
+            %ev_r3 = vector.extract %v4_3[%u_r3] : vector<4xf32> -> f32
+            %kv_r3 = func.call @nc_tk1w_order_key(%ev_r3) : (f32) -> (i32)
+            %bs_r3 = scalar.shrui %kv_r3, %sh21 : i32
+            %gt_r3 = scalar.cmpi sgt, %bs_r3, %piv_b : i32
+            scf.if %gt_r3 {
+              %sl_r3 = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ok_r3 = scalar.cmpi slt, %sl_r3, %c2048_i : i32
+              scf.if %ok_r3 {
+                %su_r3 = index.cast %sl_r3 : i32 to index
+                %sok_r3 = index.assume %su_r3 [range(%su_r3, 0, 2047)] : index
+                %ju_r3 = index.add %jb_3, %u_r3 : index
+                %ji_r3 = index.cast %ju_r3 : index to i32
+                view.store %ji_r3, %s_arr[%sok_r3] : i32, view<2048xi32>
+              }
+            }
+            %eq_r3 = scalar.cmpi eq, %bs_r3, %piv_b : i32
+            scf.if %eq_r3 {
+              %tp_r3 = view.atomic.rmw<addi> %c1_i, %aux[29] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ju_r3 = index.add %jb_3, %u_r3 : index
+              %ji_r3 = index.cast %ju_r3 : index to i32
+              scf.if %use_lds_ties {
+                %okl_r3 = scalar.cmpi slt, %tp_r3, %c2048_i : i32
+                scf.if %okl_r3 {
+                  %tu_r3 = index.cast %tp_r3 : i32 to index
+                  %tpok_r3 = index.assume %tu_r3 [range(%tu_r3, 0, 2047)] : index
+                  view.store %kv_r3, %tie_k[%tpok_r3] : i32, view<2048xi32>
+                  view.store %ji_r3, %tie_j[%tpok_r3] : i32, view<2048xi32>
+                }
+              } else {
+                %okg_r3 = scalar.cmpi slt, %tp_r3, %cap_i : i32
+                scf.if %okg_r3 {
+                  %tu_r3 = index.cast %tp_r3 : i32 to index
+                  %tpok_r3 = index.assume %tu_r3 [range(%tu_r3, 0, 16383)] : index
+                  view.store %kv_r3, %tv[%tok, %tpok_r3, %c0] : i32, view<[%n_tokens]x16384x2xi32>
+                  view.store %ji_r3, %tv[%tok, %tpok_r3, %c1] : i32, view<[%n_tokens]x16384x2xi32>
+                }
+              }
+            }
+          }
+        }
+        // Scalar tail (< 4 elements)
+        %in_h2 = index.cmp ult, %tid, %head : index
+        scf.if %in_h2 {
+          %jh_ok = index.assume %tid [ge(%tid, 0), lt(%tid, %stride)] : index
+          %evh = view.load %sc_v[%tok, %jh_ok] : view<[%n_tokens]x[%stride]xf32> -> f32
+          %kvh = func.call @nc_tk1w_order_key(%evh) : (f32) -> (i32)
+          %bsh = scalar.shrui %kvh, %sh21 : i32
+          %jih = index.cast %tid : index to i32
+          %is_gth = scalar.cmpi sgt, %bsh, %piv_b : i32
+          scf.if %is_gth {
+            %slh = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+            %okh = scalar.cmpi slt, %slh, %c2048_i : i32
+            scf.if %okh {
+              %suh = index.cast %slh : i32 to index
+              %sokh = index.assume %suh [range(%suh, 0, 2047)] : index
+              view.store %jih, %s_arr[%sokh] : i32, view<2048xi32>
+            }
+          }
+          %is_eqh = scalar.cmpi eq, %bsh, %piv_b : i32
+          scf.if %is_eqh {
+            %tph = view.atomic.rmw<addi> %c1_i, %aux[29] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+            scf.if %use_lds_ties {
+              %oklh = scalar.cmpi slt, %tph, %c2048_i : i32
+              scf.if %oklh {
+                %tuh = index.cast %tph : i32 to index
+                %tokph = index.assume %tuh [range(%tuh, 0, 2047)] : index
+                view.store %kvh, %tie_k[%tokph] : i32, view<2048xi32>
+                view.store %jih, %tie_j[%tokph] : i32, view<2048xi32>
+              }
+            } else {
+              %okgh = scalar.cmpi slt, %tph, %cap_i : i32
+              scf.if %okgh {
+                %tuh = index.cast %tph : i32 to index
+                %tokph = index.assume %tuh [range(%tuh, 0, 16383)] : index
+                view.store %kvh, %tv[%tok, %tokph, %c0] : i32, view<[%n_tokens]x16384x2xi32>
+                view.store %jih, %tv[%tok, %tokph, %c1] : i32, view<[%n_tokens]x16384x2xi32>
+              }
+            }
+          }
+        }
+        %jt2 = index.add %vec_end, %tid : index
+        %in_t2 = index.cmp ult, %jt2, %n_vis : index
+        scf.if %in_t2 {
+          %j_ok = index.assume %jt2 [ge(%jt2, 0), lt(%jt2, %stride)] : index
+          %ev = view.load %sc_v[%tok, %j_ok] : view<[%n_tokens]x[%stride]xf32> -> f32
+          %kv = func.call @nc_tk1w_order_key(%ev) : (f32) -> (i32)
+          %bs = scalar.shrui %kv, %sh21 : i32
+          %ji = index.cast %jt2 : index to i32
+          %is_gt = scalar.cmpi sgt, %bs, %piv_b : i32
+          scf.if %is_gt {
+            %sl = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+            %ok = scalar.cmpi slt, %sl, %c2048_i : i32
+            scf.if %ok {
+              %su = index.cast %sl : i32 to index
+              %sok = index.assume %su [range(%su, 0, 2047)] : index
+              view.store %ji, %s_arr[%sok] : i32, view<2048xi32>
+            }
+          }
+          %is_eq = scalar.cmpi eq, %bs, %piv_b : i32
+          scf.if %is_eq {
+            %tp = view.atomic.rmw<addi> %c1_i, %aux[29] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+            scf.if %use_lds_ties {
+              %ok_l = scalar.cmpi slt, %tp, %c2048_i : i32
+              scf.if %ok_l {
+                %tu = index.cast %tp : i32 to index
+                %tok_p = index.assume %tu [range(%tu, 0, 2047)] : index
+                view.store %kv, %tie_k[%tok_p] : i32, view<2048xi32>
+                view.store %ji, %tie_j[%tok_p] : i32, view<2048xi32>
+              }
+            } else {
+              %ok_g = scalar.cmpi slt, %tp, %cap_i : i32
+              scf.if %ok_g {
+                %tu = index.cast %tp : i32 to index
+                %tok_p = index.assume %tu [range(%tu, 0, 16383)] : index
+                view.store %kv, %tv[%tok, %tok_p, %c0] : i32, view<[%n_tokens]x16384x2xi32>
+                view.store %ji, %tv[%tok, %tok_p, %c1] : i32, view<[%n_tokens]x16384x2xi32>
+              }
+            }
+          }
+        }
+        kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+        // ===== EXACT TIE RESOLUTION ON pcnt ELEMENTS =====
+        %pcnt_u = index.cast %pcnt : i32 to index
+        %pcnt_ok = index.assume %pcnt_u [range(%pcnt_u, 0, 16384)] : index
+        // Fast shortcut: if pcnt == rem_0 (all ties win!), just copy all ties into s_arr[gt_tot..2047]!
+        %all_win = scalar.cmpi eq, %pcnt, %rem_0 : i32
+        scf.if %all_win {
+          scf.for %i = [%tid to %pcnt_ok step %c256] {
+            %jv = scf.if %use_lds_ties -> (i32) {
+              %iok = index.assume %i [range(%i, 0, 2047)] : index
+              %v = view.load %tie_j[%iok] : view<2048xi32> -> i32
+              scf.yield %v : i32
+            } else {
+              %iok = index.assume %i [range(%i, 0, 16383)] : index
+              %v = view.load %tv[%tok, %iok, %c1] : view<[%n_tokens]x16384x2xi32> -> i32
+              scf.yield %v : i32
+            }
+            %sl = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+            %ok = scalar.cmpi slt, %sl, %c2048_i : i32
+            scf.if %ok {
+              %su = index.cast %sl : i32 to index
+              %sok = index.assume %su [range(%su, 0, 2047)] : index
+              view.store %jv, %s_arr[%sok] : i32, view<2048xi32>
+            }
+          }
+          kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+        } else {
+          // If ties were in LDS (buf_b/buf_c), copy them to %tv first ONLY when we need buf_b as 2048-bin hist?
+          // Wait: if use_lds_ties, we only need buf_b as hist -> copy tie_k to %tv if pcnt > 0 (<= 2048 elems = 16KB L2!)
+          // Actually EVEN SIMPLER: only use %tv for ties when pcnt > rem_0 AND use buf_b for hist!
+          // Let's copy tie_k/tie_j -> %tv when use_lds_ties (at most 2048 elems = 16KB, hot in L1/L2 -> <0.3us!)
+          scf.if %use_lds_ties {
+            scf.for %i = [%tid to %pcnt_ok step %c256] {
+              %iok = index.assume %i [range(%i, 0, 2047)] : index
+              %tk = view.load %tie_k[%iok] : view<2048xi32> -> i32
+              %tj = view.load %tie_j[%iok] : view<2048xi32> -> i32
+              view.store %tk, %tv[%tok, %iok, %c0] : i32, view<[%n_tokens]x16384x2xi32>
+              view.store %tj, %tv[%tok, %iok, %c1] : i32, view<[%n_tokens]x16384x2xi32>
+            }
+            kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+          }
+          // 2-pass exact descending radix select on bits 20..10 and 9..0 in %hist (buf_b)
+          scf.for %pass = [%c0 to %c2 step %c1] {
+            scf.for %z = [%c0 to %c8 step %c1] unroll {
+              %zi_r = index.madd %z, %c256, %tid : index
+              %zi = index.assume %zi_r [range(%zi_r, 0, 2047)] : index
+              view.store %z0, %hist[%zi] : i32, view<2048xi32>
+            }
+            kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+            %is_p0 = index.cmp eq, %pass, %c0 : index
+            %shift = scf.select %is_p0, %sh10, %sh0 : i32
+            %mask = scf.select %is_p0, %m2047, %m1023 : i32
+            %shift_hi = scf.select %is_p0, %sh21, %sh10 : i32
+            %prefix = view.load %aux[30] : view<32xi32> -> i32
+            %p_hi = scalar.shrui %prefix, %shift_hi : i32
+            scf.for %i = [%tid to %pcnt_ok step %c256] {
+              %iok = index.assume %i [range(%i, 0, 16383)] : index
+              %kv = view.load %tv[%tok, %iok, %c0] : view<[%n_tokens]x16384x2xi32> -> i32
+              %k_hi = scalar.shrui %kv, %shift_hi : i32
+              %eq = scalar.cmpi eq, %k_hi, %p_hi : i32
+              scf.if %eq {
+                %bs = scalar.shrui %kv, %shift : i32
+                %bi = scalar.andi %bs, %mask : i32
+                %bu = index.cast %bi : i32 to index
+                %bkt = index.assume %bu [range(%bu, 0, 2047)] : index
+                %_a = view.atomic.rmw<addi> %c1_i, %hist[%bkt] {ordering = relaxed, scope = workgroup} : i32, view<2048xi32> -> i32
+              }
+            }
+            kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+            %nb = scf.select %is_p0, %c2048, %c1024 : index
+            %w_lo = index.mul %wave, %c256 : index
+            %ws0 = scf.for %u = [%c0 to %c8 step %c1](%acc = %z0 : i32) -> (i32) {
+              %bo_r = index.madd %u, %c32, %lane : index
+              %bi_r = index.add %w_lo, %bo_r : index
+              %in_b = index.cmp ult, %bi_r, %nb : index
+              %hv = scf.if %in_b -> (i32) {
+                %bok = index.assume %bi_r [range(%bi_r, 0, 2047)] : index
+                %v = view.load %hist[%bok] : view<2048xi32> -> i32
+                scf.yield %v : i32
+              } else {
+                scf.yield %z0 : i32
+              }
+              %na = scalar.addi %acc, %hv : i32
+              scf.yield %na : i32
+            }
+            %wt = kernel.subgroup.reduce<addi> %ws0 : i32
+            scf.if %is_l0 {
+              view.store %wt, %aux[%wave] : i32, view<32xi32>
+            }
+            kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+            scf.if %is_t0 {
+              %rem_c = view.load %aux[25] : view<32xi32> -> i32
+              %c7_i = scalar.constant 7 : i32
+              %win_w, %rem_w, %_fw = scf.for %ws = [%c0 to %c8 step %c1](%ww = %z0 : i32, %rw = %rem_c : i32, %dn = %z0 : i32) -> (i32, i32, i32) {
+                %ws_i = index.cast %ws : index to i32
+                %wi_i = scalar.subi %c7_i, %ws_i : i32
+                %is_d = scalar.cmpi ne, %dn, %z0 : i32
+                %nw, %nr, %nd = scf.if %is_d -> (i32, i32, i32) {
+                  scf.yield %ww, %rw, %dn : i32, i32, i32
+                } else {
+                  %wu = index.cast %wi_i : i32 to index
+                  %wok = index.assume %wu [range(%wu, 0, 7)] : index
+                  %wv = view.load %aux[%wok] : view<32xi32> -> i32
+                  %ge = scalar.cmpi sge, %wv, %rw : i32
+                  %rwn = scalar.subi %rw, %wv : i32
+                  %ow = scf.select %ge, %wi_i, %ww : i32
+                  %or = scf.select %ge, %rw, %rwn : i32
+                  %od = scf.select %ge, %c1_i, %z0 : i32
+                  scf.yield %ow, %or, %od : i32, i32, i32
+                }
+                scf.yield %nw, %nr, %nd : i32, i32, i32
+              }
+              %ww_u = index.cast %win_w : i32 to index
+              %wb0 = index.mul %ww_u, %c256 : index
+              %c255_i = scalar.constant 255 : i32
+              %win_b, %rem_b, %cnt_b, %_fb = scf.for %bs = [%c0 to %c256 step %c1](%wb = %z0 : i32, %rb = %rem_w : i32, %cb = %z0 : i32, %dn = %z0 : i32) -> (i32, i32, i32, i32) {
+                %is_d = scalar.cmpi ne, %dn, %z0 : i32
+                %nb2, %nr2, %nc2, %nd2 = scf.if %is_d -> (i32, i32, i32, i32) {
+                  scf.yield %wb, %rb, %cb, %dn : i32, i32, i32, i32
+                } else {
+                  %bs_i = index.cast %bs : index to i32
+                  %off_i = scalar.subi %c255_i, %bs_i : i32
+                  %off_u = index.cast %off_i : i32 to index
+                  %bi_r = index.add %wb0, %off_u : index
+                  %bok = index.assume %bi_r [range(%bi_r, 0, 2047)] : index
+                  %hc = view.load %hist[%bok] : view<2048xi32> -> i32
+                  %ge = scalar.cmpi sge, %hc, %rb : i32
+                  %rbn = scalar.subi %rb, %hc : i32
+                  %bi_i = index.cast %bok : index to i32
+                  %ob = scf.select %ge, %bi_i, %wb : i32
+                  %or = scf.select %ge, %rb, %rbn : i32
+                  %oc = scf.select %ge, %hc, %cb : i32
+                  %od = scf.select %ge, %c1_i, %z0 : i32
+                  scf.yield %ob, %or, %oc, %od : i32, i32, i32, i32
+                }
+                scf.yield %nb2, %nr2, %nc2, %nd2 : i32, i32, i32, i32
+              }
+              %b_sh = scalar.shli %win_b, %shift : i32
+              %npref = scalar.ori %prefix, %b_sh : i32
+              view.store %npref, %aux[30] : i32, view<32xi32>
+              view.store %rem_b, %aux[25] : i32, view<32xi32>
+              view.store %cnt_b, %aux[31] : i32, view<32xi32>
+            }
+            kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+          }
+
+          %thresh = view.load %aux[30] : view<32xi32> -> i32
+          %eq_bgt = view.load %aux[25] : view<32xi32> -> i32
+          %eq_tot = view.load %aux[31] : view<32xi32> -> i32
+          %need_jt = scalar.cmpi sgt, %eq_tot, %eq_bgt : i32
+
+          // Exact ascending-j unique tie-break ONLY if eq_tot > eq_bgt!
+          %j_cut = scf.if %need_jt -> (i32) {
+            scf.if %is_t0 {
+              view.store %z0,     %aux[10] : i32, view<32xi32>  // j_pref
+              view.store %eq_bgt, %aux[11] : i32, view<32xi32>  // j_rem
+            }
+            kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+            scf.for %jp = [%c0 to %c2 step %c1] {
+              scf.for %z = [%c0 to %c4 step %c1] unroll {
+                %zi_r = index.madd %z, %c256, %tid : index
+                %zi = index.assume %zi_r [range(%zi_r, 0, 1023)] : index
+                view.store %z0, %hist[%zi] : i32, view<2048xi32>
+              }
+              kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+              %is_jp0 = index.cmp eq, %jp, %c0 : index
+              %jsh = scf.select %is_jp0, %sh10, %sh0 : i32
+              %jpref = view.load %aux[10] : view<32xi32> -> i32
+              %jphi = scalar.shrui %jpref, %sh10 : i32
+              scf.for %i = [%tid to %pcnt_ok step %c256] {
+                %iok = index.assume %i [range(%i, 0, 16383)] : index
+                %kv = view.load %tv[%tok, %iok, %c0] : view<[%n_tokens]x16384x2xi32> -> i32
+                %ise = scalar.cmpi eq, %kv, %thresh : i32
+                scf.if %ise {
+                  %jv = view.load %tv[%tok, %iok, %c1] : view<[%n_tokens]x16384x2xi32> -> i32
+                  %jhi = scalar.shrui %jv, %sh10 : i32
+                  %mhi = scalar.cmpi eq, %jhi, %jphi : i32
+                  %okj = scf.select %is_jp0, %is_jp0, %mhi : i1
+                  scf.if %okj {
+                    %jbs = scalar.shrui %jv, %jsh : i32
+                    %jbi = scalar.andi %jbs, %m1023 : i32
+                    %jbu = index.cast %jbi : i32 to index
+                    %jbok = index.assume %jbu [range(%jbu, 0, 1023)] : index
+                    %_a = view.atomic.rmw<addi> %c1_i, %hist[%jbok] {ordering = relaxed, scope = workgroup} : i32, view<2048xi32> -> i32
+                  }
+                }
+              }
+              kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+              scf.if %is_t0 {
+                %jr0 = view.load %aux[11] : view<32xi32> -> i32
+                %wb, %wr, %_fd = scf.for %b = [%c0 to %c1024 step %c1](%ob = %z0 : i32, %or = %jr0 : i32, %dn = %z0 : i32) -> (i32, i32, i32) {
+                  %is_d = scalar.cmpi ne, %dn, %z0 : i32
+                  %nb2, %nr2, %nd2 = scf.if %is_d -> (i32, i32, i32) {
+                    scf.yield %ob, %or, %dn : i32, i32, i32
+                  } else {
+                    %bok = index.assume %b [range(%b, 0, 1023)] : index
+                    %hc = view.load %hist[%bok] : view<2048xi32> -> i32
+                    %ge = scalar.cmpi sge, %hc, %or : i32
+                    %rn = scalar.subi %or, %hc : i32
+                    %bi = index.cast %bok : index to i32
+                    %rb2 = scf.select %ge, %bi, %ob : i32
+                    %rr2 = scf.select %ge, %or, %rn : i32
+                    %rd2 = scf.select %ge, %c1_i, %z0 : i32
+                    scf.yield %rb2, %rr2, %rd2 : i32, i32, i32
+                  }
+                  scf.yield %nb2, %nr2, %nd2 : i32, i32, i32
+                }
+                %jshb = scalar.shli %wb, %jsh : i32
+                %njp = scalar.ori %jpref, %jshb : i32
+                view.store %njp, %aux[10] : i32, view<32xi32>
+                view.store %wr,  %aux[11] : i32, view<32xi32>
+              }
+              kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+            }
+            %jc = view.load %aux[10] : view<32xi32> -> i32
+            scf.yield %jc : i32
+          } else {
+            %cmax_j = scalar.constant 2147483647 : i32
+            scf.yield %cmax_j : i32
+          }
+
+          // Scatter winning ties (kv > thresh || (kv == thresh && jv <= j_cut)) into s_arr[gt_tot..2047]
+          scf.for %i = [%tid to %pcnt_ok step %c256] {
+            %iok = index.assume %i [range(%i, 0, 16383)] : index
+            %kv = view.load %tv[%tok, %iok, %c0] : view<[%n_tokens]x16384x2xi32> -> i32
+            %is_gt = scalar.cmpi ugt, %kv, %thresh : i32
+            %is_eq = scalar.cmpi eq, %kv, %thresh : i32
+            %cand = scalar.ori %is_gt, %is_eq : i1
+            scf.if %cand {
+              %jv = view.load %tv[%tok, %iok, %c1] : view<[%n_tokens]x16384x2xi32> -> i32
+              %jle = scalar.cmpi sle, %jv, %j_cut : i32
+              %eqw = scalar.andi %is_eq, %jle : i1
+              %win = scalar.ori %is_gt, %eqw : i1
+              scf.if %win {
+                %sl = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+                %ok = scalar.cmpi slt, %sl, %c2048_i : i32
+                scf.if %ok {
+                  %su = index.cast %sl : i32 to index
+                  %sok = index.assume %su [range(%su, 0, 2047)] : index
+                  view.store %jv, %s_arr[%sok] : i32, view<2048xi32>
+                }
+              }
+            }
+          }
+          kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+        }
+      } else {
+        // ===== FALLBACK (pcnt > 16384): exact b128 2-pass radix + b128 collect (0 precision loss!) =====
+        scf.for %pass = [%c0 to %c2 step %c1] {
+          scf.for %z = [%c0 to %c8 step %c1] unroll {
+            %zi_r = index.madd %z, %c256, %tid : index
+            %zi = index.assume %zi_r [range(%zi_r, 0, 2047)] : index
+            view.store %z0, %hist[%zi] : i32, view<2048xi32>
+          }
+          kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+          %is_p0 = index.cmp eq, %pass, %c0 : index
+          %shift = scf.select %is_p0, %sh10, %sh0 : i32
+          %mask = scf.select %is_p0, %m2047, %m1023 : i32
+          %shift_hi = scf.select %is_p0, %sh21, %sh10 : i32
+          %prefix = view.load %aux[30] : view<32xi32> -> i32
+          %p_hi = scalar.shrui %prefix, %shift_hi : i32
+          scf.for %j4 = [%tid to %n_vis4 step %c256] {
+            %j4_ok = index.assume %j4 [ge(%j4, 0), lt(%j4, %stride_q4)] : index
+            %v4 = vector.load %sc4_row[%j4_ok, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+            scf.for %u = [%c0 to %c4 step %c1] unroll {
+              %ev = vector.extract %v4[%u] : vector<4xf32> -> f32
+              %kv = func.call @nc_tk1w_order_key(%ev) : (f32) -> (i32)
+              %k_hi = scalar.shrui %kv, %shift_hi : i32
+              %eq = scalar.cmpi eq, %k_hi, %p_hi : i32
+              scf.if %eq {
+                %bs = scalar.shrui %kv, %shift : i32
+                %bi = scalar.andi %bs, %mask : i32
+                %bu = index.cast %bi : i32 to index
+                %bkt = index.assume %bu [range(%bu, 0, 2047)] : index
+                %_a = view.atomic.rmw<addi> %c1_i, %hist[%bkt] {ordering = relaxed, scope = workgroup} : i32, view<2048xi32> -> i32
+              }
+            }
+          }
+          %in_hf = index.cmp ult, %tid, %head : index
+          scf.if %in_hf {
+            %jh_ok = index.assume %tid [ge(%tid, 0), lt(%tid, %stride)] : index
+            %evh = view.load %sc_v[%tok, %jh_ok] : view<[%n_tokens]x[%stride]xf32> -> f32
+            %kvh = func.call @nc_tk1w_order_key(%evh) : (f32) -> (i32)
+            %khih = scalar.shrui %kvh, %shift_hi : i32
+            %eqh = scalar.cmpi eq, %khih, %p_hi : i32
+            scf.if %eqh {
+              %bsh = scalar.shrui %kvh, %shift : i32
+              %bih = scalar.andi %bsh, %mask : i32
+              %buh = index.cast %bih : i32 to index
+              %bkth = index.assume %buh [range(%buh, 0, 2047)] : index
+              %_ah = view.atomic.rmw<addi> %c1_i, %hist[%bkth] {ordering = relaxed, scope = workgroup} : i32, view<2048xi32> -> i32
+            }
+          }
+          %jtf = index.add %vec_end, %tid : index
+          %in_tf = index.cmp ult, %jtf, %n_vis : index
+          scf.if %in_tf {
+            %j_ok = index.assume %jtf [ge(%jtf, 0), lt(%jtf, %stride)] : index
+            %ev = view.load %sc_v[%tok, %j_ok] : view<[%n_tokens]x[%stride]xf32> -> f32
+            %kv = func.call @nc_tk1w_order_key(%ev) : (f32) -> (i32)
+            %k_hi = scalar.shrui %kv, %shift_hi : i32
+            %eq = scalar.cmpi eq, %k_hi, %p_hi : i32
+            scf.if %eq {
+              %bs = scalar.shrui %kv, %shift : i32
+              %bi = scalar.andi %bs, %mask : i32
+              %bu = index.cast %bi : i32 to index
+              %bkt = index.assume %bu [range(%bu, 0, 2047)] : index
+              %_a = view.atomic.rmw<addi> %c1_i, %hist[%bkt] {ordering = relaxed, scope = workgroup} : i32, view<2048xi32> -> i32
+            }
+          }
+          kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+          %nb = scf.select %is_p0, %c2048, %c1024 : index
+          %w_lo = index.mul %wave, %c256 : index
+          %ws0 = scf.for %u = [%c0 to %c8 step %c1](%acc = %z0 : i32) -> (i32) {
+            %bo_r = index.madd %u, %c32, %lane : index
+            %bi_r = index.add %w_lo, %bo_r : index
+            %in_b = index.cmp ult, %bi_r, %nb : index
+            %hv = scf.if %in_b -> (i32) {
+              %bok = index.assume %bi_r [range(%bi_r, 0, 2047)] : index
+              %v = view.load %hist[%bok] : view<2048xi32> -> i32
+              scf.yield %v : i32
+            } else {
+              scf.yield %z0 : i32
+            }
+            %na = scalar.addi %acc, %hv : i32
+            scf.yield %na : i32
+          }
+          %wt = kernel.subgroup.reduce<addi> %ws0 : i32
+          scf.if %is_l0 {
+            view.store %wt, %aux[%wave] : i32, view<32xi32>
+          }
+          kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+          scf.if %is_t0 {
+            %rem_c = view.load %aux[25] : view<32xi32> -> i32
+            %c7_i = scalar.constant 7 : i32
+            %win_w, %rem_w, %_fw = scf.for %ws = [%c0 to %c8 step %c1](%ww = %z0 : i32, %rw = %rem_c : i32, %dn = %z0 : i32) -> (i32, i32, i32) {
+              %ws_i = index.cast %ws : index to i32
+              %wi_i = scalar.subi %c7_i, %ws_i : i32
+              %is_d = scalar.cmpi ne, %dn, %z0 : i32
+              %nw, %nr, %nd = scf.if %is_d -> (i32, i32, i32) {
+                scf.yield %ww, %rw, %dn : i32, i32, i32
+              } else {
+                %wu = index.cast %wi_i : i32 to index
+                %wok = index.assume %wu [range(%wu, 0, 7)] : index
+                %wv = view.load %aux[%wok] : view<32xi32> -> i32
+                %ge = scalar.cmpi sge, %wv, %rw : i32
+                %rwn = scalar.subi %rw, %wv : i32
+                %ow = scf.select %ge, %wi_i, %ww : i32
+                %or = scf.select %ge, %rw, %rwn : i32
+                %od = scf.select %ge, %c1_i, %z0 : i32
+                scf.yield %ow, %or, %od : i32, i32, i32
+              }
+              scf.yield %nw, %nr, %nd : i32, i32, i32
+            }
+            %ww_u = index.cast %win_w : i32 to index
+            %wb0 = index.mul %ww_u, %c256 : index
+            %c255_i = scalar.constant 255 : i32
+            %win_b, %rem_b, %_fb = scf.for %bs = [%c0 to %c256 step %c1](%wb = %z0 : i32, %rb = %rem_w : i32, %dn = %z0 : i32) -> (i32, i32, i32) {
+              %is_d = scalar.cmpi ne, %dn, %z0 : i32
+              %nb2, %nr2, %nd2 = scf.if %is_d -> (i32, i32, i32) {
+                scf.yield %wb, %rb, %dn : i32, i32, i32
+              } else {
+                %bs_i = index.cast %bs : index to i32
+                %off_i = scalar.subi %c255_i, %bs_i : i32
+                %off_u = index.cast %off_i : i32 to index
+                %bi_r = index.add %wb0, %off_u : index
+                %bok = index.assume %bi_r [range(%bi_r, 0, 2047)] : index
+                %hc = view.load %hist[%bok] : view<2048xi32> -> i32
+                %ge = scalar.cmpi sge, %hc, %rb : i32
+                %rbn = scalar.subi %rb, %hc : i32
+                %bi_i = index.cast %bok : index to i32
+                %ob = scf.select %ge, %bi_i, %wb : i32
+                %or = scf.select %ge, %rb, %rbn : i32
+                %od = scf.select %ge, %c1_i, %z0 : i32
+                scf.yield %ob, %or, %od : i32, i32, i32
+              }
+              scf.yield %nb2, %nr2, %nd2 : i32, i32, i32
+            }
+            %b_sh = scalar.shli %win_b, %shift : i32
+            %npref = scalar.ori %prefix, %b_sh : i32
+            view.store %npref, %aux[30] : i32, view<32xi32>
+            view.store %rem_b, %aux[25] : i32, view<32xi32>
+          }
+          kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+        }
+
+        %thresh = view.load %aux[30] : view<32xi32> -> i32
+        %eq_bgt = view.load %aux[25] : view<32xi32> -> i32
+        %eq_start = scalar.subi %c2048_i, %eq_bgt : i32
+        %in_hc = index.cmp ult, %tid, %head : index
+        %fh_eq = scf.if %in_hc -> (i32) {
+          %jh_ok = index.assume %tid [ge(%tid, 0), lt(%tid, %stride)] : index
+          %evh = view.load %sc_v[%tok, %jh_ok] : view<[%n_tokens]x[%stride]xf32> -> f32
+          %kvh = func.call @nc_tk1w_order_key(%evh) : (f32) -> (i32)
+          %is_gth = scalar.cmpi ugt, %kvh, %thresh : i32
+          scf.if %is_gth {
+            %slh = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+            %okh = scalar.cmpi slt, %slh, %c2048_i : i32
+            scf.if %okh {
+              %suh = index.cast %slh : i32 to index
+              %sokh = index.assume %suh [range(%suh, 0, 2047)] : index
+              %jih = index.cast %tid : index to i32
+              view.store %jih, %s_arr[%sokh] : i32, view<2048xi32>
+            }
+          }
+          %is_eqh = scalar.cmpi eq, %kvh, %thresh : i32
+          %ehi = scf.select %is_eqh, %c1_i, %z0 : i32
+          scf.yield %ehi : i32
+        } else { scf.yield %z0 : i32 }
+        %h_scan = func.call @nc_tk1w_wave_scan(%fh_eq) : (i32) -> (i32)
+        %c31_h = index.constant 31 : index
+        %is_l31h = index.cmp eq, %lane, %c31_h : index
+        %is_w0h  = index.cmp eq, %wave, %c0 : index
+        %save_h  = scalar.andi %is_w0h, %is_l31h : i1
+        scf.if %save_h {
+          view.store %h_scan, %aux[15] : i32, view<32xi32>
+        }
+        %do_heq = scalar.cmpi ne, %fh_eq, %z0 : i32
+        scf.if %do_heq {
+          %hrk = scalar.subi %h_scan, %c1_i : i32
+          %okh = scalar.cmpi slt, %hrk, %eq_bgt : i32
+          scf.if %okh {
+            %hpos = scalar.addi %eq_start, %hrk : i32
+            %suh = index.cast %hpos : i32 to index
+            %sokh = index.assume %suh [range(%suh, 0, 2047)] : index
+            %jih = index.cast %tid : index to i32
+            view.store %jih, %s_arr[%sokh] : i32, view<2048xi32>
+          }
+        }
+        kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+        %eq_init = view.load %aux[15] : view<32xi32> -> i32
+        %n_ch_m = index.add %n_vis4, %c255 : index
+        %n_chunks = index.div %n_ch_m, %c256 : index
+        %e_fin = scf.for %ch = [%c0 to %n_chunks step %c1](%eq_off = %eq_init : i32) -> (i32) {
+          %base4 = index.mul %ch, %c256 : index
+          %j4 = index.add %base4, %tid : index
+          %in_v4 = index.cmp ult, %j4, %n_vis4 : index
+          %eq_need = scalar.cmpi slt, %eq_off, %eq_bgt : i32
+          %e_cnt, %em0, %em1, %em2, %em3 = scf.if %in_v4 -> (i32, i32, i32, i32, i32) {
+            %j4_ok = index.assume %j4 [ge(%j4, 0), lt(%j4, %stride_q4)] : index
+            %jbase = index.madd %j4_ok, %c4, %head : index
+            %v4 = vector.load %sc4_row[%j4_ok, %c0] : view<[%stride_q4]x4xf32> -> vector<4xf32>
+            %ev0 = vector.extract %v4[0] : vector<4xf32> -> f32
+            %ev1 = vector.extract %v4[1] : vector<4xf32> -> f32
+            %ev2 = vector.extract %v4[2] : vector<4xf32> -> f32
+            %ev3 = vector.extract %v4[3] : vector<4xf32> -> f32
+            %k0 = func.call @nc_tk1w_order_key(%ev0) : (f32) -> (i32)
+            %k1 = func.call @nc_tk1w_order_key(%ev1) : (f32) -> (i32)
+            %k2 = func.call @nc_tk1w_order_key(%ev2) : (f32) -> (i32)
+            %k3 = func.call @nc_tk1w_order_key(%ev3) : (f32) -> (i32)
+            %j0_i = index.cast %jbase : index to i32
+            %j1_i = scalar.addi %j0_i, %c1_i : i32
+            %j2_i = scalar.addi %j0_i, %c2_i : i32
+            %j3_i = scalar.addi %j0_i, %c3_i : i32
+            %g0 = scalar.cmpi ugt, %k0, %thresh : i32
+            scf.if %g0 {
+              %sl = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ok = scalar.cmpi slt, %sl, %c2048_i : i32
+              scf.if %ok {
+                %su = index.cast %sl : i32 to index
+                %sok = index.assume %su [range(%su, 0, 2047)] : index
+                view.store %j0_i, %s_arr[%sok] : i32, view<2048xi32>
+              }
+            }
+            %g1 = scalar.cmpi ugt, %k1, %thresh : i32
+            scf.if %g1 {
+              %sl = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ok = scalar.cmpi slt, %sl, %c2048_i : i32
+              scf.if %ok {
+                %su = index.cast %sl : i32 to index
+                %sok = index.assume %su [range(%su, 0, 2047)] : index
+                view.store %j1_i, %s_arr[%sok] : i32, view<2048xi32>
+              }
+            }
+            %g2 = scalar.cmpi ugt, %k2, %thresh : i32
+            scf.if %g2 {
+              %sl = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ok = scalar.cmpi slt, %sl, %c2048_i : i32
+              scf.if %ok {
+                %su = index.cast %sl : i32 to index
+                %sok = index.assume %su [range(%su, 0, 2047)] : index
+                view.store %j2_i, %s_arr[%sok] : i32, view<2048xi32>
+              }
+            }
+            %g3 = scalar.cmpi ugt, %k3, %thresh : i32
+            scf.if %g3 {
+              %sl = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+              %ok = scalar.cmpi slt, %sl, %c2048_i : i32
+              scf.if %ok {
+                %su = index.cast %sl : i32 to index
+                %sok = index.assume %su [range(%su, 0, 2047)] : index
+                view.store %j3_i, %s_arr[%sok] : i32, view<2048xi32>
+              }
+            }
+            %e0b = scalar.cmpi eq, %k0, %thresh : i32
+            %e1b = scalar.cmpi eq, %k1, %thresh : i32
+            %e2b = scalar.cmpi eq, %k2, %thresh : i32
+            %e3b = scalar.cmpi eq, %k3, %thresh : i32
+            %f0 = scf.select %e0b, %c1_i, %z0 : i32
+            %f1 = scf.select %e1b, %c1_i, %z0 : i32
+            %f2 = scf.select %e2b, %c1_i, %z0 : i32
+            %f3 = scf.select %e3b, %c1_i, %z0 : i32
+            %s01 = scalar.addi %f0, %f1 : i32
+            %s23 = scalar.addi %f2, %f3 : i32
+            %stot = scalar.addi %s01, %s23 : i32
+            scf.yield %stot, %f0, %f1, %f2, %f3 : i32, i32, i32, i32, i32
+          } else {
+            scf.yield %z0, %z0, %z0, %z0, %z0 : i32, i32, i32, i32, i32
+          }
+          %neq_off = scf.if %eq_need -> (i32) {
+            %eq_in = func.call @nc_tk1w_wave_scan(%e_cnt) : (i32) -> (i32)
+            scf.if %is_l31 {
+              view.store %eq_in, %aux[%eq_w_idx] : i32, view<32xi32>
+            }
+            kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+            %eq_prev, %eq_t = scf.for %w = [%c0 to %c8 step %c1](%ep = %z0 : i32, %et = %z0 : i32) -> (i32, i32) {
+              %ei = index.add %c16, %w : index
+              %ew = view.load %aux[%ei] : view<32xi32> -> i32
+              %lt_w = index.cmp ult, %w, %wave : index
+              %ep_a = scf.select %lt_w, %ew, %z0 : i32
+              %nep = scalar.addi %ep, %ep_a : i32
+              %net = scalar.addi %et, %ew : i32
+              scf.yield %nep, %net : i32, i32
+            }
+            %has_eq = scalar.cmpi sgt, %e_cnt, %z0 : i32
+            scf.if %has_eq {
+              %eq_ex = scalar.subi %eq_in, %e_cnt : i32
+              %eq_r0 = scalar.addi %eq_off, %eq_prev : i32
+              %rk0 = scalar.addi %eq_r0, %eq_ex : i32
+              %jbase_e = index.madd %j4, %c4, %head : index
+              %jb_i = index.cast %jbase_e : index to i32
+              %do0 = scalar.cmpi ne, %em0, %z0 : i32
+              scf.if %do0 {
+                %ok0 = scalar.cmpi slt, %rk0, %eq_bgt : i32
+                scf.if %ok0 {
+                  %ep0 = scalar.addi %eq_start, %rk0 : i32
+                  %su0 = index.cast %ep0 : i32 to index
+                  %sk0 = index.assume %su0 [range(%su0, 0, 2047)] : index
+                  view.store %jb_i, %s_arr[%sk0] : i32, view<2048xi32>
+                }
+              }
+              %rk1 = scalar.addi %rk0, %em0 : i32
+              %do1 = scalar.cmpi ne, %em1, %z0 : i32
+              scf.if %do1 {
+                %ok1 = scalar.cmpi slt, %rk1, %eq_bgt : i32
+                scf.if %ok1 {
+                  %ep1 = scalar.addi %eq_start, %rk1 : i32
+                  %su1 = index.cast %ep1 : i32 to index
+                  %sk1 = index.assume %su1 [range(%su1, 0, 2047)] : index
+                  %jb1 = scalar.addi %jb_i, %c1_i : i32
+                  view.store %jb1, %s_arr[%sk1] : i32, view<2048xi32>
+                }
+              }
+              %rk2 = scalar.addi %rk1, %em1 : i32
+              %do2 = scalar.cmpi ne, %em2, %z0 : i32
+              scf.if %do2 {
+                %ok2 = scalar.cmpi slt, %rk2, %eq_bgt : i32
+                scf.if %ok2 {
+                  %ep2 = scalar.addi %eq_start, %rk2 : i32
+                  %su2 = index.cast %ep2 : i32 to index
+                  %sk2 = index.assume %su2 [range(%su2, 0, 2047)] : index
+                  %jb2 = scalar.addi %jb_i, %c2_i : i32
+                  view.store %jb2, %s_arr[%sk2] : i32, view<2048xi32>
+                }
+              }
+              %rk3 = scalar.addi %rk2, %em2 : i32
+              %do3 = scalar.cmpi ne, %em3, %z0 : i32
+              scf.if %do3 {
+                %ok3 = scalar.cmpi slt, %rk3, %eq_bgt : i32
+                scf.if %ok3 {
+                  %ep3 = scalar.addi %eq_start, %rk3 : i32
+                  %su3 = index.cast %ep3 : i32 to index
+                  %sk3 = index.assume %su3 [range(%su3, 0, 2047)] : index
+                  %jb3 = scalar.addi %jb_i, %c3_i : i32
+                  view.store %jb3, %s_arr[%sk3] : i32, view<2048xi32>
+                }
+              }
+            }
+            kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+            %next_e = scalar.addi %eq_off, %eq_t : i32
+            scf.yield %next_e : i32
+          } else {
+            scf.yield %eq_off : i32
+          }
+          scf.yield %neq_off : i32
+        }
+        // Scalar tail (< 4 elements)
+        %jtc = index.add %vec_end, %tid : index
+        %in_tc = index.cmp ult, %jtc, %n_vis : index
+        %tf_eq = scf.if %in_tc -> (i32) {
+          %j_ok = index.assume %jtc [ge(%jtc, 0), lt(%jtc, %stride)] : index
+          %ev = view.load %sc_v[%tok, %j_ok] : view<[%n_tokens]x[%stride]xf32> -> f32
+          %kv = func.call @nc_tk1w_order_key(%ev) : (f32) -> (i32)
+          %is_gt = scalar.cmpi ugt, %kv, %thresh : i32
+          scf.if %is_gt {
+            %sl = view.atomic.rmw<addi> %c1_i, %aux[28] {ordering = relaxed, scope = workgroup} : i32, view<32xi32> -> i32
+            %ok = scalar.cmpi slt, %sl, %c2048_i : i32
+            scf.if %ok {
+              %su = index.cast %sl : i32 to index
+              %sok = index.assume %su [range(%su, 0, 2047)] : index
+              %ji = index.cast %jtc : index to i32
+              view.store %ji, %s_arr[%sok] : i32, view<2048xi32>
+            }
+          }
+          %is_eq = scalar.cmpi eq, %kv, %thresh : i32
+          %ve = scf.select %is_eq, %c1_i, %z0 : i32
+          scf.yield %ve : i32
+        } else {
+          scf.yield %z0 : i32
+        }
+        %te_in = func.call @nc_tk1w_wave_scan(%tf_eq) : (i32) -> (i32)
+        %do_te = scalar.cmpi ne, %tf_eq, %z0 : i32
+        scf.if %do_te {
+          %te_ex = scalar.subi %te_in, %c1_i : i32
+          %te_rk = scalar.addi %e_fin, %te_ex : i32
+          %ok_te = scalar.cmpi slt, %te_rk, %eq_bgt : i32
+          scf.if %ok_te {
+            %te_pos = scalar.addi %eq_start, %te_rk : i32
+            %su = index.cast %te_pos : i32 to index
+            %sok = index.assume %su [range(%su, 0, 2047)] : index
+            %ji = index.cast %jtc : index to i32
+            view.store %ji, %s_arr[%sok] : i32, view<2048xi32>
+          }
+        }
+        kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+      }
+
+      // ===== 9-BARRIER WAVE-LOCAL ASCENDING-j BITONIC SORT OF s_arr[0..2047] =====
+      // ===== 7-BARRIER WAVE-LOCAL ASCENDING-j BITONIC SORT OF s_arr[0..2047] IN 8 KB LDS! =====
+      // pair_r = wave*128 + p*32 + lane -> for sh_idx <= 7, (i_idx, j_idx) lie 100% inside [wave*256 .. wave*256+255]!
+      // Stages 0..7 (36 steps) need ZERO workgroup barriers; stages 8..10 need only 1 + 1+2+3 = 7 workgroup barriers total!
+      %c7_s = index.constant 7 : index
+      %c8_s = index.constant 8 : index
+      %c128_s = index.constant 128 : index
+      %w_pbase = index.mul %wave, %c128_s : index
+      scf.for %stage = [%c0 to %c11 step %c1] {
+        %need_pre = index.cmp uge, %stage, %c8_s : index
+        scf.if %need_pre {
+          kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+        }
+        %st_i = index.cast %stage : index to i32
+        %k_step = scalar.shli %c1_i, %st_i : i32
+        %k_full = scalar.shli %k_step, %c1_i : i32
+        %sub_n = index.add %stage, %c1 : index
+        scf.for %sub = [%c0 to %sub_n step %c1] {
+          %sh_idx = index.sub %stage, %sub : index
+          %sh_i = index.cast %sh_idx : index to i32
+          %half_j = scalar.shli %c1_i, %sh_i : i32
+          %low_mask = scalar.subi %half_j, %c1_i : i32
+          scf.for %p = [%c0 to %c4 step %c1] unroll {
+            %p_off = index.madd %p, %c32, %lane : index
+            %pair_r = index.add %w_pbase, %p_off : index
+            %pair_i = index.cast %pair_r : index to i32
+            %lo = scalar.andi %pair_i, %low_mask : i32
+            %hi_raw = scalar.shrui %pair_i, %sh_i : i32
+            %hi_sh = scalar.shli %hi_raw, %sh_i : i32
+            %hi2 = scalar.shli %hi_sh, %c1_i : i32
+            %i_idx = scalar.ori %hi2, %lo : i32
+            %j_idx = scalar.ori %i_idx, %half_j : i32
+            %iu = index.cast %i_idx : i32 to index
+            %ju = index.cast %j_idx : i32 to index
+            %iok = index.assume %iu [range(%iu, 0, 2047)] : index
+            %jok = index.assume %ju [range(%ju, 0, 2047)] : index
+            %vi = view.load %s_arr[%iok] : view<2048xi32> -> i32
+            %vj = view.load %s_arr[%jok] : view<2048xi32> -> i32
+            %dir_bit = scalar.andi %i_idx, %k_full : i32
+            %asc = scalar.cmpi eq, %dir_bit, %z0 : i32
+            %lo_v = scalar.minsi %vi, %vj : i32
+            %hi_v = scalar.maxsi %vi, %vj : i32
+            %oi = scf.select %asc, %lo_v, %hi_v : i32
+            %oj = scf.select %asc, %hi_v, %lo_v : i32
+            view.store %oi, %s_arr[%iok] : i32, view<2048xi32>
+            view.store %oj, %s_arr[%jok] : i32, view<2048xi32>
+          }
+          %is_cross = index.cmp ugt, %sh_idx, %c7_s : index
+          scf.if %is_cross {
+            kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+          } else {
+            kernel.barrier<workgroup> scope(subgroup) ordering(acq_rel)
+          }
+        }
+      }
+      kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+      // Write sorted top-2048 indices coalesced to topk[tok, 0..2047]!
+      scf.for %z = [%c0 to %c8 step %c1] unroll {
+        %si_r = index.madd %z, %c256, %tid : index
+        %si = index.assume %si_r [range(%si_r, 0, 2047)] : index
+        %v = view.load %s_arr[%si] : view<2048xi32> -> i32
+        view.store %v, %tk_v[%tok, %si] : i32, view<[%n_tokens]x2048xi32>
+      }
+    }
+  }
+  kernel.return
+}

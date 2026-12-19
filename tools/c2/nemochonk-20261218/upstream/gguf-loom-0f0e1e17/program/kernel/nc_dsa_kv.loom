@@ -1,0 +1,272 @@
+// NemoChonk-Nano-95B-A7B-Preview DSA Paged KV Write & NoPE MQA Attention (8 * layers).
+// 16 Q heads, 1 KV head, head_dim=256, scale=1/sqrt(256)=0.0625, NoPE.
+// Page size = 64 tokens.
+//   - Main KV plane:    [pool_pages, 64, 2, 256] f16 (65,536 B/page; 1,024 B/tok: K[256], V[256])
+//   - Indexer K plane:  [pool_pages, 64, 128]    f16 (16,384 B/page;   256 B/tok: ik[128])
+//
+// Token map `mapping[T, 4] i32`: {pos, row, live, span}
+// Row table `origins`: header [n_rows, 5] i64 (word 4 = page_map byte offset), followed by per-row i32 page maps.
+
+amdgpu.target<gfx11-generic> @nc_dsa_wave32 {subgroup_size = 32}
+
+// Helper: resolve (row, pos) -> physical page id (i32) from origins page table.
+func.def public inline @nc_page_id(%origins: buffer, %row: index, %pos: index) -> (index) {
+  %o0 = index.constant 0 : offset
+  %c4 = index.constant 4 : index
+  %c64 = index.constant 64 : index
+  %row_stride = index.constant 40 : offset
+  %hdr_off = index.scale %row, %row_stride : index, offset -> offset
+  %row_hdr = buffer.view %origins[%hdr_off] : buffer -> view<5xi64>
+  %map_off_raw = view.load %row_hdr[%c4] : view<5xi64> -> i64
+  %map_off_i64 = scalar.assume %map_off_raw [ge(%map_off_raw, 0)] : i64
+  %map_off = index.cast %map_off_i64 : i64 to offset
+  %log_page = index.div %pos, %c64 : index
+  %word_bytes = index.constant 4 : offset
+  %entry_off = index.scale %log_page, %word_bytes : index, offset -> offset
+  %ptr_off = index.add %map_off, %entry_off : offset
+  %ent_v = buffer.view %origins[%ptr_off] : buffer -> view<1xi32>
+  %phys_i32 = view.load %ent_v[0] : view<1xi32> -> i32
+  %phys_raw = index.cast %phys_i32 : i32 to index
+  %phys = index.assume %phys_raw [range(%phys_raw, 0, 1048575)] : index
+  func.return %phys : index
+}
+
+// 1. Write K[T, 256], V[T, 256], and LayerNormed indexer K[T, 128] (F32 -> F16) into paged arena.
+//    256 threads per token: threads 0..255 write K & V (1 elem each), threads 0..127 also write ik.
+kernel.def target(@nc_dsa_wave32) @nc_dsa_kv_write(%n_tokens: index) {
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%kv_plane_off: offset, %idx_plane_off: offset, %mapping_arg: buffer, %origins_arg: buffer, %k_arg: buffer, %v_arg: buffer, %ik_arg: buffer, %arena_arg: buffer) {
+  %mapping, %origins, %k, %v, %ik, %arena = buffer.assume.noalias %mapping_arg, %origins_arg, %k_arg, %v_arg, %ik_arg, %arena_arg : buffer, buffer, buffer, buffer, buffer, buffer
+  %tok_raw = kernel.workgroup.id<x> : index
+  %n_tokens = kernel.workgroup.count<x> : index
+  %tid_raw = kernel.workitem.id<x> : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c64 = index.constant 64 : index
+  %c128 = index.constant 128 : index
+  %o0 = index.constant 0 : offset
+  %kv_page_bytes = index.constant 65536 : offset
+  %idx_page_bytes = index.constant 16384 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+
+  %map_v = buffer.view %mapping[%o0] : buffer -> view<[%n_tokens]x4xi32>
+  %live_i = view.load %map_v[%tok, %c2] : view<[%n_tokens]x4xi32> -> i32
+  %c0_i = scalar.constant 0 : i32
+  %is_live = scalar.cmpi ne, %live_i, %c0_i : i32
+  scf.if %is_live {
+    %pos_i = view.load %map_v[%tok, %c0] : view<[%n_tokens]x4xi32> -> i32
+    %row_i = view.load %map_v[%tok, %c1] : view<[%n_tokens]x4xi32> -> i32
+    %pos_u = index.cast %pos_i : i32 to index
+    %row_u = index.cast %row_i : i32 to index
+    %pos = index.assume %pos_u [range(%pos_u, 0, 1048575)] : index
+    %row = index.assume %row_u [range(%row_u, 0, 65535)] : index
+
+    %phys = func.call @nc_page_id(%origins, %row, %pos) : (buffer, index, index) -> (index)
+    %slot_raw = index.rem %pos, %c64 : index
+    %slot = index.assume %slot_raw [range(%slot_raw, 0, 63)] : index
+
+    %kv_p_off = index.scale %phys, %kv_page_bytes : index, offset -> offset
+    %kv_off = index.add %kv_plane_off, %kv_p_off : offset
+    %kv_v = buffer.view %arena[%kv_off] : buffer -> view<64x2x256xf16>
+
+    %k_v = buffer.view %k[%o0] : buffer -> view<[%n_tokens]x256xf32>
+    %v_v = buffer.view %v[%o0] : buffer -> view<[%n_tokens]x256xf32>
+    %kf = view.load %k_v[%tok, %tid] : view<[%n_tokens]x256xf32> -> f32
+    %vf = view.load %v_v[%tok, %tid] : view<[%n_tokens]x256xf32> -> f32
+    %kh = scalar.fptrunc %kf : f32 to f16
+    %vh = scalar.fptrunc %vf : f32 to f16
+    view.store %kh, %kv_v[%slot, %c0, %tid] : f16, view<64x2x256xf16>
+    view.store %vh, %kv_v[%slot, %c1, %tid] : f16, view<64x2x256xf16>
+
+    %is_ik = index.cmp ult, %tid, %c128 : index
+    scf.if %is_ik {
+      %d = index.assume %tid [range(%tid, 0, 127)] : index
+      %idx_p_off = index.scale %phys, %idx_page_bytes : index, offset -> offset
+      %idx_off = index.add %idx_plane_off, %idx_p_off : offset
+      %idx_v = buffer.view %arena[%idx_off] : buffer -> view<64x128xf16>
+      %ik_v = buffer.view %ik[%o0] : buffer -> view<[%n_tokens]x128xf32>
+      %ikf = view.load %ik_v[%tok, %d] : view<[%n_tokens]x128xf32> -> f32
+      %ikh = scalar.fptrunc %ikf : f32 to f16
+      view.store %ikh, %idx_v[%slot, %d] : f16, view<64x128xf16>
+    }
+  }
+  kernel.return
+}
+
+// 2. NoPE MQA Paged Attention (16 Q heads, 1 KV head, head_dim=256, scale=0.0625).
+//    Handles BOTH dense (pos < 2048: attend 0..pos) AND sparse (pos >= 2048: attend topk_idx[tok, 0..2047]).
+//    Grid: (2 head-groups of 8 Q heads, n_tokens, 1), block: 256 threads (8 waves = 8 Q heads).
+//    Each tile loads 16 K+V tokens into 16 KiB LDS collaboratively across all 256 threads (8x KV reuse!).
+kernel.def target(@nc_dsa_wave32) @nc_dsa_mqa_attn(%n_tokens: index) {
+  %c2 = index.constant 2 : index
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c2, %n_tokens, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%use_sparse: i32, %kv_plane_off: offset, %mapping_arg: buffer, %origins_arg: buffer, %q_arg: buffer, %topk_arg: buffer, %arena_arg: buffer, %out_arg: buffer) {
+  %mapping, %origins, %q, %topk, %arena, %out = buffer.assume.noalias %mapping_arg, %origins_arg, %q_arg, %topk_arg, %arena_arg, %out_arg : buffer, buffer, buffer, buffer, buffer, buffer
+  %hg_raw = kernel.workgroup.id<x> : index
+  %tok_raw = kernel.workgroup.id<y> : index
+  %n_tokens = kernel.workgroup.count<y> : index
+  %tid_raw = kernel.workitem.id<x> : index
+  %wave_raw = kernel.subgroup.id : index
+  %lane_raw = kernel.subgroup.lane.id : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c8 = index.constant 8 : index
+  %c16 = index.constant 16 : index
+  %c64 = index.constant 64 : index
+  %c2048 = index.constant 2048 : index
+  %o0 = index.constant 0 : offset
+  %kv_page_bytes = index.constant 65536 : offset
+
+  %hg = index.assume %hg_raw [range(%hg_raw, 0, 1)] : index
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+  %wave = index.assume %wave_raw [range(%wave_raw, 0, 7)] : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+
+  %map_v = buffer.view %mapping[%o0] : buffer -> view<[%n_tokens]x4xi32>
+  %live_i = view.load %map_v[%tok, %c2] : view<[%n_tokens]x4xi32> -> i32
+  %c0_i = scalar.constant 0 : i32
+  %is_live = scalar.cmpi ne, %live_i, %c0_i : i32
+  scf.if %is_live {
+    %pos_i = view.load %map_v[%tok, %c0] : view<[%n_tokens]x4xi32> -> i32
+    %row_i = view.load %map_v[%tok, %c1] : view<[%n_tokens]x4xi32> -> i32
+    %pos_u = index.cast %pos_i : i32 to index
+    %row_u = index.cast %row_i : i32 to index
+    %pos = index.assume %pos_u [range(%pos_u, 0, 1048575)] : index
+    %row = index.assume %row_u [range(%row_u, 0, 65535)] : index
+
+    %n_vis_raw = index.add %pos, %c1 : index
+    %want_sparse = scalar.cmpi ne, %use_sparse, %c0_i : i32
+    %gt_2048 = index.cmp ugt, %n_vis_raw, %c2048 : index
+    %is_sparse = scalar.andi %want_sparse, %gt_2048 : i1
+    %n_keys_raw = scf.select %is_sparse, %c2048, %n_vis_raw : index
+    %n_keys = index.assume %n_keys_raw [range(%n_keys_raw, 1, 1048576)] : index
+
+    %head_raw = index.madd %hg, %c8, %wave : index
+    %head = index.assume %head_raw [range(%head_raw, 0, 15)] : index
+    %d_base = index.mul %lane, %c8 : index
+
+    %q_v = buffer.view %q[%o0] : buffer -> view<[%n_tokens]x16x256xf32>
+    %o_v = buffer.view %out[%o0] : buffer -> view<[%n_tokens]x16x256xf32>
+    %tk_v = buffer.view %topk[%o0] : buffer -> view<[%n_tokens]x2048xi32>
+
+    %q_vec = vector.load %q_v[%tok, %head, %d_base] : view<[%n_tokens]x16x256xf32> -> vector<8xf32>
+
+    // LDS: 16 tokens x (K[256] f16 + V[256] f16) = 16,384 B, plus 16 valid flags (64 B).
+    %b8192 = index.constant 8192 : offset
+    %b64 = index.constant 64 : offset
+    %lk_buf = buffer.alloca<workgroup> align(16) %b8192 : buffer
+    %lv_buf = buffer.alloca<workgroup> align(16) %b8192 : buffer
+    %lval_buf = buffer.alloca<workgroup> align(16) %b64 : buffer
+    %lk = buffer.view %lk_buf[%o0] : buffer -> view<16x256xf16>
+    %lv = buffer.view %lv_buf[%o0] : buffer -> view<16x256xf16>
+    %lval = buffer.view %lval_buf[%o0] : buffer -> view<16xi32>
+
+    %neg_inf = scalar.constant -3.40282347e+38 : f32
+    %z0f = scalar.constant 0.0 : f32
+    %scale = scalar.constant 0.0625 : f32
+    %z_acc = vector.splatf 0.0 : vector<8xf32>
+    %c1_i = scalar.constant 1 : i32
+    %z0h = scalar.fptrunc %z0f : f32 to f16
+
+    %fin_m, %fin_d, %fin_acc = scf.for %tile = [%c0 to %n_keys step %c16](%m_cur = %neg_inf : f32, %d_cur = %z0f : f32, %acc_cur = %z_acc : vector<8xf32>) -> (f32, f32, vector<8xf32>) {
+      // Collaborative load of up to 16 K/V rows into LDS (all 256 threads load dim %tid for each m in 0..15).
+      scf.for %m = [%c0 to %c16 step %c1] {
+        %m_ok = index.assume %m [range(%m, 0, 15)] : index
+        %k_idx = index.add %tile, %m_ok : index
+        %in_range = index.cmp ult, %k_idx, %n_keys : index
+        %is_t0 = index.cmp eq, %tid, %c0 : index
+        scf.if %in_range {
+          %k_idx_ok = index.assume %k_idx [range(%k_idx, 0, 1048575)] : index
+          %kv_pos_i = scf.if %is_sparse -> (i32) {
+            %sp_idx = index.assume %k_idx_ok [range(%k_idx_ok, 0, 2047)] : index
+            %sp = view.load %tk_v[%tok, %sp_idx] : view<[%n_tokens]x2048xi32> -> i32
+            scf.yield %sp : i32
+          } else {
+            %dp = index.cast %k_idx_ok : index to i32
+            scf.yield %dp : i32
+          }
+          %valid_pos = scalar.cmpi sge, %kv_pos_i, %c0_i : i32
+          scf.if %is_t0 {
+            %vf_i = scf.select %valid_pos, %c1_i, %c0_i : i32
+            view.store %vf_i, %lval[%m_ok] : i32, view<16xi32>
+          }
+          scf.if %valid_pos {
+            %kp_u = index.cast %kv_pos_i : i32 to index
+            %kp = index.assume %kp_u [range(%kp_u, 0, 1048575)] : index
+            %phys = func.call @nc_page_id(%origins, %row, %kp) : (buffer, index, index) -> (index)
+            %slot_r = index.rem %kp, %c64 : index
+            %slot = index.assume %slot_r [range(%slot_r, 0, 63)] : index
+            %p_off = index.scale %phys, %kv_page_bytes : index, offset -> offset
+            %off = index.add %kv_plane_off, %p_off : offset
+            %kv_v = buffer.view %arena[%off] : buffer -> view<64x2x256xf16>
+            %kh = view.load %kv_v[%slot, %c0, %tid] : view<64x2x256xf16> -> f16
+            %vh = view.load %kv_v[%slot, %c1, %tid] : view<64x2x256xf16> -> f16
+            view.store %kh, %lk[%m_ok, %tid] : f16, view<16x256xf16>
+            view.store %vh, %lv[%m_ok, %tid] : f16, view<16x256xf16>
+          } else {
+            view.store %z0h, %lk[%m_ok, %tid] : f16, view<16x256xf16>
+            view.store %z0h, %lv[%m_ok, %tid] : f16, view<16x256xf16>
+          }
+        } else {
+          scf.if %is_t0 {
+            view.store %c0_i, %lval[%m_ok] : i32, view<16xi32>
+          }
+        }
+      }
+      kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+      // Online softmax over the 16 staged keys (all 8 Q heads run in parallel).
+      %m_t, %d_t, %acc_t = scf.for %m = [%c0 to %c16 step %c1](%mc = %m_cur : f32, %dc = %d_cur : f32, %ac = %acc_cur : vector<8xf32>) -> (f32, f32, vector<8xf32>) {
+        %m_ok = index.assume %m [range(%m, 0, 15)] : index
+        %vf_i = view.load %lval[%m_ok] : view<16xi32> -> i32
+        %ok = scalar.cmpi ne, %vf_i, %c0_i : i32
+        %nm, %nd, %na = scf.if %ok -> (f32, f32, vector<8xf32>) {
+          %kh_vec = vector.load %lk[%m_ok, %d_base] : view<16x256xf16> -> vector<8xf16>
+          %vh_vec = vector.load %lv[%m_ok, %d_base] : view<16x256xf16> -> vector<8xf16>
+          %k_vec = vector.extf %kh_vec : vector<8xf16> to vector<8xf32>
+          %v_vec = vector.extf %vh_vec : vector<8xf16> to vector<8xf32>
+          %prod = vector.mulf %q_vec, %k_vec : vector<8xf32>
+          %pdot = vector.reduce<addf> %prod, %z0f : vector<8xf32>, f32
+          %dot = kernel.subgroup.reduce<addf> %pdot : f32
+          %logit = scalar.mulf %dot, %scale : f32
+          %m_new = scalar.maxnumf %mc, %logit : f32
+          %dm = scalar.subf %mc, %m_new : f32
+          %dl = scalar.subf %logit, %m_new : f32
+          %alpha = scalar.expf<afn> %dm : f32
+          %beta = scalar.expf<afn> %dl : f32
+          %d_scaled = scalar.mulf %dc, %alpha : f32
+          %d_new = scalar.addf %d_scaled, %beta : f32
+          %alpha_v = vector.splat %alpha : vector<8xf32>
+          %beta_v = vector.splat %beta : vector<8xf32>
+          %a_scaled = vector.mulf %ac, %alpha_v : vector<8xf32>
+          %v_scaled = vector.mulf %v_vec, %beta_v : vector<8xf32>
+          %a_new = vector.addf %a_scaled, %v_scaled : vector<8xf32>
+          scf.yield %m_new, %d_new, %a_new : f32, f32, vector<8xf32>
+        } else {
+          scf.yield %mc, %dc, %ac : f32, f32, vector<8xf32>
+        }
+        scf.yield %nm, %nd, %na : f32, f32, vector<8xf32>
+      }
+      kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+      scf.yield %m_t, %d_t, %acc_t : f32, f32, vector<8xf32>
+    }
+
+    %c1f = scalar.constant 1.0 : f32
+    %inv_d = scalar.divf %c1f, %fin_d : f32
+    %inv_d_v = vector.splat %inv_d : vector<8xf32>
+    %res_vec = vector.mulf %fin_acc, %inv_d_v : vector<8xf32>
+    vector.store %res_vec, %o_v[%tok, %head, %d_base] : vector<8xf32>, view<[%n_tokens]x16x256xf32>
+  }
+  kernel.return
+}

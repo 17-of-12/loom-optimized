@@ -1,0 +1,117 @@
+// NemoChonk weight preparation policy:
+// 1. Trunk MoE router weights blk.{3..37}.ffn_gate_inp.weight: F32 -> exact BF16 (-88.08 MB).
+// 2. MoE routed down/up weights blk.{3..37,40}.ffn_{down,up}_exps.weight: raw MXFP4 -> unified lossless
+//    K-major layout [E=512, K_blk=128, 13,056 B] (855,638,016 B, 0 B overhead) for exact ReLU^2
+//    zero-skipping decode (@nc_moe_mxfp4_dn_km_sk2_w16) and K-major WMMA prefill.
+//    Idea credit: @ilintar + Astra; ProSparse (arXiv:2402.13516).
+// Keeps blk.40.ffn_gate_inp.weight F32 (MTP router) and skips all other tensors.
+
+func.decl import("weights") @input(%source: i32, %key: buffer, %key_offset: i64, %key_length: i64, %offset: i64, %length: i64, %alignment: i64) -> (i64)
+func.decl import("prepare") @stage(%root: buffer, %tag: i64) -> (i32)
+func.decl import("prepare") @config_i64(%stage: i32, %key: buffer, %value: i64)
+
+global.rodata.def @nc_w_pref    = bytes("626c6b2e")
+global.rodata.def @nc_w_blk40   = bytes("626c6b2e34302e")
+global.rodata.def @nc_w_inkey   = bytes("6e632e707265705f696e707574")
+global.rodata.def @nc_w_suf_rt  = bytes("2e66666e5f676174655f696e702e776569676874")
+global.rodata.def @nc_w_root_rt = bytes("6e635f707265705f6633325f62663136")
+global.rodata.def @nc_w_suf_dn  = bytes("2e66666e5f646f776e5f657870732e776569676874")
+global.rodata.def @nc_w_root_dn = bytes("6e635f707265705f6d786670345f646e5f6b6d5f696e706c616365")
+global.rodata.def @nc_w_suf_up  = bytes("2e66666e5f75705f657870732e776569676874")
+global.rodata.def @nc_w_root_up = bytes("6e635f707265705f6d786670345f75705f74365f696e706c616365")
+
+func.def @nc_has_prefix(%s: buffer, %p: buffer) -> (i1) {
+  %ls = buffer.length %s
+  %lp = buffer.length %p
+  %ok = index.cmp uge, %ls, %lp : offset
+  %r = scf.if %ok -> (i1) {
+    %o0 = index.constant 0 : offset
+    %cmp = buffer.compare %s[%o0], %p[%o0], %lp
+    %z = scalar.constant 0 : i32
+    %eq = scalar.cmpi eq, %cmp, %z : i32
+    scf.yield %eq : i1
+  } else {
+    %no = scalar.constant false : i1
+    scf.yield %no : i1
+  }
+  func.return %r : i1
+}
+
+func.def @nc_has_suffix(%s: buffer, %suf: buffer) -> (i1) {
+  %ls = buffer.length %s
+  %lu = buffer.length %suf
+  %ok = index.cmp uge, %ls, %lu : offset
+  %r = scf.if %ok -> (i1) {
+    %o0 = index.constant 0 : offset
+    %so = index.sub %ls, %lu : offset
+    %cmp = buffer.compare %s[%so], %suf[%o0], %lu
+    %z = scalar.constant 0 : i32
+    %eq = scalar.cmpi eq, %cmp, %z : i32
+    scf.yield %eq : i1
+  } else {
+    %no = scalar.constant false : i1
+    scf.yield %no : i1
+  }
+  func.return %r : i1
+}
+
+func.def public @prepare_weight(%key: buffer) -> (i64) {
+  %pref = global.load @nc_w_pref : buffer
+  %b40  = global.load @nc_w_blk40 : buffer
+  %is_blk = func.call @nc_has_prefix(%key, %pref) : (buffer, buffer) -> (i1)
+  %is_b40 = func.call @nc_has_prefix(%key, %b40) : (buffer, buffer) -> (i1)
+  %t1 = scalar.constant true : i1
+  %not_b40 = scalar.xori %is_b40, %t1 : i1
+  %is_tr = scalar.andi %is_blk, %not_b40 : i1
+  %z64 = scalar.constant 0 : i64
+  %src = scalar.constant 0 : i32
+  %align = scalar.constant 256 : i64
+  %lk = buffer.length %key
+  %kl64 = index.cast %lk : offset to i64
+  %ik = global.load @nc_w_inkey : buffer
+  %bytes = scf.if %is_blk -> (i64) {
+    %srt = global.load @nc_w_suf_rt : buffer
+    %mrt_raw = func.call @nc_has_suffix(%key, %srt) : (buffer, buffer) -> (i1)
+    %mrt = scalar.andi %mrt_raw, %not_b40 : i1
+    %r0 = scf.if %mrt -> (i64) {
+      %inl = scalar.constant 6291456 : i64
+      %outl = scalar.constant 3145728 : i64
+      %inoff = func.call @input(%src, %key, %z64, %kl64, %z64, %inl, %align) : (i32, buffer, i64, i64, i64, i64, i64) -> (i64)
+      %rt = global.load @nc_w_root_rt : buffer
+      %st = func.call @stage(%rt, %z64) : (buffer, i64) -> (i32)
+      func.call @config_i64(%st, %ik, %inoff) : (i32, buffer, i64)
+      scf.yield %outl : i64
+    } else {
+      %sdn = global.load @nc_w_suf_dn : buffer
+      %mdn = func.call @nc_has_suffix(%key, %sdn) : (buffer, buffer) -> (i1)
+      %r1 = scf.if %mdn -> (i64) {
+        // In-place weight policy (input_count=0 -> 1 binding (%data), 0 B staging VRAM!):
+        // omit @input and return reflected byte length (855638016:i64) so runtime loads raw
+        // GGUF bytes straight into final %data and runs @nc_prep_mxfp4_dn_km_inplace(%data).
+        %inl = scalar.constant 855638016 : i64
+        %rt = global.load @nc_w_root_dn : buffer
+        %_st = func.call @stage(%rt, %z64) : (buffer, i64) -> (i32)
+        scf.yield %inl : i64
+      } else {
+        %sup = global.load @nc_w_suf_up : buffer
+        %mup = func.call @nc_has_suffix(%key, %sup) : (buffer, buffer) -> (i1)
+        %r2 = scf.if %mup -> (i64) {
+          // In-place Crucible T6 W1 2-bit UE8M0 scale packing (0 B staging VRAM, 0 exceptions across 28L!):
+          // Idea credit: jaedync/crucible-strix-halo (Apache-2.0) Technique T6.
+          %inl_up = scalar.constant 855638016 : i64
+          %rt_up = global.load @nc_w_root_up : buffer
+          %_st_up = func.call @stage(%rt_up, %z64) : (buffer, i64) -> (i32)
+          scf.yield %inl_up : i64
+        } else {
+          scf.yield %z64 : i64
+        }
+        scf.yield %r2 : i64
+      }
+      scf.yield %r1 : i64
+    }
+    scf.yield %r0 : i64
+  } else {
+    scf.yield %z64 : i64
+  }
+  func.return %bytes : i64
+}

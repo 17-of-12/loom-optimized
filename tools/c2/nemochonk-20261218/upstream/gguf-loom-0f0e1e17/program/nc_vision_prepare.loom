@@ -1,0 +1,60 @@
+// Cold preparation for NemoChonk Pixtral Vision image component (text-image v1, 6-stage WDDM-safe split).
+func.decl import("input") @require(%condition: i32, %diagnostic: buffer)
+func.decl import("json") @members(%json: buffer) -> (buffer, i32, i64)
+func.decl @nc_vision_stage(%dst_h: i64, %dst_w: i64) -> (i32)
+func.decl import("prepare") @source_scope(%scope: buffer) -> (i32)
+func.decl import("prepare") @parameter(%stage: i32, %binding: i32, %input: i32, %source: i32, %policy: buffer)
+func.decl import("prepare") @memory_forecast(%root: buffer)
+
+global.rodata.def @nc_vis_forecast_root = bytes("6e635f766973696f6e5f666f7265636173745f6d656d6f7279") // "nc_vision_forecast_memory"
+global.rodata.def @nc_vis_scope = bytes("766973696f6e") // "vision"
+global.rodata.def @nc_vis_policy = bytes("6e635f776569676874732e6c6f6f6d") // "nc_weights.loom"
+global.rodata.def @nc_vis_name = bytes("4e656d6f43686f6e6b2d5069787472616c") // "NemoChonk-Pixtral"
+global.rodata.def @nc_vis_empty = bytes("")
+global.rodata.def @nc_vis_bad_opts = bytes("4e656d6f43686f6e6b20766973696f6e206f7074696f6e73206d75737420626520616e20656d707479206f626a656374")
+
+func.def public @text_image_prepare_v1(%directory: buffer, %options: buffer) -> (i64, i64, i64, i64, buffer, buffer, buffer) {
+  %fields, %type, %count = func.call @members(%options) : (buffer) -> (buffer, i32, i64)
+  %obj_t = scalar.constant 2 : i32
+  %is_obj = scalar.cmpi eq, %type, %obj_t : i32
+  %z64 = scalar.constant 0 : i64
+  %is_empty = scalar.cmpi eq, %count, %z64 : i64
+  %ok = scalar.andi %is_obj, %is_empty : i1
+  %ok32 = scalar.extui %ok : i1 to i32
+  %diag = global.load @nc_vis_bad_opts : buffer
+  func.call @require(%ok32, %diag) : (i32, buffer)
+
+  %forecast = global.load @nc_vis_forecast_root : buffer
+  func.call @memory_forecast(%forecast) : (buffer)
+
+  // Canonical 224x224 stage binds ALL 277 mmproj.gguf tensors once on a single stage root;
+  // actual image dimensions are executed via the 6 WDDM-safe 5-layer chunks (@nc_vision_encode_0..5).
+  %geom = scalar.constant 224 : i64
+  %binding = scalar.constant 0 : i32
+  %source = scalar.constant 0 : i32
+  %scope = global.load @nc_vis_scope : buffer
+  %ckpt = func.call @source_scope(%scope) : (buffer) -> (i32)
+  %policy = global.load @nc_vis_policy : buffer
+  %stage = func.call @nc_vision_stage(%geom, %geom) : (i64, i64) -> (i32)
+  func.call @parameter(%stage, %binding, %source, %ckpt, %policy) : (i32, i32, i32, i32, buffer)
+
+  // Output buffer carries in-place x_buf [n_p, 2048] f32 across stages 0..4:
+  // max at 1540x1540 = 12100 * 8192 = 99,123,200 B.
+  %units = scalar.constant 1 : i64
+  %upload = scalar.constant 67174400 : i64
+  %output = scalar.constant 99123200 : i64
+  %state_bytes = index.constant 120 : offset
+  %state = buffer.alloca<private> align(4) %state_bytes : buffer
+  %origin = index.constant 0 : offset
+  %sv = buffer.view %state[%origin] : buffer -> view<30xi32>
+  %z32 = scalar.constant 0 : i32
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c30 = index.constant 30 : index
+  scf.for %i = [%c0 to %c30 step %c1] {
+    view.store %z32, %sv[%i] : i32, view<30xi32>
+  }
+  %empty = global.load @nc_vis_empty : buffer
+  %name = global.load @nc_vis_name : buffer
+  func.return %units, %upload, %output, %output, %empty, %name, %state : i64, i64, i64, i64, buffer, buffer, buffer
+}
