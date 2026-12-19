@@ -1,147 +1,245 @@
 {
- "schema": "nemochonk-buckets/1",
- "revision": "0f0e1e17a6775a23f017228aa5f7d59e50ced9f1",
- "roofline": "bench/roofline-nemochonk.json",
- "profile_analysis": "tools/c2/nemochonk-profile-analysis-0f0e1e17-20261219/records/analysis.json",
+ "attn_note": "nc_linear_q8_0_t4_k1536 is the GDP attn_output GEMM (32/step) moved from ffn to attn (AUDIT-INVESTIGATOR B1). The 8 DSA attn_output GEMMs inside nc_linear_*_t4_k32 are NOT separable from dense ffn and remain in ffn.",
+ "bucket_rules": {
+  "attn": "nc_linear_q8_0_t4_k1536 (GDP attn_output GEMM, nc_verify.loom:1816,1864,1871,548-556) plus gdp/dsa family except nc_gdp_conv_recur*",
+  "embed/head": "embed/lm_head family",
+  "experts (active)": "nc_moe_mxfp4_up_act_t6_b16, nc_moe_mxfp4_dn_km_sk2_w16",
+  "ffn": "remaining moe/linear family (incl. dense FFN, latent projections, router, t8e/t8d, decode combine)",
+  "mtp": "name contains mtp",
+  "other": "everything else (command, prep, norm/resid, orchestration)",
+  "recurrent state": "nc_gdp_conv_recur* (serial state read/write)"
+ },
+ "budget_rule": "OPTIMIZATION-PLAYBOOK.md 2.2: shared-weight buckets budget_ms_per_tok = floor_ms_per_step / tokens_per_step / 0.9; experts (active) budget_ms_per_tok = floor_ms_per_step / 0.9 (per verified token; not divided by tokens/step); both divisor 0.9 (primary) and 1.0 (reference) recorded",
  "captures": {
   "2k": {
-   "tokens": 64,
-   "steps": 21,
-   "tokens_per_step": 3.048,
-   "decode_busy_ms": 700.28,
-   "decode_ms_per_tok": 10.942,
    "buckets": {
-    "ffn": {
-     "measured_ms_per_tok": 2.9717,
-     "floor_ms_per_step": 6.0829,
-     "budget_ms_per_tok": 1.996,
-     "over_ms_per_tok": 0.9757,
-     "total_ms": 190.19
-    },
-    "mtp": {
-     "measured_ms_per_tok": 0.545,
-     "floor_ms_per_step": 0,
-     "budget_ms_per_tok": 0.0,
-     "over_ms_per_tok": 0.545,
-     "total_ms": 34.88
-    },
-    "other": {
-     "measured_ms_per_tok": 0.2494,
-     "floor_ms_per_step": 0.0858,
-     "budget_ms_per_tok": 0.0281,
-     "over_ms_per_tok": 0.2213,
-     "total_ms": 15.96
-    },
     "attn": {
-     "measured_ms_per_tok": 3.556,
+     "budget_ms_per_tok": 3.7259,
+     "budget_ms_per_tok_div1.0": 3.3534,
      "floor_ms_per_step": 10.2197,
-     "budget_ms_per_tok": 3.3534,
-     "over_ms_per_tok": 0.2026,
-     "total_ms": 227.58
-    },
-    "recurrent state": {
-     "measured_ms_per_tok": 0.2792,
-     "floor_ms_per_step": 0.2208,
-     "budget_ms_per_tok": 0.0724,
-     "over_ms_per_tok": 0.2068,
-     "total_ms": 17.87
+     "measured_ms_per_tok": 3.8096,
+     "over_ms_per_tok": 0.0836,
+     "over_ms_per_tok_div1.0": 0.4562,
+     "total_ms": 243.81
     },
     "embed/head": {
-     "measured_ms_per_tok": 0.8762,
+     "budget_ms_per_tok": 1.3682,
+     "budget_ms_per_tok_div1.0": 1.2314,
      "floor_ms_per_step": 3.7528,
-     "budget_ms_per_tok": 1.2314,
-     "over_ms_per_tok": -0.3552,
+     "measured_ms_per_tok": 0.8762,
+     "over_ms_per_tok": -0.492,
+     "over_ms_per_tok_div1.0": -0.3552,
      "total_ms": 56.08
     },
     "experts (active)": {
-     "measured_ms_per_tok": 2.4643,
+     "budget_ms_per_tok": 4.5607,
+     "budget_ms_per_tok_div1.0": 4.1046,
      "floor_ms_per_step": 4.1046,
-     "budget_ms_per_tok": 4.1046,
-     "over_ms_per_tok": -1.6403,
+     "measured_ms_per_tok": 2.4643,
+     "over_ms_per_tok": -2.0964,
+     "over_ms_per_tok_div1.0": -1.6403,
      "total_ms": 157.72
-    }
-   }
-  },
-  "32k": {
-   "tokens": 16,
-   "steps": 6,
-   "tokens_per_step": 2.667,
-   "decode_busy_ms": 186.27,
-   "decode_ms_per_tok": 11.642,
-   "buckets": {
-    "mtp": {
-     "measured_ms_per_tok": 1.0429,
-     "floor_ms_per_step": 0,
-     "budget_ms_per_tok": 0.0,
-     "over_ms_per_tok": 1.0429,
-     "total_ms": 16.69
     },
     "ffn": {
-     "measured_ms_per_tok": 3.1881,
+     "budget_ms_per_tok": 2.2177,
+     "budget_ms_per_tok_div1.0": 1.996,
      "floor_ms_per_step": 6.0829,
-     "budget_ms_per_tok": 2.2811,
-     "over_ms_per_tok": 0.907,
-     "total_ms": 51.01
+     "measured_ms_per_tok": 2.7181,
+     "over_ms_per_tok": 0.5003,
+     "over_ms_per_tok_div1.0": 0.7221,
+     "total_ms": 173.96
+    },
+    "kv": {
+     "budget_ms_per_tok": 0.0262,
+     "budget_ms_per_tok_div1.0": 0.0236,
+     "floor_ms_per_step": 0.0719,
+     "measured_ms_per_tok": null,
+     "note": "kv floor = full-f16 KV read (8 layers x 1024 B/token); actual DSA sparse KV is much smaller, so the attn verdict at this context is undecidable under full-KV vs sparse",
+     "over_ms_per_tok": null,
+     "total_ms": null
+    },
+    "mtp": {
+     "budget_ms_per_tok": null,
+     "budget_ms_per_tok_div1.0": null,
+     "floor_ms_per_step": 0.0,
+     "measured_ms_per_tok": 0.545,
+     "note": "no roofline floor (draft cost, no budget)",
+     "over_ms_per_tok": null,
+     "total_ms": 34.88
     },
     "other": {
-     "measured_ms_per_tok": 0.2598,
+     "budget_ms_per_tok": 0.0313,
+     "budget_ms_per_tok_div1.0": 0.0281,
      "floor_ms_per_step": 0.0858,
-     "budget_ms_per_tok": 0.0322,
-     "over_ms_per_tok": 0.2276,
-     "total_ms": 4.16
+     "measured_ms_per_tok": 0.2494,
+     "over_ms_per_tok": 0.2181,
+     "over_ms_per_tok_div1.0": 0.2213,
+     "total_ms": 15.96
     },
     "recurrent state": {
-     "measured_ms_per_tok": 0.2758,
+     "budget_ms_per_tok": 0.0805,
+     "budget_ms_per_tok_div1.0": 0.0724,
      "floor_ms_per_step": 0.2208,
-     "budget_ms_per_tok": 0.0828,
-     "over_ms_per_tok": 0.1931,
-     "total_ms": 4.41
-    },
+     "measured_ms_per_tok": 0.2792,
+     "over_ms_per_tok": 0.1987,
+     "over_ms_per_tok_div1.0": 0.2068,
+     "total_ms": 17.87
+    }
+   },
+   "client_decode_ms": 874.63,
+   "coverage_of_client_window": 0.8007,
+   "decode_busy_ms": 700.28,
+   "decode_ms_per_tok": 10.9418,
+   "note": "lower-bound cross-check only (record drop 24.8 %; steps not called internally complete)",
+   "record_drop_fraction": 0.248,
+   "role": "lower_bound_cross_check",
+   "steps": 21,
+   "tokens": 64,
+   "tokens_per_step": 3.048,
+   "top_over_budget_bucket": "ffn",
+   "top_over_budget_ms_per_tok": 0.5003
+  },
+  "32k": {
+   "buckets": {
     "attn": {
-     "measured_ms_per_tok": 3.8797,
+     "budget_ms_per_tok": 4.2582,
+     "budget_ms_per_tok_div1.0": 3.8324,
      "floor_ms_per_step": 10.2197,
-     "budget_ms_per_tok": 3.8324,
-     "over_ms_per_tok": 0.0473,
-     "total_ms": 62.08
+     "measured_ms_per_tok": 4.1794,
+     "over_ms_per_tok": -0.0789,
+     "over_ms_per_tok_div1.0": 0.347,
+     "total_ms": 66.87
     },
     "embed/head": {
-     "measured_ms_per_tok": 0.8536,
+     "budget_ms_per_tok": 1.5637,
+     "budget_ms_per_tok_div1.0": 1.4073,
      "floor_ms_per_step": 3.7528,
-     "budget_ms_per_tok": 1.4073,
-     "over_ms_per_tok": -0.5537,
+     "measured_ms_per_tok": 0.8536,
+     "over_ms_per_tok": -0.7101,
+     "over_ms_per_tok_div1.0": -0.5537,
      "total_ms": 13.66
     },
     "experts (active)": {
-     "measured_ms_per_tok": 2.1421,
+     "budget_ms_per_tok": 4.5607,
+     "budget_ms_per_tok_div1.0": 4.1046,
      "floor_ms_per_step": 4.1046,
-     "budget_ms_per_tok": 4.1046,
-     "over_ms_per_tok": -1.9625,
+     "measured_ms_per_tok": 2.1421,
+     "over_ms_per_tok": -2.4186,
+     "over_ms_per_tok_div1.0": -1.9625,
      "total_ms": 34.27
+    },
+    "ffn": {
+     "budget_ms_per_tok": 2.5346,
+     "budget_ms_per_tok_div1.0": 2.2811,
+     "floor_ms_per_step": 6.0829,
+     "measured_ms_per_tok": 2.8884,
+     "over_ms_per_tok": 0.3539,
+     "over_ms_per_tok_div1.0": 0.6073,
+     "total_ms": 46.21
+    },
+    "kv": {
+     "budget_ms_per_tok": 0.7188,
+     "budget_ms_per_tok_div1.0": 0.647,
+     "floor_ms_per_step": 1.7252,
+     "measured_ms_per_tok": null,
+     "note": "kv floor = full-f16 KV read (8 layers x 1024 B/token); actual DSA sparse KV is much smaller, so the attn verdict at this context is undecidable under full-KV vs sparse",
+     "over_ms_per_tok": null,
+     "total_ms": null
+    },
+    "mtp": {
+     "budget_ms_per_tok": null,
+     "budget_ms_per_tok_div1.0": null,
+     "floor_ms_per_step": 0.0,
+     "measured_ms_per_tok": 1.0429,
+     "note": "no roofline floor (draft cost, no budget)",
+     "over_ms_per_tok": null,
+     "total_ms": 16.69
+    },
+    "other": {
+     "budget_ms_per_tok": 0.0357,
+     "budget_ms_per_tok_div1.0": 0.0322,
+     "floor_ms_per_step": 0.0858,
+     "measured_ms_per_tok": 0.2598,
+     "over_ms_per_tok": 0.224,
+     "over_ms_per_tok_div1.0": 0.2276,
+     "total_ms": 4.16
+    },
+    "recurrent state": {
+     "budget_ms_per_tok": 0.092,
+     "budget_ms_per_tok_div1.0": 0.0828,
+     "floor_ms_per_step": 0.2208,
+     "measured_ms_per_tok": 0.2758,
+     "over_ms_per_tok": 0.1839,
+     "over_ms_per_tok_div1.0": 0.1931,
+     "total_ms": 4.41
     }
-   }
+   },
+   "client_decode_ms": 189.08,
+   "coverage_of_client_window": 0.9851,
+   "decode_busy_ms": 186.27,
+   "decode_ms_per_tok": 11.6419,
+   "note": "primary decode capture (highest decode-window coverage; lowest record drop)",
+   "record_drop_fraction": 0.088,
+   "role": "primary",
+   "steps": 6,
+   "tokens": 16,
+   "tokens_per_step": 2.667,
+   "top_over_budget_bucket": "ffn",
+   "top_over_budget_ms_per_tok": 0.3539
   }
+ },
+ "dispatch_csvs": {
+  "2k": "tools/c2/nemochonk-profile-analysis-0f0e1e17-20261219/records/dispatches-2k.csv",
+  "32k": "tools/c2/nemochonk-profile-analysis-0f0e1e17-20261219/records/dispatches-32k.csv"
+ },
+ "divisor": 0.9,
+ "generated_by": "gen_buckets.py (this file; regenerate: python3 gen_buckets.py)",
+ "input_hashes": {
+  "analysis.json": "b4c460d42ab0c4ffbe798cd54d3f3d1cee9f11a0d259f35721298a8f5ce0a567",
+  "dispatches-2k.csv": "6395411d9c08fbf652b39b88c0c16baa6a344d439d22d6f8075b425a12a83a8b",
+  "dispatches-32k.csv": "26d10090ccd7a5170aef6268a68e878ad5712540988ee47b21e082c85f36ba8e",
+  "dispatches-short.csv": "49983f0360af49a6fc397ff5eedeedd44d5114fe5b0acaf9d74e14872a3a74a6",
+  "roofline-nemochonk.json": "a6fad320f98a87da0efd871386e5f5106787dca16f7302280e2427616b48112c"
+ },
+ "mtp_inference": {
+  "detail": "~5.3 extra expert launches/step at 2k (33.29/step up_act+dn_km vs 28 trunk MoE layers) inferred to be MTP draft-block traffic: ~25 ms per 2k capture = ~1.19 ms/step = ~0.39 ms/tok. Inferred, not traced; the measured experts (active) sum is left unchanged (no silent move out of the bucket).",
+  "moved": false
  },
  "prefill_32k": {
+  "busy_ms": 17727.075,
+  "moe_pf_pair": {
+   "flops": 169170708725760,
+   "flops_formula": "48,016 tokens * 28 MoE layers * 10 active experts * 2 * (768*4096) * 2 (up+dn)",
+   "kernels": [
+    "nc_moe_pf_up_tm128_t6",
+    "nc_moe_pf_dn_tm128_f16ys"
+   ],
+   "n": 504,
+   "share_of_prefill_busy": 0.2962,
+   "tflops_per_s": 32.2232,
+   "total_ms": 5249.96
+  },
   "prompt_tokens": 48016,
-  "busy_ms": 17727.074732200002,
-  "per_token_us": 369.2,
-  "family_pct": {
-   "moe": 37.6,
-   "gdp": 29.6,
-   "linear": 14.5,
-   "dsa": 9.1,
-   "norm_resid": 8.9,
-   "embed": 0.2,
-   "mtp": 0.1,
-   "lm_head": 0.0,
-   "other": 0.0,
-   "command": 0.0
-  }
+  "qkvg_q8_0": {
+   "caveat": "same-MMA caveat: compare MXFP4 vs Q8_0 rates only with the same v_wmma mnemonic; the Q8_0 qkvg rate is the Q8_0 reference, not a mixed-family mean",
+   "flops": 174004157546496,
+   "flops_formula": "32 gdp layers * 2 * 48,016 tokens * 18,432 * 3,072",
+   "kernel": "nc_linear_q8_0_wmma_128x256_f16x_gdp_qkvg_f16_panelA_k64",
+   "n": 288,
+   "share_of_prefill_busy": 0.2427,
+   "tflops_per_s": 40.4358,
+   "total_ms": 4303.222
+  },
+  "us_per_token": 369.2
  },
- "input_hashes": {
-  "tools/c2/nemochonk-profile-analysis-0f0e1e17-20261219/records/analysis.json": "b4c460d42ab0c4ffbe798cd54d3f3d1cee9f11a0d259f35721298a8f5ce0a567",
-  "tools/c2/nemochonk-profile-0f0e1e17-20261219/result-2k.json": "b069004758d11cff57e514c21296e703c29562085ea92283c850e50088953049",
-  "tools/c2/nemochonk-profile-0f0e1e17-20261219/result-32k.json": "743b5aaa90522ac16e48e8914039b30875db8f966e952eede07ea463468af95f",
-  "bench/roofline-nemochonk.json": "a941dec53c2b3ee3c87424cbaf4a0707a899e548b3e9790b24c54d704bffe038"
+ "profile_analysis": "tools/c2/nemochonk-profile-analysis-0f0e1e17-20261219/records/analysis.json",
+ "revision": "0f0e1e17a6775a23f017228aa5f7d59e50ced9f1",
+ "roofline": "bench/roofline-nemochonk.json",
+ "schema": "nemochonk-buckets/2",
+ "short": {
+  "client_decode_ms": 169.83,
+  "decode_busy_ms": 240.24,
+  "never_published": true,
+  "reason": "decode busy 240.24 ms > client decode window 169.83 ms = phase segmentation leak (device decode region includes prefill tail); short never appears in a published bucket table"
  }
 }
