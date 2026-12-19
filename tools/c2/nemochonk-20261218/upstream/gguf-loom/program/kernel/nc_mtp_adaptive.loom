@@ -1,0 +1,347 @@
+// Fast 64-WG two-stage greedy argmax + top-1 softmax probability, plus active-slot compaction
+// for confidence-gated adaptive MTP speculative decoding (0-WG skip on early exit).
+
+amdgpu.target<gfx11-generic> @nc_mtpa_wave32 {subgroup_size = 32}
+
+func.def inline @nc_argmax4_step(%v: vector<4xf32>, %base_id: index, %bv_in: f32, %bi_in: i32) -> (f32, i32) {
+  %e0 = vector.extract %v[0] : vector<4xf32> -> f32
+  %e1 = vector.extract %v[1] : vector<4xf32> -> f32
+  %e2 = vector.extract %v[2] : vector<4xf32> -> f32
+  %e3 = vector.extract %v[3] : vector<4xf32> -> f32
+  %id0 = index.cast %base_id : index to i32
+  %c1_i = scalar.constant 1 : i32
+  %c2_i = scalar.constant 2 : i32
+  %c3_i = scalar.constant 3 : i32
+  %id1 = scalar.addi %id0, %c1_i : i32
+  %id2 = scalar.addi %id0, %c2_i : i32
+  %id3 = scalar.addi %id0, %c3_i : i32
+
+  %g0 = scalar.cmpf ogt, %e0, %bv_in : f32
+  %v0 = scf.select %g0, %e0, %bv_in : f32
+  %i0 = scf.select %g0, %id0, %bi_in : i32
+
+  %g1 = scalar.cmpf ogt, %e1, %v0 : f32
+  %v1 = scf.select %g1, %e1, %v0 : f32
+  %i1 = scf.select %g1, %id1, %i0 : i32
+
+  %g2 = scalar.cmpf ogt, %e2, %v1 : f32
+  %v2 = scf.select %g2, %e2, %v1 : f32
+  %i2 = scf.select %g2, %id2, %i1 : i32
+
+  %g3 = scalar.cmpf ogt, %e3, %v2 : f32
+  %v3 = scf.select %g3, %e3, %v2 : f32
+  %i3 = scf.select %g3, %id3, %i2 : i32
+  func.return %v3, %i3 : f32, i32
+}
+
+func.def inline @nc_sumexp4(%v: vector<4xf32>, %m: f32) -> (f32) {
+  %e0 = vector.extract %v[0] : vector<4xf32> -> f32
+  %e1 = vector.extract %v[1] : vector<4xf32> -> f32
+  %e2 = vector.extract %v[2] : vector<4xf32> -> f32
+  %e3 = vector.extract %v[3] : vector<4xf32> -> f32
+  %d0 = scalar.subf %e0, %m : f32
+  %d1 = scalar.subf %e1, %m : f32
+  %d2 = scalar.subf %e2, %m : f32
+  %d3 = scalar.subf %e3, %m : f32
+  %x0 = scalar.expf<afn> %d0 : f32
+  %x1 = scalar.expf<afn> %d1 : f32
+  %x2 = scalar.expf<afn> %d2 : f32
+  %x3 = scalar.expf<afn> %d3 : f32
+  %s01 = scalar.addf %x0, %x1 : f32
+  %s23 = scalar.addf %x2, %x3 : f32
+  %s = scalar.addf %s01, %s23 : f32
+  func.return %s : f32
+}
+
+// Stage 1: 64 WGs x 256 threads per token -> single-pass 16-elem/thread register-cached max + sum_exp.
+// Writes part[T, 64, 3] f32 = {wg_max, bitcast(wg_argmax_id), wg_sum_exp}.
+kernel.def target(@nc_mtpa_wave32) @nc_mtp_argmax_prob_part(%n_tokens: index) {
+  %c64 = index.constant 64 : index
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c64, %n_tokens, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%logits_arg: buffer, %part_arg: buffer) {
+  %logits, %part = buffer.assume.noalias %logits_arg, %part_arg : buffer, buffer
+  %g_raw = kernel.workgroup.id<x> : index
+  %tok_raw = kernel.workgroup.id<y> : index
+  %n_tokens = kernel.workgroup.count<y> : index
+  %tid_raw = kernel.workitem.id<x> : index
+
+  %g = index.assume %g_raw [range(%g_raw, 0, 63)] : index
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c4 = index.constant 4 : index
+  %c1024 = index.constant 1024 : index
+  %c2048 = index.constant 2048 : index
+  %c3072 = index.constant 3072 : index
+  %c4096 = index.constant 4096 : index
+  %o0 = index.constant 0 : offset
+  %neg_inf = scalar.constant -3.40282347e+38 : f32
+  %c0_i = scalar.constant 0 : i32
+  %c262144_i = scalar.constant 262144 : i32
+
+  %g_base = index.mul %g, %c4096 : index
+  %t_off = index.mul %tid, %c4 : index
+  %col0_r = index.add %g_base, %t_off : index
+  %col0 = index.assume %col0_r [range(%col0_r, 0, 262140)] : index
+  %col1_r = index.add %col0, %c1024 : index
+  %col1 = index.assume %col1_r [range(%col1_r, 1024, 262140)] : index
+  %col2_r = index.add %col0, %c2048 : index
+  %col2 = index.assume %col2_r [range(%col2_r, 2048, 262140)] : index
+  %col3_r = index.add %col0, %c3072 : index
+  %col3 = index.assume %col3_r [range(%col3_r, 3072, 262140)] : index
+
+  %lv = buffer.view %logits[%o0] : buffer -> view<[%n_tokens]x262144xf32>
+  %v0 = vector.load %lv[%tok, %col0] : view<[%n_tokens]x262144xf32> -> vector<4xf32>
+  %v1 = vector.load %lv[%tok, %col1] : view<[%n_tokens]x262144xf32> -> vector<4xf32>
+  %v2 = vector.load %lv[%tok, %col2] : view<[%n_tokens]x262144xf32> -> vector<4xf32>
+  %v3 = vector.load %lv[%tok, %col3] : view<[%n_tokens]x262144xf32> -> vector<4xf32>
+
+  %m0, %i0 = func.call @nc_argmax4_step(%v0, %col0, %neg_inf, %c0_i) : (vector<4xf32>, index, f32, i32) -> (f32, i32)
+  %m1, %i1 = func.call @nc_argmax4_step(%v1, %col1, %m0, %i0) : (vector<4xf32>, index, f32, i32) -> (f32, i32)
+  %m2, %i2 = func.call @nc_argmax4_step(%v2, %col2, %m1, %i1) : (vector<4xf32>, index, f32, i32) -> (f32, i32)
+  %m3, %i3 = func.call @nc_argmax4_step(%v3, %col3, %m2, %i2) : (vector<4xf32>, index, f32, i32) -> (f32, i32)
+
+  %wg_max = kernel.workgroup.reduce<maxnumf> %m3 : f32
+  %owns = scalar.cmpf oeq, %m3, %wg_max : f32
+  %cand_id = scf.select %owns, %i3, %c262144_i : i32
+  %wg_id = kernel.workgroup.reduce<minsi> %cand_id : i32
+
+  %s0 = func.call @nc_sumexp4(%v0, %wg_max) : (vector<4xf32>, f32) -> (f32)
+  %s1 = func.call @nc_sumexp4(%v1, %wg_max) : (vector<4xf32>, f32) -> (f32)
+  %s2 = func.call @nc_sumexp4(%v2, %wg_max) : (vector<4xf32>, f32) -> (f32)
+  %s3 = func.call @nc_sumexp4(%v3, %wg_max) : (vector<4xf32>, f32) -> (f32)
+  %s01 = scalar.addf %s0, %s1 : f32
+  %s23 = scalar.addf %s2, %s3 : f32
+  %loc_sum = scalar.addf %s01, %s23 : f32
+  %wg_sum = kernel.workgroup.reduce<addf> %loc_sum : f32
+
+  %is_t0 = index.cmp eq, %tid, %c0 : index
+  scf.if %is_t0 {
+    %pv = buffer.view %part[%o0] : buffer -> view<[%n_tokens]x64x3xf32>
+    %id_f = scalar.bitcast %wg_id : i32 to f32
+    view.store %wg_max, %pv[%tok, %g, %c0] : f32, view<[%n_tokens]x64x3xf32>
+    view.store %id_f,   %pv[%tok, %g, %c1] : f32, view<[%n_tokens]x64x3xf32>
+    view.store %wg_sum, %pv[%tok, %g, %c2] : f32, view<[%n_tokens]x64x3xf32>
+  }
+  kernel.return
+}
+
+// Stage 2: 1 WG of 64 threads per token reduces 64 partials -> preds2[T, 2] i32 = {argmax_id, bitcast(p_top1)}.
+kernel.def target(@nc_mtpa_wave32) @nc_mtp_argmax_prob_reduce(%n_tokens: index) {
+  %c64 = index.constant 64 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%part_arg: buffer, %preds2_arg: buffer) {
+  %part, %preds2 = buffer.assume.noalias %part_arg, %preds2_arg : buffer, buffer
+  %tok_raw = kernel.workgroup.id<x> : index
+  %n_tokens = kernel.workgroup.count<x> : index
+  %g_raw = kernel.workitem.id<x> : index
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %g = index.assume %g_raw [range(%g_raw, 0, 63)] : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %o0 = index.constant 0 : offset
+  %c262144_i = scalar.constant 262144 : i32
+  %f1 = scalar.constant 1.0 : f32
+
+  %pv = buffer.view %part[%o0] : buffer -> view<[%n_tokens]x64x3xf32>
+  %m = view.load %pv[%tok, %g, %c0] : view<[%n_tokens]x64x3xf32> -> f32
+  %id_f = view.load %pv[%tok, %g, %c1] : view<[%n_tokens]x64x3xf32> -> f32
+  %s = view.load %pv[%tok, %g, %c2] : view<[%n_tokens]x64x3xf32> -> f32
+  %id = scalar.bitcast %id_f : f32 to i32
+
+  %g_max = kernel.workgroup.reduce<maxnumf> %m : f32
+  %owns = scalar.cmpf oeq, %m, %g_max : f32
+  %cand_id = scf.select %owns, %id, %c262144_i : i32
+  %g_id = kernel.workgroup.reduce<minsi> %cand_id : i32
+
+  %dm = scalar.subf %m, %g_max : f32
+  %scale = scalar.expf<afn> %dm : f32
+  %rs = scalar.mulf %s, %scale : f32
+  %g_sum = kernel.workgroup.reduce<addf> %rs : f32
+
+  %is_t0 = index.cmp eq, %g, %c0 : index
+  scf.if %is_t0 {
+    %prob = scalar.divf %f1, %g_sum : f32
+    %prob_bits = scalar.bitcast %prob : f32 to i32
+    %out_v = buffer.view %preds2[%o0] : buffer -> view<[%n_tokens]x2xi32>
+    view.store %g_id,      %out_v[%tok, %c0] : i32, view<[%n_tokens]x2xi32>
+    view.store %prob_bits, %out_v[%tok, %c1] : i32, view<[%n_tokens]x2xi32>
+  }
+  kernel.return
+}
+
+// Active-stream adaptive MTP depth gate:
+// When n_live >= 3 (c3/c4 concurrency), skip all draft proposals (D_eff=0) by setting
+// target_spans[owner, 0] = 1, draft_spans[slot, 0] = 0, draft_header[0..2] = 0.
+// The final qwen38_mtp_proposal_advance_confident then compacts epoch to T=n_live (0-WG neural rounds!).
+kernel.def target(@nc_mtpa_wave32) @nc_mtp_gate_by_streams() {
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c1, %c1, %c1) : index
+} launch(%max_d_arg: index, %ep_cap_arg: index, %draft_arg: buffer, %orig_arg: buffer, %epoch_arg: buffer) {
+  %draft, %orig, %epoch = buffer.assume.noalias %draft_arg, %orig_arg, %epoch_arg : buffer, buffer, buffer
+  %max_d = index.assume %max_d_arg [range(%max_d_arg, 1, 32768)] : index
+  %ep_cap = index.assume %ep_cap_arg [range(%ep_cap_arg, 1, 32768)] : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %o0 = index.constant 0 : offset
+  %o12 = index.constant 12 : offset
+  %c0_i = scalar.constant 0 : i32
+  %c1_i = scalar.constant 1 : i32
+  %c3_i = scalar.constant 3 : i32
+
+  %hdr = buffer.view %draft[%o0] : buffer -> view<3xi32>
+  %nl_i = view.load %hdr[1] : view<3xi32> -> i32
+  %skip = scalar.cmpi sge, %nl_i, %c3_i : i32
+  scf.if %skip {
+    %nl_u = index.cast %nl_i : i32 to index
+    %n_live = index.assume %nl_u [range(%nl_u, 0, %max_d)] : index
+    %dspans = buffer.view %draft[%o12] : buffer -> view<[%max_d]x6xi32>
+    %omap = buffer.view %orig[%o0] : buffer -> view<[%max_d]x3xi32>
+    %tspans = buffer.view %epoch[%o12] : buffer -> view<[%ep_cap]x6xi32>
+    scf.for %slot_v = [%c0 to %n_live step %c1] {
+      %slot = index.assume %slot_v [ge(%slot_v, 0), lt(%slot_v, %max_d)] : index
+      %ow_i = view.load %omap[%slot, %c2] : view<[%max_d]x3xi32> -> i32
+      %ow_u = index.cast %ow_i : i32 to index
+      %owner = index.assume %ow_u [ge(%ow_u, 0), lt(%ow_u, %ep_cap)] : index
+      view.store %c1_i, %tspans[%owner, %c0] : i32, view<[%ep_cap]x6xi32>
+      view.store %c0_i, %dspans[%slot, %c0] : i32, view<[%max_d]x6xi32>
+    }
+    view.store %c0_i, %hdr[0] : i32, view<3xi32>
+    view.store %c0_i, %hdr[1] : i32, view<3xi32>
+    view.store %c0_i, %hdr[2] : i32, view<3xi32>
+  }
+  kernel.return
+}
+
+// Update cumulative joint probability cum_p[slot] = prod_{r=0..round} p_r and store
+// back into preds2[slot, 1] so advance_confident gates on true joint acceptance probability!
+// For n_live == 2 (c2 concurrency), caps at D_eff=1 (T=4 hitting %s_dec4) by setting p=0 on round 0.
+kernel.def target(@nc_mtpa_wave32) @nc_mtp_joint_prob(%n_tokens: index) {
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c1, %c1, %c1) : index
+} launch(%round: index, %max_d_arg: index, %draft_arg: buffer, %preds2_arg: buffer, %cum_p_arg: buffer) {
+  %draft, %preds2, %cum_p = buffer.assume.noalias %draft_arg, %preds2_arg, %cum_p_arg : buffer, buffer, buffer
+  %slot_raw = kernel.workgroup.id<x> : index
+  %max_d = index.assume %max_d_arg [range(%max_d_arg, 1, 32768)] : index
+  %slot = index.assume %slot_raw [ge(%slot_raw, 0), lt(%slot_raw, %max_d)] : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %o0 = index.constant 0 : offset
+  %c2_i = scalar.constant 2 : i32
+  %z0 = scalar.constant 0.0 : f32
+  %hdr = buffer.view %draft[%o0] : buffer -> view<3xi32>
+  %nl_i = view.load %hdr[1] : view<3xi32> -> i32
+  %is_multi_s = scalar.cmpi sge, %nl_i, %c2_i : i32
+  %pv = buffer.view %preds2[%o0] : buffer -> view<[%max_d]x2xi32>
+  %cv = buffer.view %cum_p[%o0] : buffer -> view<[%max_d]xf32>
+  %pb = view.load %pv[%slot, %c1] : view<[%max_d]x2xi32> -> i32
+  %pf_raw = scalar.bitcast %pb : i32 to f32
+  %pf = scf.select %is_multi_s, %z0, %pf_raw : f32
+  %is_r0 = index.cmp eq, %round, %c0 : index
+  scf.if %is_r0 {
+    view.store %pf, %cv[%slot] : f32, view<[%max_d]xf32>
+    %jb0 = scalar.bitcast %pf : f32 to i32
+    view.store %jb0, %pv[%slot, %c1] : i32, view<[%max_d]x2xi32>
+  } else {
+    %prev = view.load %cv[%slot] : view<[%max_d]xf32> -> f32
+    %jp = scalar.mulf %prev, %pf : f32
+    view.store %jp, %cv[%slot] : f32, view<[%max_d]xf32>
+    %jb = scalar.bitcast %jp : f32 to i32
+    view.store %jb, %pv[%slot, %c1] : i32, view<[%max_d]x2xi32>
+  }
+  kernel.return
+}
+
+// Compact surviving active draft slots (draft_spans[slot, 0] != 0) after advance_confident,
+// updating draft_header[0..2] = n_active so subsequent rounds launch 0 workgroups on early stop!
+kernel.def target(@nc_mtpa_wave32) @nc_mtp_compact_active() {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%max_d_arg: index, %draft_arg: buffer, %orig_arg: buffer, %ids_arg: buffer, %h_cur_arg: buffer, %cum_p_arg: buffer) {
+  %draft, %orig, %ids, %h_cur, %cum_p = buffer.assume.noalias %draft_arg, %orig_arg, %ids_arg, %h_cur_arg, %cum_p_arg : buffer, buffer, buffer, buffer, buffer
+  %tid_raw = kernel.workitem.id<x> : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+  %max_d = index.assume %max_d_arg [range(%max_d_arg, 1, 32768)] : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c6 = index.constant 6 : index
+  %c12 = index.constant 12 : index
+  %c256 = index.constant 256 : index
+  %o0 = index.constant 0 : offset
+  %o12 = index.constant 12 : offset
+  %c0_i = scalar.constant 0 : i32
+  %is_t0 = index.cmp eq, %tid, %c0 : index
+
+  %hdr = buffer.view %draft[%o0] : buffer -> view<3xi32>
+  %spans = buffer.view %draft[%o12] : buffer -> view<[%max_d]x6xi32>
+  %map_v = buffer.view %orig[%o0] : buffer -> view<[%max_d]x3xi32>
+  %id_v = buffer.view %ids[%o0] : buffer -> view<[%max_d]xi32>
+  %h_v = buffer.view %h_cur[%o0] : buffer -> view<[%max_d]x3072xf32>
+  %cp_v = buffer.view %cum_p[%o0] : buffer -> view<[%max_d]xf32>
+
+  %cnt_w = view.load %hdr[1] : view<3xi32> -> i32
+  %cnt_u = index.cast %cnt_w : i32 to index
+  %cnt = index.assume %cnt_u [range(%cnt_u, 0, %max_d)] : index
+
+  %n_act = scf.for %src = [%c0 to %cnt step %c1](%dst = %c0 : index) -> (index) {
+    %src_ok = index.assume %src [ge(%src, 0), lt(%src, %max_d)] : index
+    %len = view.load %spans[%src_ok, %c0] : view<[%max_d]x6xi32> -> i32
+    %alive = scalar.cmpi ne, %len, %c0_i : i32
+    %next_dst = scf.if %alive -> (index) {
+      %dst_ok = index.assume %dst [ge(%dst, 0), lt(%dst, %max_d)] : index
+      %need_mv = index.cmp ne, %dst_ok, %src_ok : index
+      scf.if %need_mv {
+        scf.if %is_t0 {
+          scf.for %j = [%c0 to %c6 step %c1] {
+            %j_ok = index.assume %j [range(%j, 0, 5)] : index
+            %sw = view.load %spans[%src_ok, %j_ok] : view<[%max_d]x6xi32> -> i32
+            view.store %sw, %spans[%dst_ok, %j_ok] : i32, view<[%max_d]x6xi32>
+          }
+          scf.for %j = [%c0 to %c3 step %c1] {
+            %j_ok = index.assume %j [range(%j, 0, 2)] : index
+            %mw = view.load %map_v[%src_ok, %j_ok] : view<[%max_d]x3xi32> -> i32
+            view.store %mw, %map_v[%dst_ok, %j_ok] : i32, view<[%max_d]x3xi32>
+          }
+          %tok_w = view.load %id_v[%src_ok] : view<[%max_d]xi32> -> i32
+          view.store %tok_w, %id_v[%dst_ok] : i32, view<[%max_d]xi32>
+          %cp_w = view.load %cp_v[%src_ok] : view<[%max_d]xf32> -> f32
+          view.store %cp_w, %cp_v[%dst_ok] : f32, view<[%max_d]xf32>
+        }
+        scf.for %k = [%c0 to %c12 step %c1] {
+          %d_r = index.madd %k, %c256, %tid : index
+          %d = index.assume %d_r [range(%d_r, 0, 3071)] : index
+          %hv = view.load %h_v[%src_ok, %d] : view<[%max_d]x3072xf32> -> f32
+          view.store %hv, %h_v[%dst_ok, %d] : f32, view<[%max_d]x3072xf32>
+        }
+        kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+      }
+      %nd = index.add %dst_ok, %c1 : index
+      scf.yield %nd : index
+    } else {
+      scf.yield %dst : index
+    }
+    scf.yield %next_dst : index
+  }
+
+  kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+  scf.if %is_t0 {
+    %na_i = index.cast %n_act : index to i32
+    view.store %na_i, %hdr[0] : i32, view<3xi32>
+    view.store %na_i, %hdr[1] : i32, view<3xi32>
+    view.store %na_i, %hdr[2] : i32, view<3xi32>
+  }
+  kernel.return
+}

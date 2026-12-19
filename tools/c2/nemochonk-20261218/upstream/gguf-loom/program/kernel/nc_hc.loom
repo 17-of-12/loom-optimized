@@ -1,0 +1,285 @@
+// NemoChonk-Nano-95B-A7B-Preview 3-stream Wide Residual (Hyper-Connections),
+// RMSNorm, LayerNorm (mean-centered, for DSA indexer), and Clamped Squared ReLU.
+//
+// Stream storage layout: streams[T, 3, 3072] in FP32.
+// GGUF converter already folded:
+//   hc_*_read.weight  [3]    = sigmoid(read_logit)
+//   hc_*_write.weight [3]    = 2 * sigmoid(write_logit)
+//   hc_*_mix.weight   [3, 3] = diag(1 - 0.1 * sigmoid(-retention_logit))
+
+func.decl @nc_relu_sqr_clamp16_f32(%x: f32) -> (f32)
+
+// 1. Wide-residual read + RMSNorm (eps = 1e-5, D = 3072):
+//    mix[t, d] = sum_{s=0..2} read_w[s] * streams[t, s, d]
+//    out[t, d] = mix[t, d] * rsqrt(mean(mix^2) + 1e-5) * norm_w[d]
+//    256 threads per token -> 12 elements per thread (3072 = 256 * 12).
+kernel.def @nc_hc_read_norm(%n_tokens: index) {
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%streams_arg: buffer, %read_w_arg: buffer, %norm_w_arg: buffer, %out_arg: buffer) {
+  %streams, %read_w, %norm_w, %out = buffer.assume.noalias %streams_arg, %read_w_arg, %norm_w_arg, %out_arg : buffer, buffer, buffer, buffer
+  %tok_raw = kernel.workgroup.id<x> : index
+  %n_tokens = kernel.workgroup.count<x> : index
+  %tid_raw = kernel.workitem.id<x> : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c12 = index.constant 12 : index
+  %c256 = index.constant 256 : index
+  %o0 = index.constant 0 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+
+  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf32>
+  %rw_v = buffer.view %read_w[%o0] : buffer -> view<3xf32>
+  %nw_v = buffer.view %norm_w[%o0] : buffer -> view<3072xf32>
+  %o_v = buffer.view %out[%o0] : buffer -> view<[%n_tokens]x3072xf32>
+
+  %r0 = view.load %rw_v[0] : view<3xf32> -> f32
+  %r1 = view.load %rw_v[1] : view<3xf32> -> f32
+  %r2 = view.load %rw_v[2] : view<3xf32> -> f32
+
+  %z0f = scalar.constant 0.0 : f32
+  %ss_local = scf.for %k = [%c0 to %c12 step %c1](%acc = %z0f : f32) -> (f32) {
+    %d_raw = index.madd %k, %c256, %tid : index
+    %d = index.assume %d_raw [range(%d_raw, 0, 3071)] : index
+    %v0 = view.load %s_v[%tok, %c0, %d] : view<[%n_tokens]x3x3072xf32> -> f32
+    %v1 = view.load %s_v[%tok, %c1, %d] : view<[%n_tokens]x3x3072xf32> -> f32
+    %v2 = view.load %s_v[%tok, %c2, %d] : view<[%n_tokens]x3x3072xf32> -> f32
+    %m0 = scalar.mulf %r0, %v0 : f32
+    %m1 = scalar.fmaf %r1, %v1, %m0 : f32
+    %m = scalar.fmaf %r2, %v2, %m1 : f32
+    %nacc = scalar.fmaf %m, %m, %acc : f32
+    scf.yield %nacc : f32
+  }
+  %ss = kernel.workgroup.reduce<addf> %ss_local : f32
+  %inv_d = scalar.constant 0.0003255208333333333 : f32
+  %eps = scalar.constant 1.0e-5 : f32
+  %mean_sq = scalar.mulf %ss, %inv_d : f32
+  %var = scalar.addf %mean_sq, %eps : f32
+  %inv_rms = scalar.rsqrtf %var : f32
+
+  scf.for %k = [%c0 to %c12 step %c1] {
+    %d_raw = index.madd %k, %c256, %tid : index
+    %d = index.assume %d_raw [range(%d_raw, 0, 3071)] : index
+    %v0 = view.load %s_v[%tok, %c0, %d] : view<[%n_tokens]x3x3072xf32> -> f32
+    %v1 = view.load %s_v[%tok, %c1, %d] : view<[%n_tokens]x3x3072xf32> -> f32
+    %v2 = view.load %s_v[%tok, %c2, %d] : view<[%n_tokens]x3x3072xf32> -> f32
+    %m0 = scalar.mulf %r0, %v0 : f32
+    %m1 = scalar.fmaf %r1, %v1, %m0 : f32
+    %m = scalar.fmaf %r2, %v2, %m1 : f32
+    %nw = view.load %nw_v[%d] : view<3072xf32> -> f32
+    %scaled = scalar.mulf %m, %inv_rms : f32
+    %res = scalar.mulf %scaled, %nw : f32
+    view.store %res, %o_v[%tok, %d] : f32, view<[%n_tokens]x3072xf32>
+  }
+  kernel.return
+}
+
+// 2. Wide-residual write (in-place update on streams[T, 3, 3072]):
+//    streams'[t, s, d] = sum_{j=0..2} mix[s, j] * streams[t, j, d] + write_w[s] * update[t, d]
+//    Note: mix is symmetric diagonal [3, 3] in GGUF; full 3x3 matvec handles general mix too.
+//    12 workgroups x 256 threads = 3072 columns per token.
+kernel.def @nc_hc_write(%n_tokens: index) {
+  %c12 = index.constant 12 : index
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c12, %n_tokens, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%streams_arg: buffer, %mix_arg: buffer, %write_w_arg: buffer, %update_arg: buffer) {
+  %streams, %mix, %write_w, %update = buffer.assume.noalias %streams_arg, %mix_arg, %write_w_arg, %update_arg : buffer, buffer, buffer, buffer
+  %wg_x = kernel.workgroup.id<x> : index
+  %tok_raw = kernel.workgroup.id<y> : index
+  %tid_raw = kernel.workitem.id<x> : index
+  %n_tokens = kernel.workgroup.count<y> : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c256 = index.constant 256 : index
+  %o0 = index.constant 0 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+  %d_raw = index.madd %wg_x, %c256, %tid : index
+  %d = index.assume %d_raw [range(%d_raw, 0, 3071)] : index
+
+  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf32>
+  %m_v = buffer.view %mix[%o0] : buffer -> view<3x3xf32>
+  %ww_v = buffer.view %write_w[%o0] : buffer -> view<3xf32>
+  %u_v = buffer.view %update[%o0] : buffer -> view<[%n_tokens]x3072xf32>
+
+  %s0 = view.load %s_v[%tok, %c0, %d] : view<[%n_tokens]x3x3072xf32> -> f32
+  %s1 = view.load %s_v[%tok, %c1, %d] : view<[%n_tokens]x3x3072xf32> -> f32
+  %s2 = view.load %s_v[%tok, %c2, %d] : view<[%n_tokens]x3x3072xf32> -> f32
+  %u = view.load %u_v[%tok, %d] : view<[%n_tokens]x3072xf32> -> f32
+
+  %m00 = view.load %m_v[0, 0] : view<3x3xf32> -> f32
+  %m01 = view.load %m_v[0, 1] : view<3x3xf32> -> f32
+  %m02 = view.load %m_v[0, 2] : view<3x3xf32> -> f32
+  %m10 = view.load %m_v[1, 0] : view<3x3xf32> -> f32
+  %m11 = view.load %m_v[1, 1] : view<3x3xf32> -> f32
+  %m12 = view.load %m_v[1, 2] : view<3x3xf32> -> f32
+  %m20 = view.load %m_v[2, 0] : view<3x3xf32> -> f32
+  %m21 = view.load %m_v[2, 1] : view<3x3xf32> -> f32
+  %m22 = view.load %m_v[2, 2] : view<3x3xf32> -> f32
+
+  %w0 = view.load %ww_v[0] : view<3xf32> -> f32
+  %w1 = view.load %ww_v[1] : view<3xf32> -> f32
+  %w2 = view.load %ww_v[2] : view<3xf32> -> f32
+
+  %o0_a = scalar.mulf %m00, %s0 : f32
+  %o0_b = scalar.fmaf %m01, %s1, %o0_a : f32
+  %o0_c = scalar.fmaf %m02, %s2, %o0_b : f32
+  %o0_f = scalar.fmaf %w0, %u, %o0_c : f32
+
+  %o1_a = scalar.mulf %m10, %s0 : f32
+  %o1_b = scalar.fmaf %m11, %s1, %o1_a : f32
+  %o1_c = scalar.fmaf %m12, %s2, %o1_b : f32
+  %o1_f = scalar.fmaf %w1, %u, %o1_c : f32
+
+  %o2_a = scalar.mulf %m20, %s0 : f32
+  %o2_b = scalar.fmaf %m21, %s1, %o2_a : f32
+  %o2_c = scalar.fmaf %m22, %s2, %o2_b : f32
+  %o2_f = scalar.fmaf %w2, %u, %o2_c : f32
+
+  view.store %o0_f, %s_v[%tok, %c0, %d] : f32, view<[%n_tokens]x3x3072xf32>
+  view.store %o1_f, %s_v[%tok, %c1, %d] : f32, view<[%n_tokens]x3x3072xf32>
+  view.store %o2_f, %s_v[%tok, %c2, %d] : f32, view<[%n_tokens]x3x3072xf32>
+  kernel.return
+}
+
+// 3. Generic RMSNorm over last dimension D (multiple of 128; e.g. D=768 for ffn_routed_norm, D=3072).
+kernel.def @nc_rmsnorm(%n_tokens: index) {
+  %c128 = index.constant 128 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c128, %c1, %c1) : index
+} launch(%dim_arg: index, %eps: f32, %x_arg: buffer, %w_arg: buffer, %out_arg: buffer) {
+  %x, %w, %out = buffer.assume.noalias %x_arg, %w_arg, %out_arg : buffer, buffer, buffer
+  %tok_raw = kernel.workgroup.id<x> : index
+  %n_tokens = kernel.workgroup.count<x> : index
+  %tid_raw = kernel.workitem.id<x> : index
+
+  %c128 = index.constant 128 : index
+  %o0 = index.constant 0 : offset
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 127)] : index
+  %dim = index.assume %dim_arg [range(%dim_arg, 128, 16384)] : index
+
+  %x_v = buffer.view %x[%o0] : buffer -> view<[%n_tokens]x[%dim]xf32>
+  %w_v = buffer.view %w[%o0] : buffer -> view<[%dim]xf32>
+  %o_v = buffer.view %out[%o0] : buffer -> view<[%n_tokens]x[%dim]xf32>
+
+  %z0f = scalar.constant 0.0 : f32
+  %ss_local = scf.for %d = [%tid to %dim step %c128](%acc = %z0f : f32) -> (f32) {
+    %d_ok = index.assume %d [ge(%d, 0), lt(%d, %dim)] : index
+    %xv = view.load %x_v[%tok, %d_ok] : view<[%n_tokens]x[%dim]xf32> -> f32
+    %nacc = scalar.fmaf %xv, %xv, %acc : f32
+    scf.yield %nacc : f32
+  }
+  %ss = kernel.workgroup.reduce<addf> %ss_local : f32
+  %dim_i32 = index.cast %dim : index to i32
+  %dim_f = scalar.sitofp %dim_i32 : i32 to f32
+  %mean_sq = scalar.divf %ss, %dim_f : f32
+  %var = scalar.addf %mean_sq, %eps : f32
+  %inv_rms = scalar.rsqrtf %var : f32
+
+  scf.for %d = [%tid to %dim step %c128] {
+    %d_ok = index.assume %d [ge(%d, 0), lt(%d, %dim)] : index
+    %xv = view.load %x_v[%tok, %d_ok] : view<[%n_tokens]x[%dim]xf32> -> f32
+    %wv = view.load %w_v[%d_ok] : view<[%dim]xf32> -> f32
+    %s = scalar.mulf %xv, %inv_rms : f32
+    %r = scalar.mulf %s, %wv : f32
+    view.store %r, %o_v[%tok, %d_ok] : f32, view<[%n_tokens]x[%dim]xf32>
+  }
+  kernel.return
+}
+
+// 4. Mean-centered LayerNorm with weight + bias (eps = 1e-6 for DSA indexer q_input_norm [3072] & k_norm [128]).
+kernel.def @nc_layernorm(%n_tokens: index) {
+  %c128 = index.constant 128 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c128, %c1, %c1) : index
+} launch(%dim_arg: index, %eps: f32, %x_arg: buffer, %w_arg: buffer, %b_arg: buffer, %out_arg: buffer) {
+  %x, %w, %b, %out = buffer.assume.noalias %x_arg, %w_arg, %b_arg, %out_arg : buffer, buffer, buffer, buffer
+  %tok_raw = kernel.workgroup.id<x> : index
+  %n_tokens = kernel.workgroup.count<x> : index
+  %tid_raw = kernel.workitem.id<x> : index
+
+  %c128 = index.constant 128 : index
+  %o0 = index.constant 0 : offset
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 127)] : index
+  %dim = index.assume %dim_arg [range(%dim_arg, 128, 16384)] : index
+
+  %x_v = buffer.view %x[%o0] : buffer -> view<[%n_tokens]x[%dim]xf32>
+  %w_v = buffer.view %w[%o0] : buffer -> view<[%dim]xf32>
+  %b_v = buffer.view %b[%o0] : buffer -> view<[%dim]xf32>
+  %o_v = buffer.view %out[%o0] : buffer -> view<[%n_tokens]x[%dim]xf32>
+
+  %z0f = scalar.constant 0.0 : f32
+  %sum_local = scf.for %d = [%tid to %dim step %c128](%acc = %z0f : f32) -> (f32) {
+    %d_ok = index.assume %d [ge(%d, 0), lt(%d, %dim)] : index
+    %xv = view.load %x_v[%tok, %d_ok] : view<[%n_tokens]x[%dim]xf32> -> f32
+    %nacc = scalar.addf %acc, %xv : f32
+    scf.yield %nacc : f32
+  }
+  %sum = kernel.workgroup.reduce<addf> %sum_local : f32
+  %dim_i32 = index.cast %dim : index to i32
+  %dim_f = scalar.sitofp %dim_i32 : i32 to f32
+  %mean = scalar.divf %sum, %dim_f : f32
+
+  %var_local = scf.for %d = [%tid to %dim step %c128](%acc = %z0f : f32) -> (f32) {
+    %d_ok = index.assume %d [ge(%d, 0), lt(%d, %dim)] : index
+    %xv = view.load %x_v[%tok, %d_ok] : view<[%n_tokens]x[%dim]xf32> -> f32
+    %diff = scalar.subf %xv, %mean : f32
+    %nacc = scalar.fmaf %diff, %diff, %acc : f32
+    scf.yield %nacc : f32
+  }
+  %var_sum = kernel.workgroup.reduce<addf> %var_local : f32
+  %var = scalar.divf %var_sum, %dim_f : f32
+  %var_eps = scalar.addf %var, %eps : f32
+  %inv_std = scalar.rsqrtf %var_eps : f32
+
+  scf.for %d = [%tid to %dim step %c128] {
+    %d_ok = index.assume %d [ge(%d, 0), lt(%d, %dim)] : index
+    %xv = view.load %x_v[%tok, %d_ok] : view<[%n_tokens]x[%dim]xf32> -> f32
+    %wv = view.load %w_v[%d_ok] : view<[%dim]xf32> -> f32
+    %bv = view.load %b_v[%d_ok] : view<[%dim]xf32> -> f32
+    %diff = scalar.subf %xv, %mean : f32
+    %normed = scalar.mulf %diff, %inv_std : f32
+    %res = scalar.fmaf %normed, %wv, %bv : f32
+    view.store %res, %o_v[%tok, %d_ok] : f32, view<[%n_tokens]x[%dim]xf32>
+  }
+  kernel.return
+}
+
+// 5. Elementwise clamped squared ReLU in-place on [T, M] (M multiple of 256: 4096 or 12288).
+kernel.def @nc_relu_sqr_clamp16_inplace(%n_tokens: index, %cols: index) {
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  %groups = index.div %cols, %c256 : index
+  kernel.launch.config workgroups(%groups, %n_tokens, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%cols_arg: index, %x_arg: buffer) {
+  %x = buffer.assume.noalias %x_arg : buffer
+  %wg_x = kernel.workgroup.id<x> : index
+  %tok_raw = kernel.workgroup.id<y> : index
+  %tid_raw = kernel.workitem.id<x> : index
+  %n_tokens = kernel.workgroup.count<y> : index
+
+  %c256 = index.constant 256 : index
+  %o0 = index.constant 0 : offset
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+  %cols = index.assume %cols_arg [range(%cols_arg, 256, 32768)] : index
+  %col_raw = index.madd %wg_x, %c256, %tid : index
+  %col = index.assume %col_raw [ge(%col_raw, 0), lt(%col_raw, %cols)] : index
+
+  %x_v = buffer.view %x[%o0] : buffer -> view<[%n_tokens]x[%cols]xf32>
+  %v = view.load %x_v[%tok, %col] : view<[%n_tokens]x[%cols]xf32> -> f32
+  %r = func.call @nc_relu_sqr_clamp16_f32(%v) : (f32) -> (f32)
+  view.store %r, %x_v[%tok, %col] : f32, view<[%n_tokens]x[%cols]xf32>
+  kernel.return
+}

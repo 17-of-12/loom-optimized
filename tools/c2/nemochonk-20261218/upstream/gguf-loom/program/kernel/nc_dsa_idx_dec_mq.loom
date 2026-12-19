@@ -1,0 +1,1668 @@
+// AUTO-GENERATED: @nc_dsa_idx_score_dec_mq v2 (ZERO LDS, ZERO barriers, VGPR-resident Q, exact BIT-EXACT ABI!).
+amdgpu.target<gfx11-generic> @nc_idx_mq_w32 {subgroup_size = 32}
+
+func.def inline @nc_idx_mq_page_id(%origins: buffer, %row: index, %pos: index) -> (index) {
+  %c4 = index.constant 4 : index
+  %c64 = index.constant 64 : index
+  %row_stride = index.constant 40 : offset
+  %hdr_off = index.scale %row, %row_stride : index, offset -> offset
+  %row_hdr = buffer.view %origins[%hdr_off] : buffer -> view<5xi64>
+  %map_off_raw = view.load %row_hdr[%c4] : view<5xi64> -> i64
+  %map_off_i64 = scalar.assume %map_off_raw [ge(%map_off_raw, 0)] : i64
+  %map_off = index.cast %map_off_i64 : i64 to offset
+  %log_page = index.div %pos, %c64 : index
+  %word_bytes = index.constant 4 : offset
+  %entry_off = index.scale %log_page, %word_bytes : index, offset -> offset
+  %ptr_off = index.add %map_off, %entry_off : offset
+  %ent_v = buffer.view %origins[%ptr_off] : buffer -> view<1xi32>
+  %phys_i32 = view.load %ent_v[0] : view<1xi32> -> i32
+  %phys_raw = index.cast %phys_i32 : i32 to index
+  %phys = index.assume %phys_raw [range(%phys_raw, 0, 1048575)] : index
+  func.return %phys : index
+}
+
+kernel.def target(@nc_idx_mq_w32) export("nc_dsa_idx_score_dec_mq") @nc_dsa_idx_score_dec_mq(%n_tokens: index, %score_stride: index) {
+  %c63 = index.constant 255 : index
+  %c64 = index.constant 256 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %cwg = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  %sp = index.add %score_stride, %c63 : index
+  %wg_x = index.div %sp, %c64 : index
+  %tp = index.add %n_tokens, %c3 : index
+  %wg_y = index.div %tp, %c4 : index
+  kernel.launch.config workgroups(%wg_x, %wg_y, %c1) workgroup_size(%cwg, %c1, %c1) : index
+} launch(%sp_meta_arg: buffer, %idx_plane_off: offset, %mapping_arg: buffer, %origins_arg: buffer, %iq_arg: buffer, %iw_arg: buffer, %arena_arg: buffer, %scores_arg: buffer) {
+  %sp_meta, %mapping, %origins, %iq, %iw, %arena, %scores = buffer.assume.noalias %sp_meta_arg, %mapping_arg, %origins_arg, %iq_arg, %iw_arg, %arena_arg, %scores_arg : buffer, buffer, buffer, buffer, buffer, buffer, buffer
+  %wg_x = kernel.workgroup.id<x> : index
+  %grp = kernel.workgroup.id<y> : index
+  %wave_raw = kernel.subgroup.id : index
+  %lane_raw = kernel.subgroup.lane.id : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c8 = index.constant 8 : index
+  %c16 = index.constant 16 : index
+  %c64 = index.constant 64 : index
+  %c2048 = index.constant 2048 : index
+  %o0 = index.constant 0 : offset
+  %idx_page_bytes = index.constant 16384 : offset
+  %c0_i = scalar.constant 0 : i32
+  %z0f = scalar.constant 0.0 : f32
+  %z8f = vector.splatf 0.0 : vector<8xf32>
+  %w_scale = scalar.constant 0.04419417382415922 : f32
+
+  %sp_mv = buffer.view %sp_meta[%o0] : buffer -> view<8xi32>
+  %nt_i = view.load %sp_mv[%c0] : view<8xi32> -> i32
+  %st_i = view.load %sp_mv[%c2] : view<8xi32> -> i32
+  %n_tokens_u = index.cast %nt_i : i32 to index
+  %score_stride_u = index.cast %st_i : i32 to index
+  %n_tok = index.assume %n_tokens_u [range(%n_tokens_u, 1, 262144)] : index
+  %n_tok_m1 = index.sub %n_tok, %c1 : index
+  %wave = index.assume %wave_raw [range(%wave_raw, 0, 7)] : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+  %stride = index.assume %score_stride_u [range(%score_stride_u, 1, 1048576)] : index
+
+  %ck_wg = index.constant 256 : index
+  %cp_wg = index.constant 4 : index
+  %base_k = index.mul %wg_x, %ck_wg : index
+  %page_in_str = index.cmp ult, %base_k, %stride : index
+  scf.if %page_in_str {
+    %base_ok = index.assume %base_k [range(%base_k, 0, 1048575), lt(%base_k, %stride)] : index
+    %t0 = index.mul %grp, %c4 : index
+    %map_v = buffer.view %mapping[%o0] : buffer -> view<[%n_tok]x4xi32>
+
+    %tg0_r = index.add %t0, %c0 : index
+    %tg0_in = index.cmp ult, %tg0_r, %n_tok : index
+    %tg0_c = index.min %tg0_r, %n_tok_m1 : index
+    %tg0 = index.assume %tg0_c [lt(%tg0_c, %n_tok)] : index
+    %lv0_i = view.load %map_v[%tg0, %c2] : view<[%n_tok]x4xi32> -> i32
+    %lv0_nz = scalar.cmpi ne, %lv0_i, %c0_i : i32
+    %lv0 = scalar.andi %tg0_in, %lv0_nz : i1
+    %p0_i = scf.if %lv0 -> (i32) { %v = view.load %map_v[%tg0, %c0] : view<[%n_tok]x4xi32> -> i32
+      scf.yield %v : i32 } else { scf.yield %c0_i : i32 }
+    %r0_i = scf.if %lv0 -> (i32) { %v = view.load %map_v[%tg0, %c1] : view<[%n_tok]x4xi32> -> i32
+      scf.yield %v : i32 } else { scf.yield %c0_i : i32 }
+    %p0_u = index.cast %p0_i : i32 to index
+    %p0 = index.assume %p0_u [range(%p0_u, 0, 1048575)] : index
+    %r0_u = index.cast %r0_i : i32 to index
+    %r0 = index.assume %r0_u [range(%r0_u, 0, 65535)] : index
+    %nv0 = index.add %p0, %c1 : index
+    %nd0_0 = index.cmp ugt, %nv0, %c2048 : index
+    %nd0_1 = index.cmp ult, %base_ok, %nv0 : index
+    %nd0_2 = scalar.andi %lv0, %nd0_0 : i1
+    %act0 = scalar.andi %nd0_2, %nd0_1 : i1
+    %lim0 = index.min %nv0, %stride : index
+    %tg1_r = index.add %t0, %c1 : index
+    %tg1_in = index.cmp ult, %tg1_r, %n_tok : index
+    %tg1_c = index.min %tg1_r, %n_tok_m1 : index
+    %tg1 = index.assume %tg1_c [lt(%tg1_c, %n_tok)] : index
+    %lv1_i = view.load %map_v[%tg1, %c2] : view<[%n_tok]x4xi32> -> i32
+    %lv1_nz = scalar.cmpi ne, %lv1_i, %c0_i : i32
+    %lv1 = scalar.andi %tg1_in, %lv1_nz : i1
+    %p1_i = scf.if %lv1 -> (i32) { %v = view.load %map_v[%tg1, %c0] : view<[%n_tok]x4xi32> -> i32
+      scf.yield %v : i32 } else { scf.yield %c0_i : i32 }
+    %r1_i = scf.if %lv1 -> (i32) { %v = view.load %map_v[%tg1, %c1] : view<[%n_tok]x4xi32> -> i32
+      scf.yield %v : i32 } else { scf.yield %c0_i : i32 }
+    %p1_u = index.cast %p1_i : i32 to index
+    %p1 = index.assume %p1_u [range(%p1_u, 0, 1048575)] : index
+    %r1_u = index.cast %r1_i : i32 to index
+    %r1 = index.assume %r1_u [range(%r1_u, 0, 65535)] : index
+    %nv1 = index.add %p1, %c1 : index
+    %nd1_0 = index.cmp ugt, %nv1, %c2048 : index
+    %nd1_1 = index.cmp ult, %base_ok, %nv1 : index
+    %nd1_2 = scalar.andi %lv1, %nd1_0 : i1
+    %act1 = scalar.andi %nd1_2, %nd1_1 : i1
+    %lim1 = index.min %nv1, %stride : index
+    %tg2_r = index.add %t0, %c2 : index
+    %tg2_in = index.cmp ult, %tg2_r, %n_tok : index
+    %tg2_c = index.min %tg2_r, %n_tok_m1 : index
+    %tg2 = index.assume %tg2_c [lt(%tg2_c, %n_tok)] : index
+    %lv2_i = view.load %map_v[%tg2, %c2] : view<[%n_tok]x4xi32> -> i32
+    %lv2_nz = scalar.cmpi ne, %lv2_i, %c0_i : i32
+    %lv2 = scalar.andi %tg2_in, %lv2_nz : i1
+    %p2_i = scf.if %lv2 -> (i32) { %v = view.load %map_v[%tg2, %c0] : view<[%n_tok]x4xi32> -> i32
+      scf.yield %v : i32 } else { scf.yield %c0_i : i32 }
+    %r2_i = scf.if %lv2 -> (i32) { %v = view.load %map_v[%tg2, %c1] : view<[%n_tok]x4xi32> -> i32
+      scf.yield %v : i32 } else { scf.yield %c0_i : i32 }
+    %p2_u = index.cast %p2_i : i32 to index
+    %p2 = index.assume %p2_u [range(%p2_u, 0, 1048575)] : index
+    %r2_u = index.cast %r2_i : i32 to index
+    %r2 = index.assume %r2_u [range(%r2_u, 0, 65535)] : index
+    %nv2 = index.add %p2, %c1 : index
+    %nd2_0 = index.cmp ugt, %nv2, %c2048 : index
+    %nd2_1 = index.cmp ult, %base_ok, %nv2 : index
+    %nd2_2 = scalar.andi %lv2, %nd2_0 : i1
+    %act2 = scalar.andi %nd2_2, %nd2_1 : i1
+    %lim2 = index.min %nv2, %stride : index
+    %tg3_r = index.add %t0, %c3 : index
+    %tg3_in = index.cmp ult, %tg3_r, %n_tok : index
+    %tg3_c = index.min %tg3_r, %n_tok_m1 : index
+    %tg3 = index.assume %tg3_c [lt(%tg3_c, %n_tok)] : index
+    %lv3_i = view.load %map_v[%tg3, %c2] : view<[%n_tok]x4xi32> -> i32
+    %lv3_nz = scalar.cmpi ne, %lv3_i, %c0_i : i32
+    %lv3 = scalar.andi %tg3_in, %lv3_nz : i1
+    %p3_i = scf.if %lv3 -> (i32) { %v = view.load %map_v[%tg3, %c0] : view<[%n_tok]x4xi32> -> i32
+      scf.yield %v : i32 } else { scf.yield %c0_i : i32 }
+    %r3_i = scf.if %lv3 -> (i32) { %v = view.load %map_v[%tg3, %c1] : view<[%n_tok]x4xi32> -> i32
+      scf.yield %v : i32 } else { scf.yield %c0_i : i32 }
+    %p3_u = index.cast %p3_i : i32 to index
+    %p3 = index.assume %p3_u [range(%p3_u, 0, 1048575)] : index
+    %r3_u = index.cast %r3_i : i32 to index
+    %r3 = index.assume %r3_u [range(%r3_u, 0, 65535)] : index
+    %nv3 = index.add %p3, %c1 : index
+    %nd3_0 = index.cmp ugt, %nv3, %c2048 : index
+    %nd3_1 = index.cmp ult, %base_ok, %nv3 : index
+    %nd3_2 = scalar.andi %lv3, %nd3_0 : i1
+    %act3 = scalar.andi %nd3_2, %nd3_1 : i1
+    %lim3 = index.min %nv3, %stride : index
+    %any01 = scalar.ori %act0, %act1 : i1
+    %any23 = scalar.ori %act2, %act3 : i1
+    %any_act = scalar.ori %any01, %any23 : i1
+    scf.if %any_act {
+      %row_ref_2 = scf.select %act2, %r2, %r3 : index
+      %row_ref_1 = scf.select %act1, %r1, %row_ref_2 : index
+      %row_ref   = scf.select %act0, %r0, %row_ref_1 : index
+      %t_true = scalar.constant 1 : i1
+      %eq0_r = index.cmp eq, %r0, %row_ref : index
+      %eq1_r = index.cmp eq, %r1, %row_ref : index
+      %eq2_r = index.cmp eq, %r2, %row_ref : index
+      %eq3_r = index.cmp eq, %r3, %row_ref : index
+      %ok0 = scf.select %act0, %eq0_r, %t_true : i1
+      %ok1 = scf.select %act1, %eq1_r, %t_true : i1
+      %ok2 = scf.select %act2, %eq2_r, %t_true : i1
+      %ok3 = scf.select %act3, %eq3_r, %t_true : i1
+      %same01 = scalar.andi %ok0, %ok1 : i1
+      %same23 = scalar.andi %ok2, %ok3 : i1
+      %all_same_row = scalar.andi %same01, %same23 : i1
+
+      %iq_v = buffer.view %iq[%o0] : buffer -> view<[%n_tok]x4x128xf32>
+      %iw_v = buffer.view %iw[%o0] : buffer -> view<[%n_tok]x4xf32>
+      %sc_v = buffer.view %scores[%o0] : buffer -> view<[%n_tok]x[%stride]xf32>
+
+      %half_lane = index.rem %lane, %c16 : index
+      %key_half = index.div %lane, %c16 : index
+      %d_base = index.mul %half_lane, %c8 : index
+      %is_hl0 = index.cmp eq, %half_lane, %c0 : index
+      %x8 = scalar.constant 8 : i32
+      %x4 = scalar.constant 4 : i32
+      %x2 = scalar.constant 2 : i32
+      %x1 = scalar.constant 1 : i32
+      %w16 = scalar.constant 16 : i32
+      %k_off0 = index.madd %wave, %c2, %key_half : index
+
+      scf.if %all_same_row {
+        // Hoist active queries directly into VGPRs (ZERO LDS, ZERO barriers!)
+
+        %q0_0, %q0_1, %q0_2, %q0_3, %w0_0, %w0_1, %w0_2, %w0_3 = scf.if %act0 -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32) {
+          %ql0_0 = vector.load %iq_v[%tg0, %c0, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr0_0 = view.load %iw_v[%tg0, %c0] : view<[%n_tok]x4xf32> -> f32
+          %wl0_0 = scalar.mulf %wlr0_0, %w_scale : f32
+          %ql0_1 = vector.load %iq_v[%tg0, %c1, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr0_1 = view.load %iw_v[%tg0, %c1] : view<[%n_tok]x4xf32> -> f32
+          %wl0_1 = scalar.mulf %wlr0_1, %w_scale : f32
+          %ql0_2 = vector.load %iq_v[%tg0, %c2, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr0_2 = view.load %iw_v[%tg0, %c2] : view<[%n_tok]x4xf32> -> f32
+          %wl0_2 = scalar.mulf %wlr0_2, %w_scale : f32
+          %ql0_3 = vector.load %iq_v[%tg0, %c3, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr0_3 = view.load %iw_v[%tg0, %c3] : view<[%n_tok]x4xf32> -> f32
+          %wl0_3 = scalar.mulf %wlr0_3, %w_scale : f32
+          scf.yield %ql0_0, %ql0_1, %ql0_2, %ql0_3, %wl0_0, %wl0_1, %wl0_2, %wl0_3 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32
+        } else {
+          scf.yield %z8f, %z8f, %z8f, %z8f, %z0f, %z0f, %z0f, %z0f : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32
+        }
+        %q1_0, %q1_1, %q1_2, %q1_3, %w1_0, %w1_1, %w1_2, %w1_3 = scf.if %act1 -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32) {
+          %ql1_0 = vector.load %iq_v[%tg1, %c0, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr1_0 = view.load %iw_v[%tg1, %c0] : view<[%n_tok]x4xf32> -> f32
+          %wl1_0 = scalar.mulf %wlr1_0, %w_scale : f32
+          %ql1_1 = vector.load %iq_v[%tg1, %c1, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr1_1 = view.load %iw_v[%tg1, %c1] : view<[%n_tok]x4xf32> -> f32
+          %wl1_1 = scalar.mulf %wlr1_1, %w_scale : f32
+          %ql1_2 = vector.load %iq_v[%tg1, %c2, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr1_2 = view.load %iw_v[%tg1, %c2] : view<[%n_tok]x4xf32> -> f32
+          %wl1_2 = scalar.mulf %wlr1_2, %w_scale : f32
+          %ql1_3 = vector.load %iq_v[%tg1, %c3, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr1_3 = view.load %iw_v[%tg1, %c3] : view<[%n_tok]x4xf32> -> f32
+          %wl1_3 = scalar.mulf %wlr1_3, %w_scale : f32
+          scf.yield %ql1_0, %ql1_1, %ql1_2, %ql1_3, %wl1_0, %wl1_1, %wl1_2, %wl1_3 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32
+        } else {
+          scf.yield %z8f, %z8f, %z8f, %z8f, %z0f, %z0f, %z0f, %z0f : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32
+        }
+        %q2_0, %q2_1, %q2_2, %q2_3, %w2_0, %w2_1, %w2_2, %w2_3 = scf.if %act2 -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32) {
+          %ql2_0 = vector.load %iq_v[%tg2, %c0, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr2_0 = view.load %iw_v[%tg2, %c0] : view<[%n_tok]x4xf32> -> f32
+          %wl2_0 = scalar.mulf %wlr2_0, %w_scale : f32
+          %ql2_1 = vector.load %iq_v[%tg2, %c1, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr2_1 = view.load %iw_v[%tg2, %c1] : view<[%n_tok]x4xf32> -> f32
+          %wl2_1 = scalar.mulf %wlr2_1, %w_scale : f32
+          %ql2_2 = vector.load %iq_v[%tg2, %c2, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr2_2 = view.load %iw_v[%tg2, %c2] : view<[%n_tok]x4xf32> -> f32
+          %wl2_2 = scalar.mulf %wlr2_2, %w_scale : f32
+          %ql2_3 = vector.load %iq_v[%tg2, %c3, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr2_3 = view.load %iw_v[%tg2, %c3] : view<[%n_tok]x4xf32> -> f32
+          %wl2_3 = scalar.mulf %wlr2_3, %w_scale : f32
+          scf.yield %ql2_0, %ql2_1, %ql2_2, %ql2_3, %wl2_0, %wl2_1, %wl2_2, %wl2_3 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32
+        } else {
+          scf.yield %z8f, %z8f, %z8f, %z8f, %z0f, %z0f, %z0f, %z0f : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32
+        }
+        %q3_0, %q3_1, %q3_2, %q3_3, %w3_0, %w3_1, %w3_2, %w3_3 = scf.if %act3 -> (vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32) {
+          %ql3_0 = vector.load %iq_v[%tg3, %c0, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr3_0 = view.load %iw_v[%tg3, %c0] : view<[%n_tok]x4xf32> -> f32
+          %wl3_0 = scalar.mulf %wlr3_0, %w_scale : f32
+          %ql3_1 = vector.load %iq_v[%tg3, %c1, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr3_1 = view.load %iw_v[%tg3, %c1] : view<[%n_tok]x4xf32> -> f32
+          %wl3_1 = scalar.mulf %wlr3_1, %w_scale : f32
+          %ql3_2 = vector.load %iq_v[%tg3, %c2, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr3_2 = view.load %iw_v[%tg3, %c2] : view<[%n_tok]x4xf32> -> f32
+          %wl3_2 = scalar.mulf %wlr3_2, %w_scale : f32
+          %ql3_3 = vector.load %iq_v[%tg3, %c3, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wlr3_3 = view.load %iw_v[%tg3, %c3] : view<[%n_tok]x4xf32> -> f32
+          %wl3_3 = scalar.mulf %wlr3_3, %w_scale : f32
+          scf.yield %ql3_0, %ql3_1, %ql3_2, %ql3_3, %wl3_0, %wl3_1, %wl3_2, %wl3_3 : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32
+        } else {
+          scf.yield %z8f, %z8f, %z8f, %z8f, %z0f, %z0f, %z0f, %z0f : vector<8xf32>, vector<8xf32>, vector<8xf32>, vector<8xf32>, f32, f32, f32, f32
+        }
+        %lim01 = index.max %lim0, %lim1 : index
+        %lim23 = index.max %lim2, %lim3 : index
+        %lim_max = index.max %lim01, %lim23 : index
+        scf.for %pg = [%c0 to %cp_wg step %c1] {
+          %pg_off = index.mul %pg, %c64 : index
+          %pg_base = index.add %base_ok, %pg_off : index
+          %pg_in = index.cmp ult, %pg_base, %lim_max : index
+          scf.if %pg_in {
+            %pg_base_ok = index.assume %pg_base [range(%pg_base, 0, 1048575), lt(%pg_base, %stride)] : index
+        %phys = func.call @nc_idx_mq_page_id(%origins, %row_ref, %pg_base_ok) : (buffer, index, index) -> (index)
+        %p_off = index.scale %phys, %idx_page_bytes : index, offset -> offset
+        %off = index.add %idx_plane_off, %p_off : offset
+        %ik_v = buffer.view %arena[%off] : buffer -> view<64x128xf16>
+
+
+        // Issue ALL 4 keys' b128 ik loads upfront (4x DRAM MLP!) then score all active queries from VGPRs!
+            %lm0 = scf.select %act0, %lim0, %stride : index
+            %lm1 = scf.select %act1, %lim1, %stride : index
+            %lm2 = scf.select %act2, %lim2, %stride : index
+            %lm3 = scf.select %act3, %lim3, %stride : index
+            %lm01 = index.min %lm0, %lm1 : index
+            %lm23 = index.min %lm2, %lm3 : index
+            %lim_min = index.min %lm01, %lm23 : index
+            %pg_end = index.add %pg_base_ok, %c64 : index
+            %is_full_pg = index.cmp ule, %pg_end, %lim_min : index
+            scf.if %is_full_pg {
+              // 4x DRAM MLP: issue ALL 4 keys' b128 ik loads upfront with ZERO intervening branches!
+              %fs0_r = index.add %k_off0, %c0 : index
+              %fs0 = index.assume %fs0_r [range(%fs0_r, 0, 63)] : index
+              %fs1_r = index.add %k_off0, %c16 : index
+              %fs1 = index.assume %fs1_r [range(%fs1_r, 0, 63)] : index
+              %c32_f = index.constant 32 : index
+              %fs2_r = index.add %k_off0, %c32_f : index
+              %fs2 = index.assume %fs2_r [range(%fs2_r, 0, 63)] : index
+              %c48_f = index.constant 48 : index
+              %fs3_r = index.add %k_off0, %c48_f : index
+              %fs3 = index.assume %fs3_r [range(%fs3_r, 0, 63)] : index
+              %fkh0 = vector.load %ik_v[%fs0, %d_base] : view<64x128xf16> -> vector<8xf16>
+              %fkh1 = vector.load %ik_v[%fs1, %d_base] : view<64x128xf16> -> vector<8xf16>
+              %fkh2 = vector.load %ik_v[%fs2, %d_base] : view<64x128xf16> -> vector<8xf16>
+              %fkh3 = vector.load %ik_v[%fs3, %d_base] : view<64x128xf16> -> vector<8xf16>
+              %fkp0_r = index.add %pg_base_ok, %fs0 : index
+              %fkp0 = index.assume %fkp0_r [range(%fkp0_r, 0, 1048575), lt(%fkp0_r, %stride)] : index
+              %fkv0 = vector.extf %fkh0 : vector<8xf16> to vector<8xf32>
+              scf.if %act0 {
+                %fp_0_0_0 = vector.dotf<reassoc|contract> %q0_0, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_0_1 = vector.dotf<reassoc|contract> %q0_1, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_0_2 = vector.dotf<reassoc|contract> %q0_2, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_0_3 = vector.dotf<reassoc|contract> %q0_3, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_0_0_8, %_fu0008 = kernel.subgroup.shuffle<xor> %fp_0_0_0, %x8, %w16 : f32, i32, i32
+                %fa_0_0_0_8 = scalar.addf %fp_0_0_0, %fp_0_0_0_8 : f32
+                %fp_0_0_0_4, %_fu0004 = kernel.subgroup.shuffle<xor> %fa_0_0_0_8, %x4, %w16 : f32, i32, i32
+                %fa_0_0_0_4 = scalar.addf %fa_0_0_0_8, %fp_0_0_0_4 : f32
+                %fp_0_0_0_2, %_fu0002 = kernel.subgroup.shuffle<xor> %fa_0_0_0_4, %x2, %w16 : f32, i32, i32
+                %fa_0_0_0_2 = scalar.addf %fa_0_0_0_4, %fp_0_0_0_2 : f32
+                %fp_0_0_0_1, %_fu0001 = kernel.subgroup.shuffle<xor> %fa_0_0_0_2, %x1, %w16 : f32, i32, i32
+                %fd_0_0_0 = scalar.addf %fa_0_0_0_2, %fp_0_0_0_1 : f32
+                %fp_0_0_1_8, %_fu0018 = kernel.subgroup.shuffle<xor> %fp_0_0_1, %x8, %w16 : f32, i32, i32
+                %fa_0_0_1_8 = scalar.addf %fp_0_0_1, %fp_0_0_1_8 : f32
+                %fp_0_0_1_4, %_fu0014 = kernel.subgroup.shuffle<xor> %fa_0_0_1_8, %x4, %w16 : f32, i32, i32
+                %fa_0_0_1_4 = scalar.addf %fa_0_0_1_8, %fp_0_0_1_4 : f32
+                %fp_0_0_1_2, %_fu0012 = kernel.subgroup.shuffle<xor> %fa_0_0_1_4, %x2, %w16 : f32, i32, i32
+                %fa_0_0_1_2 = scalar.addf %fa_0_0_1_4, %fp_0_0_1_2 : f32
+                %fp_0_0_1_1, %_fu0011 = kernel.subgroup.shuffle<xor> %fa_0_0_1_2, %x1, %w16 : f32, i32, i32
+                %fd_0_0_1 = scalar.addf %fa_0_0_1_2, %fp_0_0_1_1 : f32
+                %fp_0_0_2_8, %_fu0028 = kernel.subgroup.shuffle<xor> %fp_0_0_2, %x8, %w16 : f32, i32, i32
+                %fa_0_0_2_8 = scalar.addf %fp_0_0_2, %fp_0_0_2_8 : f32
+                %fp_0_0_2_4, %_fu0024 = kernel.subgroup.shuffle<xor> %fa_0_0_2_8, %x4, %w16 : f32, i32, i32
+                %fa_0_0_2_4 = scalar.addf %fa_0_0_2_8, %fp_0_0_2_4 : f32
+                %fp_0_0_2_2, %_fu0022 = kernel.subgroup.shuffle<xor> %fa_0_0_2_4, %x2, %w16 : f32, i32, i32
+                %fa_0_0_2_2 = scalar.addf %fa_0_0_2_4, %fp_0_0_2_2 : f32
+                %fp_0_0_2_1, %_fu0021 = kernel.subgroup.shuffle<xor> %fa_0_0_2_2, %x1, %w16 : f32, i32, i32
+                %fd_0_0_2 = scalar.addf %fa_0_0_2_2, %fp_0_0_2_1 : f32
+                %fp_0_0_3_8, %_fu0038 = kernel.subgroup.shuffle<xor> %fp_0_0_3, %x8, %w16 : f32, i32, i32
+                %fa_0_0_3_8 = scalar.addf %fp_0_0_3, %fp_0_0_3_8 : f32
+                %fp_0_0_3_4, %_fu0034 = kernel.subgroup.shuffle<xor> %fa_0_0_3_8, %x4, %w16 : f32, i32, i32
+                %fa_0_0_3_4 = scalar.addf %fa_0_0_3_8, %fp_0_0_3_4 : f32
+                %fp_0_0_3_2, %_fu0032 = kernel.subgroup.shuffle<xor> %fa_0_0_3_4, %x2, %w16 : f32, i32, i32
+                %fa_0_0_3_2 = scalar.addf %fa_0_0_3_4, %fp_0_0_3_2 : f32
+                %fp_0_0_3_1, %_fu0031 = kernel.subgroup.shuffle<xor> %fa_0_0_3_2, %x1, %w16 : f32, i32, i32
+                %fd_0_0_3 = scalar.addf %fa_0_0_3_2, %fp_0_0_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_0_0_0 = scalar.maxnumf %fd_0_0_0, %z0f : f32
+                  %fr_0_0_1 = scalar.maxnumf %fd_0_0_1, %z0f : f32
+                  %fr_0_0_2 = scalar.maxnumf %fd_0_0_2, %z0f : f32
+                  %fr_0_0_3 = scalar.maxnumf %fd_0_0_3, %z0f : f32
+                  %fs_0_0_0 = scalar.mulf %fr_0_0_0, %w0_0 : f32
+                  %fs_0_0_1 = scalar.fmaf %fr_0_0_1, %w0_1, %fs_0_0_0 : f32
+                  %fs_0_0_2 = scalar.fmaf %fr_0_0_2, %w0_2, %fs_0_0_1 : f32
+                  %fsc_0_0  = scalar.fmaf %fr_0_0_3, %w0_3, %fs_0_0_2 : f32
+                  view.store %fsc_0_0, %sc_v[%tg0, %fkp0] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act1 {
+                %fp_0_1_0 = vector.dotf<reassoc|contract> %q1_0, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_1_1 = vector.dotf<reassoc|contract> %q1_1, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_1_2 = vector.dotf<reassoc|contract> %q1_2, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_1_3 = vector.dotf<reassoc|contract> %q1_3, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_1_0_8, %_fu0108 = kernel.subgroup.shuffle<xor> %fp_0_1_0, %x8, %w16 : f32, i32, i32
+                %fa_0_1_0_8 = scalar.addf %fp_0_1_0, %fp_0_1_0_8 : f32
+                %fp_0_1_0_4, %_fu0104 = kernel.subgroup.shuffle<xor> %fa_0_1_0_8, %x4, %w16 : f32, i32, i32
+                %fa_0_1_0_4 = scalar.addf %fa_0_1_0_8, %fp_0_1_0_4 : f32
+                %fp_0_1_0_2, %_fu0102 = kernel.subgroup.shuffle<xor> %fa_0_1_0_4, %x2, %w16 : f32, i32, i32
+                %fa_0_1_0_2 = scalar.addf %fa_0_1_0_4, %fp_0_1_0_2 : f32
+                %fp_0_1_0_1, %_fu0101 = kernel.subgroup.shuffle<xor> %fa_0_1_0_2, %x1, %w16 : f32, i32, i32
+                %fd_0_1_0 = scalar.addf %fa_0_1_0_2, %fp_0_1_0_1 : f32
+                %fp_0_1_1_8, %_fu0118 = kernel.subgroup.shuffle<xor> %fp_0_1_1, %x8, %w16 : f32, i32, i32
+                %fa_0_1_1_8 = scalar.addf %fp_0_1_1, %fp_0_1_1_8 : f32
+                %fp_0_1_1_4, %_fu0114 = kernel.subgroup.shuffle<xor> %fa_0_1_1_8, %x4, %w16 : f32, i32, i32
+                %fa_0_1_1_4 = scalar.addf %fa_0_1_1_8, %fp_0_1_1_4 : f32
+                %fp_0_1_1_2, %_fu0112 = kernel.subgroup.shuffle<xor> %fa_0_1_1_4, %x2, %w16 : f32, i32, i32
+                %fa_0_1_1_2 = scalar.addf %fa_0_1_1_4, %fp_0_1_1_2 : f32
+                %fp_0_1_1_1, %_fu0111 = kernel.subgroup.shuffle<xor> %fa_0_1_1_2, %x1, %w16 : f32, i32, i32
+                %fd_0_1_1 = scalar.addf %fa_0_1_1_2, %fp_0_1_1_1 : f32
+                %fp_0_1_2_8, %_fu0128 = kernel.subgroup.shuffle<xor> %fp_0_1_2, %x8, %w16 : f32, i32, i32
+                %fa_0_1_2_8 = scalar.addf %fp_0_1_2, %fp_0_1_2_8 : f32
+                %fp_0_1_2_4, %_fu0124 = kernel.subgroup.shuffle<xor> %fa_0_1_2_8, %x4, %w16 : f32, i32, i32
+                %fa_0_1_2_4 = scalar.addf %fa_0_1_2_8, %fp_0_1_2_4 : f32
+                %fp_0_1_2_2, %_fu0122 = kernel.subgroup.shuffle<xor> %fa_0_1_2_4, %x2, %w16 : f32, i32, i32
+                %fa_0_1_2_2 = scalar.addf %fa_0_1_2_4, %fp_0_1_2_2 : f32
+                %fp_0_1_2_1, %_fu0121 = kernel.subgroup.shuffle<xor> %fa_0_1_2_2, %x1, %w16 : f32, i32, i32
+                %fd_0_1_2 = scalar.addf %fa_0_1_2_2, %fp_0_1_2_1 : f32
+                %fp_0_1_3_8, %_fu0138 = kernel.subgroup.shuffle<xor> %fp_0_1_3, %x8, %w16 : f32, i32, i32
+                %fa_0_1_3_8 = scalar.addf %fp_0_1_3, %fp_0_1_3_8 : f32
+                %fp_0_1_3_4, %_fu0134 = kernel.subgroup.shuffle<xor> %fa_0_1_3_8, %x4, %w16 : f32, i32, i32
+                %fa_0_1_3_4 = scalar.addf %fa_0_1_3_8, %fp_0_1_3_4 : f32
+                %fp_0_1_3_2, %_fu0132 = kernel.subgroup.shuffle<xor> %fa_0_1_3_4, %x2, %w16 : f32, i32, i32
+                %fa_0_1_3_2 = scalar.addf %fa_0_1_3_4, %fp_0_1_3_2 : f32
+                %fp_0_1_3_1, %_fu0131 = kernel.subgroup.shuffle<xor> %fa_0_1_3_2, %x1, %w16 : f32, i32, i32
+                %fd_0_1_3 = scalar.addf %fa_0_1_3_2, %fp_0_1_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_0_1_0 = scalar.maxnumf %fd_0_1_0, %z0f : f32
+                  %fr_0_1_1 = scalar.maxnumf %fd_0_1_1, %z0f : f32
+                  %fr_0_1_2 = scalar.maxnumf %fd_0_1_2, %z0f : f32
+                  %fr_0_1_3 = scalar.maxnumf %fd_0_1_3, %z0f : f32
+                  %fs_0_1_0 = scalar.mulf %fr_0_1_0, %w1_0 : f32
+                  %fs_0_1_1 = scalar.fmaf %fr_0_1_1, %w1_1, %fs_0_1_0 : f32
+                  %fs_0_1_2 = scalar.fmaf %fr_0_1_2, %w1_2, %fs_0_1_1 : f32
+                  %fsc_0_1  = scalar.fmaf %fr_0_1_3, %w1_3, %fs_0_1_2 : f32
+                  view.store %fsc_0_1, %sc_v[%tg1, %fkp0] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act2 {
+                %fp_0_2_0 = vector.dotf<reassoc|contract> %q2_0, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_2_1 = vector.dotf<reassoc|contract> %q2_1, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_2_2 = vector.dotf<reassoc|contract> %q2_2, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_2_3 = vector.dotf<reassoc|contract> %q2_3, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_2_0_8, %_fu0208 = kernel.subgroup.shuffle<xor> %fp_0_2_0, %x8, %w16 : f32, i32, i32
+                %fa_0_2_0_8 = scalar.addf %fp_0_2_0, %fp_0_2_0_8 : f32
+                %fp_0_2_0_4, %_fu0204 = kernel.subgroup.shuffle<xor> %fa_0_2_0_8, %x4, %w16 : f32, i32, i32
+                %fa_0_2_0_4 = scalar.addf %fa_0_2_0_8, %fp_0_2_0_4 : f32
+                %fp_0_2_0_2, %_fu0202 = kernel.subgroup.shuffle<xor> %fa_0_2_0_4, %x2, %w16 : f32, i32, i32
+                %fa_0_2_0_2 = scalar.addf %fa_0_2_0_4, %fp_0_2_0_2 : f32
+                %fp_0_2_0_1, %_fu0201 = kernel.subgroup.shuffle<xor> %fa_0_2_0_2, %x1, %w16 : f32, i32, i32
+                %fd_0_2_0 = scalar.addf %fa_0_2_0_2, %fp_0_2_0_1 : f32
+                %fp_0_2_1_8, %_fu0218 = kernel.subgroup.shuffle<xor> %fp_0_2_1, %x8, %w16 : f32, i32, i32
+                %fa_0_2_1_8 = scalar.addf %fp_0_2_1, %fp_0_2_1_8 : f32
+                %fp_0_2_1_4, %_fu0214 = kernel.subgroup.shuffle<xor> %fa_0_2_1_8, %x4, %w16 : f32, i32, i32
+                %fa_0_2_1_4 = scalar.addf %fa_0_2_1_8, %fp_0_2_1_4 : f32
+                %fp_0_2_1_2, %_fu0212 = kernel.subgroup.shuffle<xor> %fa_0_2_1_4, %x2, %w16 : f32, i32, i32
+                %fa_0_2_1_2 = scalar.addf %fa_0_2_1_4, %fp_0_2_1_2 : f32
+                %fp_0_2_1_1, %_fu0211 = kernel.subgroup.shuffle<xor> %fa_0_2_1_2, %x1, %w16 : f32, i32, i32
+                %fd_0_2_1 = scalar.addf %fa_0_2_1_2, %fp_0_2_1_1 : f32
+                %fp_0_2_2_8, %_fu0228 = kernel.subgroup.shuffle<xor> %fp_0_2_2, %x8, %w16 : f32, i32, i32
+                %fa_0_2_2_8 = scalar.addf %fp_0_2_2, %fp_0_2_2_8 : f32
+                %fp_0_2_2_4, %_fu0224 = kernel.subgroup.shuffle<xor> %fa_0_2_2_8, %x4, %w16 : f32, i32, i32
+                %fa_0_2_2_4 = scalar.addf %fa_0_2_2_8, %fp_0_2_2_4 : f32
+                %fp_0_2_2_2, %_fu0222 = kernel.subgroup.shuffle<xor> %fa_0_2_2_4, %x2, %w16 : f32, i32, i32
+                %fa_0_2_2_2 = scalar.addf %fa_0_2_2_4, %fp_0_2_2_2 : f32
+                %fp_0_2_2_1, %_fu0221 = kernel.subgroup.shuffle<xor> %fa_0_2_2_2, %x1, %w16 : f32, i32, i32
+                %fd_0_2_2 = scalar.addf %fa_0_2_2_2, %fp_0_2_2_1 : f32
+                %fp_0_2_3_8, %_fu0238 = kernel.subgroup.shuffle<xor> %fp_0_2_3, %x8, %w16 : f32, i32, i32
+                %fa_0_2_3_8 = scalar.addf %fp_0_2_3, %fp_0_2_3_8 : f32
+                %fp_0_2_3_4, %_fu0234 = kernel.subgroup.shuffle<xor> %fa_0_2_3_8, %x4, %w16 : f32, i32, i32
+                %fa_0_2_3_4 = scalar.addf %fa_0_2_3_8, %fp_0_2_3_4 : f32
+                %fp_0_2_3_2, %_fu0232 = kernel.subgroup.shuffle<xor> %fa_0_2_3_4, %x2, %w16 : f32, i32, i32
+                %fa_0_2_3_2 = scalar.addf %fa_0_2_3_4, %fp_0_2_3_2 : f32
+                %fp_0_2_3_1, %_fu0231 = kernel.subgroup.shuffle<xor> %fa_0_2_3_2, %x1, %w16 : f32, i32, i32
+                %fd_0_2_3 = scalar.addf %fa_0_2_3_2, %fp_0_2_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_0_2_0 = scalar.maxnumf %fd_0_2_0, %z0f : f32
+                  %fr_0_2_1 = scalar.maxnumf %fd_0_2_1, %z0f : f32
+                  %fr_0_2_2 = scalar.maxnumf %fd_0_2_2, %z0f : f32
+                  %fr_0_2_3 = scalar.maxnumf %fd_0_2_3, %z0f : f32
+                  %fs_0_2_0 = scalar.mulf %fr_0_2_0, %w2_0 : f32
+                  %fs_0_2_1 = scalar.fmaf %fr_0_2_1, %w2_1, %fs_0_2_0 : f32
+                  %fs_0_2_2 = scalar.fmaf %fr_0_2_2, %w2_2, %fs_0_2_1 : f32
+                  %fsc_0_2  = scalar.fmaf %fr_0_2_3, %w2_3, %fs_0_2_2 : f32
+                  view.store %fsc_0_2, %sc_v[%tg2, %fkp0] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act3 {
+                %fp_0_3_0 = vector.dotf<reassoc|contract> %q3_0, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_3_1 = vector.dotf<reassoc|contract> %q3_1, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_3_2 = vector.dotf<reassoc|contract> %q3_2, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_3_3 = vector.dotf<reassoc|contract> %q3_3, %fkv0, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_0_3_0_8, %_fu0308 = kernel.subgroup.shuffle<xor> %fp_0_3_0, %x8, %w16 : f32, i32, i32
+                %fa_0_3_0_8 = scalar.addf %fp_0_3_0, %fp_0_3_0_8 : f32
+                %fp_0_3_0_4, %_fu0304 = kernel.subgroup.shuffle<xor> %fa_0_3_0_8, %x4, %w16 : f32, i32, i32
+                %fa_0_3_0_4 = scalar.addf %fa_0_3_0_8, %fp_0_3_0_4 : f32
+                %fp_0_3_0_2, %_fu0302 = kernel.subgroup.shuffle<xor> %fa_0_3_0_4, %x2, %w16 : f32, i32, i32
+                %fa_0_3_0_2 = scalar.addf %fa_0_3_0_4, %fp_0_3_0_2 : f32
+                %fp_0_3_0_1, %_fu0301 = kernel.subgroup.shuffle<xor> %fa_0_3_0_2, %x1, %w16 : f32, i32, i32
+                %fd_0_3_0 = scalar.addf %fa_0_3_0_2, %fp_0_3_0_1 : f32
+                %fp_0_3_1_8, %_fu0318 = kernel.subgroup.shuffle<xor> %fp_0_3_1, %x8, %w16 : f32, i32, i32
+                %fa_0_3_1_8 = scalar.addf %fp_0_3_1, %fp_0_3_1_8 : f32
+                %fp_0_3_1_4, %_fu0314 = kernel.subgroup.shuffle<xor> %fa_0_3_1_8, %x4, %w16 : f32, i32, i32
+                %fa_0_3_1_4 = scalar.addf %fa_0_3_1_8, %fp_0_3_1_4 : f32
+                %fp_0_3_1_2, %_fu0312 = kernel.subgroup.shuffle<xor> %fa_0_3_1_4, %x2, %w16 : f32, i32, i32
+                %fa_0_3_1_2 = scalar.addf %fa_0_3_1_4, %fp_0_3_1_2 : f32
+                %fp_0_3_1_1, %_fu0311 = kernel.subgroup.shuffle<xor> %fa_0_3_1_2, %x1, %w16 : f32, i32, i32
+                %fd_0_3_1 = scalar.addf %fa_0_3_1_2, %fp_0_3_1_1 : f32
+                %fp_0_3_2_8, %_fu0328 = kernel.subgroup.shuffle<xor> %fp_0_3_2, %x8, %w16 : f32, i32, i32
+                %fa_0_3_2_8 = scalar.addf %fp_0_3_2, %fp_0_3_2_8 : f32
+                %fp_0_3_2_4, %_fu0324 = kernel.subgroup.shuffle<xor> %fa_0_3_2_8, %x4, %w16 : f32, i32, i32
+                %fa_0_3_2_4 = scalar.addf %fa_0_3_2_8, %fp_0_3_2_4 : f32
+                %fp_0_3_2_2, %_fu0322 = kernel.subgroup.shuffle<xor> %fa_0_3_2_4, %x2, %w16 : f32, i32, i32
+                %fa_0_3_2_2 = scalar.addf %fa_0_3_2_4, %fp_0_3_2_2 : f32
+                %fp_0_3_2_1, %_fu0321 = kernel.subgroup.shuffle<xor> %fa_0_3_2_2, %x1, %w16 : f32, i32, i32
+                %fd_0_3_2 = scalar.addf %fa_0_3_2_2, %fp_0_3_2_1 : f32
+                %fp_0_3_3_8, %_fu0338 = kernel.subgroup.shuffle<xor> %fp_0_3_3, %x8, %w16 : f32, i32, i32
+                %fa_0_3_3_8 = scalar.addf %fp_0_3_3, %fp_0_3_3_8 : f32
+                %fp_0_3_3_4, %_fu0334 = kernel.subgroup.shuffle<xor> %fa_0_3_3_8, %x4, %w16 : f32, i32, i32
+                %fa_0_3_3_4 = scalar.addf %fa_0_3_3_8, %fp_0_3_3_4 : f32
+                %fp_0_3_3_2, %_fu0332 = kernel.subgroup.shuffle<xor> %fa_0_3_3_4, %x2, %w16 : f32, i32, i32
+                %fa_0_3_3_2 = scalar.addf %fa_0_3_3_4, %fp_0_3_3_2 : f32
+                %fp_0_3_3_1, %_fu0331 = kernel.subgroup.shuffle<xor> %fa_0_3_3_2, %x1, %w16 : f32, i32, i32
+                %fd_0_3_3 = scalar.addf %fa_0_3_3_2, %fp_0_3_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_0_3_0 = scalar.maxnumf %fd_0_3_0, %z0f : f32
+                  %fr_0_3_1 = scalar.maxnumf %fd_0_3_1, %z0f : f32
+                  %fr_0_3_2 = scalar.maxnumf %fd_0_3_2, %z0f : f32
+                  %fr_0_3_3 = scalar.maxnumf %fd_0_3_3, %z0f : f32
+                  %fs_0_3_0 = scalar.mulf %fr_0_3_0, %w3_0 : f32
+                  %fs_0_3_1 = scalar.fmaf %fr_0_3_1, %w3_1, %fs_0_3_0 : f32
+                  %fs_0_3_2 = scalar.fmaf %fr_0_3_2, %w3_2, %fs_0_3_1 : f32
+                  %fsc_0_3  = scalar.fmaf %fr_0_3_3, %w3_3, %fs_0_3_2 : f32
+                  view.store %fsc_0_3, %sc_v[%tg3, %fkp0] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              %fkp1_r = index.add %pg_base_ok, %fs1 : index
+              %fkp1 = index.assume %fkp1_r [range(%fkp1_r, 0, 1048575), lt(%fkp1_r, %stride)] : index
+              %fkv1 = vector.extf %fkh1 : vector<8xf16> to vector<8xf32>
+              scf.if %act0 {
+                %fp_1_0_0 = vector.dotf<reassoc|contract> %q0_0, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_0_1 = vector.dotf<reassoc|contract> %q0_1, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_0_2 = vector.dotf<reassoc|contract> %q0_2, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_0_3 = vector.dotf<reassoc|contract> %q0_3, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_0_0_8, %_fu1008 = kernel.subgroup.shuffle<xor> %fp_1_0_0, %x8, %w16 : f32, i32, i32
+                %fa_1_0_0_8 = scalar.addf %fp_1_0_0, %fp_1_0_0_8 : f32
+                %fp_1_0_0_4, %_fu1004 = kernel.subgroup.shuffle<xor> %fa_1_0_0_8, %x4, %w16 : f32, i32, i32
+                %fa_1_0_0_4 = scalar.addf %fa_1_0_0_8, %fp_1_0_0_4 : f32
+                %fp_1_0_0_2, %_fu1002 = kernel.subgroup.shuffle<xor> %fa_1_0_0_4, %x2, %w16 : f32, i32, i32
+                %fa_1_0_0_2 = scalar.addf %fa_1_0_0_4, %fp_1_0_0_2 : f32
+                %fp_1_0_0_1, %_fu1001 = kernel.subgroup.shuffle<xor> %fa_1_0_0_2, %x1, %w16 : f32, i32, i32
+                %fd_1_0_0 = scalar.addf %fa_1_0_0_2, %fp_1_0_0_1 : f32
+                %fp_1_0_1_8, %_fu1018 = kernel.subgroup.shuffle<xor> %fp_1_0_1, %x8, %w16 : f32, i32, i32
+                %fa_1_0_1_8 = scalar.addf %fp_1_0_1, %fp_1_0_1_8 : f32
+                %fp_1_0_1_4, %_fu1014 = kernel.subgroup.shuffle<xor> %fa_1_0_1_8, %x4, %w16 : f32, i32, i32
+                %fa_1_0_1_4 = scalar.addf %fa_1_0_1_8, %fp_1_0_1_4 : f32
+                %fp_1_0_1_2, %_fu1012 = kernel.subgroup.shuffle<xor> %fa_1_0_1_4, %x2, %w16 : f32, i32, i32
+                %fa_1_0_1_2 = scalar.addf %fa_1_0_1_4, %fp_1_0_1_2 : f32
+                %fp_1_0_1_1, %_fu1011 = kernel.subgroup.shuffle<xor> %fa_1_0_1_2, %x1, %w16 : f32, i32, i32
+                %fd_1_0_1 = scalar.addf %fa_1_0_1_2, %fp_1_0_1_1 : f32
+                %fp_1_0_2_8, %_fu1028 = kernel.subgroup.shuffle<xor> %fp_1_0_2, %x8, %w16 : f32, i32, i32
+                %fa_1_0_2_8 = scalar.addf %fp_1_0_2, %fp_1_0_2_8 : f32
+                %fp_1_0_2_4, %_fu1024 = kernel.subgroup.shuffle<xor> %fa_1_0_2_8, %x4, %w16 : f32, i32, i32
+                %fa_1_0_2_4 = scalar.addf %fa_1_0_2_8, %fp_1_0_2_4 : f32
+                %fp_1_0_2_2, %_fu1022 = kernel.subgroup.shuffle<xor> %fa_1_0_2_4, %x2, %w16 : f32, i32, i32
+                %fa_1_0_2_2 = scalar.addf %fa_1_0_2_4, %fp_1_0_2_2 : f32
+                %fp_1_0_2_1, %_fu1021 = kernel.subgroup.shuffle<xor> %fa_1_0_2_2, %x1, %w16 : f32, i32, i32
+                %fd_1_0_2 = scalar.addf %fa_1_0_2_2, %fp_1_0_2_1 : f32
+                %fp_1_0_3_8, %_fu1038 = kernel.subgroup.shuffle<xor> %fp_1_0_3, %x8, %w16 : f32, i32, i32
+                %fa_1_0_3_8 = scalar.addf %fp_1_0_3, %fp_1_0_3_8 : f32
+                %fp_1_0_3_4, %_fu1034 = kernel.subgroup.shuffle<xor> %fa_1_0_3_8, %x4, %w16 : f32, i32, i32
+                %fa_1_0_3_4 = scalar.addf %fa_1_0_3_8, %fp_1_0_3_4 : f32
+                %fp_1_0_3_2, %_fu1032 = kernel.subgroup.shuffle<xor> %fa_1_0_3_4, %x2, %w16 : f32, i32, i32
+                %fa_1_0_3_2 = scalar.addf %fa_1_0_3_4, %fp_1_0_3_2 : f32
+                %fp_1_0_3_1, %_fu1031 = kernel.subgroup.shuffle<xor> %fa_1_0_3_2, %x1, %w16 : f32, i32, i32
+                %fd_1_0_3 = scalar.addf %fa_1_0_3_2, %fp_1_0_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_1_0_0 = scalar.maxnumf %fd_1_0_0, %z0f : f32
+                  %fr_1_0_1 = scalar.maxnumf %fd_1_0_1, %z0f : f32
+                  %fr_1_0_2 = scalar.maxnumf %fd_1_0_2, %z0f : f32
+                  %fr_1_0_3 = scalar.maxnumf %fd_1_0_3, %z0f : f32
+                  %fs_1_0_0 = scalar.mulf %fr_1_0_0, %w0_0 : f32
+                  %fs_1_0_1 = scalar.fmaf %fr_1_0_1, %w0_1, %fs_1_0_0 : f32
+                  %fs_1_0_2 = scalar.fmaf %fr_1_0_2, %w0_2, %fs_1_0_1 : f32
+                  %fsc_1_0  = scalar.fmaf %fr_1_0_3, %w0_3, %fs_1_0_2 : f32
+                  view.store %fsc_1_0, %sc_v[%tg0, %fkp1] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act1 {
+                %fp_1_1_0 = vector.dotf<reassoc|contract> %q1_0, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_1_1 = vector.dotf<reassoc|contract> %q1_1, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_1_2 = vector.dotf<reassoc|contract> %q1_2, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_1_3 = vector.dotf<reassoc|contract> %q1_3, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_1_0_8, %_fu1108 = kernel.subgroup.shuffle<xor> %fp_1_1_0, %x8, %w16 : f32, i32, i32
+                %fa_1_1_0_8 = scalar.addf %fp_1_1_0, %fp_1_1_0_8 : f32
+                %fp_1_1_0_4, %_fu1104 = kernel.subgroup.shuffle<xor> %fa_1_1_0_8, %x4, %w16 : f32, i32, i32
+                %fa_1_1_0_4 = scalar.addf %fa_1_1_0_8, %fp_1_1_0_4 : f32
+                %fp_1_1_0_2, %_fu1102 = kernel.subgroup.shuffle<xor> %fa_1_1_0_4, %x2, %w16 : f32, i32, i32
+                %fa_1_1_0_2 = scalar.addf %fa_1_1_0_4, %fp_1_1_0_2 : f32
+                %fp_1_1_0_1, %_fu1101 = kernel.subgroup.shuffle<xor> %fa_1_1_0_2, %x1, %w16 : f32, i32, i32
+                %fd_1_1_0 = scalar.addf %fa_1_1_0_2, %fp_1_1_0_1 : f32
+                %fp_1_1_1_8, %_fu1118 = kernel.subgroup.shuffle<xor> %fp_1_1_1, %x8, %w16 : f32, i32, i32
+                %fa_1_1_1_8 = scalar.addf %fp_1_1_1, %fp_1_1_1_8 : f32
+                %fp_1_1_1_4, %_fu1114 = kernel.subgroup.shuffle<xor> %fa_1_1_1_8, %x4, %w16 : f32, i32, i32
+                %fa_1_1_1_4 = scalar.addf %fa_1_1_1_8, %fp_1_1_1_4 : f32
+                %fp_1_1_1_2, %_fu1112 = kernel.subgroup.shuffle<xor> %fa_1_1_1_4, %x2, %w16 : f32, i32, i32
+                %fa_1_1_1_2 = scalar.addf %fa_1_1_1_4, %fp_1_1_1_2 : f32
+                %fp_1_1_1_1, %_fu1111 = kernel.subgroup.shuffle<xor> %fa_1_1_1_2, %x1, %w16 : f32, i32, i32
+                %fd_1_1_1 = scalar.addf %fa_1_1_1_2, %fp_1_1_1_1 : f32
+                %fp_1_1_2_8, %_fu1128 = kernel.subgroup.shuffle<xor> %fp_1_1_2, %x8, %w16 : f32, i32, i32
+                %fa_1_1_2_8 = scalar.addf %fp_1_1_2, %fp_1_1_2_8 : f32
+                %fp_1_1_2_4, %_fu1124 = kernel.subgroup.shuffle<xor> %fa_1_1_2_8, %x4, %w16 : f32, i32, i32
+                %fa_1_1_2_4 = scalar.addf %fa_1_1_2_8, %fp_1_1_2_4 : f32
+                %fp_1_1_2_2, %_fu1122 = kernel.subgroup.shuffle<xor> %fa_1_1_2_4, %x2, %w16 : f32, i32, i32
+                %fa_1_1_2_2 = scalar.addf %fa_1_1_2_4, %fp_1_1_2_2 : f32
+                %fp_1_1_2_1, %_fu1121 = kernel.subgroup.shuffle<xor> %fa_1_1_2_2, %x1, %w16 : f32, i32, i32
+                %fd_1_1_2 = scalar.addf %fa_1_1_2_2, %fp_1_1_2_1 : f32
+                %fp_1_1_3_8, %_fu1138 = kernel.subgroup.shuffle<xor> %fp_1_1_3, %x8, %w16 : f32, i32, i32
+                %fa_1_1_3_8 = scalar.addf %fp_1_1_3, %fp_1_1_3_8 : f32
+                %fp_1_1_3_4, %_fu1134 = kernel.subgroup.shuffle<xor> %fa_1_1_3_8, %x4, %w16 : f32, i32, i32
+                %fa_1_1_3_4 = scalar.addf %fa_1_1_3_8, %fp_1_1_3_4 : f32
+                %fp_1_1_3_2, %_fu1132 = kernel.subgroup.shuffle<xor> %fa_1_1_3_4, %x2, %w16 : f32, i32, i32
+                %fa_1_1_3_2 = scalar.addf %fa_1_1_3_4, %fp_1_1_3_2 : f32
+                %fp_1_1_3_1, %_fu1131 = kernel.subgroup.shuffle<xor> %fa_1_1_3_2, %x1, %w16 : f32, i32, i32
+                %fd_1_1_3 = scalar.addf %fa_1_1_3_2, %fp_1_1_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_1_1_0 = scalar.maxnumf %fd_1_1_0, %z0f : f32
+                  %fr_1_1_1 = scalar.maxnumf %fd_1_1_1, %z0f : f32
+                  %fr_1_1_2 = scalar.maxnumf %fd_1_1_2, %z0f : f32
+                  %fr_1_1_3 = scalar.maxnumf %fd_1_1_3, %z0f : f32
+                  %fs_1_1_0 = scalar.mulf %fr_1_1_0, %w1_0 : f32
+                  %fs_1_1_1 = scalar.fmaf %fr_1_1_1, %w1_1, %fs_1_1_0 : f32
+                  %fs_1_1_2 = scalar.fmaf %fr_1_1_2, %w1_2, %fs_1_1_1 : f32
+                  %fsc_1_1  = scalar.fmaf %fr_1_1_3, %w1_3, %fs_1_1_2 : f32
+                  view.store %fsc_1_1, %sc_v[%tg1, %fkp1] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act2 {
+                %fp_1_2_0 = vector.dotf<reassoc|contract> %q2_0, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_2_1 = vector.dotf<reassoc|contract> %q2_1, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_2_2 = vector.dotf<reassoc|contract> %q2_2, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_2_3 = vector.dotf<reassoc|contract> %q2_3, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_2_0_8, %_fu1208 = kernel.subgroup.shuffle<xor> %fp_1_2_0, %x8, %w16 : f32, i32, i32
+                %fa_1_2_0_8 = scalar.addf %fp_1_2_0, %fp_1_2_0_8 : f32
+                %fp_1_2_0_4, %_fu1204 = kernel.subgroup.shuffle<xor> %fa_1_2_0_8, %x4, %w16 : f32, i32, i32
+                %fa_1_2_0_4 = scalar.addf %fa_1_2_0_8, %fp_1_2_0_4 : f32
+                %fp_1_2_0_2, %_fu1202 = kernel.subgroup.shuffle<xor> %fa_1_2_0_4, %x2, %w16 : f32, i32, i32
+                %fa_1_2_0_2 = scalar.addf %fa_1_2_0_4, %fp_1_2_0_2 : f32
+                %fp_1_2_0_1, %_fu1201 = kernel.subgroup.shuffle<xor> %fa_1_2_0_2, %x1, %w16 : f32, i32, i32
+                %fd_1_2_0 = scalar.addf %fa_1_2_0_2, %fp_1_2_0_1 : f32
+                %fp_1_2_1_8, %_fu1218 = kernel.subgroup.shuffle<xor> %fp_1_2_1, %x8, %w16 : f32, i32, i32
+                %fa_1_2_1_8 = scalar.addf %fp_1_2_1, %fp_1_2_1_8 : f32
+                %fp_1_2_1_4, %_fu1214 = kernel.subgroup.shuffle<xor> %fa_1_2_1_8, %x4, %w16 : f32, i32, i32
+                %fa_1_2_1_4 = scalar.addf %fa_1_2_1_8, %fp_1_2_1_4 : f32
+                %fp_1_2_1_2, %_fu1212 = kernel.subgroup.shuffle<xor> %fa_1_2_1_4, %x2, %w16 : f32, i32, i32
+                %fa_1_2_1_2 = scalar.addf %fa_1_2_1_4, %fp_1_2_1_2 : f32
+                %fp_1_2_1_1, %_fu1211 = kernel.subgroup.shuffle<xor> %fa_1_2_1_2, %x1, %w16 : f32, i32, i32
+                %fd_1_2_1 = scalar.addf %fa_1_2_1_2, %fp_1_2_1_1 : f32
+                %fp_1_2_2_8, %_fu1228 = kernel.subgroup.shuffle<xor> %fp_1_2_2, %x8, %w16 : f32, i32, i32
+                %fa_1_2_2_8 = scalar.addf %fp_1_2_2, %fp_1_2_2_8 : f32
+                %fp_1_2_2_4, %_fu1224 = kernel.subgroup.shuffle<xor> %fa_1_2_2_8, %x4, %w16 : f32, i32, i32
+                %fa_1_2_2_4 = scalar.addf %fa_1_2_2_8, %fp_1_2_2_4 : f32
+                %fp_1_2_2_2, %_fu1222 = kernel.subgroup.shuffle<xor> %fa_1_2_2_4, %x2, %w16 : f32, i32, i32
+                %fa_1_2_2_2 = scalar.addf %fa_1_2_2_4, %fp_1_2_2_2 : f32
+                %fp_1_2_2_1, %_fu1221 = kernel.subgroup.shuffle<xor> %fa_1_2_2_2, %x1, %w16 : f32, i32, i32
+                %fd_1_2_2 = scalar.addf %fa_1_2_2_2, %fp_1_2_2_1 : f32
+                %fp_1_2_3_8, %_fu1238 = kernel.subgroup.shuffle<xor> %fp_1_2_3, %x8, %w16 : f32, i32, i32
+                %fa_1_2_3_8 = scalar.addf %fp_1_2_3, %fp_1_2_3_8 : f32
+                %fp_1_2_3_4, %_fu1234 = kernel.subgroup.shuffle<xor> %fa_1_2_3_8, %x4, %w16 : f32, i32, i32
+                %fa_1_2_3_4 = scalar.addf %fa_1_2_3_8, %fp_1_2_3_4 : f32
+                %fp_1_2_3_2, %_fu1232 = kernel.subgroup.shuffle<xor> %fa_1_2_3_4, %x2, %w16 : f32, i32, i32
+                %fa_1_2_3_2 = scalar.addf %fa_1_2_3_4, %fp_1_2_3_2 : f32
+                %fp_1_2_3_1, %_fu1231 = kernel.subgroup.shuffle<xor> %fa_1_2_3_2, %x1, %w16 : f32, i32, i32
+                %fd_1_2_3 = scalar.addf %fa_1_2_3_2, %fp_1_2_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_1_2_0 = scalar.maxnumf %fd_1_2_0, %z0f : f32
+                  %fr_1_2_1 = scalar.maxnumf %fd_1_2_1, %z0f : f32
+                  %fr_1_2_2 = scalar.maxnumf %fd_1_2_2, %z0f : f32
+                  %fr_1_2_3 = scalar.maxnumf %fd_1_2_3, %z0f : f32
+                  %fs_1_2_0 = scalar.mulf %fr_1_2_0, %w2_0 : f32
+                  %fs_1_2_1 = scalar.fmaf %fr_1_2_1, %w2_1, %fs_1_2_0 : f32
+                  %fs_1_2_2 = scalar.fmaf %fr_1_2_2, %w2_2, %fs_1_2_1 : f32
+                  %fsc_1_2  = scalar.fmaf %fr_1_2_3, %w2_3, %fs_1_2_2 : f32
+                  view.store %fsc_1_2, %sc_v[%tg2, %fkp1] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act3 {
+                %fp_1_3_0 = vector.dotf<reassoc|contract> %q3_0, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_3_1 = vector.dotf<reassoc|contract> %q3_1, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_3_2 = vector.dotf<reassoc|contract> %q3_2, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_3_3 = vector.dotf<reassoc|contract> %q3_3, %fkv1, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_1_3_0_8, %_fu1308 = kernel.subgroup.shuffle<xor> %fp_1_3_0, %x8, %w16 : f32, i32, i32
+                %fa_1_3_0_8 = scalar.addf %fp_1_3_0, %fp_1_3_0_8 : f32
+                %fp_1_3_0_4, %_fu1304 = kernel.subgroup.shuffle<xor> %fa_1_3_0_8, %x4, %w16 : f32, i32, i32
+                %fa_1_3_0_4 = scalar.addf %fa_1_3_0_8, %fp_1_3_0_4 : f32
+                %fp_1_3_0_2, %_fu1302 = kernel.subgroup.shuffle<xor> %fa_1_3_0_4, %x2, %w16 : f32, i32, i32
+                %fa_1_3_0_2 = scalar.addf %fa_1_3_0_4, %fp_1_3_0_2 : f32
+                %fp_1_3_0_1, %_fu1301 = kernel.subgroup.shuffle<xor> %fa_1_3_0_2, %x1, %w16 : f32, i32, i32
+                %fd_1_3_0 = scalar.addf %fa_1_3_0_2, %fp_1_3_0_1 : f32
+                %fp_1_3_1_8, %_fu1318 = kernel.subgroup.shuffle<xor> %fp_1_3_1, %x8, %w16 : f32, i32, i32
+                %fa_1_3_1_8 = scalar.addf %fp_1_3_1, %fp_1_3_1_8 : f32
+                %fp_1_3_1_4, %_fu1314 = kernel.subgroup.shuffle<xor> %fa_1_3_1_8, %x4, %w16 : f32, i32, i32
+                %fa_1_3_1_4 = scalar.addf %fa_1_3_1_8, %fp_1_3_1_4 : f32
+                %fp_1_3_1_2, %_fu1312 = kernel.subgroup.shuffle<xor> %fa_1_3_1_4, %x2, %w16 : f32, i32, i32
+                %fa_1_3_1_2 = scalar.addf %fa_1_3_1_4, %fp_1_3_1_2 : f32
+                %fp_1_3_1_1, %_fu1311 = kernel.subgroup.shuffle<xor> %fa_1_3_1_2, %x1, %w16 : f32, i32, i32
+                %fd_1_3_1 = scalar.addf %fa_1_3_1_2, %fp_1_3_1_1 : f32
+                %fp_1_3_2_8, %_fu1328 = kernel.subgroup.shuffle<xor> %fp_1_3_2, %x8, %w16 : f32, i32, i32
+                %fa_1_3_2_8 = scalar.addf %fp_1_3_2, %fp_1_3_2_8 : f32
+                %fp_1_3_2_4, %_fu1324 = kernel.subgroup.shuffle<xor> %fa_1_3_2_8, %x4, %w16 : f32, i32, i32
+                %fa_1_3_2_4 = scalar.addf %fa_1_3_2_8, %fp_1_3_2_4 : f32
+                %fp_1_3_2_2, %_fu1322 = kernel.subgroup.shuffle<xor> %fa_1_3_2_4, %x2, %w16 : f32, i32, i32
+                %fa_1_3_2_2 = scalar.addf %fa_1_3_2_4, %fp_1_3_2_2 : f32
+                %fp_1_3_2_1, %_fu1321 = kernel.subgroup.shuffle<xor> %fa_1_3_2_2, %x1, %w16 : f32, i32, i32
+                %fd_1_3_2 = scalar.addf %fa_1_3_2_2, %fp_1_3_2_1 : f32
+                %fp_1_3_3_8, %_fu1338 = kernel.subgroup.shuffle<xor> %fp_1_3_3, %x8, %w16 : f32, i32, i32
+                %fa_1_3_3_8 = scalar.addf %fp_1_3_3, %fp_1_3_3_8 : f32
+                %fp_1_3_3_4, %_fu1334 = kernel.subgroup.shuffle<xor> %fa_1_3_3_8, %x4, %w16 : f32, i32, i32
+                %fa_1_3_3_4 = scalar.addf %fa_1_3_3_8, %fp_1_3_3_4 : f32
+                %fp_1_3_3_2, %_fu1332 = kernel.subgroup.shuffle<xor> %fa_1_3_3_4, %x2, %w16 : f32, i32, i32
+                %fa_1_3_3_2 = scalar.addf %fa_1_3_3_4, %fp_1_3_3_2 : f32
+                %fp_1_3_3_1, %_fu1331 = kernel.subgroup.shuffle<xor> %fa_1_3_3_2, %x1, %w16 : f32, i32, i32
+                %fd_1_3_3 = scalar.addf %fa_1_3_3_2, %fp_1_3_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_1_3_0 = scalar.maxnumf %fd_1_3_0, %z0f : f32
+                  %fr_1_3_1 = scalar.maxnumf %fd_1_3_1, %z0f : f32
+                  %fr_1_3_2 = scalar.maxnumf %fd_1_3_2, %z0f : f32
+                  %fr_1_3_3 = scalar.maxnumf %fd_1_3_3, %z0f : f32
+                  %fs_1_3_0 = scalar.mulf %fr_1_3_0, %w3_0 : f32
+                  %fs_1_3_1 = scalar.fmaf %fr_1_3_1, %w3_1, %fs_1_3_0 : f32
+                  %fs_1_3_2 = scalar.fmaf %fr_1_3_2, %w3_2, %fs_1_3_1 : f32
+                  %fsc_1_3  = scalar.fmaf %fr_1_3_3, %w3_3, %fs_1_3_2 : f32
+                  view.store %fsc_1_3, %sc_v[%tg3, %fkp1] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              %fkp2_r = index.add %pg_base_ok, %fs2 : index
+              %fkp2 = index.assume %fkp2_r [range(%fkp2_r, 0, 1048575), lt(%fkp2_r, %stride)] : index
+              %fkv2 = vector.extf %fkh2 : vector<8xf16> to vector<8xf32>
+              scf.if %act0 {
+                %fp_2_0_0 = vector.dotf<reassoc|contract> %q0_0, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_0_1 = vector.dotf<reassoc|contract> %q0_1, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_0_2 = vector.dotf<reassoc|contract> %q0_2, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_0_3 = vector.dotf<reassoc|contract> %q0_3, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_0_0_8, %_fu2008 = kernel.subgroup.shuffle<xor> %fp_2_0_0, %x8, %w16 : f32, i32, i32
+                %fa_2_0_0_8 = scalar.addf %fp_2_0_0, %fp_2_0_0_8 : f32
+                %fp_2_0_0_4, %_fu2004 = kernel.subgroup.shuffle<xor> %fa_2_0_0_8, %x4, %w16 : f32, i32, i32
+                %fa_2_0_0_4 = scalar.addf %fa_2_0_0_8, %fp_2_0_0_4 : f32
+                %fp_2_0_0_2, %_fu2002 = kernel.subgroup.shuffle<xor> %fa_2_0_0_4, %x2, %w16 : f32, i32, i32
+                %fa_2_0_0_2 = scalar.addf %fa_2_0_0_4, %fp_2_0_0_2 : f32
+                %fp_2_0_0_1, %_fu2001 = kernel.subgroup.shuffle<xor> %fa_2_0_0_2, %x1, %w16 : f32, i32, i32
+                %fd_2_0_0 = scalar.addf %fa_2_0_0_2, %fp_2_0_0_1 : f32
+                %fp_2_0_1_8, %_fu2018 = kernel.subgroup.shuffle<xor> %fp_2_0_1, %x8, %w16 : f32, i32, i32
+                %fa_2_0_1_8 = scalar.addf %fp_2_0_1, %fp_2_0_1_8 : f32
+                %fp_2_0_1_4, %_fu2014 = kernel.subgroup.shuffle<xor> %fa_2_0_1_8, %x4, %w16 : f32, i32, i32
+                %fa_2_0_1_4 = scalar.addf %fa_2_0_1_8, %fp_2_0_1_4 : f32
+                %fp_2_0_1_2, %_fu2012 = kernel.subgroup.shuffle<xor> %fa_2_0_1_4, %x2, %w16 : f32, i32, i32
+                %fa_2_0_1_2 = scalar.addf %fa_2_0_1_4, %fp_2_0_1_2 : f32
+                %fp_2_0_1_1, %_fu2011 = kernel.subgroup.shuffle<xor> %fa_2_0_1_2, %x1, %w16 : f32, i32, i32
+                %fd_2_0_1 = scalar.addf %fa_2_0_1_2, %fp_2_0_1_1 : f32
+                %fp_2_0_2_8, %_fu2028 = kernel.subgroup.shuffle<xor> %fp_2_0_2, %x8, %w16 : f32, i32, i32
+                %fa_2_0_2_8 = scalar.addf %fp_2_0_2, %fp_2_0_2_8 : f32
+                %fp_2_0_2_4, %_fu2024 = kernel.subgroup.shuffle<xor> %fa_2_0_2_8, %x4, %w16 : f32, i32, i32
+                %fa_2_0_2_4 = scalar.addf %fa_2_0_2_8, %fp_2_0_2_4 : f32
+                %fp_2_0_2_2, %_fu2022 = kernel.subgroup.shuffle<xor> %fa_2_0_2_4, %x2, %w16 : f32, i32, i32
+                %fa_2_0_2_2 = scalar.addf %fa_2_0_2_4, %fp_2_0_2_2 : f32
+                %fp_2_0_2_1, %_fu2021 = kernel.subgroup.shuffle<xor> %fa_2_0_2_2, %x1, %w16 : f32, i32, i32
+                %fd_2_0_2 = scalar.addf %fa_2_0_2_2, %fp_2_0_2_1 : f32
+                %fp_2_0_3_8, %_fu2038 = kernel.subgroup.shuffle<xor> %fp_2_0_3, %x8, %w16 : f32, i32, i32
+                %fa_2_0_3_8 = scalar.addf %fp_2_0_3, %fp_2_0_3_8 : f32
+                %fp_2_0_3_4, %_fu2034 = kernel.subgroup.shuffle<xor> %fa_2_0_3_8, %x4, %w16 : f32, i32, i32
+                %fa_2_0_3_4 = scalar.addf %fa_2_0_3_8, %fp_2_0_3_4 : f32
+                %fp_2_0_3_2, %_fu2032 = kernel.subgroup.shuffle<xor> %fa_2_0_3_4, %x2, %w16 : f32, i32, i32
+                %fa_2_0_3_2 = scalar.addf %fa_2_0_3_4, %fp_2_0_3_2 : f32
+                %fp_2_0_3_1, %_fu2031 = kernel.subgroup.shuffle<xor> %fa_2_0_3_2, %x1, %w16 : f32, i32, i32
+                %fd_2_0_3 = scalar.addf %fa_2_0_3_2, %fp_2_0_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_2_0_0 = scalar.maxnumf %fd_2_0_0, %z0f : f32
+                  %fr_2_0_1 = scalar.maxnumf %fd_2_0_1, %z0f : f32
+                  %fr_2_0_2 = scalar.maxnumf %fd_2_0_2, %z0f : f32
+                  %fr_2_0_3 = scalar.maxnumf %fd_2_0_3, %z0f : f32
+                  %fs_2_0_0 = scalar.mulf %fr_2_0_0, %w0_0 : f32
+                  %fs_2_0_1 = scalar.fmaf %fr_2_0_1, %w0_1, %fs_2_0_0 : f32
+                  %fs_2_0_2 = scalar.fmaf %fr_2_0_2, %w0_2, %fs_2_0_1 : f32
+                  %fsc_2_0  = scalar.fmaf %fr_2_0_3, %w0_3, %fs_2_0_2 : f32
+                  view.store %fsc_2_0, %sc_v[%tg0, %fkp2] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act1 {
+                %fp_2_1_0 = vector.dotf<reassoc|contract> %q1_0, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_1_1 = vector.dotf<reassoc|contract> %q1_1, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_1_2 = vector.dotf<reassoc|contract> %q1_2, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_1_3 = vector.dotf<reassoc|contract> %q1_3, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_1_0_8, %_fu2108 = kernel.subgroup.shuffle<xor> %fp_2_1_0, %x8, %w16 : f32, i32, i32
+                %fa_2_1_0_8 = scalar.addf %fp_2_1_0, %fp_2_1_0_8 : f32
+                %fp_2_1_0_4, %_fu2104 = kernel.subgroup.shuffle<xor> %fa_2_1_0_8, %x4, %w16 : f32, i32, i32
+                %fa_2_1_0_4 = scalar.addf %fa_2_1_0_8, %fp_2_1_0_4 : f32
+                %fp_2_1_0_2, %_fu2102 = kernel.subgroup.shuffle<xor> %fa_2_1_0_4, %x2, %w16 : f32, i32, i32
+                %fa_2_1_0_2 = scalar.addf %fa_2_1_0_4, %fp_2_1_0_2 : f32
+                %fp_2_1_0_1, %_fu2101 = kernel.subgroup.shuffle<xor> %fa_2_1_0_2, %x1, %w16 : f32, i32, i32
+                %fd_2_1_0 = scalar.addf %fa_2_1_0_2, %fp_2_1_0_1 : f32
+                %fp_2_1_1_8, %_fu2118 = kernel.subgroup.shuffle<xor> %fp_2_1_1, %x8, %w16 : f32, i32, i32
+                %fa_2_1_1_8 = scalar.addf %fp_2_1_1, %fp_2_1_1_8 : f32
+                %fp_2_1_1_4, %_fu2114 = kernel.subgroup.shuffle<xor> %fa_2_1_1_8, %x4, %w16 : f32, i32, i32
+                %fa_2_1_1_4 = scalar.addf %fa_2_1_1_8, %fp_2_1_1_4 : f32
+                %fp_2_1_1_2, %_fu2112 = kernel.subgroup.shuffle<xor> %fa_2_1_1_4, %x2, %w16 : f32, i32, i32
+                %fa_2_1_1_2 = scalar.addf %fa_2_1_1_4, %fp_2_1_1_2 : f32
+                %fp_2_1_1_1, %_fu2111 = kernel.subgroup.shuffle<xor> %fa_2_1_1_2, %x1, %w16 : f32, i32, i32
+                %fd_2_1_1 = scalar.addf %fa_2_1_1_2, %fp_2_1_1_1 : f32
+                %fp_2_1_2_8, %_fu2128 = kernel.subgroup.shuffle<xor> %fp_2_1_2, %x8, %w16 : f32, i32, i32
+                %fa_2_1_2_8 = scalar.addf %fp_2_1_2, %fp_2_1_2_8 : f32
+                %fp_2_1_2_4, %_fu2124 = kernel.subgroup.shuffle<xor> %fa_2_1_2_8, %x4, %w16 : f32, i32, i32
+                %fa_2_1_2_4 = scalar.addf %fa_2_1_2_8, %fp_2_1_2_4 : f32
+                %fp_2_1_2_2, %_fu2122 = kernel.subgroup.shuffle<xor> %fa_2_1_2_4, %x2, %w16 : f32, i32, i32
+                %fa_2_1_2_2 = scalar.addf %fa_2_1_2_4, %fp_2_1_2_2 : f32
+                %fp_2_1_2_1, %_fu2121 = kernel.subgroup.shuffle<xor> %fa_2_1_2_2, %x1, %w16 : f32, i32, i32
+                %fd_2_1_2 = scalar.addf %fa_2_1_2_2, %fp_2_1_2_1 : f32
+                %fp_2_1_3_8, %_fu2138 = kernel.subgroup.shuffle<xor> %fp_2_1_3, %x8, %w16 : f32, i32, i32
+                %fa_2_1_3_8 = scalar.addf %fp_2_1_3, %fp_2_1_3_8 : f32
+                %fp_2_1_3_4, %_fu2134 = kernel.subgroup.shuffle<xor> %fa_2_1_3_8, %x4, %w16 : f32, i32, i32
+                %fa_2_1_3_4 = scalar.addf %fa_2_1_3_8, %fp_2_1_3_4 : f32
+                %fp_2_1_3_2, %_fu2132 = kernel.subgroup.shuffle<xor> %fa_2_1_3_4, %x2, %w16 : f32, i32, i32
+                %fa_2_1_3_2 = scalar.addf %fa_2_1_3_4, %fp_2_1_3_2 : f32
+                %fp_2_1_3_1, %_fu2131 = kernel.subgroup.shuffle<xor> %fa_2_1_3_2, %x1, %w16 : f32, i32, i32
+                %fd_2_1_3 = scalar.addf %fa_2_1_3_2, %fp_2_1_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_2_1_0 = scalar.maxnumf %fd_2_1_0, %z0f : f32
+                  %fr_2_1_1 = scalar.maxnumf %fd_2_1_1, %z0f : f32
+                  %fr_2_1_2 = scalar.maxnumf %fd_2_1_2, %z0f : f32
+                  %fr_2_1_3 = scalar.maxnumf %fd_2_1_3, %z0f : f32
+                  %fs_2_1_0 = scalar.mulf %fr_2_1_0, %w1_0 : f32
+                  %fs_2_1_1 = scalar.fmaf %fr_2_1_1, %w1_1, %fs_2_1_0 : f32
+                  %fs_2_1_2 = scalar.fmaf %fr_2_1_2, %w1_2, %fs_2_1_1 : f32
+                  %fsc_2_1  = scalar.fmaf %fr_2_1_3, %w1_3, %fs_2_1_2 : f32
+                  view.store %fsc_2_1, %sc_v[%tg1, %fkp2] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act2 {
+                %fp_2_2_0 = vector.dotf<reassoc|contract> %q2_0, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_2_1 = vector.dotf<reassoc|contract> %q2_1, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_2_2 = vector.dotf<reassoc|contract> %q2_2, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_2_3 = vector.dotf<reassoc|contract> %q2_3, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_2_0_8, %_fu2208 = kernel.subgroup.shuffle<xor> %fp_2_2_0, %x8, %w16 : f32, i32, i32
+                %fa_2_2_0_8 = scalar.addf %fp_2_2_0, %fp_2_2_0_8 : f32
+                %fp_2_2_0_4, %_fu2204 = kernel.subgroup.shuffle<xor> %fa_2_2_0_8, %x4, %w16 : f32, i32, i32
+                %fa_2_2_0_4 = scalar.addf %fa_2_2_0_8, %fp_2_2_0_4 : f32
+                %fp_2_2_0_2, %_fu2202 = kernel.subgroup.shuffle<xor> %fa_2_2_0_4, %x2, %w16 : f32, i32, i32
+                %fa_2_2_0_2 = scalar.addf %fa_2_2_0_4, %fp_2_2_0_2 : f32
+                %fp_2_2_0_1, %_fu2201 = kernel.subgroup.shuffle<xor> %fa_2_2_0_2, %x1, %w16 : f32, i32, i32
+                %fd_2_2_0 = scalar.addf %fa_2_2_0_2, %fp_2_2_0_1 : f32
+                %fp_2_2_1_8, %_fu2218 = kernel.subgroup.shuffle<xor> %fp_2_2_1, %x8, %w16 : f32, i32, i32
+                %fa_2_2_1_8 = scalar.addf %fp_2_2_1, %fp_2_2_1_8 : f32
+                %fp_2_2_1_4, %_fu2214 = kernel.subgroup.shuffle<xor> %fa_2_2_1_8, %x4, %w16 : f32, i32, i32
+                %fa_2_2_1_4 = scalar.addf %fa_2_2_1_8, %fp_2_2_1_4 : f32
+                %fp_2_2_1_2, %_fu2212 = kernel.subgroup.shuffle<xor> %fa_2_2_1_4, %x2, %w16 : f32, i32, i32
+                %fa_2_2_1_2 = scalar.addf %fa_2_2_1_4, %fp_2_2_1_2 : f32
+                %fp_2_2_1_1, %_fu2211 = kernel.subgroup.shuffle<xor> %fa_2_2_1_2, %x1, %w16 : f32, i32, i32
+                %fd_2_2_1 = scalar.addf %fa_2_2_1_2, %fp_2_2_1_1 : f32
+                %fp_2_2_2_8, %_fu2228 = kernel.subgroup.shuffle<xor> %fp_2_2_2, %x8, %w16 : f32, i32, i32
+                %fa_2_2_2_8 = scalar.addf %fp_2_2_2, %fp_2_2_2_8 : f32
+                %fp_2_2_2_4, %_fu2224 = kernel.subgroup.shuffle<xor> %fa_2_2_2_8, %x4, %w16 : f32, i32, i32
+                %fa_2_2_2_4 = scalar.addf %fa_2_2_2_8, %fp_2_2_2_4 : f32
+                %fp_2_2_2_2, %_fu2222 = kernel.subgroup.shuffle<xor> %fa_2_2_2_4, %x2, %w16 : f32, i32, i32
+                %fa_2_2_2_2 = scalar.addf %fa_2_2_2_4, %fp_2_2_2_2 : f32
+                %fp_2_2_2_1, %_fu2221 = kernel.subgroup.shuffle<xor> %fa_2_2_2_2, %x1, %w16 : f32, i32, i32
+                %fd_2_2_2 = scalar.addf %fa_2_2_2_2, %fp_2_2_2_1 : f32
+                %fp_2_2_3_8, %_fu2238 = kernel.subgroup.shuffle<xor> %fp_2_2_3, %x8, %w16 : f32, i32, i32
+                %fa_2_2_3_8 = scalar.addf %fp_2_2_3, %fp_2_2_3_8 : f32
+                %fp_2_2_3_4, %_fu2234 = kernel.subgroup.shuffle<xor> %fa_2_2_3_8, %x4, %w16 : f32, i32, i32
+                %fa_2_2_3_4 = scalar.addf %fa_2_2_3_8, %fp_2_2_3_4 : f32
+                %fp_2_2_3_2, %_fu2232 = kernel.subgroup.shuffle<xor> %fa_2_2_3_4, %x2, %w16 : f32, i32, i32
+                %fa_2_2_3_2 = scalar.addf %fa_2_2_3_4, %fp_2_2_3_2 : f32
+                %fp_2_2_3_1, %_fu2231 = kernel.subgroup.shuffle<xor> %fa_2_2_3_2, %x1, %w16 : f32, i32, i32
+                %fd_2_2_3 = scalar.addf %fa_2_2_3_2, %fp_2_2_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_2_2_0 = scalar.maxnumf %fd_2_2_0, %z0f : f32
+                  %fr_2_2_1 = scalar.maxnumf %fd_2_2_1, %z0f : f32
+                  %fr_2_2_2 = scalar.maxnumf %fd_2_2_2, %z0f : f32
+                  %fr_2_2_3 = scalar.maxnumf %fd_2_2_3, %z0f : f32
+                  %fs_2_2_0 = scalar.mulf %fr_2_2_0, %w2_0 : f32
+                  %fs_2_2_1 = scalar.fmaf %fr_2_2_1, %w2_1, %fs_2_2_0 : f32
+                  %fs_2_2_2 = scalar.fmaf %fr_2_2_2, %w2_2, %fs_2_2_1 : f32
+                  %fsc_2_2  = scalar.fmaf %fr_2_2_3, %w2_3, %fs_2_2_2 : f32
+                  view.store %fsc_2_2, %sc_v[%tg2, %fkp2] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act3 {
+                %fp_2_3_0 = vector.dotf<reassoc|contract> %q3_0, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_3_1 = vector.dotf<reassoc|contract> %q3_1, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_3_2 = vector.dotf<reassoc|contract> %q3_2, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_3_3 = vector.dotf<reassoc|contract> %q3_3, %fkv2, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_2_3_0_8, %_fu2308 = kernel.subgroup.shuffle<xor> %fp_2_3_0, %x8, %w16 : f32, i32, i32
+                %fa_2_3_0_8 = scalar.addf %fp_2_3_0, %fp_2_3_0_8 : f32
+                %fp_2_3_0_4, %_fu2304 = kernel.subgroup.shuffle<xor> %fa_2_3_0_8, %x4, %w16 : f32, i32, i32
+                %fa_2_3_0_4 = scalar.addf %fa_2_3_0_8, %fp_2_3_0_4 : f32
+                %fp_2_3_0_2, %_fu2302 = kernel.subgroup.shuffle<xor> %fa_2_3_0_4, %x2, %w16 : f32, i32, i32
+                %fa_2_3_0_2 = scalar.addf %fa_2_3_0_4, %fp_2_3_0_2 : f32
+                %fp_2_3_0_1, %_fu2301 = kernel.subgroup.shuffle<xor> %fa_2_3_0_2, %x1, %w16 : f32, i32, i32
+                %fd_2_3_0 = scalar.addf %fa_2_3_0_2, %fp_2_3_0_1 : f32
+                %fp_2_3_1_8, %_fu2318 = kernel.subgroup.shuffle<xor> %fp_2_3_1, %x8, %w16 : f32, i32, i32
+                %fa_2_3_1_8 = scalar.addf %fp_2_3_1, %fp_2_3_1_8 : f32
+                %fp_2_3_1_4, %_fu2314 = kernel.subgroup.shuffle<xor> %fa_2_3_1_8, %x4, %w16 : f32, i32, i32
+                %fa_2_3_1_4 = scalar.addf %fa_2_3_1_8, %fp_2_3_1_4 : f32
+                %fp_2_3_1_2, %_fu2312 = kernel.subgroup.shuffle<xor> %fa_2_3_1_4, %x2, %w16 : f32, i32, i32
+                %fa_2_3_1_2 = scalar.addf %fa_2_3_1_4, %fp_2_3_1_2 : f32
+                %fp_2_3_1_1, %_fu2311 = kernel.subgroup.shuffle<xor> %fa_2_3_1_2, %x1, %w16 : f32, i32, i32
+                %fd_2_3_1 = scalar.addf %fa_2_3_1_2, %fp_2_3_1_1 : f32
+                %fp_2_3_2_8, %_fu2328 = kernel.subgroup.shuffle<xor> %fp_2_3_2, %x8, %w16 : f32, i32, i32
+                %fa_2_3_2_8 = scalar.addf %fp_2_3_2, %fp_2_3_2_8 : f32
+                %fp_2_3_2_4, %_fu2324 = kernel.subgroup.shuffle<xor> %fa_2_3_2_8, %x4, %w16 : f32, i32, i32
+                %fa_2_3_2_4 = scalar.addf %fa_2_3_2_8, %fp_2_3_2_4 : f32
+                %fp_2_3_2_2, %_fu2322 = kernel.subgroup.shuffle<xor> %fa_2_3_2_4, %x2, %w16 : f32, i32, i32
+                %fa_2_3_2_2 = scalar.addf %fa_2_3_2_4, %fp_2_3_2_2 : f32
+                %fp_2_3_2_1, %_fu2321 = kernel.subgroup.shuffle<xor> %fa_2_3_2_2, %x1, %w16 : f32, i32, i32
+                %fd_2_3_2 = scalar.addf %fa_2_3_2_2, %fp_2_3_2_1 : f32
+                %fp_2_3_3_8, %_fu2338 = kernel.subgroup.shuffle<xor> %fp_2_3_3, %x8, %w16 : f32, i32, i32
+                %fa_2_3_3_8 = scalar.addf %fp_2_3_3, %fp_2_3_3_8 : f32
+                %fp_2_3_3_4, %_fu2334 = kernel.subgroup.shuffle<xor> %fa_2_3_3_8, %x4, %w16 : f32, i32, i32
+                %fa_2_3_3_4 = scalar.addf %fa_2_3_3_8, %fp_2_3_3_4 : f32
+                %fp_2_3_3_2, %_fu2332 = kernel.subgroup.shuffle<xor> %fa_2_3_3_4, %x2, %w16 : f32, i32, i32
+                %fa_2_3_3_2 = scalar.addf %fa_2_3_3_4, %fp_2_3_3_2 : f32
+                %fp_2_3_3_1, %_fu2331 = kernel.subgroup.shuffle<xor> %fa_2_3_3_2, %x1, %w16 : f32, i32, i32
+                %fd_2_3_3 = scalar.addf %fa_2_3_3_2, %fp_2_3_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_2_3_0 = scalar.maxnumf %fd_2_3_0, %z0f : f32
+                  %fr_2_3_1 = scalar.maxnumf %fd_2_3_1, %z0f : f32
+                  %fr_2_3_2 = scalar.maxnumf %fd_2_3_2, %z0f : f32
+                  %fr_2_3_3 = scalar.maxnumf %fd_2_3_3, %z0f : f32
+                  %fs_2_3_0 = scalar.mulf %fr_2_3_0, %w3_0 : f32
+                  %fs_2_3_1 = scalar.fmaf %fr_2_3_1, %w3_1, %fs_2_3_0 : f32
+                  %fs_2_3_2 = scalar.fmaf %fr_2_3_2, %w3_2, %fs_2_3_1 : f32
+                  %fsc_2_3  = scalar.fmaf %fr_2_3_3, %w3_3, %fs_2_3_2 : f32
+                  view.store %fsc_2_3, %sc_v[%tg3, %fkp2] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              %fkp3_r = index.add %pg_base_ok, %fs3 : index
+              %fkp3 = index.assume %fkp3_r [range(%fkp3_r, 0, 1048575), lt(%fkp3_r, %stride)] : index
+              %fkv3 = vector.extf %fkh3 : vector<8xf16> to vector<8xf32>
+              scf.if %act0 {
+                %fp_3_0_0 = vector.dotf<reassoc|contract> %q0_0, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_0_1 = vector.dotf<reassoc|contract> %q0_1, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_0_2 = vector.dotf<reassoc|contract> %q0_2, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_0_3 = vector.dotf<reassoc|contract> %q0_3, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_0_0_8, %_fu3008 = kernel.subgroup.shuffle<xor> %fp_3_0_0, %x8, %w16 : f32, i32, i32
+                %fa_3_0_0_8 = scalar.addf %fp_3_0_0, %fp_3_0_0_8 : f32
+                %fp_3_0_0_4, %_fu3004 = kernel.subgroup.shuffle<xor> %fa_3_0_0_8, %x4, %w16 : f32, i32, i32
+                %fa_3_0_0_4 = scalar.addf %fa_3_0_0_8, %fp_3_0_0_4 : f32
+                %fp_3_0_0_2, %_fu3002 = kernel.subgroup.shuffle<xor> %fa_3_0_0_4, %x2, %w16 : f32, i32, i32
+                %fa_3_0_0_2 = scalar.addf %fa_3_0_0_4, %fp_3_0_0_2 : f32
+                %fp_3_0_0_1, %_fu3001 = kernel.subgroup.shuffle<xor> %fa_3_0_0_2, %x1, %w16 : f32, i32, i32
+                %fd_3_0_0 = scalar.addf %fa_3_0_0_2, %fp_3_0_0_1 : f32
+                %fp_3_0_1_8, %_fu3018 = kernel.subgroup.shuffle<xor> %fp_3_0_1, %x8, %w16 : f32, i32, i32
+                %fa_3_0_1_8 = scalar.addf %fp_3_0_1, %fp_3_0_1_8 : f32
+                %fp_3_0_1_4, %_fu3014 = kernel.subgroup.shuffle<xor> %fa_3_0_1_8, %x4, %w16 : f32, i32, i32
+                %fa_3_0_1_4 = scalar.addf %fa_3_0_1_8, %fp_3_0_1_4 : f32
+                %fp_3_0_1_2, %_fu3012 = kernel.subgroup.shuffle<xor> %fa_3_0_1_4, %x2, %w16 : f32, i32, i32
+                %fa_3_0_1_2 = scalar.addf %fa_3_0_1_4, %fp_3_0_1_2 : f32
+                %fp_3_0_1_1, %_fu3011 = kernel.subgroup.shuffle<xor> %fa_3_0_1_2, %x1, %w16 : f32, i32, i32
+                %fd_3_0_1 = scalar.addf %fa_3_0_1_2, %fp_3_0_1_1 : f32
+                %fp_3_0_2_8, %_fu3028 = kernel.subgroup.shuffle<xor> %fp_3_0_2, %x8, %w16 : f32, i32, i32
+                %fa_3_0_2_8 = scalar.addf %fp_3_0_2, %fp_3_0_2_8 : f32
+                %fp_3_0_2_4, %_fu3024 = kernel.subgroup.shuffle<xor> %fa_3_0_2_8, %x4, %w16 : f32, i32, i32
+                %fa_3_0_2_4 = scalar.addf %fa_3_0_2_8, %fp_3_0_2_4 : f32
+                %fp_3_0_2_2, %_fu3022 = kernel.subgroup.shuffle<xor> %fa_3_0_2_4, %x2, %w16 : f32, i32, i32
+                %fa_3_0_2_2 = scalar.addf %fa_3_0_2_4, %fp_3_0_2_2 : f32
+                %fp_3_0_2_1, %_fu3021 = kernel.subgroup.shuffle<xor> %fa_3_0_2_2, %x1, %w16 : f32, i32, i32
+                %fd_3_0_2 = scalar.addf %fa_3_0_2_2, %fp_3_0_2_1 : f32
+                %fp_3_0_3_8, %_fu3038 = kernel.subgroup.shuffle<xor> %fp_3_0_3, %x8, %w16 : f32, i32, i32
+                %fa_3_0_3_8 = scalar.addf %fp_3_0_3, %fp_3_0_3_8 : f32
+                %fp_3_0_3_4, %_fu3034 = kernel.subgroup.shuffle<xor> %fa_3_0_3_8, %x4, %w16 : f32, i32, i32
+                %fa_3_0_3_4 = scalar.addf %fa_3_0_3_8, %fp_3_0_3_4 : f32
+                %fp_3_0_3_2, %_fu3032 = kernel.subgroup.shuffle<xor> %fa_3_0_3_4, %x2, %w16 : f32, i32, i32
+                %fa_3_0_3_2 = scalar.addf %fa_3_0_3_4, %fp_3_0_3_2 : f32
+                %fp_3_0_3_1, %_fu3031 = kernel.subgroup.shuffle<xor> %fa_3_0_3_2, %x1, %w16 : f32, i32, i32
+                %fd_3_0_3 = scalar.addf %fa_3_0_3_2, %fp_3_0_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_3_0_0 = scalar.maxnumf %fd_3_0_0, %z0f : f32
+                  %fr_3_0_1 = scalar.maxnumf %fd_3_0_1, %z0f : f32
+                  %fr_3_0_2 = scalar.maxnumf %fd_3_0_2, %z0f : f32
+                  %fr_3_0_3 = scalar.maxnumf %fd_3_0_3, %z0f : f32
+                  %fs_3_0_0 = scalar.mulf %fr_3_0_0, %w0_0 : f32
+                  %fs_3_0_1 = scalar.fmaf %fr_3_0_1, %w0_1, %fs_3_0_0 : f32
+                  %fs_3_0_2 = scalar.fmaf %fr_3_0_2, %w0_2, %fs_3_0_1 : f32
+                  %fsc_3_0  = scalar.fmaf %fr_3_0_3, %w0_3, %fs_3_0_2 : f32
+                  view.store %fsc_3_0, %sc_v[%tg0, %fkp3] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act1 {
+                %fp_3_1_0 = vector.dotf<reassoc|contract> %q1_0, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_1_1 = vector.dotf<reassoc|contract> %q1_1, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_1_2 = vector.dotf<reassoc|contract> %q1_2, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_1_3 = vector.dotf<reassoc|contract> %q1_3, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_1_0_8, %_fu3108 = kernel.subgroup.shuffle<xor> %fp_3_1_0, %x8, %w16 : f32, i32, i32
+                %fa_3_1_0_8 = scalar.addf %fp_3_1_0, %fp_3_1_0_8 : f32
+                %fp_3_1_0_4, %_fu3104 = kernel.subgroup.shuffle<xor> %fa_3_1_0_8, %x4, %w16 : f32, i32, i32
+                %fa_3_1_0_4 = scalar.addf %fa_3_1_0_8, %fp_3_1_0_4 : f32
+                %fp_3_1_0_2, %_fu3102 = kernel.subgroup.shuffle<xor> %fa_3_1_0_4, %x2, %w16 : f32, i32, i32
+                %fa_3_1_0_2 = scalar.addf %fa_3_1_0_4, %fp_3_1_0_2 : f32
+                %fp_3_1_0_1, %_fu3101 = kernel.subgroup.shuffle<xor> %fa_3_1_0_2, %x1, %w16 : f32, i32, i32
+                %fd_3_1_0 = scalar.addf %fa_3_1_0_2, %fp_3_1_0_1 : f32
+                %fp_3_1_1_8, %_fu3118 = kernel.subgroup.shuffle<xor> %fp_3_1_1, %x8, %w16 : f32, i32, i32
+                %fa_3_1_1_8 = scalar.addf %fp_3_1_1, %fp_3_1_1_8 : f32
+                %fp_3_1_1_4, %_fu3114 = kernel.subgroup.shuffle<xor> %fa_3_1_1_8, %x4, %w16 : f32, i32, i32
+                %fa_3_1_1_4 = scalar.addf %fa_3_1_1_8, %fp_3_1_1_4 : f32
+                %fp_3_1_1_2, %_fu3112 = kernel.subgroup.shuffle<xor> %fa_3_1_1_4, %x2, %w16 : f32, i32, i32
+                %fa_3_1_1_2 = scalar.addf %fa_3_1_1_4, %fp_3_1_1_2 : f32
+                %fp_3_1_1_1, %_fu3111 = kernel.subgroup.shuffle<xor> %fa_3_1_1_2, %x1, %w16 : f32, i32, i32
+                %fd_3_1_1 = scalar.addf %fa_3_1_1_2, %fp_3_1_1_1 : f32
+                %fp_3_1_2_8, %_fu3128 = kernel.subgroup.shuffle<xor> %fp_3_1_2, %x8, %w16 : f32, i32, i32
+                %fa_3_1_2_8 = scalar.addf %fp_3_1_2, %fp_3_1_2_8 : f32
+                %fp_3_1_2_4, %_fu3124 = kernel.subgroup.shuffle<xor> %fa_3_1_2_8, %x4, %w16 : f32, i32, i32
+                %fa_3_1_2_4 = scalar.addf %fa_3_1_2_8, %fp_3_1_2_4 : f32
+                %fp_3_1_2_2, %_fu3122 = kernel.subgroup.shuffle<xor> %fa_3_1_2_4, %x2, %w16 : f32, i32, i32
+                %fa_3_1_2_2 = scalar.addf %fa_3_1_2_4, %fp_3_1_2_2 : f32
+                %fp_3_1_2_1, %_fu3121 = kernel.subgroup.shuffle<xor> %fa_3_1_2_2, %x1, %w16 : f32, i32, i32
+                %fd_3_1_2 = scalar.addf %fa_3_1_2_2, %fp_3_1_2_1 : f32
+                %fp_3_1_3_8, %_fu3138 = kernel.subgroup.shuffle<xor> %fp_3_1_3, %x8, %w16 : f32, i32, i32
+                %fa_3_1_3_8 = scalar.addf %fp_3_1_3, %fp_3_1_3_8 : f32
+                %fp_3_1_3_4, %_fu3134 = kernel.subgroup.shuffle<xor> %fa_3_1_3_8, %x4, %w16 : f32, i32, i32
+                %fa_3_1_3_4 = scalar.addf %fa_3_1_3_8, %fp_3_1_3_4 : f32
+                %fp_3_1_3_2, %_fu3132 = kernel.subgroup.shuffle<xor> %fa_3_1_3_4, %x2, %w16 : f32, i32, i32
+                %fa_3_1_3_2 = scalar.addf %fa_3_1_3_4, %fp_3_1_3_2 : f32
+                %fp_3_1_3_1, %_fu3131 = kernel.subgroup.shuffle<xor> %fa_3_1_3_2, %x1, %w16 : f32, i32, i32
+                %fd_3_1_3 = scalar.addf %fa_3_1_3_2, %fp_3_1_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_3_1_0 = scalar.maxnumf %fd_3_1_0, %z0f : f32
+                  %fr_3_1_1 = scalar.maxnumf %fd_3_1_1, %z0f : f32
+                  %fr_3_1_2 = scalar.maxnumf %fd_3_1_2, %z0f : f32
+                  %fr_3_1_3 = scalar.maxnumf %fd_3_1_3, %z0f : f32
+                  %fs_3_1_0 = scalar.mulf %fr_3_1_0, %w1_0 : f32
+                  %fs_3_1_1 = scalar.fmaf %fr_3_1_1, %w1_1, %fs_3_1_0 : f32
+                  %fs_3_1_2 = scalar.fmaf %fr_3_1_2, %w1_2, %fs_3_1_1 : f32
+                  %fsc_3_1  = scalar.fmaf %fr_3_1_3, %w1_3, %fs_3_1_2 : f32
+                  view.store %fsc_3_1, %sc_v[%tg1, %fkp3] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act2 {
+                %fp_3_2_0 = vector.dotf<reassoc|contract> %q2_0, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_2_1 = vector.dotf<reassoc|contract> %q2_1, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_2_2 = vector.dotf<reassoc|contract> %q2_2, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_2_3 = vector.dotf<reassoc|contract> %q2_3, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_2_0_8, %_fu3208 = kernel.subgroup.shuffle<xor> %fp_3_2_0, %x8, %w16 : f32, i32, i32
+                %fa_3_2_0_8 = scalar.addf %fp_3_2_0, %fp_3_2_0_8 : f32
+                %fp_3_2_0_4, %_fu3204 = kernel.subgroup.shuffle<xor> %fa_3_2_0_8, %x4, %w16 : f32, i32, i32
+                %fa_3_2_0_4 = scalar.addf %fa_3_2_0_8, %fp_3_2_0_4 : f32
+                %fp_3_2_0_2, %_fu3202 = kernel.subgroup.shuffle<xor> %fa_3_2_0_4, %x2, %w16 : f32, i32, i32
+                %fa_3_2_0_2 = scalar.addf %fa_3_2_0_4, %fp_3_2_0_2 : f32
+                %fp_3_2_0_1, %_fu3201 = kernel.subgroup.shuffle<xor> %fa_3_2_0_2, %x1, %w16 : f32, i32, i32
+                %fd_3_2_0 = scalar.addf %fa_3_2_0_2, %fp_3_2_0_1 : f32
+                %fp_3_2_1_8, %_fu3218 = kernel.subgroup.shuffle<xor> %fp_3_2_1, %x8, %w16 : f32, i32, i32
+                %fa_3_2_1_8 = scalar.addf %fp_3_2_1, %fp_3_2_1_8 : f32
+                %fp_3_2_1_4, %_fu3214 = kernel.subgroup.shuffle<xor> %fa_3_2_1_8, %x4, %w16 : f32, i32, i32
+                %fa_3_2_1_4 = scalar.addf %fa_3_2_1_8, %fp_3_2_1_4 : f32
+                %fp_3_2_1_2, %_fu3212 = kernel.subgroup.shuffle<xor> %fa_3_2_1_4, %x2, %w16 : f32, i32, i32
+                %fa_3_2_1_2 = scalar.addf %fa_3_2_1_4, %fp_3_2_1_2 : f32
+                %fp_3_2_1_1, %_fu3211 = kernel.subgroup.shuffle<xor> %fa_3_2_1_2, %x1, %w16 : f32, i32, i32
+                %fd_3_2_1 = scalar.addf %fa_3_2_1_2, %fp_3_2_1_1 : f32
+                %fp_3_2_2_8, %_fu3228 = kernel.subgroup.shuffle<xor> %fp_3_2_2, %x8, %w16 : f32, i32, i32
+                %fa_3_2_2_8 = scalar.addf %fp_3_2_2, %fp_3_2_2_8 : f32
+                %fp_3_2_2_4, %_fu3224 = kernel.subgroup.shuffle<xor> %fa_3_2_2_8, %x4, %w16 : f32, i32, i32
+                %fa_3_2_2_4 = scalar.addf %fa_3_2_2_8, %fp_3_2_2_4 : f32
+                %fp_3_2_2_2, %_fu3222 = kernel.subgroup.shuffle<xor> %fa_3_2_2_4, %x2, %w16 : f32, i32, i32
+                %fa_3_2_2_2 = scalar.addf %fa_3_2_2_4, %fp_3_2_2_2 : f32
+                %fp_3_2_2_1, %_fu3221 = kernel.subgroup.shuffle<xor> %fa_3_2_2_2, %x1, %w16 : f32, i32, i32
+                %fd_3_2_2 = scalar.addf %fa_3_2_2_2, %fp_3_2_2_1 : f32
+                %fp_3_2_3_8, %_fu3238 = kernel.subgroup.shuffle<xor> %fp_3_2_3, %x8, %w16 : f32, i32, i32
+                %fa_3_2_3_8 = scalar.addf %fp_3_2_3, %fp_3_2_3_8 : f32
+                %fp_3_2_3_4, %_fu3234 = kernel.subgroup.shuffle<xor> %fa_3_2_3_8, %x4, %w16 : f32, i32, i32
+                %fa_3_2_3_4 = scalar.addf %fa_3_2_3_8, %fp_3_2_3_4 : f32
+                %fp_3_2_3_2, %_fu3232 = kernel.subgroup.shuffle<xor> %fa_3_2_3_4, %x2, %w16 : f32, i32, i32
+                %fa_3_2_3_2 = scalar.addf %fa_3_2_3_4, %fp_3_2_3_2 : f32
+                %fp_3_2_3_1, %_fu3231 = kernel.subgroup.shuffle<xor> %fa_3_2_3_2, %x1, %w16 : f32, i32, i32
+                %fd_3_2_3 = scalar.addf %fa_3_2_3_2, %fp_3_2_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_3_2_0 = scalar.maxnumf %fd_3_2_0, %z0f : f32
+                  %fr_3_2_1 = scalar.maxnumf %fd_3_2_1, %z0f : f32
+                  %fr_3_2_2 = scalar.maxnumf %fd_3_2_2, %z0f : f32
+                  %fr_3_2_3 = scalar.maxnumf %fd_3_2_3, %z0f : f32
+                  %fs_3_2_0 = scalar.mulf %fr_3_2_0, %w2_0 : f32
+                  %fs_3_2_1 = scalar.fmaf %fr_3_2_1, %w2_1, %fs_3_2_0 : f32
+                  %fs_3_2_2 = scalar.fmaf %fr_3_2_2, %w2_2, %fs_3_2_1 : f32
+                  %fsc_3_2  = scalar.fmaf %fr_3_2_3, %w2_3, %fs_3_2_2 : f32
+                  view.store %fsc_3_2, %sc_v[%tg2, %fkp3] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+              scf.if %act3 {
+                %fp_3_3_0 = vector.dotf<reassoc|contract> %q3_0, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_3_1 = vector.dotf<reassoc|contract> %q3_1, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_3_2 = vector.dotf<reassoc|contract> %q3_2, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_3_3 = vector.dotf<reassoc|contract> %q3_3, %fkv3, %z0f : vector<8xf32>, vector<8xf32>, f32
+                %fp_3_3_0_8, %_fu3308 = kernel.subgroup.shuffle<xor> %fp_3_3_0, %x8, %w16 : f32, i32, i32
+                %fa_3_3_0_8 = scalar.addf %fp_3_3_0, %fp_3_3_0_8 : f32
+                %fp_3_3_0_4, %_fu3304 = kernel.subgroup.shuffle<xor> %fa_3_3_0_8, %x4, %w16 : f32, i32, i32
+                %fa_3_3_0_4 = scalar.addf %fa_3_3_0_8, %fp_3_3_0_4 : f32
+                %fp_3_3_0_2, %_fu3302 = kernel.subgroup.shuffle<xor> %fa_3_3_0_4, %x2, %w16 : f32, i32, i32
+                %fa_3_3_0_2 = scalar.addf %fa_3_3_0_4, %fp_3_3_0_2 : f32
+                %fp_3_3_0_1, %_fu3301 = kernel.subgroup.shuffle<xor> %fa_3_3_0_2, %x1, %w16 : f32, i32, i32
+                %fd_3_3_0 = scalar.addf %fa_3_3_0_2, %fp_3_3_0_1 : f32
+                %fp_3_3_1_8, %_fu3318 = kernel.subgroup.shuffle<xor> %fp_3_3_1, %x8, %w16 : f32, i32, i32
+                %fa_3_3_1_8 = scalar.addf %fp_3_3_1, %fp_3_3_1_8 : f32
+                %fp_3_3_1_4, %_fu3314 = kernel.subgroup.shuffle<xor> %fa_3_3_1_8, %x4, %w16 : f32, i32, i32
+                %fa_3_3_1_4 = scalar.addf %fa_3_3_1_8, %fp_3_3_1_4 : f32
+                %fp_3_3_1_2, %_fu3312 = kernel.subgroup.shuffle<xor> %fa_3_3_1_4, %x2, %w16 : f32, i32, i32
+                %fa_3_3_1_2 = scalar.addf %fa_3_3_1_4, %fp_3_3_1_2 : f32
+                %fp_3_3_1_1, %_fu3311 = kernel.subgroup.shuffle<xor> %fa_3_3_1_2, %x1, %w16 : f32, i32, i32
+                %fd_3_3_1 = scalar.addf %fa_3_3_1_2, %fp_3_3_1_1 : f32
+                %fp_3_3_2_8, %_fu3328 = kernel.subgroup.shuffle<xor> %fp_3_3_2, %x8, %w16 : f32, i32, i32
+                %fa_3_3_2_8 = scalar.addf %fp_3_3_2, %fp_3_3_2_8 : f32
+                %fp_3_3_2_4, %_fu3324 = kernel.subgroup.shuffle<xor> %fa_3_3_2_8, %x4, %w16 : f32, i32, i32
+                %fa_3_3_2_4 = scalar.addf %fa_3_3_2_8, %fp_3_3_2_4 : f32
+                %fp_3_3_2_2, %_fu3322 = kernel.subgroup.shuffle<xor> %fa_3_3_2_4, %x2, %w16 : f32, i32, i32
+                %fa_3_3_2_2 = scalar.addf %fa_3_3_2_4, %fp_3_3_2_2 : f32
+                %fp_3_3_2_1, %_fu3321 = kernel.subgroup.shuffle<xor> %fa_3_3_2_2, %x1, %w16 : f32, i32, i32
+                %fd_3_3_2 = scalar.addf %fa_3_3_2_2, %fp_3_3_2_1 : f32
+                %fp_3_3_3_8, %_fu3338 = kernel.subgroup.shuffle<xor> %fp_3_3_3, %x8, %w16 : f32, i32, i32
+                %fa_3_3_3_8 = scalar.addf %fp_3_3_3, %fp_3_3_3_8 : f32
+                %fp_3_3_3_4, %_fu3334 = kernel.subgroup.shuffle<xor> %fa_3_3_3_8, %x4, %w16 : f32, i32, i32
+                %fa_3_3_3_4 = scalar.addf %fa_3_3_3_8, %fp_3_3_3_4 : f32
+                %fp_3_3_3_2, %_fu3332 = kernel.subgroup.shuffle<xor> %fa_3_3_3_4, %x2, %w16 : f32, i32, i32
+                %fa_3_3_3_2 = scalar.addf %fa_3_3_3_4, %fp_3_3_3_2 : f32
+                %fp_3_3_3_1, %_fu3331 = kernel.subgroup.shuffle<xor> %fa_3_3_3_2, %x1, %w16 : f32, i32, i32
+                %fd_3_3_3 = scalar.addf %fa_3_3_3_2, %fp_3_3_3_1 : f32
+                scf.if %is_hl0 {
+                  %fr_3_3_0 = scalar.maxnumf %fd_3_3_0, %z0f : f32
+                  %fr_3_3_1 = scalar.maxnumf %fd_3_3_1, %z0f : f32
+                  %fr_3_3_2 = scalar.maxnumf %fd_3_3_2, %z0f : f32
+                  %fr_3_3_3 = scalar.maxnumf %fd_3_3_3, %z0f : f32
+                  %fs_3_3_0 = scalar.mulf %fr_3_3_0, %w3_0 : f32
+                  %fs_3_3_1 = scalar.fmaf %fr_3_3_1, %w3_1, %fs_3_3_0 : f32
+                  %fs_3_3_2 = scalar.fmaf %fr_3_3_2, %w3_2, %fs_3_3_1 : f32
+                  %fsc_3_3  = scalar.fmaf %fr_3_3_3, %w3_3, %fs_3_3_2 : f32
+                  view.store %fsc_3_3, %sc_v[%tg3, %fkp3] : f32, view<[%n_tok]x[%stride]xf32>
+                }
+              }
+            } else {
+        scf.for %it = [%c0 to %c4 step %c1] {
+          %slot_r = index.madd %it, %c16, %k_off0 : index
+          %slot = index.assume %slot_r [range(%slot_r, 0, 63)] : index
+          %kp = index.add %pg_base_ok, %slot : index
+          %any_k = index.cmp ult, %kp, %lim_max : index
+          scf.if %any_k {
+            %kp_ok = index.assume %kp [range(%kp, 0, 1048575), lt(%kp, %stride)] : index
+            %kh = vector.load %ik_v[%slot, %d_base] : view<64x128xf16> -> vector<8xf16>
+            %kv = vector.extf %kh : vector<8xf16> to vector<8xf32>
+
+            %k_ok_0 = index.cmp ult, %kp_ok, %lim0 : index
+            %do_0 = scalar.andi %act0, %k_ok_0 : i1
+            scf.if %do_0 {
+              %p_0_0 = vector.dotf<reassoc|contract> %q0_0, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_0_1 = vector.dotf<reassoc|contract> %q0_1, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_0_2 = vector.dotf<reassoc|contract> %q0_2, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_0_3 = vector.dotf<reassoc|contract> %q0_3, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_0_0_8, %_u008 = kernel.subgroup.shuffle<xor> %p_0_0, %x8, %w16 : f32, i32, i32
+              %a_0_0_8 = scalar.addf %p_0_0, %p_0_0_8 : f32
+              %p_0_0_4, %_u004 = kernel.subgroup.shuffle<xor> %a_0_0_8, %x4, %w16 : f32, i32, i32
+              %a_0_0_4 = scalar.addf %a_0_0_8, %p_0_0_4 : f32
+              %p_0_0_2, %_u002 = kernel.subgroup.shuffle<xor> %a_0_0_4, %x2, %w16 : f32, i32, i32
+              %a_0_0_2 = scalar.addf %a_0_0_4, %p_0_0_2 : f32
+              %p_0_0_1, %_u001 = kernel.subgroup.shuffle<xor> %a_0_0_2, %x1, %w16 : f32, i32, i32
+              %d_0_0 = scalar.addf %a_0_0_2, %p_0_0_1 : f32
+              %p_0_1_8, %_u018 = kernel.subgroup.shuffle<xor> %p_0_1, %x8, %w16 : f32, i32, i32
+              %a_0_1_8 = scalar.addf %p_0_1, %p_0_1_8 : f32
+              %p_0_1_4, %_u014 = kernel.subgroup.shuffle<xor> %a_0_1_8, %x4, %w16 : f32, i32, i32
+              %a_0_1_4 = scalar.addf %a_0_1_8, %p_0_1_4 : f32
+              %p_0_1_2, %_u012 = kernel.subgroup.shuffle<xor> %a_0_1_4, %x2, %w16 : f32, i32, i32
+              %a_0_1_2 = scalar.addf %a_0_1_4, %p_0_1_2 : f32
+              %p_0_1_1, %_u011 = kernel.subgroup.shuffle<xor> %a_0_1_2, %x1, %w16 : f32, i32, i32
+              %d_0_1 = scalar.addf %a_0_1_2, %p_0_1_1 : f32
+              %p_0_2_8, %_u028 = kernel.subgroup.shuffle<xor> %p_0_2, %x8, %w16 : f32, i32, i32
+              %a_0_2_8 = scalar.addf %p_0_2, %p_0_2_8 : f32
+              %p_0_2_4, %_u024 = kernel.subgroup.shuffle<xor> %a_0_2_8, %x4, %w16 : f32, i32, i32
+              %a_0_2_4 = scalar.addf %a_0_2_8, %p_0_2_4 : f32
+              %p_0_2_2, %_u022 = kernel.subgroup.shuffle<xor> %a_0_2_4, %x2, %w16 : f32, i32, i32
+              %a_0_2_2 = scalar.addf %a_0_2_4, %p_0_2_2 : f32
+              %p_0_2_1, %_u021 = kernel.subgroup.shuffle<xor> %a_0_2_2, %x1, %w16 : f32, i32, i32
+              %d_0_2 = scalar.addf %a_0_2_2, %p_0_2_1 : f32
+              %p_0_3_8, %_u038 = kernel.subgroup.shuffle<xor> %p_0_3, %x8, %w16 : f32, i32, i32
+              %a_0_3_8 = scalar.addf %p_0_3, %p_0_3_8 : f32
+              %p_0_3_4, %_u034 = kernel.subgroup.shuffle<xor> %a_0_3_8, %x4, %w16 : f32, i32, i32
+              %a_0_3_4 = scalar.addf %a_0_3_8, %p_0_3_4 : f32
+              %p_0_3_2, %_u032 = kernel.subgroup.shuffle<xor> %a_0_3_4, %x2, %w16 : f32, i32, i32
+              %a_0_3_2 = scalar.addf %a_0_3_4, %p_0_3_2 : f32
+              %p_0_3_1, %_u031 = kernel.subgroup.shuffle<xor> %a_0_3_2, %x1, %w16 : f32, i32, i32
+              %d_0_3 = scalar.addf %a_0_3_2, %p_0_3_1 : f32
+              scf.if %is_hl0 {
+                %r_0_0 = scalar.maxnumf %d_0_0, %z0f : f32
+                %r_0_1 = scalar.maxnumf %d_0_1, %z0f : f32
+                %r_0_2 = scalar.maxnumf %d_0_2, %z0f : f32
+                %r_0_3 = scalar.maxnumf %d_0_3, %z0f : f32
+                %s_0_0 = scalar.mulf %r_0_0, %w0_0 : f32
+                %s_0_1 = scalar.fmaf %r_0_1, %w0_1, %s_0_0 : f32
+                %s_0_2 = scalar.fmaf %r_0_2, %w0_2, %s_0_1 : f32
+                %sc_0  = scalar.fmaf %r_0_3, %w0_3, %s_0_2 : f32
+                view.store %sc_0, %sc_v[%tg0, %kp_ok] : f32, view<[%n_tok]x[%stride]xf32>
+              }
+            }
+            %k_ok_1 = index.cmp ult, %kp_ok, %lim1 : index
+            %do_1 = scalar.andi %act1, %k_ok_1 : i1
+            scf.if %do_1 {
+              %p_1_0 = vector.dotf<reassoc|contract> %q1_0, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_1_1 = vector.dotf<reassoc|contract> %q1_1, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_1_2 = vector.dotf<reassoc|contract> %q1_2, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_1_3 = vector.dotf<reassoc|contract> %q1_3, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_1_0_8, %_u108 = kernel.subgroup.shuffle<xor> %p_1_0, %x8, %w16 : f32, i32, i32
+              %a_1_0_8 = scalar.addf %p_1_0, %p_1_0_8 : f32
+              %p_1_0_4, %_u104 = kernel.subgroup.shuffle<xor> %a_1_0_8, %x4, %w16 : f32, i32, i32
+              %a_1_0_4 = scalar.addf %a_1_0_8, %p_1_0_4 : f32
+              %p_1_0_2, %_u102 = kernel.subgroup.shuffle<xor> %a_1_0_4, %x2, %w16 : f32, i32, i32
+              %a_1_0_2 = scalar.addf %a_1_0_4, %p_1_0_2 : f32
+              %p_1_0_1, %_u101 = kernel.subgroup.shuffle<xor> %a_1_0_2, %x1, %w16 : f32, i32, i32
+              %d_1_0 = scalar.addf %a_1_0_2, %p_1_0_1 : f32
+              %p_1_1_8, %_u118 = kernel.subgroup.shuffle<xor> %p_1_1, %x8, %w16 : f32, i32, i32
+              %a_1_1_8 = scalar.addf %p_1_1, %p_1_1_8 : f32
+              %p_1_1_4, %_u114 = kernel.subgroup.shuffle<xor> %a_1_1_8, %x4, %w16 : f32, i32, i32
+              %a_1_1_4 = scalar.addf %a_1_1_8, %p_1_1_4 : f32
+              %p_1_1_2, %_u112 = kernel.subgroup.shuffle<xor> %a_1_1_4, %x2, %w16 : f32, i32, i32
+              %a_1_1_2 = scalar.addf %a_1_1_4, %p_1_1_2 : f32
+              %p_1_1_1, %_u111 = kernel.subgroup.shuffle<xor> %a_1_1_2, %x1, %w16 : f32, i32, i32
+              %d_1_1 = scalar.addf %a_1_1_2, %p_1_1_1 : f32
+              %p_1_2_8, %_u128 = kernel.subgroup.shuffle<xor> %p_1_2, %x8, %w16 : f32, i32, i32
+              %a_1_2_8 = scalar.addf %p_1_2, %p_1_2_8 : f32
+              %p_1_2_4, %_u124 = kernel.subgroup.shuffle<xor> %a_1_2_8, %x4, %w16 : f32, i32, i32
+              %a_1_2_4 = scalar.addf %a_1_2_8, %p_1_2_4 : f32
+              %p_1_2_2, %_u122 = kernel.subgroup.shuffle<xor> %a_1_2_4, %x2, %w16 : f32, i32, i32
+              %a_1_2_2 = scalar.addf %a_1_2_4, %p_1_2_2 : f32
+              %p_1_2_1, %_u121 = kernel.subgroup.shuffle<xor> %a_1_2_2, %x1, %w16 : f32, i32, i32
+              %d_1_2 = scalar.addf %a_1_2_2, %p_1_2_1 : f32
+              %p_1_3_8, %_u138 = kernel.subgroup.shuffle<xor> %p_1_3, %x8, %w16 : f32, i32, i32
+              %a_1_3_8 = scalar.addf %p_1_3, %p_1_3_8 : f32
+              %p_1_3_4, %_u134 = kernel.subgroup.shuffle<xor> %a_1_3_8, %x4, %w16 : f32, i32, i32
+              %a_1_3_4 = scalar.addf %a_1_3_8, %p_1_3_4 : f32
+              %p_1_3_2, %_u132 = kernel.subgroup.shuffle<xor> %a_1_3_4, %x2, %w16 : f32, i32, i32
+              %a_1_3_2 = scalar.addf %a_1_3_4, %p_1_3_2 : f32
+              %p_1_3_1, %_u131 = kernel.subgroup.shuffle<xor> %a_1_3_2, %x1, %w16 : f32, i32, i32
+              %d_1_3 = scalar.addf %a_1_3_2, %p_1_3_1 : f32
+              scf.if %is_hl0 {
+                %r_1_0 = scalar.maxnumf %d_1_0, %z0f : f32
+                %r_1_1 = scalar.maxnumf %d_1_1, %z0f : f32
+                %r_1_2 = scalar.maxnumf %d_1_2, %z0f : f32
+                %r_1_3 = scalar.maxnumf %d_1_3, %z0f : f32
+                %s_1_0 = scalar.mulf %r_1_0, %w1_0 : f32
+                %s_1_1 = scalar.fmaf %r_1_1, %w1_1, %s_1_0 : f32
+                %s_1_2 = scalar.fmaf %r_1_2, %w1_2, %s_1_1 : f32
+                %sc_1  = scalar.fmaf %r_1_3, %w1_3, %s_1_2 : f32
+                view.store %sc_1, %sc_v[%tg1, %kp_ok] : f32, view<[%n_tok]x[%stride]xf32>
+              }
+            }
+            %k_ok_2 = index.cmp ult, %kp_ok, %lim2 : index
+            %do_2 = scalar.andi %act2, %k_ok_2 : i1
+            scf.if %do_2 {
+              %p_2_0 = vector.dotf<reassoc|contract> %q2_0, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_2_1 = vector.dotf<reassoc|contract> %q2_1, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_2_2 = vector.dotf<reassoc|contract> %q2_2, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_2_3 = vector.dotf<reassoc|contract> %q2_3, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_2_0_8, %_u208 = kernel.subgroup.shuffle<xor> %p_2_0, %x8, %w16 : f32, i32, i32
+              %a_2_0_8 = scalar.addf %p_2_0, %p_2_0_8 : f32
+              %p_2_0_4, %_u204 = kernel.subgroup.shuffle<xor> %a_2_0_8, %x4, %w16 : f32, i32, i32
+              %a_2_0_4 = scalar.addf %a_2_0_8, %p_2_0_4 : f32
+              %p_2_0_2, %_u202 = kernel.subgroup.shuffle<xor> %a_2_0_4, %x2, %w16 : f32, i32, i32
+              %a_2_0_2 = scalar.addf %a_2_0_4, %p_2_0_2 : f32
+              %p_2_0_1, %_u201 = kernel.subgroup.shuffle<xor> %a_2_0_2, %x1, %w16 : f32, i32, i32
+              %d_2_0 = scalar.addf %a_2_0_2, %p_2_0_1 : f32
+              %p_2_1_8, %_u218 = kernel.subgroup.shuffle<xor> %p_2_1, %x8, %w16 : f32, i32, i32
+              %a_2_1_8 = scalar.addf %p_2_1, %p_2_1_8 : f32
+              %p_2_1_4, %_u214 = kernel.subgroup.shuffle<xor> %a_2_1_8, %x4, %w16 : f32, i32, i32
+              %a_2_1_4 = scalar.addf %a_2_1_8, %p_2_1_4 : f32
+              %p_2_1_2, %_u212 = kernel.subgroup.shuffle<xor> %a_2_1_4, %x2, %w16 : f32, i32, i32
+              %a_2_1_2 = scalar.addf %a_2_1_4, %p_2_1_2 : f32
+              %p_2_1_1, %_u211 = kernel.subgroup.shuffle<xor> %a_2_1_2, %x1, %w16 : f32, i32, i32
+              %d_2_1 = scalar.addf %a_2_1_2, %p_2_1_1 : f32
+              %p_2_2_8, %_u228 = kernel.subgroup.shuffle<xor> %p_2_2, %x8, %w16 : f32, i32, i32
+              %a_2_2_8 = scalar.addf %p_2_2, %p_2_2_8 : f32
+              %p_2_2_4, %_u224 = kernel.subgroup.shuffle<xor> %a_2_2_8, %x4, %w16 : f32, i32, i32
+              %a_2_2_4 = scalar.addf %a_2_2_8, %p_2_2_4 : f32
+              %p_2_2_2, %_u222 = kernel.subgroup.shuffle<xor> %a_2_2_4, %x2, %w16 : f32, i32, i32
+              %a_2_2_2 = scalar.addf %a_2_2_4, %p_2_2_2 : f32
+              %p_2_2_1, %_u221 = kernel.subgroup.shuffle<xor> %a_2_2_2, %x1, %w16 : f32, i32, i32
+              %d_2_2 = scalar.addf %a_2_2_2, %p_2_2_1 : f32
+              %p_2_3_8, %_u238 = kernel.subgroup.shuffle<xor> %p_2_3, %x8, %w16 : f32, i32, i32
+              %a_2_3_8 = scalar.addf %p_2_3, %p_2_3_8 : f32
+              %p_2_3_4, %_u234 = kernel.subgroup.shuffle<xor> %a_2_3_8, %x4, %w16 : f32, i32, i32
+              %a_2_3_4 = scalar.addf %a_2_3_8, %p_2_3_4 : f32
+              %p_2_3_2, %_u232 = kernel.subgroup.shuffle<xor> %a_2_3_4, %x2, %w16 : f32, i32, i32
+              %a_2_3_2 = scalar.addf %a_2_3_4, %p_2_3_2 : f32
+              %p_2_3_1, %_u231 = kernel.subgroup.shuffle<xor> %a_2_3_2, %x1, %w16 : f32, i32, i32
+              %d_2_3 = scalar.addf %a_2_3_2, %p_2_3_1 : f32
+              scf.if %is_hl0 {
+                %r_2_0 = scalar.maxnumf %d_2_0, %z0f : f32
+                %r_2_1 = scalar.maxnumf %d_2_1, %z0f : f32
+                %r_2_2 = scalar.maxnumf %d_2_2, %z0f : f32
+                %r_2_3 = scalar.maxnumf %d_2_3, %z0f : f32
+                %s_2_0 = scalar.mulf %r_2_0, %w2_0 : f32
+                %s_2_1 = scalar.fmaf %r_2_1, %w2_1, %s_2_0 : f32
+                %s_2_2 = scalar.fmaf %r_2_2, %w2_2, %s_2_1 : f32
+                %sc_2  = scalar.fmaf %r_2_3, %w2_3, %s_2_2 : f32
+                view.store %sc_2, %sc_v[%tg2, %kp_ok] : f32, view<[%n_tok]x[%stride]xf32>
+              }
+            }
+            %k_ok_3 = index.cmp ult, %kp_ok, %lim3 : index
+            %do_3 = scalar.andi %act3, %k_ok_3 : i1
+            scf.if %do_3 {
+              %p_3_0 = vector.dotf<reassoc|contract> %q3_0, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_3_1 = vector.dotf<reassoc|contract> %q3_1, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_3_2 = vector.dotf<reassoc|contract> %q3_2, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_3_3 = vector.dotf<reassoc|contract> %q3_3, %kv, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %p_3_0_8, %_u308 = kernel.subgroup.shuffle<xor> %p_3_0, %x8, %w16 : f32, i32, i32
+              %a_3_0_8 = scalar.addf %p_3_0, %p_3_0_8 : f32
+              %p_3_0_4, %_u304 = kernel.subgroup.shuffle<xor> %a_3_0_8, %x4, %w16 : f32, i32, i32
+              %a_3_0_4 = scalar.addf %a_3_0_8, %p_3_0_4 : f32
+              %p_3_0_2, %_u302 = kernel.subgroup.shuffle<xor> %a_3_0_4, %x2, %w16 : f32, i32, i32
+              %a_3_0_2 = scalar.addf %a_3_0_4, %p_3_0_2 : f32
+              %p_3_0_1, %_u301 = kernel.subgroup.shuffle<xor> %a_3_0_2, %x1, %w16 : f32, i32, i32
+              %d_3_0 = scalar.addf %a_3_0_2, %p_3_0_1 : f32
+              %p_3_1_8, %_u318 = kernel.subgroup.shuffle<xor> %p_3_1, %x8, %w16 : f32, i32, i32
+              %a_3_1_8 = scalar.addf %p_3_1, %p_3_1_8 : f32
+              %p_3_1_4, %_u314 = kernel.subgroup.shuffle<xor> %a_3_1_8, %x4, %w16 : f32, i32, i32
+              %a_3_1_4 = scalar.addf %a_3_1_8, %p_3_1_4 : f32
+              %p_3_1_2, %_u312 = kernel.subgroup.shuffle<xor> %a_3_1_4, %x2, %w16 : f32, i32, i32
+              %a_3_1_2 = scalar.addf %a_3_1_4, %p_3_1_2 : f32
+              %p_3_1_1, %_u311 = kernel.subgroup.shuffle<xor> %a_3_1_2, %x1, %w16 : f32, i32, i32
+              %d_3_1 = scalar.addf %a_3_1_2, %p_3_1_1 : f32
+              %p_3_2_8, %_u328 = kernel.subgroup.shuffle<xor> %p_3_2, %x8, %w16 : f32, i32, i32
+              %a_3_2_8 = scalar.addf %p_3_2, %p_3_2_8 : f32
+              %p_3_2_4, %_u324 = kernel.subgroup.shuffle<xor> %a_3_2_8, %x4, %w16 : f32, i32, i32
+              %a_3_2_4 = scalar.addf %a_3_2_8, %p_3_2_4 : f32
+              %p_3_2_2, %_u322 = kernel.subgroup.shuffle<xor> %a_3_2_4, %x2, %w16 : f32, i32, i32
+              %a_3_2_2 = scalar.addf %a_3_2_4, %p_3_2_2 : f32
+              %p_3_2_1, %_u321 = kernel.subgroup.shuffle<xor> %a_3_2_2, %x1, %w16 : f32, i32, i32
+              %d_3_2 = scalar.addf %a_3_2_2, %p_3_2_1 : f32
+              %p_3_3_8, %_u338 = kernel.subgroup.shuffle<xor> %p_3_3, %x8, %w16 : f32, i32, i32
+              %a_3_3_8 = scalar.addf %p_3_3, %p_3_3_8 : f32
+              %p_3_3_4, %_u334 = kernel.subgroup.shuffle<xor> %a_3_3_8, %x4, %w16 : f32, i32, i32
+              %a_3_3_4 = scalar.addf %a_3_3_8, %p_3_3_4 : f32
+              %p_3_3_2, %_u332 = kernel.subgroup.shuffle<xor> %a_3_3_4, %x2, %w16 : f32, i32, i32
+              %a_3_3_2 = scalar.addf %a_3_3_4, %p_3_3_2 : f32
+              %p_3_3_1, %_u331 = kernel.subgroup.shuffle<xor> %a_3_3_2, %x1, %w16 : f32, i32, i32
+              %d_3_3 = scalar.addf %a_3_3_2, %p_3_3_1 : f32
+              scf.if %is_hl0 {
+                %r_3_0 = scalar.maxnumf %d_3_0, %z0f : f32
+                %r_3_1 = scalar.maxnumf %d_3_1, %z0f : f32
+                %r_3_2 = scalar.maxnumf %d_3_2, %z0f : f32
+                %r_3_3 = scalar.maxnumf %d_3_3, %z0f : f32
+                %s_3_0 = scalar.mulf %r_3_0, %w3_0 : f32
+                %s_3_1 = scalar.fmaf %r_3_1, %w3_1, %s_3_0 : f32
+                %s_3_2 = scalar.fmaf %r_3_2, %w3_2, %s_3_1 : f32
+                %sc_3  = scalar.fmaf %r_3_3, %w3_3, %s_3_2 : f32
+                view.store %sc_3, %sc_v[%tg3, %kp_ok] : f32, view<[%n_tok]x[%stride]xf32>
+              }
+            }
+          }
+        }
+
+            }
+          }
+        }
+      } else {
+        scf.if %act0 {
+          scf.for %pg_m0 = [%c0 to %cp_wg step %c1] {
+            %pg_mo0 = index.mul %pg_m0, %c64 : index
+            %pg_mb0 = index.add %base_ok, %pg_mo0 : index
+            %pg_mi0 = index.cmp ult, %pg_mb0, %lim0 : index
+            scf.if %pg_mi0 {
+              %pg_mb0_ok = index.assume %pg_mb0 [range(%pg_mb0, 0, 1048575), lt(%pg_mb0, %stride)] : index
+          %phys_m0 = func.call @nc_idx_mq_page_id(%origins, %r0, %pg_mb0_ok) : (buffer, index, index) -> (index)
+          %po_m0 = index.scale %phys_m0, %idx_page_bytes : index, offset -> offset
+          %of_m0 = index.add %idx_plane_off, %po_m0 : offset
+          %ik_m0 = buffer.view %arena[%of_m0] : buffer -> view<64x128xf16>
+          %qm_0_0 = vector.load %iq_v[%tg0, %c0, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_0_0 = view.load %iw_v[%tg0, %c0] : view<[%n_tok]x4xf32> -> f32
+          %wm_0_0 = scalar.mulf %wmr_0_0, %w_scale : f32
+          %qm_0_1 = vector.load %iq_v[%tg0, %c1, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_0_1 = view.load %iw_v[%tg0, %c1] : view<[%n_tok]x4xf32> -> f32
+          %wm_0_1 = scalar.mulf %wmr_0_1, %w_scale : f32
+          %qm_0_2 = vector.load %iq_v[%tg0, %c2, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_0_2 = view.load %iw_v[%tg0, %c2] : view<[%n_tok]x4xf32> -> f32
+          %wm_0_2 = scalar.mulf %wmr_0_2, %w_scale : f32
+          %qm_0_3 = vector.load %iq_v[%tg0, %c3, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_0_3 = view.load %iw_v[%tg0, %c3] : view<[%n_tok]x4xf32> -> f32
+          %wm_0_3 = scalar.mulf %wmr_0_3, %w_scale : f32
+          scf.for %it_m0 = [%c0 to %c4 step %c1] {
+            %sl_m0_r = index.madd %it_m0, %c16, %k_off0 : index
+            %sl_m0 = index.assume %sl_m0_r [range(%sl_m0_r, 0, 63)] : index
+            %kp_m0 = index.add %pg_mb0_ok, %sl_m0 : index
+            %ok_m0 = index.cmp ult, %kp_m0, %lim0 : index
+            scf.if %ok_m0 {
+              %kpo_m0 = index.assume %kp_m0 [range(%kp_m0, 0, 1048575), lt(%kp_m0, %stride)] : index
+              %khm0 = vector.load %ik_m0[%sl_m0, %d_base] : view<64x128xf16> -> vector<8xf16>
+              %kvm0 = vector.extf %khm0 : vector<8xf16> to vector<8xf32>
+              %pm_0_0 = vector.dotf<reassoc|contract> %qm_0_0, %kvm0, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_0_0_8, %_um008 = kernel.subgroup.shuffle<xor> %pm_0_0, %x8, %w16 : f32, i32, i32
+              %am_0_0_8 = scalar.addf %pm_0_0, %pm_0_0_8 : f32
+              %pm_0_0_4, %_um004 = kernel.subgroup.shuffle<xor> %am_0_0_8, %x4, %w16 : f32, i32, i32
+              %am_0_0_4 = scalar.addf %am_0_0_8, %pm_0_0_4 : f32
+              %pm_0_0_2, %_um002 = kernel.subgroup.shuffle<xor> %am_0_0_4, %x2, %w16 : f32, i32, i32
+              %am_0_0_2 = scalar.addf %am_0_0_4, %pm_0_0_2 : f32
+              %pm_0_0_1, %_um001 = kernel.subgroup.shuffle<xor> %am_0_0_2, %x1, %w16 : f32, i32, i32
+              %dm_0_0 = scalar.addf %am_0_0_2, %pm_0_0_1 : f32
+              %pm_0_1 = vector.dotf<reassoc|contract> %qm_0_1, %kvm0, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_0_1_8, %_um018 = kernel.subgroup.shuffle<xor> %pm_0_1, %x8, %w16 : f32, i32, i32
+              %am_0_1_8 = scalar.addf %pm_0_1, %pm_0_1_8 : f32
+              %pm_0_1_4, %_um014 = kernel.subgroup.shuffle<xor> %am_0_1_8, %x4, %w16 : f32, i32, i32
+              %am_0_1_4 = scalar.addf %am_0_1_8, %pm_0_1_4 : f32
+              %pm_0_1_2, %_um012 = kernel.subgroup.shuffle<xor> %am_0_1_4, %x2, %w16 : f32, i32, i32
+              %am_0_1_2 = scalar.addf %am_0_1_4, %pm_0_1_2 : f32
+              %pm_0_1_1, %_um011 = kernel.subgroup.shuffle<xor> %am_0_1_2, %x1, %w16 : f32, i32, i32
+              %dm_0_1 = scalar.addf %am_0_1_2, %pm_0_1_1 : f32
+              %pm_0_2 = vector.dotf<reassoc|contract> %qm_0_2, %kvm0, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_0_2_8, %_um028 = kernel.subgroup.shuffle<xor> %pm_0_2, %x8, %w16 : f32, i32, i32
+              %am_0_2_8 = scalar.addf %pm_0_2, %pm_0_2_8 : f32
+              %pm_0_2_4, %_um024 = kernel.subgroup.shuffle<xor> %am_0_2_8, %x4, %w16 : f32, i32, i32
+              %am_0_2_4 = scalar.addf %am_0_2_8, %pm_0_2_4 : f32
+              %pm_0_2_2, %_um022 = kernel.subgroup.shuffle<xor> %am_0_2_4, %x2, %w16 : f32, i32, i32
+              %am_0_2_2 = scalar.addf %am_0_2_4, %pm_0_2_2 : f32
+              %pm_0_2_1, %_um021 = kernel.subgroup.shuffle<xor> %am_0_2_2, %x1, %w16 : f32, i32, i32
+              %dm_0_2 = scalar.addf %am_0_2_2, %pm_0_2_1 : f32
+              %pm_0_3 = vector.dotf<reassoc|contract> %qm_0_3, %kvm0, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_0_3_8, %_um038 = kernel.subgroup.shuffle<xor> %pm_0_3, %x8, %w16 : f32, i32, i32
+              %am_0_3_8 = scalar.addf %pm_0_3, %pm_0_3_8 : f32
+              %pm_0_3_4, %_um034 = kernel.subgroup.shuffle<xor> %am_0_3_8, %x4, %w16 : f32, i32, i32
+              %am_0_3_4 = scalar.addf %am_0_3_8, %pm_0_3_4 : f32
+              %pm_0_3_2, %_um032 = kernel.subgroup.shuffle<xor> %am_0_3_4, %x2, %w16 : f32, i32, i32
+              %am_0_3_2 = scalar.addf %am_0_3_4, %pm_0_3_2 : f32
+              %pm_0_3_1, %_um031 = kernel.subgroup.shuffle<xor> %am_0_3_2, %x1, %w16 : f32, i32, i32
+              %dm_0_3 = scalar.addf %am_0_3_2, %pm_0_3_1 : f32
+              scf.if %is_hl0 {
+                %rm_0_0 = scalar.maxnumf %dm_0_0, %z0f : f32
+                %rm_0_1 = scalar.maxnumf %dm_0_1, %z0f : f32
+                %rm_0_2 = scalar.maxnumf %dm_0_2, %z0f : f32
+                %rm_0_3 = scalar.maxnumf %dm_0_3, %z0f : f32
+                %sm_0_0 = scalar.mulf %rm_0_0, %wm_0_0 : f32
+                %sm_0_1 = scalar.fmaf %rm_0_1, %wm_0_1, %sm_0_0 : f32
+                %sm_0_2 = scalar.fmaf %rm_0_2, %wm_0_2, %sm_0_1 : f32
+                %scm_0  = scalar.fmaf %rm_0_3, %wm_0_3, %sm_0_2 : f32
+                view.store %scm_0, %sc_v[%tg0, %kpo_m0] : f32, view<[%n_tok]x[%stride]xf32>
+              }
+            }
+          }
+            }
+          }
+        }
+        scf.if %act1 {
+          scf.for %pg_m1 = [%c0 to %cp_wg step %c1] {
+            %pg_mo1 = index.mul %pg_m1, %c64 : index
+            %pg_mb1 = index.add %base_ok, %pg_mo1 : index
+            %pg_mi1 = index.cmp ult, %pg_mb1, %lim1 : index
+            scf.if %pg_mi1 {
+              %pg_mb1_ok = index.assume %pg_mb1 [range(%pg_mb1, 0, 1048575), lt(%pg_mb1, %stride)] : index
+          %phys_m1 = func.call @nc_idx_mq_page_id(%origins, %r1, %pg_mb1_ok) : (buffer, index, index) -> (index)
+          %po_m1 = index.scale %phys_m1, %idx_page_bytes : index, offset -> offset
+          %of_m1 = index.add %idx_plane_off, %po_m1 : offset
+          %ik_m1 = buffer.view %arena[%of_m1] : buffer -> view<64x128xf16>
+          %qm_1_0 = vector.load %iq_v[%tg1, %c0, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_1_0 = view.load %iw_v[%tg1, %c0] : view<[%n_tok]x4xf32> -> f32
+          %wm_1_0 = scalar.mulf %wmr_1_0, %w_scale : f32
+          %qm_1_1 = vector.load %iq_v[%tg1, %c1, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_1_1 = view.load %iw_v[%tg1, %c1] : view<[%n_tok]x4xf32> -> f32
+          %wm_1_1 = scalar.mulf %wmr_1_1, %w_scale : f32
+          %qm_1_2 = vector.load %iq_v[%tg1, %c2, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_1_2 = view.load %iw_v[%tg1, %c2] : view<[%n_tok]x4xf32> -> f32
+          %wm_1_2 = scalar.mulf %wmr_1_2, %w_scale : f32
+          %qm_1_3 = vector.load %iq_v[%tg1, %c3, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_1_3 = view.load %iw_v[%tg1, %c3] : view<[%n_tok]x4xf32> -> f32
+          %wm_1_3 = scalar.mulf %wmr_1_3, %w_scale : f32
+          scf.for %it_m1 = [%c0 to %c4 step %c1] {
+            %sl_m1_r = index.madd %it_m1, %c16, %k_off0 : index
+            %sl_m1 = index.assume %sl_m1_r [range(%sl_m1_r, 0, 63)] : index
+            %kp_m1 = index.add %pg_mb1_ok, %sl_m1 : index
+            %ok_m1 = index.cmp ult, %kp_m1, %lim1 : index
+            scf.if %ok_m1 {
+              %kpo_m1 = index.assume %kp_m1 [range(%kp_m1, 0, 1048575), lt(%kp_m1, %stride)] : index
+              %khm1 = vector.load %ik_m1[%sl_m1, %d_base] : view<64x128xf16> -> vector<8xf16>
+              %kvm1 = vector.extf %khm1 : vector<8xf16> to vector<8xf32>
+              %pm_1_0 = vector.dotf<reassoc|contract> %qm_1_0, %kvm1, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_1_0_8, %_um108 = kernel.subgroup.shuffle<xor> %pm_1_0, %x8, %w16 : f32, i32, i32
+              %am_1_0_8 = scalar.addf %pm_1_0, %pm_1_0_8 : f32
+              %pm_1_0_4, %_um104 = kernel.subgroup.shuffle<xor> %am_1_0_8, %x4, %w16 : f32, i32, i32
+              %am_1_0_4 = scalar.addf %am_1_0_8, %pm_1_0_4 : f32
+              %pm_1_0_2, %_um102 = kernel.subgroup.shuffle<xor> %am_1_0_4, %x2, %w16 : f32, i32, i32
+              %am_1_0_2 = scalar.addf %am_1_0_4, %pm_1_0_2 : f32
+              %pm_1_0_1, %_um101 = kernel.subgroup.shuffle<xor> %am_1_0_2, %x1, %w16 : f32, i32, i32
+              %dm_1_0 = scalar.addf %am_1_0_2, %pm_1_0_1 : f32
+              %pm_1_1 = vector.dotf<reassoc|contract> %qm_1_1, %kvm1, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_1_1_8, %_um118 = kernel.subgroup.shuffle<xor> %pm_1_1, %x8, %w16 : f32, i32, i32
+              %am_1_1_8 = scalar.addf %pm_1_1, %pm_1_1_8 : f32
+              %pm_1_1_4, %_um114 = kernel.subgroup.shuffle<xor> %am_1_1_8, %x4, %w16 : f32, i32, i32
+              %am_1_1_4 = scalar.addf %am_1_1_8, %pm_1_1_4 : f32
+              %pm_1_1_2, %_um112 = kernel.subgroup.shuffle<xor> %am_1_1_4, %x2, %w16 : f32, i32, i32
+              %am_1_1_2 = scalar.addf %am_1_1_4, %pm_1_1_2 : f32
+              %pm_1_1_1, %_um111 = kernel.subgroup.shuffle<xor> %am_1_1_2, %x1, %w16 : f32, i32, i32
+              %dm_1_1 = scalar.addf %am_1_1_2, %pm_1_1_1 : f32
+              %pm_1_2 = vector.dotf<reassoc|contract> %qm_1_2, %kvm1, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_1_2_8, %_um128 = kernel.subgroup.shuffle<xor> %pm_1_2, %x8, %w16 : f32, i32, i32
+              %am_1_2_8 = scalar.addf %pm_1_2, %pm_1_2_8 : f32
+              %pm_1_2_4, %_um124 = kernel.subgroup.shuffle<xor> %am_1_2_8, %x4, %w16 : f32, i32, i32
+              %am_1_2_4 = scalar.addf %am_1_2_8, %pm_1_2_4 : f32
+              %pm_1_2_2, %_um122 = kernel.subgroup.shuffle<xor> %am_1_2_4, %x2, %w16 : f32, i32, i32
+              %am_1_2_2 = scalar.addf %am_1_2_4, %pm_1_2_2 : f32
+              %pm_1_2_1, %_um121 = kernel.subgroup.shuffle<xor> %am_1_2_2, %x1, %w16 : f32, i32, i32
+              %dm_1_2 = scalar.addf %am_1_2_2, %pm_1_2_1 : f32
+              %pm_1_3 = vector.dotf<reassoc|contract> %qm_1_3, %kvm1, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_1_3_8, %_um138 = kernel.subgroup.shuffle<xor> %pm_1_3, %x8, %w16 : f32, i32, i32
+              %am_1_3_8 = scalar.addf %pm_1_3, %pm_1_3_8 : f32
+              %pm_1_3_4, %_um134 = kernel.subgroup.shuffle<xor> %am_1_3_8, %x4, %w16 : f32, i32, i32
+              %am_1_3_4 = scalar.addf %am_1_3_8, %pm_1_3_4 : f32
+              %pm_1_3_2, %_um132 = kernel.subgroup.shuffle<xor> %am_1_3_4, %x2, %w16 : f32, i32, i32
+              %am_1_3_2 = scalar.addf %am_1_3_4, %pm_1_3_2 : f32
+              %pm_1_3_1, %_um131 = kernel.subgroup.shuffle<xor> %am_1_3_2, %x1, %w16 : f32, i32, i32
+              %dm_1_3 = scalar.addf %am_1_3_2, %pm_1_3_1 : f32
+              scf.if %is_hl0 {
+                %rm_1_0 = scalar.maxnumf %dm_1_0, %z0f : f32
+                %rm_1_1 = scalar.maxnumf %dm_1_1, %z0f : f32
+                %rm_1_2 = scalar.maxnumf %dm_1_2, %z0f : f32
+                %rm_1_3 = scalar.maxnumf %dm_1_3, %z0f : f32
+                %sm_1_0 = scalar.mulf %rm_1_0, %wm_1_0 : f32
+                %sm_1_1 = scalar.fmaf %rm_1_1, %wm_1_1, %sm_1_0 : f32
+                %sm_1_2 = scalar.fmaf %rm_1_2, %wm_1_2, %sm_1_1 : f32
+                %scm_1  = scalar.fmaf %rm_1_3, %wm_1_3, %sm_1_2 : f32
+                view.store %scm_1, %sc_v[%tg1, %kpo_m1] : f32, view<[%n_tok]x[%stride]xf32>
+              }
+            }
+          }
+            }
+          }
+        }
+        scf.if %act2 {
+          scf.for %pg_m2 = [%c0 to %cp_wg step %c1] {
+            %pg_mo2 = index.mul %pg_m2, %c64 : index
+            %pg_mb2 = index.add %base_ok, %pg_mo2 : index
+            %pg_mi2 = index.cmp ult, %pg_mb2, %lim2 : index
+            scf.if %pg_mi2 {
+              %pg_mb2_ok = index.assume %pg_mb2 [range(%pg_mb2, 0, 1048575), lt(%pg_mb2, %stride)] : index
+          %phys_m2 = func.call @nc_idx_mq_page_id(%origins, %r2, %pg_mb2_ok) : (buffer, index, index) -> (index)
+          %po_m2 = index.scale %phys_m2, %idx_page_bytes : index, offset -> offset
+          %of_m2 = index.add %idx_plane_off, %po_m2 : offset
+          %ik_m2 = buffer.view %arena[%of_m2] : buffer -> view<64x128xf16>
+          %qm_2_0 = vector.load %iq_v[%tg2, %c0, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_2_0 = view.load %iw_v[%tg2, %c0] : view<[%n_tok]x4xf32> -> f32
+          %wm_2_0 = scalar.mulf %wmr_2_0, %w_scale : f32
+          %qm_2_1 = vector.load %iq_v[%tg2, %c1, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_2_1 = view.load %iw_v[%tg2, %c1] : view<[%n_tok]x4xf32> -> f32
+          %wm_2_1 = scalar.mulf %wmr_2_1, %w_scale : f32
+          %qm_2_2 = vector.load %iq_v[%tg2, %c2, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_2_2 = view.load %iw_v[%tg2, %c2] : view<[%n_tok]x4xf32> -> f32
+          %wm_2_2 = scalar.mulf %wmr_2_2, %w_scale : f32
+          %qm_2_3 = vector.load %iq_v[%tg2, %c3, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_2_3 = view.load %iw_v[%tg2, %c3] : view<[%n_tok]x4xf32> -> f32
+          %wm_2_3 = scalar.mulf %wmr_2_3, %w_scale : f32
+          scf.for %it_m2 = [%c0 to %c4 step %c1] {
+            %sl_m2_r = index.madd %it_m2, %c16, %k_off0 : index
+            %sl_m2 = index.assume %sl_m2_r [range(%sl_m2_r, 0, 63)] : index
+            %kp_m2 = index.add %pg_mb2_ok, %sl_m2 : index
+            %ok_m2 = index.cmp ult, %kp_m2, %lim2 : index
+            scf.if %ok_m2 {
+              %kpo_m2 = index.assume %kp_m2 [range(%kp_m2, 0, 1048575), lt(%kp_m2, %stride)] : index
+              %khm2 = vector.load %ik_m2[%sl_m2, %d_base] : view<64x128xf16> -> vector<8xf16>
+              %kvm2 = vector.extf %khm2 : vector<8xf16> to vector<8xf32>
+              %pm_2_0 = vector.dotf<reassoc|contract> %qm_2_0, %kvm2, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_2_0_8, %_um208 = kernel.subgroup.shuffle<xor> %pm_2_0, %x8, %w16 : f32, i32, i32
+              %am_2_0_8 = scalar.addf %pm_2_0, %pm_2_0_8 : f32
+              %pm_2_0_4, %_um204 = kernel.subgroup.shuffle<xor> %am_2_0_8, %x4, %w16 : f32, i32, i32
+              %am_2_0_4 = scalar.addf %am_2_0_8, %pm_2_0_4 : f32
+              %pm_2_0_2, %_um202 = kernel.subgroup.shuffle<xor> %am_2_0_4, %x2, %w16 : f32, i32, i32
+              %am_2_0_2 = scalar.addf %am_2_0_4, %pm_2_0_2 : f32
+              %pm_2_0_1, %_um201 = kernel.subgroup.shuffle<xor> %am_2_0_2, %x1, %w16 : f32, i32, i32
+              %dm_2_0 = scalar.addf %am_2_0_2, %pm_2_0_1 : f32
+              %pm_2_1 = vector.dotf<reassoc|contract> %qm_2_1, %kvm2, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_2_1_8, %_um218 = kernel.subgroup.shuffle<xor> %pm_2_1, %x8, %w16 : f32, i32, i32
+              %am_2_1_8 = scalar.addf %pm_2_1, %pm_2_1_8 : f32
+              %pm_2_1_4, %_um214 = kernel.subgroup.shuffle<xor> %am_2_1_8, %x4, %w16 : f32, i32, i32
+              %am_2_1_4 = scalar.addf %am_2_1_8, %pm_2_1_4 : f32
+              %pm_2_1_2, %_um212 = kernel.subgroup.shuffle<xor> %am_2_1_4, %x2, %w16 : f32, i32, i32
+              %am_2_1_2 = scalar.addf %am_2_1_4, %pm_2_1_2 : f32
+              %pm_2_1_1, %_um211 = kernel.subgroup.shuffle<xor> %am_2_1_2, %x1, %w16 : f32, i32, i32
+              %dm_2_1 = scalar.addf %am_2_1_2, %pm_2_1_1 : f32
+              %pm_2_2 = vector.dotf<reassoc|contract> %qm_2_2, %kvm2, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_2_2_8, %_um228 = kernel.subgroup.shuffle<xor> %pm_2_2, %x8, %w16 : f32, i32, i32
+              %am_2_2_8 = scalar.addf %pm_2_2, %pm_2_2_8 : f32
+              %pm_2_2_4, %_um224 = kernel.subgroup.shuffle<xor> %am_2_2_8, %x4, %w16 : f32, i32, i32
+              %am_2_2_4 = scalar.addf %am_2_2_8, %pm_2_2_4 : f32
+              %pm_2_2_2, %_um222 = kernel.subgroup.shuffle<xor> %am_2_2_4, %x2, %w16 : f32, i32, i32
+              %am_2_2_2 = scalar.addf %am_2_2_4, %pm_2_2_2 : f32
+              %pm_2_2_1, %_um221 = kernel.subgroup.shuffle<xor> %am_2_2_2, %x1, %w16 : f32, i32, i32
+              %dm_2_2 = scalar.addf %am_2_2_2, %pm_2_2_1 : f32
+              %pm_2_3 = vector.dotf<reassoc|contract> %qm_2_3, %kvm2, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_2_3_8, %_um238 = kernel.subgroup.shuffle<xor> %pm_2_3, %x8, %w16 : f32, i32, i32
+              %am_2_3_8 = scalar.addf %pm_2_3, %pm_2_3_8 : f32
+              %pm_2_3_4, %_um234 = kernel.subgroup.shuffle<xor> %am_2_3_8, %x4, %w16 : f32, i32, i32
+              %am_2_3_4 = scalar.addf %am_2_3_8, %pm_2_3_4 : f32
+              %pm_2_3_2, %_um232 = kernel.subgroup.shuffle<xor> %am_2_3_4, %x2, %w16 : f32, i32, i32
+              %am_2_3_2 = scalar.addf %am_2_3_4, %pm_2_3_2 : f32
+              %pm_2_3_1, %_um231 = kernel.subgroup.shuffle<xor> %am_2_3_2, %x1, %w16 : f32, i32, i32
+              %dm_2_3 = scalar.addf %am_2_3_2, %pm_2_3_1 : f32
+              scf.if %is_hl0 {
+                %rm_2_0 = scalar.maxnumf %dm_2_0, %z0f : f32
+                %rm_2_1 = scalar.maxnumf %dm_2_1, %z0f : f32
+                %rm_2_2 = scalar.maxnumf %dm_2_2, %z0f : f32
+                %rm_2_3 = scalar.maxnumf %dm_2_3, %z0f : f32
+                %sm_2_0 = scalar.mulf %rm_2_0, %wm_2_0 : f32
+                %sm_2_1 = scalar.fmaf %rm_2_1, %wm_2_1, %sm_2_0 : f32
+                %sm_2_2 = scalar.fmaf %rm_2_2, %wm_2_2, %sm_2_1 : f32
+                %scm_2  = scalar.fmaf %rm_2_3, %wm_2_3, %sm_2_2 : f32
+                view.store %scm_2, %sc_v[%tg2, %kpo_m2] : f32, view<[%n_tok]x[%stride]xf32>
+              }
+            }
+          }
+            }
+          }
+        }
+        scf.if %act3 {
+          scf.for %pg_m3 = [%c0 to %cp_wg step %c1] {
+            %pg_mo3 = index.mul %pg_m3, %c64 : index
+            %pg_mb3 = index.add %base_ok, %pg_mo3 : index
+            %pg_mi3 = index.cmp ult, %pg_mb3, %lim3 : index
+            scf.if %pg_mi3 {
+              %pg_mb3_ok = index.assume %pg_mb3 [range(%pg_mb3, 0, 1048575), lt(%pg_mb3, %stride)] : index
+          %phys_m3 = func.call @nc_idx_mq_page_id(%origins, %r3, %pg_mb3_ok) : (buffer, index, index) -> (index)
+          %po_m3 = index.scale %phys_m3, %idx_page_bytes : index, offset -> offset
+          %of_m3 = index.add %idx_plane_off, %po_m3 : offset
+          %ik_m3 = buffer.view %arena[%of_m3] : buffer -> view<64x128xf16>
+          %qm_3_0 = vector.load %iq_v[%tg3, %c0, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_3_0 = view.load %iw_v[%tg3, %c0] : view<[%n_tok]x4xf32> -> f32
+          %wm_3_0 = scalar.mulf %wmr_3_0, %w_scale : f32
+          %qm_3_1 = vector.load %iq_v[%tg3, %c1, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_3_1 = view.load %iw_v[%tg3, %c1] : view<[%n_tok]x4xf32> -> f32
+          %wm_3_1 = scalar.mulf %wmr_3_1, %w_scale : f32
+          %qm_3_2 = vector.load %iq_v[%tg3, %c2, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_3_2 = view.load %iw_v[%tg3, %c2] : view<[%n_tok]x4xf32> -> f32
+          %wm_3_2 = scalar.mulf %wmr_3_2, %w_scale : f32
+          %qm_3_3 = vector.load %iq_v[%tg3, %c3, %d_base] : view<[%n_tok]x4x128xf32> -> vector<8xf32>
+          %wmr_3_3 = view.load %iw_v[%tg3, %c3] : view<[%n_tok]x4xf32> -> f32
+          %wm_3_3 = scalar.mulf %wmr_3_3, %w_scale : f32
+          scf.for %it_m3 = [%c0 to %c4 step %c1] {
+            %sl_m3_r = index.madd %it_m3, %c16, %k_off0 : index
+            %sl_m3 = index.assume %sl_m3_r [range(%sl_m3_r, 0, 63)] : index
+            %kp_m3 = index.add %pg_mb3_ok, %sl_m3 : index
+            %ok_m3 = index.cmp ult, %kp_m3, %lim3 : index
+            scf.if %ok_m3 {
+              %kpo_m3 = index.assume %kp_m3 [range(%kp_m3, 0, 1048575), lt(%kp_m3, %stride)] : index
+              %khm3 = vector.load %ik_m3[%sl_m3, %d_base] : view<64x128xf16> -> vector<8xf16>
+              %kvm3 = vector.extf %khm3 : vector<8xf16> to vector<8xf32>
+              %pm_3_0 = vector.dotf<reassoc|contract> %qm_3_0, %kvm3, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_3_0_8, %_um308 = kernel.subgroup.shuffle<xor> %pm_3_0, %x8, %w16 : f32, i32, i32
+              %am_3_0_8 = scalar.addf %pm_3_0, %pm_3_0_8 : f32
+              %pm_3_0_4, %_um304 = kernel.subgroup.shuffle<xor> %am_3_0_8, %x4, %w16 : f32, i32, i32
+              %am_3_0_4 = scalar.addf %am_3_0_8, %pm_3_0_4 : f32
+              %pm_3_0_2, %_um302 = kernel.subgroup.shuffle<xor> %am_3_0_4, %x2, %w16 : f32, i32, i32
+              %am_3_0_2 = scalar.addf %am_3_0_4, %pm_3_0_2 : f32
+              %pm_3_0_1, %_um301 = kernel.subgroup.shuffle<xor> %am_3_0_2, %x1, %w16 : f32, i32, i32
+              %dm_3_0 = scalar.addf %am_3_0_2, %pm_3_0_1 : f32
+              %pm_3_1 = vector.dotf<reassoc|contract> %qm_3_1, %kvm3, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_3_1_8, %_um318 = kernel.subgroup.shuffle<xor> %pm_3_1, %x8, %w16 : f32, i32, i32
+              %am_3_1_8 = scalar.addf %pm_3_1, %pm_3_1_8 : f32
+              %pm_3_1_4, %_um314 = kernel.subgroup.shuffle<xor> %am_3_1_8, %x4, %w16 : f32, i32, i32
+              %am_3_1_4 = scalar.addf %am_3_1_8, %pm_3_1_4 : f32
+              %pm_3_1_2, %_um312 = kernel.subgroup.shuffle<xor> %am_3_1_4, %x2, %w16 : f32, i32, i32
+              %am_3_1_2 = scalar.addf %am_3_1_4, %pm_3_1_2 : f32
+              %pm_3_1_1, %_um311 = kernel.subgroup.shuffle<xor> %am_3_1_2, %x1, %w16 : f32, i32, i32
+              %dm_3_1 = scalar.addf %am_3_1_2, %pm_3_1_1 : f32
+              %pm_3_2 = vector.dotf<reassoc|contract> %qm_3_2, %kvm3, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_3_2_8, %_um328 = kernel.subgroup.shuffle<xor> %pm_3_2, %x8, %w16 : f32, i32, i32
+              %am_3_2_8 = scalar.addf %pm_3_2, %pm_3_2_8 : f32
+              %pm_3_2_4, %_um324 = kernel.subgroup.shuffle<xor> %am_3_2_8, %x4, %w16 : f32, i32, i32
+              %am_3_2_4 = scalar.addf %am_3_2_8, %pm_3_2_4 : f32
+              %pm_3_2_2, %_um322 = kernel.subgroup.shuffle<xor> %am_3_2_4, %x2, %w16 : f32, i32, i32
+              %am_3_2_2 = scalar.addf %am_3_2_4, %pm_3_2_2 : f32
+              %pm_3_2_1, %_um321 = kernel.subgroup.shuffle<xor> %am_3_2_2, %x1, %w16 : f32, i32, i32
+              %dm_3_2 = scalar.addf %am_3_2_2, %pm_3_2_1 : f32
+              %pm_3_3 = vector.dotf<reassoc|contract> %qm_3_3, %kvm3, %z0f : vector<8xf32>, vector<8xf32>, f32
+              %pm_3_3_8, %_um338 = kernel.subgroup.shuffle<xor> %pm_3_3, %x8, %w16 : f32, i32, i32
+              %am_3_3_8 = scalar.addf %pm_3_3, %pm_3_3_8 : f32
+              %pm_3_3_4, %_um334 = kernel.subgroup.shuffle<xor> %am_3_3_8, %x4, %w16 : f32, i32, i32
+              %am_3_3_4 = scalar.addf %am_3_3_8, %pm_3_3_4 : f32
+              %pm_3_3_2, %_um332 = kernel.subgroup.shuffle<xor> %am_3_3_4, %x2, %w16 : f32, i32, i32
+              %am_3_3_2 = scalar.addf %am_3_3_4, %pm_3_3_2 : f32
+              %pm_3_3_1, %_um331 = kernel.subgroup.shuffle<xor> %am_3_3_2, %x1, %w16 : f32, i32, i32
+              %dm_3_3 = scalar.addf %am_3_3_2, %pm_3_3_1 : f32
+              scf.if %is_hl0 {
+                %rm_3_0 = scalar.maxnumf %dm_3_0, %z0f : f32
+                %rm_3_1 = scalar.maxnumf %dm_3_1, %z0f : f32
+                %rm_3_2 = scalar.maxnumf %dm_3_2, %z0f : f32
+                %rm_3_3 = scalar.maxnumf %dm_3_3, %z0f : f32
+                %sm_3_0 = scalar.mulf %rm_3_0, %wm_3_0 : f32
+                %sm_3_1 = scalar.fmaf %rm_3_1, %wm_3_1, %sm_3_0 : f32
+                %sm_3_2 = scalar.fmaf %rm_3_2, %wm_3_2, %sm_3_1 : f32
+                %scm_3  = scalar.fmaf %rm_3_3, %wm_3_3, %sm_3_2 : f32
+                view.store %scm_3, %sc_v[%tg3, %kpo_m3] : f32, view<[%n_tok]x[%stride]xf32>
+              }
+            }
+          }
+            }
+          }
+        }
+      }
+    }
+  }
+  kernel.return
+}

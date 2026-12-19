@@ -1,0 +1,169 @@
+// Weight policy for NemoChonk-Nano-95B-A7B-Preview (Mistral Large 5).
+// Packs the 512 per-expert MXFP4 safetensors into contiguous [512, ...] buffers at load time;
+// all other BF16/F32 tensors load directly with zero staging overhead.
+
+func.decl import("weights") @input(%source: i32, %key: buffer, %key_offset: i64, %key_length: i64, %offset: i64, %length: i64, %alignment: i64) -> (i64)
+
+func.decl import("prepare") @stage(%root: buffer, %tag: i64) -> (i32)
+
+func.decl import("prepare") @config_i64(%stage: i32, %key: buffer, %value: i64)
+
+// "llm_prep_copy_vec16"
+global.rodata.def @root_copy = bytes("6c6c6d5f707265705f636f70795f7665633136")
+
+// "llm.prep_chunks"
+global.rodata.def @chunks_key = bytes("6c6c6d2e707265705f6368756e6b73")
+
+// "layers."
+global.rodata.def @pref_layers = bytes("6c61796572732e")
+
+// "mtp_layers."
+global.rodata.def @pref_mtp = bytes("6d74705f6c61796572732e")
+
+// ".experts."
+global.rodata.def @mid_experts = bytes("2e657870657274732e")
+
+// ".w1.weight", ".w1.weight_scale", ".w2.weight", ".w2.weight_scale"
+global.rodata.def @suf0 = bytes("2e77312e776569676874")
+global.rodata.def @suf1 = bytes("2e77312e7765696768745f7363616c65")
+global.rodata.def @suf2 = bytes("2e77322e776569676874")
+global.rodata.def @suf3 = bytes("2e77322e7765696768745f7363616c65")
+
+// Write decimal ASCII for non-negative integer %n (0..999) into %buf starting at %pos, returning new %pos.
+func.def @write_dec(%buf: buffer, %pos: offset, %n: i32) -> (offset) {
+  %c1 = index.constant 1 : offset
+  %c10 = scalar.constant 10 : i32
+  %c100 = scalar.constant 100 : i32
+  %c48 = scalar.constant 48 : i32
+  %ge100 = scalar.cmpi uge, %n, %c100 : i32
+  %p1 = scf.if %ge100 -> (offset) {
+    %d2 = scalar.divui %n, %c100 : i32
+    %ch2 = scalar.addi %d2, %c48 : i32
+    buffer.store.i8 %ch2, %buf[%pos]
+    %np = index.add %pos, %c1 : offset
+    scf.yield %np : offset
+  } else {
+    scf.yield %pos : offset
+  }
+  %ge10 = scalar.cmpi uge, %n, %c10 : i32
+  %p2 = scf.if %ge10 -> (offset) {
+    %q10 = scalar.divui %n, %c10 : i32
+    %d1 = scalar.remui %q10, %c10 : i32
+    %ch1 = scalar.addi %d1, %c48 : i32
+    buffer.store.i8 %ch1, %buf[%p1]
+    %np = index.add %p1, %c1 : offset
+    scf.yield %np : offset
+  } else {
+    scf.yield %p1 : offset
+  }
+  %d0 = scalar.remui %n, %c10 : i32
+  %ch0 = scalar.addi %d0, %c48 : i32
+  buffer.store.i8 %ch0, %buf[%p2]
+  %p3 = index.add %p2, %c1 : offset
+  func.return %p3 : offset
+}
+
+func.def public @prepare_weight(%key: buffer) -> (i64) {
+  %c0 = index.constant 0 : offset
+  %c1 = index.constant 1 : offset
+  %c2 = index.constant 2 : offset
+  %c5 = index.constant 5 : offset
+  %zero64 = scalar.constant 0 : i64
+  %len = buffer.length %key
+  %long_enough = index.cmp uge, %len, %c5 : offset
+  %is_packed = scf.if %long_enough -> (i1) {
+    %b0 = buffer.load.i8.u %key[%c0]
+    %b1 = buffer.load.i8.u %key[%c1]
+    %cp = scalar.constant 112 : i32
+    %cq = scalar.constant 113 : i32
+    %cdot = scalar.constant 46 : i32
+    %ok0p = scalar.cmpi eq, %b0, %cp : i32
+    %ok0q = scalar.cmpi eq, %b0, %cq : i32
+    %ok0 = scalar.ori %ok0p, %ok0q : i1
+    %ok1 = scalar.cmpi eq, %b1, %cdot : i32
+    %ok = scalar.andi %ok0, %ok1 : i1
+    scf.yield %ok : i1
+  } else {
+    %f = scalar.constant false : i1
+    scf.yield %f : i1
+  }
+
+  %bytes = scf.if %is_packed -> (i64) {
+    // Key is "p.<L>.<k>" where <L> is at [2 .. len-2), '.' is at len-2, <k> ('0'..'3') is at len-1.
+    %layer_len = index.sub %len, %c2 : offset
+    %layer_digits = index.sub %layer_len, %c2 : offset
+    %last_pos = index.sub %len, %c1 : offset
+    %k_ch = buffer.load.i8.u %key[%last_pos]
+    %c48 = scalar.constant 48 : i32
+    %kind = scalar.subi %k_ch, %c48 : i32
+    %k0_i = scalar.constant 0 : i32
+    %k1_i = scalar.constant 1 : i32
+    %k2_i = scalar.constant 2 : i32
+    %is_k0 = scalar.cmpi eq, %kind, %k0_i : i32
+    %is_k1 = scalar.cmpi eq, %kind, %k1_i : i32
+    %is_k2 = scalar.cmpi eq, %kind, %k2_i : i32
+    %is_w = scalar.ori %is_k0, %is_k2 : i1
+
+    %w_exp_bytes = scalar.constant 1572864 : i64
+    %s_exp_bytes = scalar.constant 98304 : i64
+    %exp_bytes = scf.select %is_w, %w_exp_bytes, %s_exp_bytes : i64
+    %w_tot_bytes = scalar.constant 805306368 : i64
+    %s_tot_bytes = scalar.constant 50331648 : i64
+    %tot_bytes = scf.select %is_w, %w_tot_bytes, %s_tot_bytes : i64
+    %w_chunks = scalar.constant 50331648 : i64
+    %s_chunks = scalar.constant 3145728 : i64
+    %chunks = scf.select %is_w, %w_chunks, %s_chunks : i64
+
+    %suf0 = global.load @suf0 : buffer
+    %suf1 = global.load @suf1 : buffer
+    %suf2 = global.load @suf2 : buffer
+    %suf3 = global.load @suf3 : buffer
+    %s_a = scf.select %is_k0, %suf0, %suf1 : buffer
+    %s_b = scf.select %is_k2, %suf2, %suf3 : buffer
+    %use_a = scalar.ori %is_k0, %is_k1 : i1
+    %suffix = scf.select %use_a, %s_a, %s_b : buffer
+    %suf_len = buffer.length %suffix
+
+    %pref_l = global.load @pref_layers : buffer
+    %pref_m = global.load @pref_mtp : buffer
+    %first_ch = buffer.load.i8.u %key[%c0]
+    %c113 = scalar.constant 113 : i32
+    %is_mtp = scalar.cmpi eq, %first_ch, %c113 : i32
+    %pref = scf.select %is_mtp, %pref_m, %pref_l : buffer
+    %pref_len = buffer.length %pref
+    %mid = global.load @mid_experts : buffer
+    %mid_len = buffer.length %mid
+
+    // Build reusable prefix "layers.<L>.experts." in a 64-byte stack buffer.
+    %c64 = index.constant 64 : offset
+    %name_buf = buffer.alloca<private> align(1) %c64 : buffer
+    buffer.copy %pref[%c0], %name_buf[%c0], %pref_len
+    buffer.copy %key[%c2], %name_buf[%pref_len], %layer_digits
+    %after_l = index.add %pref_len, %layer_digits : offset
+    buffer.copy %mid[%c0], %name_buf[%after_l], %mid_len
+    %after_mid = index.add %after_l, %mid_len : offset
+
+    %src0 = scalar.constant 0 : i32
+    %align = scalar.constant 256 : i64
+    %i0 = index.constant 0 : index
+    %i1 = index.constant 1 : index
+    %i512 = index.constant 512 : index
+    scf.for %e = [%i0 to %i512 step %i1] {
+      %e32 = index.cast %e : index to i32
+      %after_e = func.call @write_dec(%name_buf, %after_mid, %e32) : (buffer, offset, i32) -> (offset)
+      buffer.copy %suffix[%c0], %name_buf[%after_e], %suf_len
+      %total_len_off = index.add %after_e, %suf_len : offset
+      %total_len = index.cast %total_len_off : offset to i64
+      %staged_off = func.call @input(%src0, %name_buf, %zero64, %total_len, %zero64, %exp_bytes, %align) : (i32, buffer, i64, i64, i64, i64, i64) -> (i64)
+    }
+
+    %root = global.load @root_copy : buffer
+    %st = func.call @stage(%root, %zero64) : (buffer, i64) -> (i32)
+    %ck = global.load @chunks_key : buffer
+    func.call @config_i64(%st, %ck, %chunks) : (i32, buffer, i64)
+    scf.yield %tot_bytes : i64
+  } else {
+    scf.yield %zero64 : i64
+  }
+  func.return %bytes : i64
+}

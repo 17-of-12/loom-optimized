@@ -1,0 +1,54 @@
+{
+ "campaign": "kv6-apu-port-20261218",
+ "task": "#1 stage 1 -- G3 storage fork + geometry receipts (kv6 g16)",
+ "date": "2026-12-18",
+ "input_pin": {
+  "file": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/storage.rebase-fp8.loom",
+  "sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+  "readback": "sha256sum matched before the fork (2026-12-18)"
+ },
+ "fork": {
+  "file": "out/storage.int6g16.loom",
+  "sha256": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+  "patcher": "patch_storage_kv6.py (selftest 21/21 controls PASS, 2026-12-18)",
+  "diff": {
+   "file": "records/storage-diff.txt",
+   "sha256": "069585c28fd1da69a239b9ed757ab22557723ebfdc76c37931c62af516634df1",
+   "lines_added": 46,
+   "lines_changed": 6
+  },
+  "geometry": {
+   "code_arena": "%kv_position_bytes 1024 -> 768 (128 dims x 6 bits = 96 B/head x 8 heads); %plane_bytes = pool x 768, %pool_bytes = 16 x pool x 768 = pool x 12288 (derived, lines untouched); %block_bytes 16384 -> 12288 (16 positions x 768)",
+   "scale_side_arena": "16 planes x 128 B/position (8 KV heads x 8 groups x f16 LE per K/V plane) = pool x 2048, at byte offset pool x 12288 inside allocation 1; %sca_pos_bytes 128, %sca_plane_bytes = pool x 128, %sca_bytes = 16 x pool x 128, %sca_block_bytes 2048; %biased_pool = pool_bytes + sca_bytes + alignment_bias",
+   "geometry_record": "%geometry_one/%geometry_two 104/144 -> 144/184; side-region tuple at byte offset 104: [allocation 1 (%c1_i64), origin %pool_bytes, planes 16, plane_bytes pool x 128, per-page bytes 2048]; drafter tuple %region_at 104 -> 144",
+   "llm_side_addressers": "owned by gen_kv6_apu.py (NOT this fork): @g_kv_offset8 1024->768, @g_kv_offset8s 64->128 (T1 in test_stage1_isolated.py)"
+  },
+  "consistency": "scale plane stride pool x 128 matches the llm-side scale addressing (checker 'scaflip' rule: V = K + pool*128; far def reads view<8x8xf16> = 128 B per K/V slice); code block 12288 = 16 positions x 768 matches the llm-side code page (pool x 768 per plane, c768_o offsets in gen)"
+ },
+ "selftest": {
+  "result": "SELFTEST PASS (21 controls, 0 failures)",
+  "controls": [
+   "positive: pinned input -> fork (CLI end-to-end, sha pin re-verified)",
+   "positive fn: reverse-patch byte-identity",
+   "fork shape: S1 comment lines / S2 insert lines / S2 %biased_pool changed / S3 geometry 144/184 / S4 side tuple at 104 / S5 draft region_at 144 / S0 kv6 code retype 768/12288 / kv+draft facts unchanged (plane_count 16) / lines_added / no plan-literal 1024 constant",
+   "negative fn: reverse-patch corruption refused",
+   "negative CLI: wrong input sha -> rc=2",
+   "negative fn: anchor drift (pool_bytes / geometry_one / kv_position_bytes) refused",
+   "negative fn: S2 / S3 / S4 adjacency broken refused",
+   "negative fn: double-apply refused"
+  ]
+ },
+ "compile_parity": "loom-compile rc=0 both; artifact sha256 e7580c50abb0873a2101387058d705862cf0dee66bd8f45476e88eba3c01321c identical for input and fork (patch_storage_kv6.py compile_check, --format=vm --config=llm.logits=false). The storage-only --format=vm artifact is a 16-byte module identical for input and fork -- the check proves parse/elaborate rc=0, not content equality; content equality is proven by the reverse-patch byte-identity post-check.",
+ "line_anchors_in_input": {
+  "kv_position_bytes_1024": 51,
+  "plane_bytes": 53,
+  "pool_bytes": 54,
+  "biased_pool": 55,
+  "geometry_one_104": 174,
+  "geometry_two_144": 175,
+  "block_bytes_16384": 191,
+  "geometry_view_12_store": 192,
+  "draft_region_at_104": 195
+ },
+ "claim": "tested (selftest + reverse-patch byte-identity + compile parity); geometry per campaign spec; NOT a runtime/demand-backing claim (G6 outstanding)"
+}

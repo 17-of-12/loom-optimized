@@ -1,0 +1,198 @@
+// kv6 probe: every op shape the 6-bit g16 patcher emits, in one kernel.
+// Compile with --root=@kv6_probe. Any rejected spelling dies here, not in an
+// 84k-line program.
+kernel.def export("kv6_probe") @kv6_probe(%arena: buffer, %k_plane: index, %out: buffer) {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%arena: buffer, %k_plane: index, %out: buffer) {
+  %lane_raw = kernel.subgroup.lane.id : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+  %kh_raw = kernel.subgroup.id : index
+  %kh = index.assume %kh_raw [range(%kh_raw, 0, 7)] : index
+  %pool = index.assume %kh_raw [range(%kh_raw, 0, 7)] : index
+  %c0 = index.constant 0 : index
+  %c1_i = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c8 = index.constant 8 : index
+  %zero = index.constant 0 : offset
+  %m15_8 = scalar.constant 15 : i8
+  %m3_8 = scalar.constant 3 : i8
+  %s32_8 = scalar.constant 32 : i8
+  %s2_8 = scalar.constant 2 : i8
+  %s4_8 = scalar.constant 4 : i8
+  %s6_8 = scalar.constant 6 : i8
+  %g = index.div %lane, %c4 : index
+  %gb = index.assume %g [range(%g, 0, 7)] : index
+
+  // --- writer LDS: alloca + view<2x8x32x4xi8> + barrier -------------------
+  %cLDS = index.constant 2048 : offset
+  %lds = buffer.alloca<workgroup> align(16) %cLDS : buffer
+  %ldsu = buffer.view %lds[%zero] : buffer -> view<2x8x32x4xi8>
+  %A0 = vector.load %ldsu[%c0, %kh, %c0, %c0] : view<2x8x32x4xi8> -> vector<4xi8>
+  %A1 = vector.load %ldsu[%c0, %kh, %c2, %c0] : view<2x8x32x4xi8> -> vector<4xi8>
+  %B0 = vector.load %ldsu[%c0, %kh, %c4, %c0] : view<2x8x32x4xi8> -> vector<4xi8>
+  %B1 = vector.load %ldsu[%c0, %kh, %c8, %c0] : view<2x8x32x4xi8> -> vector<4xi8>
+  vector.store %A0, %ldsu[%c0, %kh, %c0, %c0] : vector<4xi8>, view<2x8x32x4xi8>
+  vector.store %A1, %ldsu[%c0, %kh, %c2, %c0] : vector<4xi8>, view<2x8x32x4xi8>
+  vector.store %B0, %ldsu[%c1_i, %kh, %c0, %c0] : vector<4xi8>, view<2x8x32x4xi8>
+  vector.store %B1, %ldsu[%c1_i, %kh, %c2, %c0] : vector<4xi8>, view<2x8x32x4xi8>
+  kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+  // --- i8 vector ops (width 4), splati + splat forms ----------------------
+  %m15v = vector.splati 15 : vector<4xi8>
+  %m3v = vector.splati 3 : vector<4xi8>
+  %m15s = vector.splat %m15_8 : vector<4xi8>
+  %s2v = vector.splati 2 : vector<4xi8>
+  %s4v = vector.splati 4 : vector<4xi8>
+  %s6v = vector.splati 6 : vector<4xi8>
+  %t0 = vector.andi %A0, %m3v : vector<4xi8>
+  %t1s = vector.shli %A1, %s2v : vector<4xi8>
+  %t1 = vector.andi %t1s, %m15v : vector<4xi8>
+  %t2s = vector.shli %B0, %s4v : vector<4xi8>
+  %t2 = vector.andi %t2s, %m15v : vector<4xi8>
+  %t3s = vector.shli %B1, %s6v : vector<4xi8>
+  %t3 = vector.andi %t3s, %m15v : vector<4xi8>
+  %hi4a = vector.ori %t0, %t1 : vector<4xi8>
+  %hi4b = vector.ori %hi4a, %t2 : vector<4xi8>
+  %hi4 = vector.ori %hi4b, %t3 : vector<4xi8>
+  %l0s = vector.shli %B0, %s4v : vector<4xi8>
+  %l0a = vector.andi %l0s, %m15v : vector<4xi8>
+  %l0 = vector.ori %A0, %l0a : vector<4xi8>
+  %sh = vector.shrui %A0, %s2v : vector<4xi8>
+
+  // --- concat 4+4 -> 8 (i8), 8+8 -> 16 (i8), decode -----------------------
+  %s32v = vector.splati 32 : vector<4xi8>
+  %u4 = vector.addi %A0, %s32v : vector<4xi8>
+  %u8 = vector.concat<0> %u4, %u4 : vector<4xi8>, vector<4xi8> -> vector<8xi8>
+  %u8a = vector.concat<0> %u8, %u8 : vector<8xi8>, vector<8xi8> -> vector<16xi8>
+  %u16 = vector.concat<0> %u8a, %u8a : vector<16xi8>, vector<16xi8> -> vector<32xi8>
+  %f16d = vector.sitofp %u8 : vector<8xi8> to vector<8xf16>
+  %f32d = vector.sitofp %u8 : vector<8xi8> to vector<8xf32>
+  %f16d16 = vector.sitofp %u8a : vector<16xi8> to vector<16xf16>
+  %f32d16 = vector.uitofp %u8a : vector<16xi8> to vector<16xf32>
+  %c32h_s = scalar.constant 32.0 : f16
+  %c32h = vector.splat %c32h_s : vector<8xf16>
+  %q16 = vector.subf %f16d, %c32h : vector<8xf16>
+  %q16m = vector.mulf %q16, %c32h : vector<8xf16>
+  %c32f_s = scalar.constant 32.0 : f32
+  %c32f = vector.splat %c32f_s : vector<8xf32>
+  %q32 = vector.subf %f32d, %c32f : vector<8xf32>
+  %q32m = vector.mulf %q32, %c32f : vector<8xf32>
+
+  // --- writer quant chain: addf + fptosi (u = q+32 without integer add) ---
+  %of32b = scalar.constant 1.5 : f32
+  %srcv = vector.splat %of32b : vector<4xf32>
+  %qf = vector.roundf %srcv : vector<4xf32>
+  %c32f4 = vector.splat %c32f_s : vector<4xf32>
+  %uf = vector.addf %qf, %c32f4 : vector<4xf32>
+  %uf8 = vector.fptosi %uf : vector<4xf32> to vector<4xi8>
+
+  // --- code arena view<8x24x4xi8>, runtime window index -------------------
+  %c768 = index.constant 768 : offset
+  %ko = index.scale %k_plane, %c768 : index, offset -> offset
+  %kc = buffer.view %arena[%ko] : buffer -> view<8x24x4xi8>
+  %w3g = index.mul %gb, %c3 : index
+  %w3gb = index.assume %w3g [range(%w3g, 0, 21)] : index
+  %wBg = index.add %w3gb, %c1_i : index
+  %wBb = index.assume %wBg [range(%wBg, 0, 23)] : index
+  %wHg = index.add %w3gb, %c2 : index
+  %wHb = index.assume %wHg [range(%wHg, 0, 23)] : index
+  %kb0 = vector.load %kc[%kh, %wBb, %c0] : view<8x24x4xi8> -> vector<4xi8>
+  %kb1 = vector.load %kc[%kh, %wHb, %c0] : view<8x24x4xi8> -> vector<4xi8>
+  vector.store %kb0, %kc[%kh, %w3gb, %c0] : vector<4xi8>, view<8x24x4xi8>
+  vector.store %kb1, %kc[%kh, %wBb, %c0] : vector<4xi8>, view<8x24x4xi8>
+
+  // --- scale arena view<8x8xf16>: load scalar f16, store, splats ----------
+  %c128 = index.constant 128 : offset
+  %scb = index.scale %pool, %c128 : index, offset -> offset
+  %sv = buffer.view %arena[%scb] : buffer -> view<8x8xf16>
+  %s16 = view.load %sv[%kh, %gb] : view<8x8xf16> -> f16
+  %splh = vector.splat %s16 : vector<8xf16>
+  %splf = vector.splat %s16 : vector<4xf16>
+  view.store %s16, %sv[%kh, %gb] : f16, view<8x8xf16>
+  %sf32 = scalar.extf %s16 : f16 to f32
+  %spl32 = vector.splat %sf32 : vector<8xf32>
+
+  // --- scale page views ----------------------------------------------------
+  %c2048 = index.constant 2048 : offset
+  %spb = index.scale %pool, %c2048 : index, offset -> offset
+  %spv = buffer.view %arena[%spb] : buffer -> view<16x8x8xf16>
+  %sp16 = view.load %spv[%gb, %kh, %gb] : view<16x8x8xf16> -> f16
+  %lv2 = buffer.view %arena[%scb] : buffer -> view<2x16x8xf16>
+  %lv16 = view.load %lv2[%c0, %gb, %gb] : view<2x16x8xf16> -> f16
+
+  // --- code page view<8x2x8x24x4xi8> (q1/q2/q4 page set) ------------------
+  %c12288 = index.constant 12288 : offset
+  %pgb = index.scale %pool, %c12288 : index, offset -> offset
+  %pg = buffer.view %arena[%pgb] : buffer -> view<8x2x8x24x4xi8>
+  %pg0 = vector.load %pg[%gb, %c0, %kh, %wBb, %c0] : view<8x2x8x24x4xi8> -> vector<4xi8>
+  %pg1 = vector.load %pg[%gb, %c1_i, %kh, %wHb, %c0] : view<8x2x8x24x4xi8> -> vector<4xi8>
+  vector.store %pg0, %pg[%gb, %c0, %kh, %w3gb, %c0] : vector<4xi8>, view<8x2x8x24x4xi8>
+
+  // --- q1 LDS 16x8-code slot view ------------------------------------------
+  %lds16 = buffer.view %lds[%zero] : buffer -> view<2x8x2x16x8xi8>
+  %slot = vector.load %lds16[%c0, %c0, %c0, %c0, %c0] : view<2x8x2x16x8xi8> -> vector<8xi8>
+  vector.store %slot, %lds16[%c0, %c0, %c0, %c0, %c0] : vector<8xi8>, view<2x8x2x16x8xi8>
+
+  // --- far per-group view<3x4xi8>: windows 0..2, constant indices ---------
+  %gv = buffer.view %arena[%ko] : buffer -> view<3x4xi8>
+  %W0 = vector.load %gv[%c0, %c0] : view<3x4xi8> -> vector<4xi8>
+  %W1 = vector.load %gv[%c1_i, %c0] : view<3x4xi8> -> vector<4xi8>
+  %W2 = vector.load %gv[%c2, %c0] : view<3x4xi8> -> vector<4xi8>
+  vector.store %W0, %gv[%c0, %c0] : vector<4xi8>, view<3x4xi8>
+
+  // --- branch-free 8-code chunk unpack: variable shift + masked hi --------
+  %B8 = vector.concat<0> %W0, %W1 : vector<4xi8>, vector<4xi8> -> vector<8xi8>
+  %h_raw = index.rem %gb, %c2 : index
+  %h32 = index.cast %h_raw : index to i32
+  %h8 = scalar.trunci %h32 : i32 to i8
+  %h8v8 = vector.splat %h8 : vector<8xi8>
+  %sh4 = index.mul %h_raw, %c4 : index
+  %sh4_32 = index.cast %sh4 : index to i32
+  %sh4_8 = scalar.trunci %sh4_32 : i32 to i8
+  %sh4v8 = vector.splat %sh4_8 : vector<8xi8>
+  %m15v8 = vector.splati 15 : vector<8xi8>
+  %m3v4 = vector.splati 3 : vector<4xi8>
+  %s4v8 = vector.splati 4 : vector<8xi8>
+  %s4v4 = vector.splati 4 : vector<4xi8>
+  %s6v4 = vector.splati 6 : vector<4xi8>
+  %shrB = vector.shrui %B8, %sh4v8 : vector<8xi8>
+  %lo8 = vector.andi %shrB, %m15v8 : vector<8xi8>
+  %hl4 = vector.shrui %W2, %s4v4 : vector<4xi8>
+  %hlm4 = vector.andi %hl4, %m3v4 : vector<4xi8>
+  %hh4 = vector.shrui %W2, %s6v4 : vector<4xi8>
+  %hhm4 = vector.andi %hh4, %m3v4 : vector<4xi8>
+  %hi8 = vector.concat<0> %hlm4, %hhm4 : vector<4xi8>, vector<4xi8> -> vector<8xi8>
+  %hi4s = vector.shli %hi8, %s4v8 : vector<8xi8>
+  %z8v = vector.splati 0 : vector<8xi8>
+  %maskv = vector.subi %z8v, %h8v8 : vector<8xi8>
+  %him8 = vector.andi %hi4s, %maskv : vector<8xi8>
+  %u8c = vector.ori %lo8, %him8 : vector<8xi8>
+
+  // --- decode: u-32 (subi) -> sitofp -> mulf scale, f16 and f32 ----------
+  %c32v8 = vector.splati 32 : vector<8xi8>
+  %q8 = vector.subi %u8c, %c32v8 : vector<8xi8>
+  %d16h = vector.sitofp %q8 : vector<8xi8> to vector<8xf16>
+  %dm16 = vector.mulf %d16h, %splh : vector<8xf16>
+  %d32h = vector.sitofp %q8 : vector<8xi8> to vector<8xf32>
+  %dm32 = vector.mulf %d32h, %spl32 : vector<8xf32>
+
+  // --- page-scale pos term: 2*rb + hf, group = c/2 with assume -----------
+  %c2o = index.constant 2 : index
+  %pos2 = index.mul %gb, %c2o : index
+  %pos2b = index.add %pos2, %c1_i : index
+  %pos2bb = index.assume %pos2b [range(%pos2b, 0, 15)] : index
+  %grp = index.div %pos2b, %c2o : index
+  %grpb = index.assume %grp [range(%grp, 0, 7)] : index
+  %sp16b = view.load %spv[%pos2bb, %kh, %grpb] : view<16x8x8xf16> -> f16
+
+  // --- write something to %out so the kernel is not dead -------------------
+  %ov = buffer.view %out[%zero] : buffer -> view<16xf32>
+  %of32 = scalar.constant 0.0 : f32
+  %o = vector.splat %of32 : vector<16xf32>
+  vector.store %o, %ov[%c0] : vector<16xf32>, view<16xf32>
+  kernel.return
+}

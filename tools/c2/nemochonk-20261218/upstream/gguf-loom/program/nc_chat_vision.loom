@@ -1,0 +1,375 @@
+// NemoChonk Pixtral Vision chat helpers (geometry, content rendering, marker locating, mixed prepare_input).
+func.decl import("input") @require(%condition: i32, %diagnostic: buffer)
+func.decl @nc_encode_num3(%text: buffer, %flags: i32, %capacity: i64) -> (buffer, i64)
+func.decl @nc_str_find(%hay: buffer, %ndl: buffer, %from: i64) -> (i64)
+
+global.rodata.def @nc_vis_end = bytes("5b494d475f454e445d") // "[IMG_END]"
+global.rodata.def @nc_vis_sentinel = bytes("ee8080")       // U+E000
+global.rodata.def @nc_vis_lost = bytes("496d616765206d61726b6572206c6f737420647572696e6720636861742072656e646572")
+global.rodata.def @nc_vis_overflow = bytes("50726f6d7074206578636565647320636f6e74657874206361706163697479")
+
+// Exact Pixtral longest_edge=1540, align=28 (patch=14 * merge=2), round_half_even geometry.
+// Returns (dst_w, dst_h, rows) where rows = (dst_w/28)*(dst_h/28) + (dst_h/28 - 1).
+func.def public @nc_vision_geometry(%w0: i32, %h0: i32) -> (i32, i32, i32) {
+  %le_i = scalar.constant 1540 : i32
+  %le_d = scalar.constant 1540.0 : f64
+  %one_i = scalar.constant 1 : i32
+  %max_edge = scalar.maxui %w0, %h0 : i32
+  %over = scalar.cmpi ugt, %max_edge, %le_i : i32
+  %w1, %h1 = scf.if %over -> (i32, i32) {
+    %me_d = scalar.uitofp %max_edge : i32 to f64
+    %ratio = scalar.divf %me_d, %le_d : f64
+    %wd = scalar.uitofp %w0 : i32 to f64
+    %hd = scalar.uitofp %h0 : i32 to f64
+    %wq = scalar.divf %wd, %ratio : f64
+    %hq = scalar.divf %hd, %ratio : f64
+    %wr = scalar.roundevenf %wq : f64
+    %hr = scalar.roundevenf %hq : f64
+    %wi0 = scalar.fptoui %wr : f64 to i32
+    %hi0 = scalar.fptoui %hr : f64 to i32
+    %wi = scalar.maxui %wi0, %one_i : i32
+    %hi = scalar.maxui %hi0, %one_i : i32
+    scf.yield %wi, %hi : i32, i32
+  } else {
+    scf.yield %w0, %h0 : i32, i32
+  }
+  // align up to multiple of 28 (since max(w1, h1) <= 1540, scale == 1.0)
+  %f28 = scalar.constant 28 : i32
+  %f27 = scalar.constant 27 : i32
+  %w_add = scalar.addi %w1, %f27 : i32
+  %h_add = scalar.addi %h1, %f27 : i32
+  %px0 = scalar.divui %w_add, %f28 : i32
+  %py0 = scalar.divui %h_add, %f28 : i32
+  %px = scalar.maxui %px0, %one_i : i32
+  %py = scalar.maxui %py0, %one_i : i32
+  %tw = scalar.muli %px, %f28 : i32
+  %th = scalar.muli %py, %f28 : i32
+  %ptot = scalar.muli %px, %py : i32
+  %nbrk = scalar.subi %py, %one_i : i32
+  %rows = scalar.addi %ptot, %nbrk : i32
+  func.return %tw, %th, %rows : i32, i32, i32
+}
+
+// Render multimodal user message content parts into (text, plan, image_count, starts_img, ends_text).
+// Matches Unsloth/mistral_common InstructTokenizerV15:
+//   - Adjacent text parts concatenate directly with "" (no "\n").
+//   - If a user message has 1 image at the end and >=1 non-empty text part (img_first),
+//     move the single image to the front ([IMG]<text>).
+func.def public @nc_vision_content(%content: buffer, %parts: buffer, %frames: buffer, %part_count: i64) -> (buffer, buffer, i64, i1, i1) {
+  %origin = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c4 = index.constant 4 : index
+  %zero32 = scalar.constant 0 : i32
+  %text_kind = scalar.constant 0 : i32
+  %false = scalar.constant false : i1
+  %true = scalar.constant true : i1
+  %bounded_count = scalar.assume %part_count [range(%part_count, 0, 4096)] : i64
+  %count = index.cast %bounded_count : i64 to index
+  %records = buffer.view %parts[%origin] : buffer -> view<[%count]x6xi32>
+  %end_tok = global.load @nc_vis_end : buffer
+  %sentinel = global.load @nc_vis_sentinel : buffer
+  %end_len = buffer.length %end_tok
+  %sent_len = buffer.length %sentinel
+  %marker_bytes = index.add %sent_len, %end_len : offset
+
+  // Pass 1: count images, non-empty text parts, total bytes, whether last non-empty part is image, and index of single image.
+  %images, %n_text, %text_bytes, %last_img, %img_part_idx = scf.for %i = [%c0 to %count step %c1](
+      %n = %c0 : index, %nt = %c0 : index, %b = %origin : offset, %li = %false : i1, %ii = %c0 : index) -> (index, index, offset, i1, index) {
+    %kind = view.load %records[%i, 0] : view<[%count]x6xi32> -> i32
+    %is_text = scalar.cmpi eq, %kind, %text_kind : i32
+    %len32 = view.load %records[%i, 2] : view<[%count]x6xi32> -> i32
+    %len64 = scalar.extui %len32 : i32 to i64
+    %lb = scalar.assume %len64 [range(%len64, 0, 4294967295)] : i64
+    %length = index.cast %lb : i64 to offset
+    %nonempty_t = scalar.cmpi ne, %len32, %zero32 : i32
+    %is_ne_text = scalar.andi %is_text, %nonempty_t : i1
+    %grow = scf.select %is_text, %length, %marker_bytes : offset
+    %nb = index.add %b, %grow : offset
+    %inc_img = scf.select %is_text, %c0, %c1 : index
+    %nn = index.add %n, %inc_img : index
+    %inc_txt = scf.select %is_ne_text, %c1, %c0 : index
+    %nnt = index.add %nt, %inc_txt : index
+    %nli_t = scf.select %is_ne_text, %false, %li : i1
+    %nli = scf.select %is_text, %nli_t, %true : i1
+    %nii = scf.select %is_text, %ii, %i : index
+    scf.yield %nn, %nnt, %nb, %nli, %nii : index, index, offset, i1, index
+  }
+
+  %one_img = index.cmp eq, %images, %c1 : index
+  %has_txt = index.cmp ugt, %n_text, %c0 : index
+  %img_first_a = scalar.andi %one_img, %has_txt : i1
+  %img_first = scalar.andi %img_first_a, %last_img : i1
+
+  %scratch = buffer.alloca<private> align(1) %text_bytes : buffer
+  %c28 = index.constant 28 : offset
+  %c8 = index.constant 8 : offset
+  %rec_bytes = index.scale %images, %c28 : index, offset -> offset
+  %meta_bytes = index.scale %images, %c8 : index, offset -> offset
+  %plan_bytes = index.add %rec_bytes, %meta_bytes : offset
+  %plan = buffer.alloca<private> align(4) %plan_bytes : buffer
+  %frame_bytes = buffer.length %frames
+  %frame_w0 = index.cast %frame_bytes : offset to index
+  %frame_words = index.div %frame_w0, %c4 : index
+  %frame_view = buffer.view %frames[%origin] : buffer -> view<[%frame_words]xi32>
+
+  // If img_first: emit the single trailing image FIRST at offset 0 and plan[0].
+  %init_cur, %init_img, %init_seen, %init_simg, %init_etxt = scf.if %img_first -> (offset, index, i1, i1, i1) {
+    %ii_ok = index.assume %img_part_idx [ge(%img_part_idx, 0), lt(%img_part_idx, %count)] : index
+    %frame32 = view.load %records[%ii_ok, 3] : view<[%count]x6xi32> -> i32
+    %fcount32 = view.load %records[%ii_ok, 4] : view<[%count]x6xi32> -> i32
+    %fb = scalar.assume %frame32 [range(%frame32, 0, 4095)] : i32
+    %frame = index.cast %fb : i32 to index
+    %wi0 = index.mul %frame, %c4 : index
+    %hi0 = index.add %wi0, %c1 : index
+    %wi = index.assume %wi0 [lt(%wi0, %frame_words)] : index
+    %hi = index.assume %hi0 [lt(%hi0, %frame_words)] : index
+    %width = view.load %frame_view[%wi] : view<[%frame_words]xi32> -> i32
+    %height = view.load %frame_view[%hi] : view<[%frame_words]xi32> -> i32
+    %tw, %th, %rows = func.call @nc_vision_geometry(%width, %height) : (i32, i32) -> (i32, i32, i32)
+    buffer.copy %sentinel[%origin], %scratch[%origin], %sent_len
+    buffer.copy %end_tok[%origin], %scratch[%sent_len], %end_len
+    %bi = index.assume %c0 [range(%c0, 0, 4095), lt(%c0, %images)] : index
+    %rec = buffer.view %plan[%origin] : buffer -> view<[%images]x7xi32>
+    %sl64 = index.cast %sent_len : offset to i64
+    %sl32 = scalar.trunci %sl64 : i64 to i32
+    %mo64 = index.cast %rec_bytes : offset to i64
+    %mo32 = scalar.trunci %mo64 : i64 to i32
+    %eight32 = scalar.constant 8 : i32
+    view.store %frame32, %rec[%bi, 0] : i32, view<[%images]x7xi32>
+    view.store %fcount32, %rec[%bi, 1] : i32, view<[%images]x7xi32>
+    view.store %zero32, %rec[%bi, 2] : i32, view<[%images]x7xi32>
+    view.store %sl32, %rec[%bi, 3] : i32, view<[%images]x7xi32>
+    view.store %rows, %rec[%bi, 4] : i32, view<[%images]x7xi32>
+    view.store %mo32, %rec[%bi, 5] : i32, view<[%images]x7xi32>
+    view.store %eight32, %rec[%bi, 6] : i32, view<[%images]x7xi32>
+    %meta = buffer.view %plan[%rec_bytes] : buffer -> view<2xi32>
+    view.store %tw, %meta[0] : i32, view<2xi32>
+    view.store %th, %meta[1] : i32, view<2xi32>
+    scf.yield %marker_bytes, %c1, %true, %true, %false : offset, index, i1, i1, i1
+  } else {
+    scf.yield %origin, %c0, %false, %false, %false : offset, index, i1, i1, i1
+  }
+
+  // Pass 2: emit remaining parts in order (adjacent text parts concatenate directly with "").
+  %used, %image_n, %seen_any, %starts_img, %ends_text = scf.for %i = [%c0 to %count step %c1](
+      %cursor = %init_cur : offset, %image = %init_img : index, %seen = %init_seen : i1, %simg = %init_simg : i1, %etxt = %init_etxt : i1) -> (offset, index, i1, i1, i1) {
+    %kind = view.load %records[%i, 0] : view<[%count]x6xi32> -> i32
+    %is_text = scalar.cmpi eq, %kind, %text_kind : i32
+    %nc, %ni, %nseen, %nsimg, %netxt = scf.if %is_text -> (offset, index, i1, i1, i1) {
+      %src32 = view.load %records[%i, 1] : view<[%count]x6xi32> -> i32
+      %len32 = view.load %records[%i, 2] : view<[%count]x6xi32> -> i32
+      %nonempty = scalar.cmpi ne, %len32, %zero32 : i32
+      %src64 = scalar.extui %src32 : i32 to i64
+      %len64 = scalar.extui %len32 : i32 to i64
+      %sb = scalar.assume %src64 [range(%src64, 0, 4294967295)] : i64
+      %lb = scalar.assume %len64 [range(%len64, 0, 4294967295)] : i64
+      %source = index.cast %sb : i64 to offset
+      %length = index.cast %lb : i64 to offset
+      buffer.copy %content[%source], %scratch[%cursor], %length
+      %after = index.add %cursor, %length : offset
+      %ns = scalar.ori %seen, %nonempty : i1
+      %ne = scf.select %nonempty, %true, %etxt : i1
+      scf.yield %after, %image, %ns, %simg, %ne : offset, index, i1, i1, i1
+    } else {
+      %skip_moved = scf.if %img_first -> (i1) {
+        scf.yield %true : i1
+      } else {
+        scf.yield %false : i1
+      }
+      %c2, %i2, %s2, %si2, %et2 = scf.if %skip_moved -> (offset, index, i1, i1, i1) {
+        scf.yield %cursor, %image, %seen, %simg, %etxt : offset, index, i1, i1, i1
+      } else {
+        %frame32 = view.load %records[%i, 3] : view<[%count]x6xi32> -> i32
+        %fcount32 = view.load %records[%i, 4] : view<[%count]x6xi32> -> i32
+        %fb = scalar.assume %frame32 [range(%frame32, 0, 4095)] : i32
+        %frame = index.cast %fb : i32 to index
+        %wi0 = index.mul %frame, %c4 : index
+        %hi0 = index.add %wi0, %c1 : index
+        %wi = index.assume %wi0 [lt(%wi0, %frame_words)] : index
+        %hi = index.assume %hi0 [lt(%hi0, %frame_words)] : index
+        %width = view.load %frame_view[%wi] : view<[%frame_words]xi32> -> i32
+        %height = view.load %frame_view[%hi] : view<[%frame_words]xi32> -> i32
+        %tw, %th, %rows = func.call @nc_vision_geometry(%width, %height) : (i32, i32) -> (i32, i32, i32)
+        buffer.copy %sentinel[%origin], %scratch[%cursor], %sent_len
+        %c_a = index.add %cursor, %sent_len : offset
+        buffer.copy %end_tok[%origin], %scratch[%c_a], %end_len
+        %c_b = index.add %c_a, %end_len : offset
+        %bi = index.assume %image [range(%image, 0, 4095), lt(%image, %images)] : index
+        %rec = buffer.view %plan[%origin] : buffer -> view<[%images]x7xi32>
+        %sl64 = index.cast %sent_len : offset to i64
+        %sl32 = scalar.trunci %sl64 : i64 to i32
+        %mo0 = index.scale %bi, %c8 : index, offset -> offset
+        %mo1 = index.add %rec_bytes, %mo0 : offset
+        %mo64 = index.cast %mo1 : offset to i64
+        %mo32 = scalar.trunci %mo64 : i64 to i32
+        %eight32 = scalar.constant 8 : i32
+        view.store %frame32, %rec[%bi, 0] : i32, view<[%images]x7xi32>
+        view.store %fcount32, %rec[%bi, 1] : i32, view<[%images]x7xi32>
+        view.store %zero32, %rec[%bi, 2] : i32, view<[%images]x7xi32>
+        view.store %sl32, %rec[%bi, 3] : i32, view<[%images]x7xi32>
+        view.store %rows, %rec[%bi, 4] : i32, view<[%images]x7xi32>
+        view.store %mo32, %rec[%bi, 5] : i32, view<[%images]x7xi32>
+        view.store %eight32, %rec[%bi, 6] : i32, view<[%images]x7xi32>
+        %meta = buffer.view %plan[%mo1] : buffer -> view<2xi32>
+        view.store %tw, %meta[0] : i32, view<2xi32>
+        view.store %th, %meta[1] : i32, view<2xi32>
+        %ni2 = index.add %image, %c1 : index
+        %first_here = scalar.xori %seen, %true : i1
+        %nsi = scf.select %first_here, %true, %simg : i1
+        scf.yield %c_b, %ni2, %true, %nsi, %false : offset, index, i1, i1, i1
+      }
+      scf.yield %c2, %i2, %s2, %si2, %et2 : offset, index, i1, i1, i1
+    }
+    scf.yield %nc, %ni, %nseen, %nsimg, %netxt : offset, index, i1, i1, i1
+  }
+  %text = buffer.alloca<private> align(1) %used : buffer
+  buffer.copy %scratch[%origin], %text[%origin], %used
+  %images64 = index.cast %images : index to i64
+  func.return %text, %plan, %images64, %starts_img, %ends_text : buffer, buffer, i64, i1, i1
+}
+
+func.def public @nc_vision_locate_pos(%fragment: buffer, %plan: buffer, %count64: i64) -> (i32) {
+  %origin = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %bounded = scalar.assume %count64 [range(%count64, 0, 4096)] : i64
+  %count = index.cast %bounded : i64 to index
+  %sentinel = global.load @nc_vis_sentinel : buffer
+  %sent_len = buffer.length %sentinel
+  %rec = buffer.view %plan[%origin] : buffer -> view<[%count]x7xi32>
+  %z64 = scalar.constant 0 : i64
+  %sent_len64 = index.cast %sent_len : offset to i64
+  %true = scalar.constant true : i1
+  %final, %all_ok = scf.for %i = [%c0 to %count step %c1](%from64 = %z64 : i64, %ok = %true : i1) -> (i64, i1) {
+    %at64 = func.call @nc_str_find(%fragment, %sentinel, %from64) : (buffer, buffer, i64) -> (i64)
+    %found = scalar.cmpi sge, %at64, %z64 : i64
+    %nok = scalar.andi %ok, %found : i1
+    %at_safe = scf.select %found, %at64, %z64 : i64
+    %at32 = scalar.trunci %at_safe : i64 to i32
+    view.store %at32, %rec[%i, 2] : i32, view<[%count]x7xi32>
+    %next64 = scalar.addi %at_safe, %sent_len64 : i64
+    scf.yield %next64, %nok : i64, i1
+  }
+  %ok32 = scalar.extui %all_ok : i1 to i32
+  func.return %ok32 : i32
+}
+
+func.def public @nc_vision_locate(%fragment: buffer, %plan: buffer, %count64: i64) {
+  %ok32 = func.call @nc_vision_locate_pos(%fragment, %plan, %count64) : (buffer, buffer, i64) -> (i32)
+  %err = global.load @nc_vis_lost : buffer
+  func.call @require(%ok32, %err) : (i32, buffer)
+  func.return
+}
+
+func.def @nc_vision_slice(%text: buffer, %begin: offset, %end: offset) -> (buffer) {
+  %origin = index.constant 0 : offset
+  %len = index.sub %end, %begin : offset
+  %out = buffer.alloca<private> align(1) %len : buffer
+  buffer.copy %text[%begin], %out[%origin], %len
+  func.return %out : buffer
+}
+
+// Multimodal prepare_input using @nc_encode_num3 for text segments between image markers.
+// Supports measure mode (capacity == -1): counts total inputs without running Pass 2.
+func.def public @nc_vision_prepare_input(%text: buffer, %markers: buffer, %marker_count: i64, %capacity: i64) -> (buffer, i64, buffer) {
+  %origin = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c0_i32 = scalar.constant 0 : i32
+  %c0_i64 = scalar.constant 0 : i64
+  %c1_i64 = scalar.constant 1 : i64
+  %measure = scalar.constant -1 : i64
+  %four = index.constant 4 : offset
+  %bounded = scalar.assume %marker_count [range(%marker_count, 1, 4096)] : i64
+  %count = index.cast %bounded : i64 to index
+  %marks = buffer.view %markers[%origin] : buffer -> view<[%count]x6xi32>
+  %text_end = buffer.length %text
+  %measuring = scalar.cmpi eq, %capacity, %measure : i64
+  %cap_p1 = scalar.addi %capacity, %c1_i64 : i64
+  %probe = scf.select %measuring, %measure, %cap_p1 : i64
+
+  // Pass 1: total inputs
+  %last, %total0 = scf.for %i = [%c0 to %count step %c1](%cursor = %origin : offset, %sum = %c0_i64 : i64) -> (offset, i64) {
+    %off32 = view.load %marks[%i, 1] : view<[%count]x6xi32> -> i32
+    %len32 = view.load %marks[%i, 2] : view<[%count]x6xi32> -> i32
+    %rows32 = view.load %marks[%i, 3] : view<[%count]x6xi32> -> i32
+    %off64 = scalar.extui %off32 : i32 to i64
+    %len64 = scalar.extui %len32 : i32 to i64
+    %ob = scalar.assume %off64 [range(%off64, 0, 4294967295)] : i64
+    %lb = scalar.assume %len64 [range(%len64, 0, 4294967295)] : i64
+    %off = index.cast %ob : i64 to offset
+    %len = index.cast %lb : i64 to offset
+    %seg = func.call @nc_vision_slice(%text, %cursor, %off) : (buffer, offset, offset) -> (buffer)
+    %ids, %n = func.call @nc_encode_num3(%seg, %c0_i32, %probe) : (buffer, i32, i64) -> (buffer, i64)
+    %rows64 = scalar.extui %rows32 : i32 to i64
+    %s1 = scalar.addi %sum, %n : i64
+    %s2 = scalar.addi %s1, %rows64 : i64
+    %next = index.add %off, %len : offset
+    scf.yield %next, %s2 : offset, i64
+  }
+  %tail = func.call @nc_vision_slice(%text, %last, %text_end) : (buffer, offset, offset) -> (buffer)
+  %tail_ids, %tail_n = func.call @nc_encode_num3(%tail, %c0_i32, %probe) : (buffer, i32, i64) -> (buffer, i64)
+  %total = scalar.addi %total0, %tail_n : i64
+
+  %out_toks, %out_spans = scf.if %measuring -> (buffer, buffer) {
+    %empty = buffer.alloca<private> align(1) %origin : buffer
+    scf.yield %empty, %empty : buffer, buffer
+  } else {
+    %fits = scalar.cmpi ule, %total, %capacity : i64
+    %fits32 = scalar.extui %fits : i1 to i32
+    %err = global.load @nc_vis_overflow : buffer
+    func.call @require(%fits32, %err) : (i32, buffer)
+
+    %tb = scalar.assume %total [range(%total, 0, 1073741823)] : i64
+    %total_idx = index.cast %tb : i64 to index
+    %tok_bytes = index.scale %total_idx, %four : index, offset -> offset
+    %tokens = buffer.alloca<private> align(4) %tok_bytes : buffer
+    buffer.fill %c0_i32, %tokens[%origin], %tok_bytes : i32
+    %c12 = index.constant 12 : offset
+    %span_bytes = index.scale %count, %c12 : index, offset -> offset
+    %spans = buffer.alloca<private> align(4) %span_bytes : buffer
+    %span_view = buffer.view %spans[%origin] : buffer -> view<[%count]x3xi32>
+
+    // Pass 2: emit token IDs and media spans [projection, input_offset, rows]
+    %last2, %out_end = scf.for %i = [%c0 to %count step %c1](%cursor = %origin : offset, %out = %origin : offset) -> (offset, offset) {
+      %proj = view.load %marks[%i, 0] : view<[%count]x6xi32> -> i32
+      %off32 = view.load %marks[%i, 1] : view<[%count]x6xi32> -> i32
+      %len32 = view.load %marks[%i, 2] : view<[%count]x6xi32> -> i32
+      %rows32 = view.load %marks[%i, 3] : view<[%count]x6xi32> -> i32
+      %off64 = scalar.extui %off32 : i32 to i64
+      %len64 = scalar.extui %len32 : i32 to i64
+      %ob = scalar.assume %off64 [range(%off64, 0, 4294967295)] : i64
+      %lb = scalar.assume %len64 [range(%len64, 0, 4294967295)] : i64
+      %off = index.cast %ob : i64 to offset
+      %len = index.cast %lb : i64 to offset
+      %seg = func.call @nc_vision_slice(%text, %cursor, %off) : (buffer, offset, offset) -> (buffer)
+      %ids, %n = func.call @nc_encode_num3(%seg, %c0_i32, %probe) : (buffer, i32, i64) -> (buffer, i64)
+      %nb = scalar.assume %n [range(%n, 0, 1073741823)] : i64
+      %ni = index.cast %nb : i64 to index
+      %id_bytes = index.scale %ni, %four : index, offset -> offset
+      buffer.copy %ids[%origin], %tokens[%out], %id_bytes
+      %img_at = index.add %out, %id_bytes : offset
+      %img_at64 = index.cast %img_at : offset to i64
+      %four64 = scalar.constant 4 : i64
+      %in_off64 = scalar.divui %img_at64, %four64 : i64
+      %in_off = scalar.trunci %in_off64 : i64 to i32
+      view.store %proj, %span_view[%i, 0] : i32, view<[%count]x3xi32>
+      view.store %in_off, %span_view[%i, 1] : i32, view<[%count]x3xi32>
+      view.store %rows32, %span_view[%i, 2] : i32, view<[%count]x3xi32>
+      %rows64 = scalar.extui %rows32 : i32 to i64
+      %rb = scalar.assume %rows64 [range(%rows64, 0, 1073741823)] : i64
+      %ri = index.cast %rb : i64 to index
+      %row_bytes = index.scale %ri, %four : index, offset -> offset
+      %after = index.add %img_at, %row_bytes : offset
+      %next = index.add %off, %len : offset
+      scf.yield %next, %after : offset, offset
+    }
+    %tail_b = scalar.assume %tail_n [range(%tail_n, 0, 1073741823)] : i64
+    %tail_i = index.cast %tail_b : i64 to index
+    %tail_bytes = index.scale %tail_i, %four : index, offset -> offset
+    buffer.copy %tail_ids[%origin], %tokens[%out_end], %tail_bytes
+    scf.yield %tokens, %spans : buffer, buffer
+  }
+  func.return %out_toks, %total, %out_spans : buffer, i64, buffer
+}

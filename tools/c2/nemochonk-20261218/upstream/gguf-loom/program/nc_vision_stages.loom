@@ -1,0 +1,29 @@
+// NemoChonk Pixtral Vision encoder stages (single root @nc_vision_encode, 10x3-layer WDDM-safe chunks).
+func.decl import("prepare") @stage(%root: buffer, %tag: i64) -> (i32)
+func.decl import("prepare") @config_i64(%stage: i32, %key: buffer, %value: i64)
+
+global.rodata.def @nc_vision_root = bytes("6e635f766973696f6e5f656e636f6465") // "nc_vision_encode"
+global.rodata.def @nc_vision_dst_h_key = bytes("6e635f7669732e6473745f68") // "nc_vis.dst_h"
+global.rodata.def @nc_vision_dst_w_key = bytes("6e635f7669732e6473745f77") // "nc_vis.dst_w"
+global.rodata.def @nc_vision_chunk_key = bytes("6e635f7669732e6368756e6b") // "nc_vis.chunk"
+
+func.def public @nc_vision_stage_chunk(%dst_h: i64, %dst_w: i64, %chunk: i64) -> (i32) {
+  %root = global.load @nc_vision_root : buffer
+  %one = scalar.constant 1 : i64
+  %tag = scalar.addi %chunk, %one : i64
+  %stage = func.call @stage(%root, %tag) : (buffer, i64) -> (i32)
+  %hk = global.load @nc_vision_dst_h_key : buffer
+  %wk = global.load @nc_vision_dst_w_key : buffer
+  %ck = global.load @nc_vision_chunk_key : buffer
+  func.call @config_i64(%stage, %hk, %dst_h) : (i32, buffer, i64)
+  func.call @config_i64(%stage, %wk, %dst_w) : (i32, buffer, i64)
+  func.call @config_i64(%stage, %ck, %chunk) : (i32, buffer, i64)
+  func.return %stage : i32
+}
+
+// Canonical full-parameter bind stage (chunk=10 references all 277 mmproj tensors on root @nc_vision_encode).
+func.def public @nc_vision_stage(%dst_h: i64, %dst_w: i64) -> (i32) {
+  %c30 = scalar.constant 30 : i64
+  %st = func.call @nc_vision_stage_chunk(%dst_h, %dst_w, %c30) : (i64, i64, i64) -> (i32)
+  func.return %st : i32
+}

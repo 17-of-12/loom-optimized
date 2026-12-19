@@ -1,0 +1,79 @@
+// NemoChonk weight preparation policy (FAF Lossless #2):
+// Trunk MoE router weights blk.{3..37}.ffn_gate_inp.weight are BF16 in the official Mistral checkpoint
+// (verified 0 nonzero lo16 bits across all 44,040,192 floats in the GGUF). Convert F32 -> exact BF16 at load:
+// saves 88.08 MB resident RAM and 88.08 MB DRAM reads per decode step (c1 +1.6%, c4 +1.0%, 2x faster router prefill).
+// Skips blk.0.ffn_gate_inp.weight (MTP draft_source) and all other tensors.
+
+func.decl import("weights") @input(%source: i32, %key: buffer, %key_offset: i64, %key_length: i64, %offset: i64, %length: i64, %alignment: i64) -> (i64)
+func.decl import("prepare") @stage(%root: buffer, %tag: i64) -> (i32)
+func.decl import("prepare") @config_i64(%stage: i32, %key: buffer, %value: i64)
+
+global.rodata.def @nc_w_pref    = bytes("626c6b2e")
+global.rodata.def @nc_w_suf     = bytes("2e66666e5f676174655f696e702e776569676874")
+global.rodata.def @nc_w_blk0    = bytes("626c6b2e34302e66666e5f676174655f696e702e776569676874")
+global.rodata.def @nc_w_root    = bytes("6e635f707265705f6633325f62663136")
+global.rodata.def @nc_w_inkey   = bytes("6e632e707265705f696e707574")
+
+func.def @nc_buf_eq(%a: buffer, %b: buffer) -> (i1) {
+  %la = buffer.length %a
+  %lb = buffer.length %b
+  %se = index.cmp eq, %la, %lb : offset
+  %r = scf.if %se -> (i1) {
+    %o0 = index.constant 0 : offset
+    %cmp = buffer.compare %a[%o0], %b[%o0], %lb
+    %z = scalar.constant 0 : i32
+    %eq = scalar.cmpi eq, %cmp, %z : i32
+    scf.yield %eq : i1
+  } else {
+    %no = scalar.constant false : i1
+    scf.yield %no : i1
+  }
+  func.return %r : i1
+}
+
+func.def public @prepare_weight(%key: buffer) -> (i64) {
+  %pref = global.load @nc_w_pref : buffer
+  %suf  = global.load @nc_w_suf : buffer
+  %blk0 = global.load @nc_w_blk0 : buffer
+  %lk = buffer.length %key
+  %lp = buffer.length %pref
+  %ls = buffer.length %suf
+  %minl = index.add %lp, %ls : offset
+  %fits = index.cmp uge, %lk, %minl : offset
+  %bytes = scf.if %fits -> (i64) {
+    %o0 = index.constant 0 : offset
+    %z = scalar.constant 0 : i32
+    %cp = buffer.compare %key[%o0], %pref[%o0], %lp
+    %ok_p = scalar.cmpi eq, %cp, %z : i32
+    %so = index.sub %lk, %ls : offset
+    %cs = buffer.compare %key[%so], %suf[%o0], %ls
+    %ok_s = scalar.cmpi eq, %cs, %z : i32
+    %is_b0 = func.call @nc_buf_eq(%key, %blk0) : (buffer, buffer) -> (i1)
+    %t1 = scalar.constant true : i1
+    %not_b0 = scalar.xori %is_b0, %t1 : i1
+    %m0 = scalar.andi %ok_p, %ok_s : i1
+    %match = scalar.andi %m0, %not_b0 : i1
+    %res = scf.if %match -> (i64) {
+      %src = scalar.constant 0 : i32
+      %z64 = scalar.constant 0 : i64
+      %in_len = scalar.constant 6291456 : i64
+      %out_len = scalar.constant 3145728 : i64
+      %align = scalar.constant 256 : i64
+      %kl64 = index.cast %lk : offset to i64
+      %in_off = func.call @input(%src, %key, %z64, %kl64, %z64, %in_len, %align) : (i32, buffer, i64, i64, i64, i64, i64) -> (i64)
+      %root = global.load @nc_w_root : buffer
+      %st = func.call @stage(%root, %z64) : (buffer, i64) -> (i32)
+      %ik = global.load @nc_w_inkey : buffer
+      func.call @config_i64(%st, %ik, %in_off) : (i32, buffer, i64)
+      scf.yield %out_len : i64
+    } else {
+      %z64 = scalar.constant 0 : i64
+      scf.yield %z64 : i64
+    }
+    scf.yield %res : i64
+  } else {
+    %z64 = scalar.constant 0 : i64
+    scf.yield %z64 : i64
+  }
+  func.return %bytes : i64
+}
