@@ -1,0 +1,476 @@
+{
+ "schema": "c2-window-plan/1",
+ "plan_version": "kv6-prereg-v1",
+ "window": "kv6-window-20261219",
+ "campaign": "tools/c2/kv6-window-plan-20261219",
+ "created_utc": "2026-12-19T09:40:00Z",
+ "written_utc": "2026-12-19T09:40:00Z",
+ "status": "PUBLISHED-UNARMED",
+ "authored_before_any_request_in_this_window": true,
+ "card_action": "none \u2014 this task is card-free plan/staging. The window has NOT been run, no serve has been swapped, no strix-play state was read or written by the authoring task.",
+ "host": "strix-play",
+ "service": {
+  "unit": "loom-serve-apu.service",
+  "guard_unit": "loom-pool-guard-apu.service",
+  "url": "http://127.0.0.1:8402",
+  "ready_route": "/v1/status",
+  "pool_backing": "elastic",
+  "parameter_idle_ms": 0,
+  "memory_bytes": "64gib",
+  "device_profiling_forbidden": true,
+  "production_deck": "$HOME/loom-decks/inkling-apu-pool64-d3-rebased.json",
+  "production_deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+  "production_model": "inkling-apu-pool64-d3-rebased",
+  "restore_command": "bash $HOME/kv6-window-20261219/stage/snapshot_restore.sh restore"
+ },
+ "arms": {
+  "A": {
+   "label": "control \u2014 production int8 scale_out (what the box serves today)",
+   "role": "control",
+   "model": "inkling-apu-pool64-d3-rebased",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-d3-rebased.json",
+   "deck_sha256": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+   "package": "$HOME/models/Inkling-attnv2-pool64",
+   "program": "$HOME/models/Inkling-attnv2-pool64/program/llm.loom",
+   "program_sha256": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+   "storage": "$HOME/models/Inkling-attnv2-pool64/program/storage.loom",
+   "storage_sha256": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+   "local_program_copy": "tools/c2/kvint8-apu-port-20261217/out/llm.int8so.loom",
+   "local_storage_copy": "tools/c2/kvint8-apu-port-20261217/out/storage.int8.loom",
+   "local_copies_sha_verified_20261219": true,
+   "memory_bytes": "64gib",
+   "kv_bytes_per_position": 17408,
+   "kv_bytes_per_position_derivation": "16 planes x 1024 B code + 16 planes x 64 B f16 scales (per-32-block); the draft region (2 planes x pool x 2048 B = 4096 B/position) is a separate allocation and is charged to the page as well"
+  },
+  "B": {
+   "label": "treatment \u2014 kv6 g16 optimized candidate (q1 safe + q2/q4 all), 6-bit codes with per-16 f16 scales",
+   "role": "treatment",
+   "parametrised": true,
+   "status": "PENDING-CANDIDATE",
+   "program_sha256": "PENDING",
+   "sha_resolution_order": [
+    "cli --arm-b-sha",
+    "env KV6_ARM_B_SHA",
+    "arms.B.program_sha256",
+    "tools/c2/kv6-optimized-combine-20261219/records/candidate-sha.txt (the publishing lane's own record)"
+   ],
+   "module": "inkling-apu-pool64-kv6opt",
+   "model": "inkling-apu-pool64-kv6opt",
+   "package": "$HOME/models/Inkling-attnv2-pool64-kv6opt",
+   "program": "$HOME/models/Inkling-attnv2-pool64-kv6opt/program/llm.loom",
+   "deck": "$HOME/loom-decks/inkling-apu-pool64-kv6opt.json",
+   "deck_template": "tools/c2/kv6-window-plan-20261219/stage/deck-arm-B-kv6.json",
+   "storage_sha256": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+   "storage_pin_source": "kv6-apu-port-fix-20261219/out/storage.int6g16.loom (local, re-hashed 2026-12-19 09:26Z)",
+   "memory_bytes": "64gib",
+   "kv_bytes_per_position": 14336,
+   "kv_bytes_per_position_derivation": "16 planes x 768 B 6-bit codes (128 dim x 6 bit = 96 B/head x 8 heads) + 16 planes x 128 B f16 scales (per-16-group); draft region identical to arm A (4096 B/position, separate allocation)",
+   "observed_candidates_NOT_ADOPTED": [
+    {
+     "sha256": "e5cd3f4bb5f77e8ae9e3703c44c20e269f233a520ab685a4293c822870f38350",
+     "path": "tools/c2/kv6-optimized-combine-20261219/out/llm.int6opt.loom",
+     "note": "the parallel combine lane finished after this plan was authored (its records/combine.json all_pass=true, order-independent build). NOT pinned here: the plan must be armable from the lane's published record, not from an artifact observed mid-flight."
+    },
+    {
+     "sha256": "688e1038ccd449ff5b4ce60ef9f8e46fc7ab7045bd5f2605d46c7e84457cee8c",
+     "path": "tools/c2/kv6-q1-safe-verify-20261219/out/llm.int6q1safe.loom",
+     "note": "q1-safe only (q2/q4 base). Verified: reader L1 bit-identical to base on 5 arms, 92 VGPR / 100 % occ. The admissible fallback if the q2/q4 transform is not published before arming; G0 pins whichever sha the operator passes."
+    }
+   ],
+   "fail_closed": "serve/measure on arm B refuses (exit 1, rec=refusal) unless: the sha resolves to 64-hex from the resolution order; the box file at arms.B.program hashes to it; every non-program file of the candidate package is sha-identical to arm A (model.json, tokenizer.json, prepare.loom, control.loom); records/prearm-static.json carries PASS for that exact sha; and records/prearm-g2.json carries PASS for the chain (see gates G1/G2).",
+   "non_program_files_identical_to_A": [
+    "model.json",
+    "tokenizer.json",
+    "program/prepare.loom",
+    "program/control.loom"
+   ],
+   "storage_diff_compared_to_A": {
+    "changed_code_lines": 4,
+    "constants": [
+     "kv_position_bytes 1024 -> 768",
+     "sca_pos_bytes 64 -> 128",
+     "sca_block_bytes 1024 -> 2048",
+     "block_bytes 16384 -> 12288"
+    ],
+    "amendment": "docs/23 item 1: a format-changing variant MUST differ in storage.loom, so the identity rule is amended in this record: every support file is identical EXCEPT storage.loom, whose non-comment diff must be exactly these four constant lines (measured 2026-12-19 with diff -u, pasted in REPORT.md \u00a73)."
+   },
+   "deck_sha256": "PENDING",
+   "deck_sha256_note": "written once stage/deck-arm-B-kv6.json is staged on the box (sha of the READ-BACK deck, not of the template)"
+  }
+ },
+ "geometry": {
+  "pool_positions_derivation": "page_count = floor(limit_bytes / page_bytes); pool_capacity = page_count x 16 (host: model_registration.c:914, source.c:233-248; verified against the deployed int8 control by kv6-geometry-audit-20261219 \u00a7C)",
+  "limit_bytes": 68719476736,
+  "arms": {
+   "A": {
+    "page_bytes": 344064,
+    "page_count": 199728,
+    "derived_pool_positions": 3195648
+   },
+   "B": {
+    "page_bytes": 294912,
+    "page_count": 233016,
+    "derived_pool_positions": 3728256
+   }
+  },
+  "capacity_gain_positions": 532608,
+  "capacity_gain_fraction": 0.166667,
+  "program_range_bound_backed": 4194304,
+  "program_range_headroom_B": 466048,
+  "program_range_headroom_A": 998656,
+  "program_range_note": "range(%pool, 16, 4194304) x9 / (1..) x4 / (1..16777216) x3 in the generated program; the host does NOT clamp to it (kv6-geometry-audit-20261219 finding F1 is about kv6-d0, which this window does not build: B's 3,728,256 is 466,048 inside the bound)",
+  "working_set_4x192k_positions": 786432,
+  "working_set_4x192k_fraction_of_B_pool": 0.2109,
+  "kv_reduction_fraction": 0.142857,
+  "kv_reduction_derivation": "1 - 294912/344064 = 1 - 6/7; the pre-registered G3 band accepts an observed committed reduction up to 2x this and treats anything larger as not attributable to the KV arena",
+  "cached_ceiling_bytes": 4294967296,
+  "cached_ceiling_reason": "the trap-45 signature is deactivated-weight caching, not drafter state: the draft region/state measured ~0.7-1.7 GiB (docs/POSTMORTEM-DSPARK-POOL-20261202.md), so 4 GiB is a ceiling no healthy round reaches"
+ },
+ "measurement": {
+  "rows": 4,
+  "series": {
+   "S1": {
+    "role": "decision",
+    "shape": "single row, the pinned deep prompt at its native 191,996 tokens (s52-window-20261212/prompts-4x192k.json prompt 0, untruncated), max_tokens 256, temperature 1.0, one warm round + one measured round per arm per pair",
+    "rows": 1,
+    "pairs_required": 16,
+    "pairs_max": 16,
+    "prompts": "prompts-4x192k.json",
+    "prompts_sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+    "prompts_source": "tools/c2/s52-window-20261212/prompts-4x192k.json (four fitted 191,996-token prompts; this window uses index 0 for S1 and all four for S2). Reused rather than a truncated 126K prompt: a truncation changes the token count, and a shape whose token count is a guess is not a pinned shape.",
+    "max_tokens": 256,
+    "temperature": 1.0,
+    "row_value": "decode_ms_tok = 1000 * gen_s / usage.completion_tokens (first-to-last content chunk); round value = median of the rows; re-derived by analyze.py from rows[], never trusted from the record",
+    "per_row": {
+     "ok_must_be": true,
+     "finish_allowed": [
+      "stop",
+      "length"
+     ],
+     "completion_min": 8
+    },
+    "per_round": {
+     "wall_max_s": 900,
+     "process_timeout_s": 900
+    },
+    "schedule": "strict adjacency, 16 pairs, order A then B, 10 s round gap",
+    "budget_minutes": 130
+   },
+   "S2": {
+    "role": "admission+soak (advisory: n=1 per arm is not a measurement)",
+    "shape": "4 rows x the four pinned 191,996-token prompts fired concurrently, max_tokens 64, temperature 0.0 \u2014 the deck's real operating point",
+    "rows": 4,
+    "pairs_required": 1,
+    "pairs_max": 1,
+    "prompts": "prompts-4x192k.json",
+    "prompts_sha256": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+    "max_tokens": 64,
+    "temperature": 0.0,
+    "per_row": {
+     "ok_must_be": true,
+     "finish_allowed": [
+      "stop",
+      "length"
+     ],
+     "completion_min": 8
+    },
+    "per_round": {
+     "wall_max_s": 2400,
+     "process_timeout_s": 2400
+    },
+    "schedule": "one round per arm, A then B, after S1",
+    "budget_minutes": 60,
+    "decision": "admission only: 4/4 ok rows per round and committed below the limit. It cannot produce a throughput verdict and no verdict is drawn from it."
+   },
+   "S3": {
+    "role": "card content/quality block (G4) \u2014 non-timed",
+    "shape": "Q1 2K greedy determinism + golden A/B; Q2 12K cold greedy golden A/B; Q2D A-vs-A control at 12K; Q3 needle at 12K at 20/50/80 % depth; Q4 a second, structurally different 12K prompt (real text vs the degenerate probe text) as the far-reader contrast",
+    "rows": 1,
+    "pairs_required": 1,
+    "pairs_max": 1,
+    "prompts": "stage/quality/prompts.json",
+    "prompts_sha256": "e5476149ad0b8570f3bf8552e77088d3ed5a6175638fd48e4e8b42610badab93",
+    "max_tokens": 512,
+    "temperature": 0.0,
+    "per_row": {
+     "ok_must_be": true,
+     "finish_allowed": [
+      "stop",
+      "length"
+     ],
+     "completion_min": 8
+    },
+    "per_round": {
+     "wall_max_s": 900,
+     "process_timeout_s": 900
+    },
+    "schedule": "one block after S2, every case on both arms",
+    "budget_minutes": 45,
+    "note": "generated by stage/make_quality_prompts.py (deterministic, seeded); the sha is now filled from the generated manifest; the driver must refuse if the staged prompts.json hashes to anything else",
+    "prompts_sha256_derivation": "sha256 of stage/quality/prompts.json as written by stage/make_quality_prompts.py (seed 0x20261219, 6 cases); re-checkable with `python3 stage/make_quality_prompts.py --check`"
+   }
+  },
+  "pairs_total": 18,
+  "requests_estimate": "S1 64 (32 measured + 32 warm) + S2 8 + S3 ~40 + probes ~10 = ~122"
+ },
+ "statistic": {
+  "script": "analyze.py (this directory) \u2014 the only interpreter of records/records.jsonl",
+  "verdict_scheme": "prereg-v2-kv6",
+  "primitives": "median, mad, binom_sf, k_for, round_value, build_pairs, orphan_indices, statistic, resolve_bar \u2014 the s52/window4 prereg-v2 primitives re-derived here; --selftest proves them on 19 synthetic cases including a LOSS that an inverted read would score as a win",
+  "d_i": "d_i = value(A_i) - value(B_i) over pairs whose two rounds are both valid; value(ms/tok) re-derived from rows[]",
+  "P1_size": "median(d) > 0 AND median(d)/median(value(A)) >= bar",
+  "P2_sign": "count(d_i > 0) >= k(n); k(16) = 13 (exact one-sided p = 0.010635) at alpha = 0.011; k(n) = the smallest k with P(X >= k | n, 0.5) <= alpha; ties count neither way. alpha is stated rather than a rounded \"p <= 0.01\": s52/window4 pre-registered k(16)=13 while their prose said 0.01, and 13/16 is 0.010635 \u2014 the plan pins the alpha that reproduces their anchor (k(24) = 19 under it, not the 17 a 0.05 tail would give)",
+  "bar": {
+   "default": 0.03,
+   "derivation": "AGENTS trap 21: within-session repeatability is ~2.5 %, so a 3 % bar at 16 adjacent pairs is the smallest bar that is not inside the noise band; the anchor's MAD escalation (>= 16 arm-A rounds, MAD/median > 0.025 -> bar = min(0.10, max(0.03, 2*mad_ratio))) is applied by resolve_bar, not by hand",
+   "escalation": "resolve_bar()"
+  },
+  "loss_rule": "a LOSS is a published outcome, not a failure of the window: gain <= -bar with sign_neg >= k(n)",
+  "p_reported": "p_one_sided = binom_sf(sign_pos, n) exact; the pre-registered test is one-sided"
+ },
+ "prediction": {
+  "band": [
+   0.03,
+   0.176
+  ],
+  "arm_unit": "decode ms/token (lower is better); gain = median(A - B)/median(A)",
+  "derivation": "the only thing kv6 changes in the decode step is KV bytes read: 17,408 -> 14,336 B/position = -17.6 % (16,384 -> 12,288 code = -25.0 %, 1,024 -> 2,048 scale = +100 %). If the step were 100 % KV-traffic bound the gain would be exactly 17.6 %, so 17.6 % is a HARD geometric ceiling for any bandwidth story and the band's top. The floor is the bar (3 %). No number here is a silicon measurement; the decode-side unpack cost is a known counter-force (+48 % reader wave instructions per key, kv6-reader-l1-20261219 \u00a7Emulator: 8,149 vs 5,493), which is why a NULL or a LOSS is a live pre-registered possibility.",
+  "counter_force": "+48 % unpack instructions per key in g_ink_attn_split; occupancy is mixed vs int8 (q1 148->92 VGPR at 100 % is a gain, q4 220->191 VGPR at 37->50 % is a gain, but the int8 q1 already runs 100 % occupancy at 66-88 VGPR)",
+  "out_of_band_meaning": "gain > 17.6 % falsifies the magnitude model (the direction may still hold); it is not a stronger confirmation"
+ },
+ "falsifiers": [
+  {
+   "id": "a",
+   "condition": "|median gain| < 3 %",
+   "verdict": "NULL",
+   "reading": "no measurable throughput change at 191,996 tokens; the kv6 case then rests on capacity (G3) and quality (G4b), not on speed"
+  },
+  {
+   "id": "b",
+   "condition": "median gain > 17.6 %",
+   "verdict": "OUT-OF-BAND",
+   "reading": "magnitude model falsified"
+  },
+  {
+   "id": "c",
+   "condition": "count(d_i > 0) < 13 of 16",
+   "verdict": "NO-SIGN",
+   "reading": "direction not established at p <= 0.01"
+  },
+  {
+   "id": "d",
+   "condition": "median gain <= -3 % with count(d_i < 0) >= 13",
+   "verdict": "LOSS",
+   "reading": "kv6 decode is slower than int8 at this shape; no speed-based adoption, and a precision drop bought for nothing is not adopted at all"
+  },
+  {
+   "id": "e",
+   "condition": "any gate G0..G4 or G6 not PASS",
+   "verdict": "FAIL-GATES",
+   "reading": "no measurement verdict is issued at all"
+  },
+  {
+   "id": "f",
+   "condition": "sign(S2 direction) != sign(S1)",
+   "verdict": "SIGN-DIVERGENCE",
+   "reading": "advisory downgrade + investigation; n=1 makes S2 a smell test, not a measurement"
+  }
+ ],
+ "gates": [
+  {
+   "id": "G0_PINS",
+   "kind": "in-window",
+   "script": "analyze.py::gate_g0",
+   "condition": "every measured round's program_sha256/deck_sha256/storage_sha256/memory_bytes read back from the live unit equals that arm's plan pin, and every round postdates the PRECOMMIT marker",
+   "status_today": "PENDING \u2014 arms.B.program_sha256 is a placeholder; a round recorded against a placeholder pin is a gate failure by construction"
+  },
+  {
+   "id": "G1_STATIC",
+   "kind": "pre-arm",
+   "script": "stage/check_static.py -> records/prearm-static.json (analyze.py::gate_g1)",
+   "condition": "pins_base (A and B artifacts re-hashed), pairing_candidate (check_pairing_kv6.py rc=0, 160 sites), kerndiff_scope (A-vs-B differing defs == the 15 pinned format defs, measured 2026-12-19), compile_matrix (19/19 roots rc=0, spill_count 0, <= 254 VGPR), non_program_files_identical (model.json/tokenizer/prepare/control), storage_diff_amendment (4 constant lines only), determinism (two builds byte-identical)",
+   "status_today": "PARTIAL \u2014 measured today for A-vs-B(base 4dd2db53) and storage 8d386b65-vs-3c4ec0f6: differing defs 15/280, storage non-comment diff 4 lines (REPORT.md \u00a73). The candidate-sha row stays PENDING until the sha resolves (blocker B4)."
+  },
+  {
+   "id": "G2_CHAIN",
+   "kind": "pre-arm",
+   "script": "the G2 lane writes records/prearm-g2.json (analyze.py::gate_g2)",
+   "condition": "every KV carrier PASS + one composed whole-program chain PASS. Today the carriers are individually L1-verified EXCEPT g_ink_attention_flash2_far, which is BLOCKED (two-head read), and no whole-model chain exists",
+   "status_today": "MISSING \u2014 hard blocker B2 (chain) and B1 (far contract). This is why the plan also names G2 as the gate that must be complete before arming"
+  },
+  {
+   "id": "G3_GEOMETRY",
+   "kind": "in-window",
+   "script": "analyze.py::gate_g3",
+   "condition": "pool limit_bytes == 64 GiB in every round; committed(B) <= committed(A); the observed committed reduction <= 2x the modelled 14.286 %; cached_bytes <= 4 GiB; every S2 round returns 4/4 ok rows",
+   "status_today": "STATIC PASS \u2014 kv6-geometry-audit-20261219: 42/43 checks, B pool 3,728,256 inside the program's 4,194,304 bound by 466,048; working set 4x192K = 786,432 positions = 21.1 % of B's pool. The in-window half is PENDING."
+  },
+  {
+   "id": "G4_CONTENT",
+   "kind": "in-window",
+   "script": "analyze.py::gate_g4",
+   "condition": "Q1 greedy outputs bit-identical across replicates per arm below 8,192 tokens; A-vs-B token identity below 8,192; every depth >= 8,192 carries its own A-vs-A control or the depth is UNINTERPRETABLE (docs/23 measured floor 2); needle hit at all three depths on both arms; one draft_depth across every round",
+   "status_today": "PENDING \u2014 the card half of G4 and blocker B3 (the format-level L2 KL arm, docs/23) are both unbuilt"
+  },
+  {
+   "id": "G5_DECISION",
+   "kind": "in-window",
+   "script": "analyze.py (statistic) \u2014 not a gate: the S1 decision",
+   "condition": "P1 size + P2 sign over >= 16 valid adjacent pairs, bar 3 %, band [3 %, 17.6 %]",
+   "status_today": "PENDING \u2014 no round exists"
+  },
+  {
+   "id": "G6_RESTORE",
+   "kind": "in-window",
+   "script": "analyze.py::gate_g6 + stage/snapshot_restore.sh verify",
+   "condition": "a verified restore record at or after the last round AND after the abort test, reading back arm A's program 7f5aefe6 + storage 8d386b65, /v1/models non-empty, a real completion (17x23 -> 391), both units active, /dev/kfd held only by MainPID, dmesg fault count <= baseline",
+   "status_today": "PENDING \u2014 snapshot/restore script staged, not executed (no strix mutation by this task)"
+  }
+ ],
+ "prearm_blockers": [
+  {
+   "id": "B1",
+   "name": "far reader contract (g_ink_attention_flash2_far)",
+   "status": "OPEN",
+   "evidence": "kv6-reader-far2-20261219/records/l1-reader-far-6bit.json verdict=blocked, claim=unsupported: on the emulator the K path reads TWO arena heads per model KV head (64 dims from head 2*kv, 64 from 2*kv+1) with the upper-64 codes dequantized against the mismatched scale groups; no pre-registered oracle mode matches, and no oracle mode for the two-head read was added (fail-closed)",
+   "acceptance": "either (a) a corrected program whose far body matches the documented 8-heads-per-plane layout under the existing oracle modes, or (b) a published arena-layout finding that explains the two-head read AND a writer-side check proving the writers store what far reads. Until then, a card window would measure a program whose prefill attention reads KV under an unexplained contract, and G4's token identity is exactly the instrument that can be blind to it (the defect is invisible when all heads carry identical data \u2014 far2 \u00a7Friction).",
+   "owner_note": "this blocker outranks the throughput question: a candidate that is 10 % faster because it reads the wrong KV is not a candidate"
+  },
+  {
+   "id": "B2",
+   "name": "whole-model G2 chain",
+   "status": "OPEN",
+   "evidence": "no campaign has run a composed chain (writers -> 6-bit arena -> readers -> combine) at the deck's page geometry; kv6 coverage today is per-kernel L1 (see REPORT.md \u00a72 table) plus 18 writer arms",
+   "acceptance": "one composed emulator run: the three writers fill a 6-bit arena at pool 3,728,256's page map/block geometry, the attention reader family consumes it, the independent f64 oracle scores end to end with per-kernel bounds refusal (apu-l1-harness bounds.py) and zero poison; record at records/prearm-g2.json with whole_model_chain.status=PASS"
+  },
+  {
+   "id": "B3",
+   "name": "format-level L2 (full-vocab KL) arm",
+   "status": "OPEN",
+   "evidence": "docs/23 promotion rule: a format change may not be promoted on L1 evidence alone; the capture-patched sequence package has never been built for a kv6 program. The synthetic prescreen puts I6G16 at gate_x 0.675 of the calibrated budget vs the deployed I8G32 at 0.083 (kv6-prescreen-20261218 records; synthetic inference, no card), i.e. kv6 is expected to spend ~84 % of the budget int8 leaves untouched, and that expectation has never been measured",
+   "acceptance": "two capture packages carrying the identical capture patch (kl_build.sh instrument identity, with the storage.loom amendment this plan already records), the pinned 184,000-token corpus (sha 030644e7\u2026c4c3) staged and sha-verified, an A-vs-A floor and an A-vs-B KL with mean/p99/max/top-1/top-5/RMS \u0394p and non-finite counts"
+  },
+  {
+   "id": "B4",
+   "name": "candidate sha pin",
+   "status": "OPEN",
+   "evidence": "arms.B.program_sha256 = PENDING; the combine lane's artifact and the q1-safe artifact are both observed but neither is adopted by this plan",
+   "acceptance": "records/candidate-sha.txt in the publishing lane, or --arm-b-sha on the box, resolving to a 64-hex sha; stage/check_static.py re-run for THAT sha; records/prearm-static.json carries it"
+  },
+  {
+   "id": "B5",
+   "name": "package + deck staged on the box",
+   "status": "OPEN",
+   "evidence": "the candidate package and deck do not exist on strix-play under these names (the window's own paths, never created by this task)",
+   "acceptance": "stage/make_package.sh --apply on the box produces $HOME/models/Inkling-attnv2-pool64-kv6opt with the sha manifest, and $HOME/loom-decks/inkling-apu-pool64-kv6opt.json is readable and sha-recorded"
+  },
+  {
+   "id": "B6",
+   "name": "load rehearsal (probe-only serve + abort test)",
+   "status": "OPEN",
+   "evidence": "docs/WINDOW-LOAD-REHEARSAL.md C1/C2: a treatment arm's first-ever load must never happen inside measured rounds; two prior arms wedged or were rejected on their first serve and neither was visible to compile or L1",
+   "acceptance": "serve_deck.sh --probe-only on arm B exits 0 (OK-PROBE) and writes records/serve-correctness-B-<sha>.json; run.sh --abort-test exercises the EXIT restore path and re-verifies production"
+  },
+  {
+   "id": "B7",
+   "name": "static re-check of the exact candidate",
+   "status": "OPEN",
+   "evidence": "G1 was measured today against the base program 4dd2db53 and the storage 3c4ec0f6, not against the candidate",
+   "acceptance": "stage/check_static.py --candidate <path> exits 0 with the same 7 checks PASS and records the candidate sha"
+  }
+ ],
+ "kill_criteria": [
+  {
+   "id": "K1",
+   "condition": "dmesg amdgpu fault/hwsan/null-pointer count rises above the preflight baseline",
+   "action": "STOP, restore, report \u2014 no retry (trap 46 class: a GPU fault is a STOP)"
+  },
+  {
+   "id": "K2",
+   "condition": "a serve ends in terminal registration failed/refused (error.code 8, DATA_LOSS 15)",
+   "action": "STOP that arm, restore, report the pasted error block; no retry"
+  },
+  {
+   "id": "K3",
+   "condition": "503 'waiting for capacity' persists > 120 s after a serve",
+   "action": "STOP, restore, report (it is a pool admission refusal, not slowness)"
+  },
+  {
+   "id": "K4",
+   "condition": "pool limit_bytes != 64 GiB in any round",
+   "action": "invalidate the round; two such rounds -> STOP"
+  },
+  {
+   "id": "K5",
+   "condition": "3 consecutive invalid rounds on the same arm",
+   "action": "abort the window (INSUFFICIENT), restore"
+  },
+  {
+   "id": "K6",
+   "condition": "a round exceeds per_round.wall_max_s",
+   "action": "invalidate that round only; the arm keeps its remaining budget"
+  },
+  {
+   "id": "K7",
+   "condition": "the restore verification fails at any point",
+   "action": "STOP, leave the driver's backups in place, report RESTORE-FAILED \u2014 an unrestored card is an outage, not a window"
+  },
+  {
+   "id": "K8",
+   "condition": "arm B's program sha on the box changes mid-window",
+   "action": "STOP; the window measured two artifacts (G0 would catch it after the fact \u2014 this is the in-flight rule)"
+  }
+ ],
+ "restore": {
+  "who": "serve_deck.sh's own backup/restore (the units are backed up before the first swap) + the window's EXIT trap; snapshot_restore.sh adds a package-level snapshot of arm A's program/llm.loom and program/storage.loom with sha256 sidecars",
+  "when": "after the last measured round, after the abort test, and on every exit path including abort",
+  "verify": [
+   "sha256 of program/llm.loom == 7f5aefe6\u20261dbe",
+   "sha256 of program/storage.loom == 8d386b65\u20266ce",
+   "deck path == $HOME/loom-decks/inkling-apu-pool64-d3-rebased.json and sha == 6db07d0a\u2026bf07",
+   "/v1/models non-empty",
+   "a real completion: '17 x 23' -> 391",
+   "both units active",
+   "/dev/kfd held only by the serve MainPID",
+   "dmesg fault count <= baseline"
+  ],
+  "deploy": "none. This window is a measurement window: even a CONFIRMED verdict does not deploy. A deployment needs the AGENTS \u00a71 four conditions plus docs/23 L2 (blocker B3), and is a separate lane."
+ },
+ "budget": {
+  "S1_minutes": 130,
+  "S2_minutes": 60,
+  "S3_minutes": 45,
+  "preflight_probe_minutes": 30,
+  "total_minutes": 300,
+  "wall_note": "single-row 191,996-token cold round ~200 s (the tiers record gives 106 s at 126K and 289 s at 261K, tools/c2/apu-test-tiers-20261206/NOTES.md); a warm round after a serve is the cached-prefix round (~10 s). 16 pairs x 2 arms x (cold + warm) + 32 serves x ~7 s + gaps ~= 125 min."
+ },
+ "frozen": {
+  "deck_fields": {
+   "rows": 4,
+   "context_capacity": 196608,
+   "prefill_capacity": 4096,
+   "max_tokens": 16384,
+   "draft_depth": 3,
+   "continuation_epochs": 1,
+   "prefix_cache_capacity": 16,
+   "admission_overtakes": 0
+  },
+  "draft_depth_note": "fixed at 3 on both arms. The verify-path writer (g_ink_kv_prep_store) runs on every accepted draft, so drafting is also correctness coverage for the 6-bit writers; changing depth inside the window would change what is compared. A d0 control is NOT in this window: the 2026-12-06 APU d0-vs-d2 number belongs to the pre-rebase program (trap 47b) and d3 is the live setting (ledger row 18).",
+  "no_device_profiling": "any --device_profiling* flag in ExecStart changes the thing being measured; its presence is a preflight refusal",
+  "one_serve_per_device": "a second loom-serve on a held device exits 1 silently (AGENTS \u00a74); the window is serialized by serve_deck.sh's lock"
+ },
+ "lineage": {
+  "window_machinery": "tools/c2/s52-window-20261212 (PLAN/PRECOMMIT/analyze/driver/serve_deck) and tools/c2/kvint8-apu-port-20261217/work/window4 (the int8 short-context window that ran 16 pairs in 22.8 min and returned NULL)",
+  "gate_vocabulary": "G0..G6 as the task names them; G2 keeps the campaign's meaning (whole-program numerical equivalence) from kv6-apu-port-20261218 \u00a7G2",
+  "equivalence_ladder": "docs/23-EQUIVALENCE-METRICS.md (L1 kernel oracle / L2 full-vocab KL / L3 perplexity), including its 2026-12-17 determinism boundary sentence",
+  "records_read_for_this_plan": [
+   "kv6-q1-safe-verify-20261219/records/q1-safe-verify.json",
+   "kv6-q2q4-opt-20261219/records/q2q4-opt.json",
+   "kv6-geometry-audit-20261219/records/geometry-audit.json",
+   "kv6-reader-far2-20261219/records/l1-reader-far-6bit.json",
+   "kv6-prescreen-20261218/records/*.json",
+   "kvint8-apu-port-20261217/work/window4/records/records.jsonl",
+   "s52-window-20261212/PRECOMMIT.json"
+  ]
+ }
+}

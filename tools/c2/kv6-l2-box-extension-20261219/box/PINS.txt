@@ -1,0 +1,70 @@
+BOX PINS — kv6-l2-box-extension-20261219
+read-only capture from strix-play, 2026-12-19. No service, unit, deck or file on strix-play was
+written, stopped, restarted or re-hashed in place; every command below is `ssh ... 'sha256sum /
+ls'` or `scp <remote> <local>` (pull).
+
+HOST / PATH
+---------------------------------------------------------------------------------------------------
+host          strix-play  (ssh -o BatchMode=yes austinsr@192.168.6.143)
+package       /home/austinsr/models/Inkling-attnv2-pool64/          (production APU package)
+
+REMOTE READ-BACK (verbatim, `cd <pkg> && sha256sum ...`)
+---------------------------------------------------------------------------------------------------
+7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe  program/llm.loom
+8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce  program/storage.loom
+3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb  program/prepare.loom
+ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd  program/control.loom
+5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db  program/service.loom
+9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411  model.json
+440cd8cf3b7f6ba2dcd37e710aa2880e2a306306b2af2f075703177d84c2c8be  tokenizer.json
+9f1aa250572ffb5dd047e0d3b3209d008c2c85d2aec9f9fc394f758b2fb215e0  weights.loom
+746132fc59c158cd5d6b43a57275b023280675d97c1c477e1ec3b41ed7f66ded  head_weights.loom
+26279f6d51a7053cdcea6a8a98baf061cd05b8e14a2a9b180e591e237e626077  llm_config.json
+07eced7f2aad47107ab0f8f4f712d826a69684bad8ec429950c535a37019dc28  program/vision_prepare.loom
+49eba21b9413167d0c293012732acdea2be1094d5e0af3cc8b86c48e8a50292b  program/vision_control.loom
+0aa463123aa20128c17c6659f1a4b4539727cca472addaa61825597b2fae7004  program/vision_stages.loom
+a58e5f7f0481ea7050f4122537baa4f0be22609be80a4a9dab24a2bf73d81c84  program/vision_encoder.loom
+
+sizes: program/llm.loom 8,077,502 B · storage 15,359 B · prepare 19,508 B · control 256,225 B ·
+service 26,042 B · model.json 3,750 B · prepare 343 lines · control 4,916 · service 316
+
+COPIED INTO THIS CAMPAIGN (scp pull; local sha256sum re-read == remote value)
+---------------------------------------------------------------------------------------------------
+box/model.json                          9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411
+box/program/prepare.loom                3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb
+box/program/control.loom                ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd
+box/program/service.loom                5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db
+box/program/vision_prepare.loom         07eced7f2aad47107ab0f8f4f712d826a69684bad8ec429950c535a37019dc28
+box/program/vision_control.loom         49eba21b9413167d0c293012732acdea2be1094d5e0af3cc8b86c48e8a50292b
+box/program/vision_stages.loom          0aa463123aa20128c17c6659f1a4b4539727cca472addaa61825597b2fae7004
+box/program/vision_encoder.loom         a58e5f7f0481ea7050f4122537baa4f0be22609be80a4a9dab24a2bf73d81c84
+
+NOT copied, on purpose
+---------------------------------------------------------------------------------------------------
+program/llm.loom, program/storage.loom  the repo already holds byte-identical copies of the
+                                        deployed pair (see the table below), so pulling 8 MB more
+                                        would add nothing and the merge/compile records name the
+                                        repo paths.
+tokenizer.json, weights.loom, head_weights.loom, llm_config.json
+                                        inputs, not instrument targets; shas recorded above.
+parameter -> /home/austinsr/models/Inkling-2-Mini-fp8kv/parameter   (18 GB symlink; never read)
+
+THE FOUR vision_* FILES ARE IN THIS COPY BECAUSE model.json NAMES THEM
+---------------------------------------------------------------------------------------------------
+model.json programs.source.inputs = program/{prepare,control,storage,service,vision_prepare,
+vision_control}.loom ; programs.source.libraries = program/{llm,vision_stages,vision_encoder}.loom.
+An arm is a copy of the whole package, so a module check that ignores them checks a subset
+(plan/link_compile_verify.py runs 5-file, 8-file and 9-file scopes; the 9-file scope is blocked
+by a loom-link SSA-width limit, recorded there, not by anything in this campaign).
+
+LOCAL PINS THE ARMS READ (all re-hashed 2026-12-19 in this lane)
+---------------------------------------------------------------------------------------------------
+deployed int8 arm A   c2/kvint8-apu-port-20261217/out/llm.int8so.loom        7f5aefe6…f3a1dbe  == box program/llm.loom
+deployed int8 storage c2/kvint8-apu-port-20261217/out/storage.int8.loom      8d386b65…81d96ce  == box program/storage.loom
+kv6 fixed base        c2/kv6-apu-port-fix-20261219/out/llm.int6g16.loom      4dd2db53…287f3d5
+kv6 fixed storage     c2/kv6-apu-port-fix-20261219/out/storage.int6g16.loom  3c4ec0f6…0798ceb
+kv6 optimized         c2/kv6-optimized-combine-20261219/out/llm.int6opt.loom  e5cd3f4b…0f38350  (storage = 3c4ec0f6)
+fp8 anchor arm C      c2/s52-restore-20261212/programs/base.loom             c8ab834b…9e8d6e3
+fp8 anchor storage    c2/apu-rebase-20261206/out/storage.rebase-fp8.loom    5133094f…e1fd173f
+instrument patcher    inkling:bin/kl-patch-seq.py                            2a7fba05…ea83986
+tools                 /home/austinsr/loom-0.3.0/.venv/bin/{loom-link,loom-compile}

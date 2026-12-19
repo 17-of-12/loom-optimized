@@ -1,0 +1,380 @@
+{
+ "campaign": "kv6-window-plan-20261219",
+ "derived_by": "stage/collect_status.py",
+ "written_utc": "2026-12-19T09:35:09Z",
+ "pins": {
+  "arm_a_program": {
+   "path": "c2/kvint8-apu-port-20261217/out/llm.int8so.loom",
+   "pinned": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+   "got": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+   "match": true
+  },
+  "arm_a_storage": {
+   "path": "c2/kvint8-apu-port-20261217/out/storage.int8.loom",
+   "pinned": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+   "got": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+   "match": true
+  },
+  "kv6_base_program": {
+   "path": "c2/kv6-apu-port-fix-20261219/out/llm.int6g16.loom",
+   "pinned": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5",
+   "got": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5",
+   "match": true
+  },
+  "kv6_storage": {
+   "path": "c2/kv6-apu-port-fix-20261219/out/storage.int6g16.loom",
+   "pinned": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+   "got": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+   "match": true
+  },
+  "q1safe_program": {
+   "path": "c2/kv6-q1-safe-verify-20261219/out/llm.int6q1safe.loom",
+   "pinned": "688e1038ccd449ff5b4ce60ef9f8e46fc7ab7045bd5f2605d46c7e84457cee8c",
+   "got": "688e1038ccd449ff5b4ce60ef9f8e46fc7ab7045bd5f2605d46c7e84457cee8c",
+   "match": true
+  },
+  "combine_candidate": {
+   "path": "c2/kv6-optimized-combine-20261219/out/llm.int6opt.loom",
+   "pinned": "e5cd3f4bb5f77e8ae9e3703c44c20e269f233a520ab685a4293c822870f38350",
+   "got": "e5cd3f4bb5f77e8ae9e3703c44c20e269f233a520ab685a4293c822870f38350",
+   "match": true
+  },
+  "s52_prompts": {
+   "path": "c2/s52-window-20261212/prompts-4x192k.json",
+   "pinned": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+   "got": "348e6536cc51c57bb6a5088ed08b589fc54df471283d99fa73af248cc1151507",
+   "match": true
+  },
+  "deck_arm_a": {
+   "path": "c2/kv6-window-plan-20261219/stage/deck-arm-A-int8.json",
+   "pinned": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+   "got": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+   "match": true
+  }
+ },
+ "pins_all_match": true,
+ "geometry": {
+  "limit_bytes": 68719476736,
+  "arm_a_int8": {
+   "kv_position_bytes": 1024,
+   "sca_pos_bytes": 64,
+   "block_bytes": 16384,
+   "code_block_bytes_should_equal_16x_code": true,
+   "kv_bytes_per_position": 17408,
+   "page_bytes": 344064,
+   "page_count": 199728,
+   "derived_pool_positions": 3195648
+  },
+  "arm_b_kv6": {
+   "kv_position_bytes": 768,
+   "sca_pos_bytes": 128,
+   "block_bytes": 12288,
+   "code_block_bytes_should_equal_16x_code": true,
+   "kv_bytes_per_position": 14336,
+   "page_bytes": 294912,
+   "page_count": 233016,
+   "derived_pool_positions": 3728256
+  },
+  "capacity_gain_positions": 532608,
+  "capacity_gain_fraction": 0.166667,
+  "kv_byte_reduction_fraction": 0.176471,
+  "page_reduction_fraction": 0.142857,
+  "source": "constants read from each arm's storage program; pool = floor(limit/page_bytes)*16"
+ },
+ "carriers": [
+  {
+   "kernel": "g_ink_kv_prep_store",
+   "kind": "writer",
+   "status": "L1-TESTED",
+   "verdict": "PASS",
+   "record": "kv6-writer-l1-clean-20261219/records/pair-S_A_A5.json",
+   "claim": ""
+  },
+  {
+   "kernel": "g_ink_kv_prep_store_lv",
+   "kind": "writer",
+   "status": "L1-TESTED",
+   "verdict": "PASS",
+   "record": "kv6-writer-l1-clean-20261219/records/pair-LV_A_A5.json",
+   "claim": ""
+  },
+  {
+   "kernel": "g_ink_sconv1_dyn_kv_prep_store",
+   "kind": "writer",
+   "status": "L1-TESTED",
+   "verdict": "PASS",
+   "record": "kv6-writer-w1-20261219/records/l1-writer-sconv1-6bit.json",
+   "claim": ""
+  },
+  {
+   "kernel": "g_ink_attn_split",
+   "kind": "reader",
+   "status": "L1-TESTED",
+   "verdict": "tested",
+   "record": "kv6-reader-l1-20261219/records/l1-reader-split-6bit.json",
+   "claim": "tested (L1 gfx1151 emulator, 2 tokens x 8/16 pages): g_ink_attn_split compiled from llm.int6g16.loom (sha 87abb5f9...) matches the independent f64 oracle for th"
+  },
+  {
+   "kernel": "g_ink_attn_split_span",
+   "kind": "reader",
+   "status": "L1-TESTED",
+   "verdict": "PASS",
+   "record": "kv6-reader-span-20261219/records/span_r1.json",
+   "claim": ""
+  },
+  {
+   "kernel": "g_ink_attn_split_swa_span",
+   "kind": "reader",
+   "status": "L1-TESTED",
+   "verdict": "PASS",
+   "record": "kv6-reader-span-20261219/records/swa_span_r1.json",
+   "claim": ""
+  },
+  {
+   "kernel": "g_ink_attn_split_span_q1",
+   "kind": "reader",
+   "status": "L1-TESTED",
+   "verdict": "tested",
+   "record": "kv6-reader-q1-20261219/records/l1-reader-q1-6bit.json",
+   "claim": "tested (L1 gfx1151 emulator): g_ink_attn_split_span_q1 compiled from llm.int6g16.loom (sha 4dd2db53..., HSACO cb8424d2... byte-identical to the pre-fix 87abb5f9"
+  },
+  {
+   "kernel": "g_ink_attn_direct",
+   "kind": "reader",
+   "status": "L1-TESTED",
+   "verdict": "tested",
+   "record": "kv6-reader-direct-20261219/records/l1-reader-direct-6bit.json",
+   "claim": "tested (L1 gfx1151 emulator, 2 arms x 2 tokens x 128/256 keys, pool 256): g_ink_attn_direct compiled from llm.int6g16.loom (sha 4dd2db53...) reads the 6-bit g16"
+  },
+  {
+   "kernel": "g16_ink_attn_split_listed",
+   "kind": "reader",
+   "status": "L1-TESTED",
+   "verdict": "tested",
+   "record": "kv6-reader-listed-20261219/records/l1-reader-listed-6bit.json",
+   "claim": "tested (L1 gfx1151 emulator): g16_ink_attn_split_listed compiled from llm.int6g16.loom (sha 4dd2db53...; HSACO byte-identical to the stage-1 kv6-apu-port-fix co"
+  },
+  {
+   "kernel": "g_ink_attention_flash2_partial",
+   "kind": "reader",
+   "status": "L1-TESTED",
+   "verdict": "tested",
+   "record": "kv6-reader-partial-20261219/records/l1-reader-partial-6bit.json",
+   "claim": "tested (L1 gfx1151 emulator): g_ink_attention_flash2_partial compiled from llm.int6g16.loom (sha 4dd2db53...) matches the independent f64 oracle for the documen"
+  },
+  {
+   "kernel": "g_ink_attention_flash2_ts2",
+   "kind": "reader",
+   "status": "L1-TESTED",
+   "verdict": "tested",
+   "record": "kv6-reader-ts2-20261219/records/l1-reader-ts2-6bit.json",
+   "claim": ""
+  },
+  {
+   "kernel": "g_ink_attention_flash2_far",
+   "kind": "reader",
+   "status": "BLOCKED",
+   "verdict": "blocked",
+   "record": "kv6-reader-far2-20261219/records/l1-reader-far-6bit.json",
+   "claim": ""
+  },
+  {
+   "kernel": "g_dsp_attn_split_full",
+   "kind": "reader(f16 contract)",
+   "status": "L1-TESTED",
+   "verdict": "tested",
+   "record": "kv6-reader-dspfull-20261219/records/l1-reader-dspfull-6bit.json",
+   "claim": "tested (L1 gfx1151 emulator, 16 tokens / 4 groups / 16 splits): g_dsp_attn_split_full compiled from llm.int6g16.loom (sha 4dd2db53..., hsaco c7e8142f...) matche"
+  },
+  {
+   "kernel": "g_ink_attn_split_span_q2",
+   "kind": "no own L1",
+   "status": "NO-OWN-RECORD",
+   "why": "only an A-vs-B bitwise comparison against base (kv6-q2q4-opt-20261219); base q2 has no oracle L1, so 'the transform preserves base' is proved and 'base is right' is not"
+  },
+  {
+   "kernel": "g_ink_attn_split_span_q4",
+   "kind": "no own L1",
+   "status": "NO-OWN-RECORD",
+   "why": "same as q2"
+  },
+  {
+   "kernel": "g_ink_far_zero",
+   "kind": "no own L1",
+   "status": "NO-OWN-RECORD",
+   "why": "zero-fill kernel; no oracle L1 in the tree"
+  },
+  {
+   "kernel": "g_ink_attn_combine",
+   "kind": "no own L1",
+   "status": "NO-OWN-RECORD",
+   "why": "not an arena reader (no arena argument, no KV addresser) by design"
+  }
+ ],
+ "carrier_tally": {
+  "l1_tested": 12,
+  "blocked_or_unsupported": 1,
+  "no_own_record": 4,
+  "total": 17
+ },
+ "g2_whole_model_chain": {
+  "status": "MISSING",
+  "why": "no composed chain record exists in any kv6 campaign (searched kv6-*/records for whole_model_chain); G2's chain half is blocker B2"
+ },
+ "l2_format_quality": {
+  "status": "MISSING",
+  "why": "no capture-patched kv6 sequence package exists; docs/23's promotion rule requires an L2 KL arm for a format change (blocker B3)"
+ },
+ "g1_static": {
+  "campaign": "kv6-window-plan-20261219",
+  "gate": "G1_STATIC",
+  "box": false,
+  "candidate_sha256": "e5cd3f4bb5f77e8ae9e3703c44c20e269f233a520ab685a4293c822870f38350",
+  "candidate_path": "/home/user/projects/loom-optimized/tools/c2/kv6-optimized-combine-20261219/out/llm.int6opt.loom",
+  "sha_source": "lane out/ (sha observed, not pinned)",
+  "checks": {
+   "pins_base": {
+    "status": "PASS",
+    "detail": "4 artifacts re-hashed",
+    "pins": {
+     "program": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+     "storage": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+     "base_program": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5"
+    }
+   },
+   "pairing_candidate": {
+    "status": "PASS",
+    "detail": "PAIRING PASS (160 sites: K 23, V 23, X 8, S 50, L 2, R 36, C 10, F 8)",
+    "selftest": "PASS"
+   },
+   "kerndiff_scope": {
+    "status": "PASS",
+    "detail": "15/280 defs differ, 265 identical; outside the pinned scope: none",
+    "differing": [
+     "g16_ink_attn_split_listed",
+     "g_ink_attention_flash2_far",
+     "g_ink_attention_flash2_partial",
+     "g_ink_attention_flash2_ts2",
+     "g_ink_attn_direct",
+     "g_ink_attn_split",
+     "g_ink_attn_split_span",
+     "g_ink_attn_split_span_q1",
+     "g_ink_attn_split_span_q2",
+     "g_ink_attn_split_span_q4",
+     "g_ink_kv_prep_store",
+     "g_ink_kv_prep_store_lv",
+     "g_ink_sconv1_dyn_kv_prep_store",
+     "g_kv_offset8",
+     "g_kv_offset8s"
+    ],
+    "only_a": [],
+    "only_b": [],
+    "missing_from_scope": [],
+    "instance_mismatch": "only_a/only_b must be empty for a same-shape program"
+   },
+   "compile_matrix": {
+    "status": "PASS",
+    "detail": "kv6-optimized-combine-20261219/records/compile-matrix.json (all_pass=True, 19 roots)",
+    "record": "kv6-optimized-combine-20261219/records/compile-matrix.json"
+   },
+   "non_program_files_identical": {
+    "status": "DEFERRED-TO-BOX",
+    "detail": "compare ('model.json', 'tokenizer.json', 'program/prepare.loom', 'program/control.loom') against $HOME/models/Inkling-attnv2-pool64 on strix-play (--box)"
+   },
+   "storage_diff_amendment": {
+    "status": "PASS",
+    "detail": "8 non-comment changed lines (exactly the 4 geometry constants)",
+    "expected": [
+     "+  %block_bytes = scalar.constant 12288 : i64",
+     "+  %kv_position_bytes = scalar.constant 768 : i64",
+     "+  %sca_block_bytes = scalar.constant 2048 : i64",
+     "+  %sca_pos_bytes = scalar.constant 128 : i64",
+     "-  %block_bytes = scalar.constant 16384 : i64",
+     "-  %kv_position_bytes = scalar.constant 1024 : i64",
+     "-  %sca_block_bytes = scalar.constant 1024 : i64",
+     "-  %sca_pos_bytes = scalar.constant 64 : i64"
+    ],
+    "got": [
+     "+  %block_bytes = scalar.constant 12288 : i64",
+     "+  %kv_position_bytes = scalar.constant 768 : i64",
+     "+  %sca_block_bytes = scalar.constant 2048 : i64",
+     "+  %sca_pos_bytes = scalar.constant 128 : i64",
+     "-  %block_bytes = scalar.constant 16384 : i64",
+     "-  %kv_position_bytes = scalar.constant 1024 : i64",
+     "-  %sca_block_bytes = scalar.constant 1024 : i64",
+     "-  %sca_pos_bytes = scalar.constant 64 : i64"
+    ],
+    "diff_line_count": 72
+   },
+   "determinism": {
+    "status": "PASS",
+    "detail": "two build orders produced e5cd3f4bb5f7 (record kv6-optimized-combine-20261219/records/combine.json)"
+   }
+  },
+  "all_pass": false,
+  "written_utc": "2026-12-19T09:35:09Z"
+ },
+ "quality_prompts": {
+  "campaign": "kv6-window-plan-20261219",
+  "seed": "0x20261219",
+  "generator": "stage/make_quality_prompts.py",
+  "generator_sha256": "61c66241fd289696ab66fe967f4ef83ef40411c1f6bc8bd943e69ac3542b9701",
+  "note": "token counts are INTENDED depths; the authoritative count is the prompt_tokens the service reports in each round record. Below 8,192 tokens identity is a valid instrument (docs/23 measured floor 2); at 12K every depth needs its own A-vs-A control or the depth is UNINTERPRETABLE.",
+  "cases": [
+   {
+    "key": "Q1_2k",
+    "file": "quality/Q1_2k.txt",
+    "case": "Q1",
+    "chars": 9000,
+    "text_sha256": "934d5512ac472ff32686606df29a24aa09ec2f15a47ed0e076f35efbc73d6b39",
+    "intended_tokens": 2000
+   },
+   {
+    "key": "Q2_12k",
+    "file": "quality/Q2_12k.txt",
+    "case": "Q2",
+    "chars": 52000,
+    "text_sha256": "3e5dff7a88e017b74566970aa23b6cacdbe2150931bd781404b8b6d5fc7a3ef6",
+    "intended_tokens": 12000
+   },
+   {
+    "key": "Q4_12k_alt",
+    "file": "quality/Q4_12k_alt.txt",
+    "case": "Q4",
+    "chars": 52000,
+    "text_sha256": "a5c2ea746d123e4975c437dce5c52c515fb971795892f7af72b74d6ed1b634db",
+    "intended_tokens": 12000
+   },
+   {
+    "key": "Q3_needle_20",
+    "file": "quality/Q3_needle_20.txt",
+    "case": "Q3",
+    "chars": 51967,
+    "text_sha256": "08b93564a6bde700405454c2c2b7b7e2041967c8b015e036e0fd9dc56881d9af",
+    "intended_tokens": 12000,
+    "depth_frac": 0.2,
+    "answer": "418307"
+   },
+   {
+    "key": "Q3_needle_50",
+    "file": "quality/Q3_needle_50.txt",
+    "case": "Q3",
+    "chars": 51967,
+    "text_sha256": "c6290d7cfd7931c5be519733e3ea47a0bb09f07a067a02aa7deaf0d9814d0467",
+    "intended_tokens": 12000,
+    "depth_frac": 0.5,
+    "answer": "926154"
+   },
+   {
+    "key": "Q3_needle_80",
+    "file": "quality/Q3_needle_80.txt",
+    "case": "Q3",
+    "chars": 51967,
+    "text_sha256": "1ac9907027fccc377784d0ab37d13cd0cb357b782e8d0550fd5468d0c1a976c7",
+    "intended_tokens": 12000,
+    "depth_frac": 0.8,
+    "answer": "735028"
+   }
+  ]
+ }
+}

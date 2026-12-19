@@ -1,0 +1,510 @@
+// NemoChonk-Nano-95B-A7B-Preview MTP (blk.40) Warm & Propose Command Programs.
+// Shares token_embd.weight and output.weight with the trunk's model scope (zero duplication).
+// Position convention: MTP KV pos = trunk_pos - 1 (skip trunk_pos == 0), matching vLLM & llama.cpp.
+
+config.decl @nc.max_tokens : %value: index where [range(%value, 1, 4096)]
+config.decl @nc.span_capacity : %value: index where [range(%value, 1, 2147483647)]
+config.decl @nc.pool_capacity : %value: index where [range(%value, 64, 16777216), multiple_of(%value, 64)]
+config.decl @nc.context_capacity : %value: index where [range(%value, 64, 1048576), multiple_of(%value, 64)]
+config.decl @nc.epoch_capacity : %value: index where [range(%value, 1, 32768)]
+config.decl @nc.draft_depth : %value: index where [range(%value, 1, 7)]
+config.decl @nc.draft_min_prob_milli : %value: index where [range(%value, 0, 1000)]
+config.decl @nc.linear_mode : %value: index where [range(%value, 0, 2)]
+config.decl @nc.mixed_inputs : %value: index where [range(%value, 0, 1)]
+
+func.decl pure @qwen38_proposal_origin_bytes(%capacity: index) -> (offset)
+func.decl readonly @nc_epoch_span_count_allow0(%epoch: buffer, %max_spans: index) -> (index)
+func.decl readonly @nc_u32_count(%buf: buffer, %max_val: index) -> (index)
+func.decl readonly @nc_q1s_need_build(%carry: buffer) -> (index)
+kernel.decl @nc_build_mtp_q1s_lazy(%n_wgs: index) launch(%carry: buffer, %out_w: buffer)
+kernel.decl @nc_keepalive_18(%zero: index) launch(%a0: buffer, %a1: buffer, %a2: buffer, %a3: buffer, %a4: buffer, %a5: buffer, %a6: buffer, %a7: buffer, %a8: buffer, %a9: buffer, %a10: buffer, %a11: buffer, %a12: buffer, %a13: buffer, %a14: buffer, %a15: buffer, %a16: buffer, %a17: buffer)
+
+kernel.decl @qwen38_mtp_proposal_prepare() launch(%mixed_inputs: index, %target_capacity: index, %draft_capacity: index, %epoch: buffer, %target_tokens: buffer, %draft: buffer, %origins: buffer, %draft_tokens: buffer)
+kernel.decl @qwen38_mtp_proposal_advance_confident(%round: index) launch(%mixed_inputs: index, %round_value: index, %maximum_proposals: index, %minimum_probability: f32, %target_capacity: index, %draft_capacity: index, %draft: buffer, %origins: buffer, %predictions: buffer, %draft_tokens: buffer, %target_tokens: buffer, %results: buffer, %epoch: buffer)
+
+kernel.decl @nc_embed_1stream_q8_0(%n_tokens: index) launch(%tok_ids: buffer, %weight: buffer, %out: buffer)
+kernel.decl @nc_linear_q8_0_mt(%n_out: index, %n_tokens: index) launch(%k: index, %n: index, %cnt_buf: buffer, %add: i32, %x: buffer, %w: buffer, %y: buffer)
+kernel.decl @nc_linear_q8_0_r2_g(%n_out: index, %n_live: index) launch(%k: index, %n: index, %mode: i32, %x: buffer, %w: buffer, %y: buffer)
+kernel.decl @nc_dsa_in_proj_q8_0_t1_g(%n_live: index) launch(%x: buffer, %wq: buffer, %wk: buffer, %wv: buffer, %wik: buffer, %yq: buffer, %yk: buffer, %yv: buffer, %yik: buffer)
+kernel.decl @nc_cast_f32_to_f16(%cols: index, %n_tokens: index) launch(%cap: index, %cols: index, %epoch: buffer, %x_f32: buffer, %x_f16: buffer)
+kernel.decl @nc_linear_q8_0_wmma_128x256_f16x(%n_out: index, %n_tokens: index) launch(%cap: index, %k: index, %n: index, %epoch: buffer, %x: buffer, %w: buffer, %y: buffer)
+kernel.decl @nc_linear_q8_0_wmma_128x256_f16x_sw4(%n_out: index, %n_tokens: index) launch(%cap: index, %k: index, %n: index, %epoch: buffer, %x: buffer, %w: buffer, %y: buffer)
+kernel.decl @nc_linear_q8_0_wmma_128x256_f16x_sw4_panelA_k64_f16out(%n_out: index, %n_tokens: index) launch(%cap: index, %k: index, %n: index, %epoch: buffer, %x: buffer, %w: buffer, %y: buffer)
+kernel.decl @nc_linear_q8_0_wmma_64x128_f16x_warm_kvik(%n_tokens: index) launch(%cap: index, %epoch: buffer, %x: buffer, %wk: buffer, %wv: buffer, %wik: buffer, %yk: buffer, %yv: buffer, %yik: buffer)
+kernel.decl @nc_mtp_warm_prepare_par() launch(%max_tokens: index, %accepted: buffer, %target_tokens: buffer, %warm_ids: buffer, %warm_map: buffer, %warm_h_src: buffer, %warm_count: buffer)
+kernel.decl @nc_mtp_warm_prep_panelA_f16(%n_warm: index) launch(%max_tokens: index, %warm_ids: buffer, %warm_h_src: buffer, %tok_embd: buffer, %enorm: buffer, %residual: buffer, %carry: buffer, %hnorm: buffer, %eh_pa: buffer)
+kernel.decl @nc_mtp_rmsnorm_3072_f16(%n_warm: index) launch(%x: buffer, %w: buffer, %out_f16: buffer)
+kernel.decl @nc_mtp_rmsnorm_3072_f16_in_f16_out(%n_warm: index) launch(%x_f16: buffer, %w: buffer, %out_f16: buffer)
+kernel.decl @nc_mtp_rmsnorm_3072_f16_to_panelA_f16(%n_warm: index) launch(%x_f16: buffer, %w: buffer, %out_pa: buffer)
+kernel.decl @nc_linear_q8_0_wmma_128x256_f16x_warm_kvik_panelA_k64(%n_tokens: index) launch(%cap: index, %epoch: buffer, %x: buffer, %wk: buffer, %wv: buffer, %wik: buffer, %yk: buffer, %yv: buffer, %yik: buffer)
+kernel.decl @nc_linear_q8_0_wmma_64x64_f16x(%n_out: index, %n_tokens: index) launch(%cap: index, %k: index, %n: index, %epoch: buffer, %x: buffer, %w: buffer, %y: buffer)
+kernel.decl @nc_linear_bf16_r(%n_out: index, %n_tokens: index) launch(%k: index, %n: index, %x: buffer, %w: buffer, %y: buffer)
+kernel.decl @nc_linear_f32_mt(%n_out: index, %n_tokens: index) launch(%k: index, %n: index, %cnt_buf: buffer, %add: i32, %x: buffer, %w: buffer, %y: buffer)
+kernel.decl @nc_rmsnorm(%n_tokens: index) launch(%dim: index, %eps: f32, %x: buffer, %w: buffer, %out: buffer)
+kernel.decl @nc_layernorm(%n_tokens: index) launch(%dim: index, %eps: f32, %x: buffer, %w: buffer, %b: buffer, %out: buffer)
+kernel.decl @nc_relu_sqr_clamp16_inplace(%n_tokens: index, %cols: index) launch(%cols: index, %x: buffer)
+kernel.decl @nc_moe_route(%n_tokens: index) launch(%logits: buffer, %bias: buffer, %top_ids: buffer, %top_w: buffer)
+kernel.decl @nc_dsa_kv_write(%n_tokens: index) launch(%kv_plane_off: offset, %idx_plane_off: offset, %mapping: buffer, %origins: buffer, %k: buffer, %v: buffer, %ik: buffer, %arena: buffer)
+kernel.decl @nc_dsa_idx_score_dec_mq(%n_tokens: index, %score_stride: index) launch(%sp_meta: buffer, %idx_plane_off: offset, %mapping: buffer, %origins: buffer, %iq: buffer, %iw: buffer, %arena: buffer, %scores: buffer)
+kernel.decl @nc_dsa_idx_topk2048(%n_tokens: index) launch(%sp_meta: buffer, %mapping: buffer, %scores: buffer, %topk: buffer)
+kernel.decl @nc_dsa_topk_mwg_init(%n_tokens: index) launch(%sb_idx: index, %sp_meta: buffer, %mapping: buffer, %mwg_hist: buffer, %mwg_meta: buffer)
+kernel.decl @nc_dsa_topk_mwg_hist(%n_tokens: index) launch(%sb_idx: index, %sp_meta: buffer, %mapping: buffer, %scores: buffer, %mwg_hist: buffer)
+kernel.decl @nc_dsa_topk_mwg_pivot(%n_tokens: index) launch(%sb_idx: index, %sp_meta: buffer, %mapping: buffer, %mwg_hist: buffer, %mwg_meta: buffer)
+kernel.decl @nc_dsa_topk_mwg_collect(%n_tokens: index) launch(%sb_idx: index, %sp_meta: buffer, %mapping: buffer, %scores: buffer, %mwg_meta: buffer, %mwg_ties: buffer, %topk: buffer)
+kernel.decl @nc_dsa_topk_mwg_finish(%n_tokens: index) launch(%sb_idx: index, %sp_meta: buffer, %mapping: buffer, %scores: buffer, %mwg_meta: buffer, %mwg_ties: buffer, %topk: buffer)
+kernel.decl @nc_dsa_mqa_split(%n_tokens: index) launch(%kv_plane_off: offset, %mapping: buffer, %origins: buffer, %q: buffer, %topk: buffer, %arena: buffer, %po: buffer, %ml: buffer)
+kernel.decl @nc_dsa_mqa_reduce(%n_tokens: index) launch(%mapping: buffer, %po: buffer, %ml: buffer, %out: buffer)
+kernel.decl @nc_mtp_warm_prepare() launch(%max_tokens: index, %accepted: buffer, %target_tokens: buffer, %warm_ids: buffer, %warm_map: buffer, %warm_h_src: buffer, %warm_count: buffer)
+kernel.decl @nc_mtp_warm_prepare_mixed() launch(%max_tokens: index, %accepted: buffer, %warm_ids: buffer, %warm_map: buffer, %warm_h_src: buffer, %warm_count: buffer)
+kernel.decl @nc_embed_1stream_media_q8_0(%n_warm: index) launch(%max_tokens: index, %rec_idx: buffer, %target_tokens: buffer, %weight: buffer, %out: buffer)
+kernel.decl @nc_mtp_gather_h_warm(%n_warm: index) launch(%max_tokens: index, %warm_h_src: buffer, %residual: buffer, %carry: buffer, %h_out: buffer)
+kernel.decl @nc_mtp_commit_carry(%n_spans: index) launch(%max_tokens: index, %accepted: buffer, %residual: buffer, %carry: buffer)
+kernel.decl @nc_mtp_gather_carry(%n_drafts: index) launch(%max_drafts: index, %draft: buffer, %carry: buffer, %h_cur: buffer)
+kernel.decl @nc_mtp_draft_map() launch(%max_drafts: index, %ctx_cap: index, %use_mwg_i: i32, %draft: buffer, %mapping: buffer, %sp_meta: buffer)
+kernel.decl @nc_mtp_concat_2h(%n_tokens: index) launch(%e: buffer, %h: buffer, %out: buffer)
+kernel.decl @nc_vec_add_f32(%n_tokens: index) launch(%a: buffer, %b: buffer, %out: buffer)
+kernel.decl @nc_mtp_argmax_prob_part(%n_tokens: index) launch(%logits: buffer, %part: buffer)
+kernel.decl @nc_mtp_argmax_prob_reduce(%n_tokens: index) launch(%part: buffer, %preds2: buffer)
+kernel.decl @nc_mtp_head_q1s_shortlist(%n_tokens: index) launch(%h_cur: buffer, %q1s_w: buffer, %cand_ids: buffer)
+kernel.decl @nc_mtp_head_rescore_q8_0(%n_tokens: index) launch(%h_cur: buffer, %out_w: buffer, %cand_ids: buffer, %cand_log: buffer)
+kernel.decl @nc_mtp_rescore_argmax_prob(%n_tokens: index) launch(%cand_ids: buffer, %cand_log: buffer, %preds2: buffer)
+kernel.decl @nc_mtp_joint_prob(%n_tokens: index) launch(%round: index, %max_d: index, %draft: buffer, %preds2: buffer, %cum_p: buffer)
+kernel.decl @nc_mtp_history_append(%n_spans: index) launch(%mixed: index, %max_tokens: index, %accepted: buffer, %target_tokens: buffer, %carry: buffer)
+kernel.decl @nc_mtp_prompt_lookup(%n_live: index) launch(%mixed: index, %depth: index, %ep_cap: index, %max_d: index, %epoch: buffer, %target_tokens: buffer, %draft: buffer, %orig: buffer, %draft_ids: buffer, %carry: buffer)
+kernel.decl @nc_mtp_lookup_compact() launch(%max_d: index, %draft: buffer, %orig: buffer, %ids: buffer)
+kernel.decl @nc_mtp_compact_active() launch(%max_d: index, %draft: buffer, %orig: buffer, %ids: buffer, %h_cur: buffer, %cum_p: buffer)
+
+command.decl @nc_moe_routed_mxfp4(%n_tokens: index) launch(%epoch: buffer, %lat_in: buffer, %top_ids: buffer, %top_w: buffer, %w_up: view<855638016xi8>, %w_down: view<855638016xi8>, %rn_w: view<3072xi8>, %lat_out: buffer)
+command.decl @nc_moe_routed_mxfp4_dec_norm(%n_tokens: index) launch(%lat_in: buffer, %top_ids: buffer, %top_w: buffer, %w_up: view<855638016xi8>, %w_down: view<855638016xi8>, %rn_w: view<3072xi8>, %lat_norm: buffer)
+
+// =========================================================================
+// 1. @nc_mtp_warm: KV/indexer catch-up + carry commit (22 MB weights only!)
+// =========================================================================
+command.def public @nc_mtp_warm() launch(%draft_params: buffer, %model_params: buffer, %residual: buffer, %accepted: buffer, %draft_origins: buffer, %draft_cache: buffer, %carry: buffer, %target_tokens: buffer) {
+  %max_tok = config.get @nc.max_tokens : index
+  %pool = config.get @nc.pool_capacity : index
+  %c0 = index.constant 0 : index
+  %c128 = index.constant 128 : index
+  %c256 = index.constant 256 : index
+  %c3072 = index.constant 3072 : index
+  %c6144 = index.constant 6144 : index
+  %add0 = scalar.constant 0 : i32
+  %eps5 = scalar.constant 1.0e-5 : f32
+  %eps6 = scalar.constant 1.0e-6 : f32
+
+  %b4 = index.constant 4 : offset
+  %b16 = index.constant 16 : offset
+  %b512 = index.constant 512 : offset
+  %b1024 = index.constant 1024 : offset
+  %b12288 = index.constant 12288 : offset
+  %b24576 = index.constant 24576 : offset
+
+  %sz_ids = index.scale %max_tok, %b4 : index, offset -> offset
+  %sz_map = index.scale %max_tok, %b16 : index, offset -> offset
+  %sz_h = index.scale %max_tok, %b12288 : index, offset -> offset
+  %sz_eh = index.scale %max_tok, %b24576 : index, offset -> offset
+  %sz_kv = index.scale %max_tok, %b1024 : index, offset -> offset
+  %sz_ik = index.scale %max_tok, %b512 : index, offset -> offset
+
+  %warm_ids = buffer.alloca<global> align(16) %sz_ids : buffer
+  %warm_map = buffer.alloca<global> align(16) %sz_map : buffer
+  %warm_h_src = buffer.alloca<global> align(16) %sz_ids : buffer
+  %warm_cnt = buffer.alloca<global> align(16) %b16 : buffer
+  // Exact 3-buffer sequential aliasing (-192 MiB @ T=4096, 0.0 ULP):
+  // w_tmp0: e_raw -> h_raw -> eh_f16; w_tmp1: e_norm -> x0; w_tmp2: h_norm -> a_in
+  %lin_mode_w = config.get @nc.linear_mode : index
+  %is_pf_warm = index.cmp ne, %lin_mode_w, %c0 : index
+  %mixed_in = config.get @nc.mixed_inputs : index
+  %is_mixed = index.cmp ne, %mixed_in, %c0 : index
+  %true_wf = scalar.constant true : i1
+  %not_mix_wf = scalar.xori %is_mixed, %true_wf : i1
+  %use_fast_pf = scalar.andi %is_pf_warm, %not_mix_wf : i1
+  %c127_wf = index.constant 127 : index
+  %c128_wf = index.constant 128 : index
+  %rt_num_wf = index.add %max_tok, %c127_wf : index
+  %rt_cap_wf = index.div %rt_num_wf, %c128_wf : index
+  %mt_pad128 = index.mul %rt_cap_wf, %c128_wf : index
+  %sz_pa_eh = index.scale %mt_pad128, %b12288 : index, offset -> offset
+  %b6144_wf = index.constant 6144 : offset
+  %sz_h_f16 = index.scale %max_tok, %b6144_wf : index, offset -> offset
+  %sz_tmp0 = scf.select %use_fast_pf, %sz_pa_eh, %sz_h : offset
+  %sz_tmp1 = scf.select %use_fast_pf, %sz_h_f16, %sz_h : offset
+  %sz_tmp2 = scf.select %use_fast_pf, %b16, %sz_h : offset
+  %sz_eh_eff = scf.select %use_fast_pf, %b16, %sz_eh : offset
+  %w_tmp0 = buffer.alloca<global> align(256) %sz_tmp0 : buffer
+  %w_tmp1 = buffer.alloca<global> align(256) %sz_tmp1 : buffer
+  %w_tmp2 = buffer.alloca<global> align(256) %sz_tmp2 : buffer
+  %eh_cat = buffer.alloca<global> align(256) %sz_eh_eff : buffer
+  %k_buf = buffer.alloca<global> align(256) %sz_kv : buffer
+  %v_buf = buffer.alloca<global> align(256) %sz_kv : buffer
+  %ik_raw = buffer.alloca<global> align(256) %sz_ik : buffer
+  %ik_norm = buffer.alloca<global> align(256) %sz_ik : buffer
+
+  %tok_embd = command.parameter %model_params, "token_embd.weight" : view<855638016xi8>
+  %enorm = command.parameter %draft_params, "blk.40.nextn.enorm.weight" : view<12288xi8>
+  %hnorm = command.parameter %draft_params, "blk.40.nextn.hnorm.weight" : view<12288xi8>
+  %eh_proj = command.parameter %draft_params, "blk.40.nextn.eh_proj.weight" : view<20054016xi8>
+  %attn_norm = command.parameter %draft_params, "blk.40.attn_norm.weight" : view<12288xi8>
+  %wk = command.parameter %draft_params, "blk.40.attn_k.weight" : view<835584xi8>
+  %wv = command.parameter %draft_params, "blk.40.attn_v.weight" : view<835584xi8>
+  %ik_w = command.parameter %draft_params, "blk.40.indexer.attn_k.weight" : view<417792xi8>
+  %ik_nw = command.parameter %draft_params, "blk.40.indexer.k_norm.weight" : view<512xi8>
+  %ik_nb = command.parameter %draft_params, "blk.40.indexer.k_norm.bias" : view<512xi8>
+  // Unified 27-tensor %draft_params root (exact same manifest as @nc_mtp_propose -> saves 1 GiB weight slab!)
+  %ka_wq = command.parameter %draft_params, "blk.40.attn_q.weight" : view<13369344xi8>
+  %ka_wo = command.parameter %draft_params, "blk.40.attn_output.weight" : view<13369344xi8>
+  %ka_iq_nw = command.parameter %draft_params, "blk.40.indexer.q_norm.weight" : view<12288xi8>
+  %ka_iq_nb = command.parameter %draft_params, "blk.40.indexer.q_norm.bias" : view<12288xi8>
+  %ka_iq_w = command.parameter %draft_params, "blk.40.indexer.attn_q_b.weight" : view<1671168xi8>
+  %ka_iw_w = command.parameter %draft_params, "blk.40.indexer.proj.weight" : view<49152xi8>
+  %ka_ffn_n = command.parameter %draft_params, "blk.40.ffn_norm.weight" : view<12288xi8>
+  %ka_pre_n = command.parameter %draft_params, "blk.40.ffn_pre_exp_norm.weight" : view<12288xi8>
+  %ka_su = command.parameter %draft_params, "blk.40.ffn_up_shexp.weight" : view<13369344xi8>
+  %ka_sd = command.parameter %draft_params, "blk.40.ffn_down_shexp.weight" : view<13369344xi8>
+  %ka_rg = command.parameter %draft_params, "blk.40.ffn_gate_inp.weight" : view<6291456xi8>
+  %ka_rb = command.parameter %draft_params, "blk.40.exp_probs_b.bias" : view<2048xi8>
+  %ka_ld = command.parameter %draft_params, "blk.40.ffn_latent_down.weight" : view<2506752xi8>
+  %ka_eu = command.parameter %draft_params, "blk.40.ffn_up_exps.weight" : view<855638016xi8>
+  %ka_ed = command.parameter %draft_params, "blk.40.ffn_down_exps.weight" : view<855638016xi8>
+  %ka_rn = command.parameter %draft_params, "blk.40.ffn_routed_norm.weight" : view<3072xi8>
+  %ka_lu = command.parameter %draft_params, "blk.40.ffn_latent_up.weight" : view<2506752xi8>
+  %ka_sh = command.parameter %draft_params, "blk.40.nextn.shared_head_norm.weight" : view<12288xi8>
+  kernel.launch @nc_keepalive_18[%c0](%ka_wq, %ka_wo, %ka_iq_nw, %ka_iq_nb, %ka_iq_w, %ka_iw_w, %ka_ffn_n, %ka_pre_n, %ka_su, %ka_sd, %ka_rg, %ka_rb, %ka_ld, %ka_eu, %ka_ed, %ka_rn, %ka_lu, %ka_sh) : [index](view<13369344xi8>, view<13369344xi8>, view<12288xi8>, view<12288xi8>, view<1671168xi8>, view<49152xi8>, view<12288xi8>, view<12288xi8>, view<13369344xi8>, view<13369344xi8>, view<6291456xi8>, view<2048xi8>, view<2506752xi8>, view<855638016xi8>, view<855638016xi8>, view<3072xi8>, view<2506752xi8>, view<12288xi8>)
+
+  scf.if %is_mixed {
+    kernel.launch @nc_mtp_warm_prepare_mixed(%max_tok, %accepted, %warm_ids, %warm_map, %warm_h_src, %warm_cnt) : (index, buffer, buffer, buffer, buffer, buffer)
+  } else {
+    kernel.launch @nc_mtp_warm_prepare_par(%max_tok, %accepted, %target_tokens, %warm_ids, %warm_map, %warm_h_src, %warm_cnt) : (index, buffer, buffer, buffer, buffer, buffer, buffer)
+  }
+  %n_warm = func.call readonly @nc_u32_count(%warm_cnt, %max_tok) : (buffer, index) -> (index)
+  scf.if %use_fast_pf {
+    kernel.launch @nc_mtp_warm_prep_panelA_f16[%n_warm](%max_tok, %warm_ids, %warm_h_src, %tok_embd, %enorm, %residual, %carry, %hnorm, %w_tmp0) : [index](index, buffer, buffer, view<855638016xi8>, view<12288xi8>, buffer, buffer, view<12288xi8>, buffer)
+    kernel.launch @nc_linear_q8_0_wmma_128x256_f16x_sw4_panelA_k64_f16out[%c3072, %n_warm](%max_tok, %c6144, %c3072, %warm_cnt, %w_tmp0, %eh_proj, %w_tmp1) : [index, index](index, index, index, buffer, buffer, view<20054016xi8>, buffer)
+    kernel.launch @nc_mtp_rmsnorm_3072_f16_to_panelA_f16[%n_warm](%w_tmp1, %attn_norm, %w_tmp0) : [index](buffer, view<12288xi8>, buffer)
+    kernel.launch @nc_linear_q8_0_wmma_128x256_f16x_warm_kvik_panelA_k64[%n_warm](%max_tok, %warm_cnt, %w_tmp0, %wk, %wv, %ik_w, %k_buf, %v_buf, %ik_raw) : [index](index, buffer, buffer, view<835584xi8>, view<835584xi8>, view<417792xi8>, buffer, buffer, buffer)
+  } else {
+    scf.if %is_mixed {
+      kernel.launch @nc_embed_1stream_media_q8_0[%n_warm](%max_tok, %warm_ids, %target_tokens, %tok_embd, %w_tmp0) : [index](index, buffer, buffer, view<855638016xi8>, buffer)
+    } else {
+      kernel.launch @nc_embed_1stream_q8_0[%n_warm](%warm_ids, %tok_embd, %w_tmp0) : [index](buffer, view<855638016xi8>, buffer)
+    }
+    kernel.launch @nc_rmsnorm[%n_warm](%c3072, %eps5, %w_tmp0, %enorm, %w_tmp1) : [index](index, f32, buffer, view<12288xi8>, buffer)
+    kernel.launch @nc_mtp_gather_h_warm[%n_warm](%max_tok, %warm_h_src, %residual, %carry, %w_tmp0) : [index](index, buffer, buffer, buffer, buffer)
+    kernel.launch @nc_rmsnorm[%n_warm](%c3072, %eps5, %w_tmp0, %hnorm, %w_tmp2) : [index](index, f32, buffer, view<12288xi8>, buffer)
+    kernel.launch @nc_mtp_concat_2h[%n_warm](%w_tmp1, %w_tmp2, %eh_cat) : [index](buffer, buffer, buffer)
+    scf.if %is_pf_warm {
+      kernel.launch @nc_cast_f32_to_f16[%c6144, %n_warm](%max_tok, %c6144, %warm_cnt, %eh_cat, %w_tmp0) : [index, index](index, index, buffer, buffer, buffer)
+      kernel.launch @nc_linear_q8_0_wmma_128x256_f16x_sw4[%c3072, %n_warm](%max_tok, %c6144, %c3072, %warm_cnt, %w_tmp0, %eh_proj, %w_tmp1) : [index, index](index, index, index, buffer, buffer, view<20054016xi8>, buffer)
+      kernel.launch @nc_mtp_rmsnorm_3072_f16[%n_warm](%w_tmp1, %attn_norm, %w_tmp0) : [index](buffer, view<12288xi8>, buffer)
+      kernel.launch @nc_linear_q8_0_wmma_64x128_f16x_warm_kvik[%n_warm](%max_tok, %warm_cnt, %w_tmp0, %wk, %wv, %ik_w, %k_buf, %v_buf, %ik_raw) : [index](index, buffer, buffer, view<835584xi8>, view<835584xi8>, view<417792xi8>, buffer, buffer, buffer)
+    } else {
+      kernel.launch @nc_linear_q8_0_mt[%c3072, %n_warm](%c6144, %c3072, %warm_cnt, %add0, %eh_cat, %eh_proj, %w_tmp1) : [index, index](index, index, buffer, i32, buffer, view<20054016xi8>, buffer)
+      kernel.launch @nc_rmsnorm[%n_warm](%c3072, %eps5, %w_tmp1, %attn_norm, %w_tmp2) : [index](index, f32, buffer, view<12288xi8>, buffer)
+      kernel.launch @nc_linear_q8_0_mt[%c256, %n_warm](%c3072, %c256, %warm_cnt, %add0, %w_tmp2, %wk, %k_buf) : [index, index](index, index, buffer, i32, buffer, view<835584xi8>, buffer)
+      kernel.launch @nc_linear_q8_0_mt[%c256, %n_warm](%c3072, %c256, %warm_cnt, %add0, %w_tmp2, %wv, %v_buf) : [index, index](index, index, buffer, i32, buffer, view<835584xi8>, buffer)
+      kernel.launch @nc_linear_q8_0_mt[%c128, %n_warm](%c3072, %c128, %warm_cnt, %add0, %w_tmp2, %ik_w, %ik_raw) : [index, index](index, index, buffer, i32, buffer, view<417792xi8>, buffer)
+    }
+  }
+  kernel.launch @nc_layernorm[%n_warm](%c128, %eps6, %ik_raw, %ik_nw, %ik_nb, %ik_norm) : [index](index, f32, buffer, view<512xi8>, view<512xi8>, buffer)
+  %kv_off = index.constant 0 : offset
+  %kv_plane_b = index.scale %pool, %b1024 : index, offset -> offset
+  kernel.launch @nc_dsa_kv_write[%n_warm](%kv_off, %kv_plane_b, %warm_map, %draft_origins, %k_buf, %v_buf, %ik_norm, %draft_cache) : [index](offset, offset, buffer, buffer, buffer, buffer, buffer, buffer)
+  %n_spans = func.call readonly @nc_epoch_span_count_allow0(%accepted, %max_tok) : (buffer, index) -> (index)
+  kernel.launch @nc_mtp_commit_carry[%n_spans](%max_tok, %accepted, %residual, %carry) : [index](index, buffer, buffer, buffer)
+  kernel.launch @nc_mtp_history_append[%n_spans](%mixed_in, %max_tok, %accepted, %target_tokens, %carry) : [index](index, index, buffer, buffer, buffer)
+  command.return
+}
+
+// =========================================================================
+// 2. @nc_mtp_propose: depth-D autoregressive MTP proposals (D = 1..7)
+// =========================================================================
+command.def public @nc_mtp_propose() launch(%draft_params: buffer, %emb_params: buffer, %head_params: buffer, %epoch: buffer, %target_tokens: buffer, %draft_origins: buffer, %draft_cache: buffer, %carry: buffer, %results: buffer) {
+  %max_d = config.get @nc.max_tokens : index
+  %ep_cap = config.get @nc.epoch_capacity : index
+  %pool = config.get @nc.pool_capacity : index
+  %ctx_cap = config.get @nc.context_capacity : index
+  %depth = config.get @nc.draft_depth : index
+  %min_p_milli = config.get @nc.draft_min_prob_milli : index
+  %min_p_i32 = index.cast %min_p_milli : index to i32
+  %min_p_f = scalar.uitofp %min_p_i32 : i32 to f32
+  %c_milli = scalar.constant 0.001 : f32
+  %min_prob = scalar.mulf %min_p_f, %c_milli : f32
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c4 = index.constant 4 : index
+  %c128 = index.constant 128 : index
+  %c256 = index.constant 256 : index
+  %c512 = index.constant 512 : index
+  %c768 = index.constant 768 : index
+  %c2048 = index.constant 2048 : index
+  %c3072 = index.constant 3072 : index
+  %c4096 = index.constant 4096 : index
+  %c6144 = index.constant 6144 : index
+  %c262144 = index.constant 262144 : index
+  %has_sparse = index.cmp ugt, %ctx_cap, %c2048 : index
+  %add0 = scalar.constant 0 : i32
+  %add1 = scalar.constant 1 : i32
+  %eps5 = scalar.constant 1.0e-5 : f32
+  %eps6 = scalar.constant 1.0e-6 : f32
+
+  %b4 = index.constant 4 : offset
+  %b12 = index.constant 12 : offset
+  %b16 = index.constant 16 : offset
+  %b24 = index.constant 24 : offset
+  %b40 = index.constant 40 : offset
+  %b512 = index.constant 512 : offset
+  %b1024 = index.constant 1024 : offset
+  %b2048 = index.constant 2048 : offset
+  %b3072 = index.constant 3072 : offset
+  %b12288 = index.constant 12288 : offset
+  %b16384 = index.constant 16384 : offset
+  %b24576 = index.constant 24576 : offset
+  %b1048576 = index.constant 1048576 : offset
+
+  %d_desc = index.scale %max_d, %b24 : index, offset -> offset
+  %d_ctrl = index.add %b12, %d_desc : offset
+  %orig_b = func.call pure @qwen38_proposal_origin_bytes(%max_d) : (index) -> (offset)
+  %sz_id = index.scale %max_d, %b4 : index, offset -> offset
+  %sz_map = index.scale %max_d, %b16 : index, offset -> offset
+  %sz_h = index.scale %max_d, %b12288 : index, offset -> offset
+  %sz_eh = index.scale %max_d, %b24576 : index, offset -> offset
+  %sz_q = index.scale %max_d, %b16384 : index, offset -> offset
+  %sz_kv = index.scale %max_d, %b1024 : index, offset -> offset
+  %sz_ik = index.scale %max_d, %b512 : index, offset -> offset
+  %sz_rl = index.scale %max_d, %b2048 : index, offset -> offset
+  %sz_top = index.scale %max_d, %b40 : index, offset -> offset
+  %sz_lat = index.scale %max_d, %b3072 : index, offset -> offset
+
+  %draft = buffer.alloca<global> align(16) %d_ctrl : buffer
+  %prop_orig = buffer.alloca<global> align(16) %orig_b : buffer
+  %draft_ids = buffer.alloca<global> align(16) %sz_id : buffer
+  %b8 = index.constant 8 : offset
+  %sz_preds2 = index.scale %max_d, %b8 : index, offset -> offset
+  %preds2 = buffer.alloca<global> align(16) %sz_preds2 : buffer
+  %mapping = buffer.alloca<global> align(16) %sz_map : buffer
+  %h_cur = buffer.alloca<global> align(256) %sz_h : buffer
+  %e_raw = buffer.alloca<global> align(256) %sz_h : buffer
+  %e_norm = buffer.alloca<global> align(256) %sz_h : buffer
+  %h_norm = buffer.alloca<global> align(256) %sz_h : buffer
+  %eh_cat = buffer.alloca<global> align(256) %sz_eh : buffer
+  %x0 = buffer.alloca<global> align(256) %sz_h : buffer
+  %a_in = buffer.alloca<global> align(256) %sz_h : buffer
+  %q_buf = buffer.alloca<global> align(256) %sz_q : buffer
+  %k_buf = buffer.alloca<global> align(256) %sz_kv : buffer
+  %v_buf = buffer.alloca<global> align(256) %sz_kv : buffer
+  %ik_raw = buffer.alloca<global> align(256) %sz_ik : buffer
+  %ik_norm = buffer.alloca<global> align(256) %sz_ik : buffer
+  %attn_out = buffer.alloca<global> align(256) %sz_q : buffer
+  %a_out = buffer.alloca<global> align(256) %sz_h : buffer
+  %x1 = buffer.alloca<global> align(256) %sz_h : buffer
+  %x_ffn = buffer.alloca<global> align(256) %sz_h : buffer
+  %x_short = buffer.alloca<global> align(256) %sz_h : buffer
+  %ffn_mid = buffer.alloca<global> align(256) %sz_q : buffer
+  %u_ffn = buffer.alloca<global> align(256) %sz_h : buffer
+  %r_logits = buffer.alloca<global> align(256) %sz_rl : buffer
+  %top_ids = buffer.alloca<global> align(16) %sz_top : buffer
+  %top_w = buffer.alloca<global> align(16) %sz_top : buffer
+  %lat_in = buffer.alloca<global> align(256) %sz_lat : buffer
+  %lat_out = buffer.alloca<global> align(256) %sz_lat : buffer
+  %lat_norm = buffer.alloca<global> align(256) %sz_lat : buffer
+  %x2 = buffer.alloca<global> align(256) %sz_h : buffer
+  %iq_ln = buffer.alloca<global> align(256) %sz_h : buffer
+  %iq_buf = buffer.alloca<global> align(256) %sz_rl : buffer
+  %iw_buf = buffer.alloca<global> align(16) %sz_map : buffer
+  %o8192 = index.constant 8192 : offset
+  %sc_cols = scf.select %has_sparse, %ctx_cap, %c1 : index
+  %sc_row_b = index.scale %sc_cols, %b4 : index, offset -> offset
+  %sz_idx_sc = index.scale %max_d, %sc_row_b : index, offset -> offset
+  %idx_scores = buffer.alloca<global> align(16) %sz_idx_sc : buffer
+  %tk_rows = scf.select %has_sparse, %max_d, %c1 : index
+  %sz_tk = index.scale %tk_rows, %o8192 : index, offset -> offset
+  %topk_buf = buffer.alloca<global> align(16) %sz_tk : buffer
+  %c65536_mwg = index.constant 65536 : index
+  %use_mwg = index.cmp ugt, %ctx_cap, %c65536_mwg : index
+  %mwg_rows = scf.select %use_mwg, %max_d, %c1 : index
+  %o_mwg_m = index.constant 32 : offset
+  %o_mwg_t = index.constant 131072 : offset
+  %sz_mwg_h = index.scale %mwg_rows, %o8192 : index, offset -> offset
+  %sz_mwg_m = index.scale %mwg_rows, %o_mwg_m : index, offset -> offset
+  %sz_mwg_t = index.scale %mwg_rows, %o_mwg_t : index, offset -> offset
+  %mwg_hist = buffer.alloca<global> align(16) %sz_mwg_h : buffer
+  %mwg_meta = buffer.alloca<global> align(16) %sz_mwg_m : buffer
+  %mwg_ties = buffer.alloca<global> align(16) %sz_mwg_t : buffer
+  %o_po = index.constant 524288 : offset
+  %o_ml = index.constant 4096 : offset
+  %sz_po = index.scale %max_d, %o_po : index, offset -> offset
+  %sz_ml = index.scale %max_d, %o_ml : index, offset -> offset
+  %po_buf = buffer.alloca<global> align(256) %sz_po : buffer
+  %ml_buf = buffer.alloca<global> align(256) %sz_ml : buffer
+
+  %tok_embd = command.parameter %emb_params, "token_embd.weight" : view<855638016xi8>
+  %out_w = command.parameter %head_params, "output.weight" : view<855638016xi8>
+  %b4096_c = index.constant 8192 : offset
+  %sz_cand = index.scale %max_d, %b4096_c : index, offset -> offset
+  %cand_ids = buffer.alloca<global> align(16) %sz_cand : buffer
+  %cand_log = buffer.alloca<global> align(16) %sz_cand : buffer
+  // Unified 27-tensor %draft_params root (exact same manifest as @nc_mtp_warm -> zero duplication!)
+  %enorm = command.parameter %draft_params, "blk.40.nextn.enorm.weight" : view<12288xi8>
+  %hnorm = command.parameter %draft_params, "blk.40.nextn.hnorm.weight" : view<12288xi8>
+  %eh_proj = command.parameter %draft_params, "blk.40.nextn.eh_proj.weight" : view<20054016xi8>
+  %attn_norm = command.parameter %draft_params, "blk.40.attn_norm.weight" : view<12288xi8>
+  %wk = command.parameter %draft_params, "blk.40.attn_k.weight" : view<835584xi8>
+  %wv = command.parameter %draft_params, "blk.40.attn_v.weight" : view<835584xi8>
+  %ik_w = command.parameter %draft_params, "blk.40.indexer.attn_k.weight" : view<417792xi8>
+  %ik_nw = command.parameter %draft_params, "blk.40.indexer.k_norm.weight" : view<512xi8>
+  %ik_nb = command.parameter %draft_params, "blk.40.indexer.k_norm.bias" : view<512xi8>
+  %wq = command.parameter %draft_params, "blk.40.attn_q.weight" : view<13369344xi8>
+  %wo = command.parameter %draft_params, "blk.40.attn_output.weight" : view<13369344xi8>
+  %iq_nw = command.parameter %draft_params, "blk.40.indexer.q_norm.weight" : view<12288xi8>
+  %iq_nb = command.parameter %draft_params, "blk.40.indexer.q_norm.bias" : view<12288xi8>
+  %iq_w = command.parameter %draft_params, "blk.40.indexer.attn_q_b.weight" : view<1671168xi8>
+  %iw_w = command.parameter %draft_params, "blk.40.indexer.proj.weight" : view<49152xi8>
+  %ffn_norm = command.parameter %draft_params, "blk.40.ffn_norm.weight" : view<12288xi8>
+  %pre_exp_norm = command.parameter %draft_params, "blk.40.ffn_pre_exp_norm.weight" : view<12288xi8>
+  %su = command.parameter %draft_params, "blk.40.ffn_up_shexp.weight" : view<13369344xi8>
+  %sd = command.parameter %draft_params, "blk.40.ffn_down_shexp.weight" : view<13369344xi8>
+  %rg = command.parameter %draft_params, "blk.40.ffn_gate_inp.weight" : view<6291456xi8>
+  %rb = command.parameter %draft_params, "blk.40.exp_probs_b.bias" : view<2048xi8>
+  %ld = command.parameter %draft_params, "blk.40.ffn_latent_down.weight" : view<2506752xi8>
+  %eu = command.parameter %draft_params, "blk.40.ffn_up_exps.weight" : view<855638016xi8>
+  %ed = command.parameter %draft_params, "blk.40.ffn_down_exps.weight" : view<855638016xi8>
+  %rn = command.parameter %draft_params, "blk.40.ffn_routed_norm.weight" : view<3072xi8>
+  %lu = command.parameter %draft_params, "blk.40.ffn_latent_up.weight" : view<2506752xi8>
+  %sh_norm = command.parameter %draft_params, "blk.40.nextn.shared_head_norm.weight" : view<12288xi8>
+
+  // Lazy 1-time GPU build of 97 MiB Q1S table in tail of non-paged %carry (elastic-safe + resize-safe, 0 offset args!)
+  %need_q1s = func.call readonly @nc_q1s_need_build(%carry) : (buffer) -> (index)
+  kernel.launch @nc_build_mtp_q1s_lazy[%need_q1s](%carry, %out_w) : [index](buffer, view<855638016xi8>)
+
+  %mixed_in = config.get @nc.mixed_inputs : index
+  kernel.launch @qwen38_mtp_proposal_prepare(%mixed_in, %ep_cap, %max_d, %epoch, %target_tokens, %draft, %prop_orig, %draft_ids) : (index, index, index, buffer, buffer, buffer, buffer, buffer)
+  %n_live_pre = func.call readonly @nc_epoch_span_count_allow0(%draft, %max_d) : (buffer, index) -> (index)
+  kernel.launch @nc_mtp_prompt_lookup[%n_live_pre](%mixed_in, %depth, %ep_cap, %max_d, %epoch, %target_tokens, %draft, %prop_orig, %draft_ids, %carry) : [index](index, index, index, index, buffer, buffer, buffer, buffer, buffer, buffer)
+  kernel.launch @nc_mtp_lookup_compact(%max_d, %draft, %prop_orig, %draft_ids) : (index, buffer, buffer, buffer)
+  %n_live = func.call readonly @nc_epoch_span_count_allow0(%draft, %max_d) : (buffer, index) -> (index)
+  kernel.launch @nc_mtp_gather_carry[%n_live](%max_d, %draft, %carry, %h_cur) : [index](index, buffer, buffer, buffer)
+
+  %sz_cp = index.scale %max_d, %b4 : index, offset -> offset
+  %cum_p = buffer.alloca<global> align(16) %sz_cp : buffer
+  %b32_dm = index.constant 32 : offset
+  %draft_sp_meta = buffer.alloca<global> align(16) %b32_dm : buffer
+  %c16_sb = index.constant 16 : index
+  %c0_i32_mw = scalar.constant 0 : i32
+  %c1_i32_mw = scalar.constant 1 : i32
+  %use_mwg_i = scf.select %use_mwg, %c1_i32_mw, %c0_i32_mw : i32
+  %kv_off = index.constant 0 : offset
+  %kv_plane_b = index.scale %pool, %b1024 : index, offset -> offset
+  %is_d1_cap = index.cmp eq, %max_d, %c1 : index
+  %add2 = scalar.constant 2 : i32
+
+  %c3_nd = index.constant 3 : index
+  %neural_depth = index.min %depth, %c3_nd : index
+  scf.for %round = [%c0 to %neural_depth step %c1] unroll {
+    %n_step = func.call readonly @nc_epoch_span_count_allow0(%draft, %max_d) : (buffer, index) -> (index)
+    kernel.launch @nc_mtp_draft_map(%max_d, %ctx_cap, %use_mwg_i, %draft, %mapping, %draft_sp_meta) : (index, index, i32, buffer, buffer, buffer)
+    %o0_dm = index.constant 0 : offset
+    %d_spv = buffer.view %draft_sp_meta[%o0_dm] : buffer -> view<8xi32>
+    %n_sp_di = view.load %d_spv[0] : view<8xi32> -> i32
+    %n_sp_du = index.cast %n_sp_di : i32 to index
+    %n_sp_d = index.assume %n_sp_du [range(%n_sp_du, 0, %max_d)] : index
+    %lc_di = view.load %d_spv[2] : view<8xi32> -> i32
+    %lc_du = index.cast %lc_di : i32 to index
+    %live_ctx_d = index.assume %lc_du [range(%lc_du, 64, %ctx_cap)] : index
+    %nm_di = view.load %d_spv[3] : view<8xi32> -> i32
+    %nm_du = index.cast %nm_di : i32 to index
+    %n_mtp_mwg = index.assume %nm_du [range(%nm_du, 0, %max_d)] : index
+    %n1_di = view.load %d_spv[4] : view<8xi32> -> i32
+    %n1_du = index.cast %n1_di : i32 to index
+    %n_mtp_1wg = index.assume %n1_du [range(%n1_du, 0, %max_d)] : index
+    kernel.launch @nc_embed_1stream_q8_0[%n_step](%draft_ids, %tok_embd, %e_raw) : [index](buffer, view<855638016xi8>, buffer)
+    kernel.launch @nc_rmsnorm[%n_step](%c3072, %eps5, %e_raw, %enorm, %e_norm) : [index](index, f32, buffer, view<12288xi8>, buffer)
+    kernel.launch @nc_rmsnorm[%n_step](%c3072, %eps5, %h_cur, %hnorm, %h_norm) : [index](index, f32, buffer, view<12288xi8>, buffer)
+    kernel.launch @nc_mtp_concat_2h[%n_step](%e_norm, %h_norm, %eh_cat) : [index](buffer, buffer, buffer)
+    scf.if %is_d1_cap {
+      kernel.launch @nc_linear_q8_0_r2_g[%c3072, %n_step](%c6144, %c3072, %add0, %eh_cat, %eh_proj, %x0) : [index, index](index, index, i32, buffer, view<20054016xi8>, buffer)
+      kernel.launch @nc_rmsnorm[%n_step](%c3072, %eps5, %x0, %attn_norm, %a_in) : [index](index, f32, buffer, view<12288xi8>, buffer)
+      kernel.launch @nc_dsa_in_proj_q8_0_t1_g[%n_step](%a_in, %wq, %wk, %wv, %ik_w, %q_buf, %k_buf, %v_buf, %ik_raw) : [index](buffer, view<13369344xi8>, view<835584xi8>, view<835584xi8>, view<417792xi8>, buffer, buffer, buffer, buffer)
+    } else {
+      kernel.launch @nc_linear_q8_0_mt[%c3072, %n_step](%c6144, %c3072, %draft, %add0, %eh_cat, %eh_proj, %x0) : [index, index](index, index, buffer, i32, buffer, view<20054016xi8>, buffer)
+      kernel.launch @nc_rmsnorm[%n_step](%c3072, %eps5, %x0, %attn_norm, %a_in) : [index](index, f32, buffer, view<12288xi8>, buffer)
+      kernel.launch @nc_linear_q8_0_mt[%c4096, %n_step](%c3072, %c4096, %draft, %add0, %a_in, %wq, %q_buf) : [index, index](index, index, buffer, i32, buffer, view<13369344xi8>, buffer)
+      kernel.launch @nc_linear_q8_0_mt[%c256, %n_step](%c3072, %c256, %draft, %add0, %a_in, %wk, %k_buf) : [index, index](index, index, buffer, i32, buffer, view<835584xi8>, buffer)
+      kernel.launch @nc_linear_q8_0_mt[%c256, %n_step](%c3072, %c256, %draft, %add0, %a_in, %wv, %v_buf) : [index, index](index, index, buffer, i32, buffer, view<835584xi8>, buffer)
+      kernel.launch @nc_linear_q8_0_mt[%c128, %n_step](%c3072, %c128, %draft, %add0, %a_in, %ik_w, %ik_raw) : [index, index](index, index, buffer, i32, buffer, view<417792xi8>, buffer)
+    }
+    kernel.launch @nc_layernorm[%n_step](%c128, %eps6, %ik_raw, %ik_nw, %ik_nb, %ik_norm) : [index](index, f32, buffer, view<512xi8>, view<512xi8>, buffer)
+    kernel.launch @nc_dsa_kv_write[%n_step](%kv_off, %kv_plane_b, %mapping, %draft_origins, %k_buf, %v_buf, %ik_norm, %draft_cache) : [index](offset, offset, buffer, buffer, buffer, buffer, buffer, buffer)
+    scf.if %has_sparse {
+      kernel.launch @nc_layernorm[%n_sp_d](%c3072, %eps6, %a_in, %iq_nw, %iq_nb, %iq_ln) : [index](index, f32, buffer, view<12288xi8>, view<12288xi8>, buffer)
+      scf.if %is_d1_cap {
+        kernel.launch @nc_linear_q8_0_r2_g[%c512, %n_sp_d](%c3072, %c512, %add0, %iq_ln, %iq_w, %iq_buf) : [index, index](index, index, i32, buffer, view<1671168xi8>, buffer)
+        kernel.launch @nc_linear_f32_mt[%c4, %n_sp_d](%c3072, %c4, %draft, %add0, %a_in, %iw_w, %iw_buf) : [index, index](index, index, buffer, i32, buffer, view<49152xi8>, buffer)
+      } else {
+        kernel.launch @nc_linear_q8_0_mt[%c512, %n_sp_d](%c3072, %c512, %draft, %add0, %iq_ln, %iq_w, %iq_buf) : [index, index](index, index, buffer, i32, buffer, view<1671168xi8>, buffer)
+        kernel.launch @nc_linear_f32_mt[%c4, %n_sp_d](%c3072, %c4, %draft, %add0, %a_in, %iw_w, %iw_buf) : [index, index](index, index, buffer, i32, buffer, view<49152xi8>, buffer)
+      }
+      kernel.launch @nc_dsa_idx_score_dec_mq[%n_sp_d, %live_ctx_d](%draft_sp_meta, %kv_plane_b, %mapping, %draft_origins, %iq_buf, %iw_buf, %draft_cache, %idx_scores) : [index, index](buffer, offset, buffer, buffer, buffer, buffer, buffer, buffer)
+      scf.if %use_mwg {
+        kernel.launch @nc_dsa_topk_mwg_init[%n_mtp_mwg](%c16_sb, %draft_sp_meta, %mapping, %mwg_hist, %mwg_meta) : [index](index, buffer, buffer, buffer, buffer)
+        kernel.launch @nc_dsa_topk_mwg_hist[%n_mtp_mwg](%c16_sb, %draft_sp_meta, %mapping, %idx_scores, %mwg_hist) : [index](index, buffer, buffer, buffer, buffer)
+        kernel.launch @nc_dsa_topk_mwg_pivot[%n_mtp_mwg](%c16_sb, %draft_sp_meta, %mapping, %mwg_hist, %mwg_meta) : [index](index, buffer, buffer, buffer, buffer)
+        kernel.launch @nc_dsa_topk_mwg_collect[%n_mtp_mwg](%c16_sb, %draft_sp_meta, %mapping, %idx_scores, %mwg_meta, %mwg_ties, %topk_buf) : [index](index, buffer, buffer, buffer, buffer, buffer, buffer)
+        kernel.launch @nc_dsa_topk_mwg_finish[%n_mtp_mwg](%c16_sb, %draft_sp_meta, %mapping, %idx_scores, %mwg_meta, %mwg_ties, %topk_buf) : [index](index, buffer, buffer, buffer, buffer, buffer, buffer)
+        kernel.launch @nc_dsa_idx_topk2048[%n_mtp_1wg](%draft_sp_meta, %mapping, %idx_scores, %topk_buf) : [index](buffer, buffer, buffer, buffer)
+      } else {
+        kernel.launch @nc_dsa_idx_topk2048[%n_sp_d](%draft_sp_meta, %mapping, %idx_scores, %topk_buf) : [index](buffer, buffer, buffer, buffer)
+      }
+    }
+    kernel.launch @nc_dsa_mqa_split[%n_step](%kv_off, %mapping, %draft_origins, %q_buf, %topk_buf, %draft_cache, %po_buf, %ml_buf) : [index](offset, buffer, buffer, buffer, buffer, buffer, buffer, buffer)
+    kernel.launch @nc_dsa_mqa_reduce[%n_step](%mapping, %po_buf, %ml_buf, %attn_out) : [index](buffer, buffer, buffer, buffer)
+    scf.if %is_d1_cap {
+      kernel.launch @nc_linear_q8_0_r2_g[%c3072, %n_step](%c4096, %c3072, %add0, %attn_out, %wo, %a_out) : [index, index](index, index, i32, buffer, view<13369344xi8>, buffer)
+    } else {
+      kernel.launch @nc_linear_q8_0_mt[%c3072, %n_step](%c4096, %c3072, %draft, %add0, %attn_out, %wo, %a_out) : [index, index](index, index, buffer, i32, buffer, view<13369344xi8>, buffer)
+    }
+    kernel.launch @nc_vec_add_f32[%n_step](%x0, %a_out, %x1) : [index](buffer, buffer, buffer)
+
+    // Shared expert (post-attn x1)
+    kernel.launch @nc_rmsnorm[%n_step](%c3072, %eps5, %x1, %ffn_norm, %x_ffn) : [index](index, f32, buffer, view<12288xi8>, buffer)
+    scf.if %is_d1_cap {
+      kernel.launch @nc_linear_q8_0_r2_g[%c4096, %n_step](%c3072, %c4096, %add2, %x_ffn, %su, %ffn_mid) : [index, index](index, index, i32, buffer, view<13369344xi8>, buffer)
+      kernel.launch @nc_linear_q8_0_r2_g[%c3072, %n_step](%c4096, %c3072, %add0, %ffn_mid, %sd, %u_ffn) : [index, index](index, index, i32, buffer, view<13369344xi8>, buffer)
+    } else {
+      kernel.launch @nc_linear_q8_0_mt[%c4096, %n_step](%c3072, %c4096, %draft, %add0, %x_ffn, %su, %ffn_mid) : [index, index](index, index, buffer, i32, buffer, view<13369344xi8>, buffer)
+      kernel.launch @nc_relu_sqr_clamp16_inplace[%n_step, %c4096](%c4096, %ffn_mid) : [index, index](index, buffer)
+      kernel.launch @nc_linear_q8_0_mt[%c3072, %n_step](%c4096, %c3072, %draft, %add0, %ffn_mid, %sd, %u_ffn) : [index, index](index, index, buffer, i32, buffer, view<13369344xi8>, buffer)
+    }
+
+    // Shortcut routed latent MoE (pre-attn x0!) — blk.40 stays F32 (skipped by nc_weights.loom 710c60d)
+    kernel.launch @nc_rmsnorm[%n_step](%c3072, %eps5, %x0, %pre_exp_norm, %x_short) : [index](index, f32, buffer, view<12288xi8>, buffer)
+    kernel.launch @nc_linear_f32_mt[%c512, %n_step](%c3072, %c512, %draft, %add0, %x_short, %rg, %r_logits) : [index, index](index, index, buffer, i32, buffer, view<6291456xi8>, buffer)
+    kernel.launch @nc_moe_route[%n_step](%r_logits, %rb, %top_ids, %top_w) : [index](buffer, view<2048xi8>, buffer, buffer)
+    scf.if %is_d1_cap {
+      kernel.launch @nc_linear_q8_0_r2_g[%c768, %n_step](%c3072, %c768, %add0, %x_short, %ld, %lat_in) : [index, index](index, index, i32, buffer, view<2506752xi8>, buffer)
+    } else {
+      kernel.launch @nc_linear_q8_0_mt[%c768, %n_step](%c3072, %c768, %draft, %add0, %x_short, %ld, %lat_in) : [index, index](index, index, buffer, i32, buffer, view<2506752xi8>, buffer)
+    }
+    command.launch @nc_moe_routed_mxfp4_dec_norm[%n_step](%lat_in, %top_ids, %top_w, %eu, %ed, %rn, %lat_norm) : [index](buffer, buffer, buffer, view<855638016xi8>, view<855638016xi8>, view<3072xi8>, buffer)
+    scf.if %is_d1_cap {
+      kernel.launch @nc_linear_q8_0_r2_g[%c3072, %n_step](%c768, %c3072, %add1, %lat_norm, %lu, %u_ffn) : [index, index](index, index, i32, buffer, view<2506752xi8>, buffer)
+    } else {
+      kernel.launch @nc_linear_q8_0_mt[%c3072, %n_step](%c768, %c3072, %draft, %add1, %lat_norm, %lu, %u_ffn) : [index, index](index, index, buffer, i32, buffer, view<2506752xi8>, buffer)
+    }
+
+    // Post-MoE residual + shared_head_norm + 2-Stage Q1S (97 MiB) + Top-1024 Exact Q8_0 Rescore!
+    kernel.launch @nc_vec_add_f32[%n_step](%x1, %u_ffn, %x2) : [index](buffer, buffer, buffer)
+    kernel.launch @nc_rmsnorm[%n_step](%c3072, %eps5, %x2, %sh_norm, %h_cur) : [index](index, f32, buffer, view<12288xi8>, buffer)
+    kernel.launch @nc_mtp_head_q1s_shortlist[%n_step](%h_cur, %carry, %cand_ids) : [index](buffer, buffer, buffer)
+    kernel.launch @nc_mtp_head_rescore_q8_0[%n_step](%h_cur, %out_w, %cand_ids, %cand_log) : [index](buffer, view<855638016xi8>, buffer, buffer)
+    kernel.launch @nc_mtp_rescore_argmax_prob[%n_step](%cand_ids, %cand_log, %preds2) : [index](buffer, buffer, buffer)
+    kernel.launch @nc_mtp_joint_prob[%n_step](%round, %max_d, %draft, %preds2, %cum_p) : [index](index, index, buffer, buffer, buffer)
+    kernel.launch @qwen38_mtp_proposal_advance_confident[%round](%mixed_in, %round, %neural_depth, %min_prob, %ep_cap, %max_d, %draft, %prop_orig, %preds2, %draft_ids, %target_tokens, %results, %epoch) : [index](index, index, index, f32, index, index, buffer, buffer, buffer, buffer, buffer, buffer, buffer)
+    %next_r = index.add %round, %c1 : index
+    %has_more = index.cmp ult, %next_r, %neural_depth : index
+    scf.if %has_more {
+      kernel.launch @nc_mtp_compact_active(%max_d, %draft, %prop_orig, %draft_ids, %h_cur, %cum_p) : (index, buffer, buffer, buffer, buffer, buffer)
+    }
+  }
+  command.return
+}

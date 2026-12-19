@@ -1,0 +1,23 @@
+{
+ "name": "inkling-apu-pool64-kv6opt",
+ "model": {
+  "path": "/home/austinsr/models/Inkling-attnv2-pool64-kv6opt/model.json",
+  "preset": "chat",
+  "programs": "source"
+ },
+ "definition": {
+  "kind": "text",
+  "max_sessions": 4,
+  "rows": 4,
+  "context_capacity": 196608,
+  "prefill_capacity": 4096,
+  "max_tokens": 16384,
+  "draft_depth": 3,
+  "continuation_epochs": 1,
+  "prefix_cache_capacity": 16,
+  "admission_overtakes": 0,
+  "options": {
+   "notes": "TEMPLATE — strix-play deck for the kv6-window-20261219 treatment arm (tools/c2/kv6-window-plan-20261219/stage/deck-arm-B-kv6.json). Identical capacity fields to the production deck inkling-apu-pool64-d3-rebased (6db07d0a…) — rows 4, context_capacity 196608, prefill_capacity 4096, max_tokens 16384, draft_depth 3, continuation_epochs 1, prefix_cache_capacity 16, admission_overtakes 0 — so that the ONLY variable between the arms is the KV format and the kernel variants that read/write it. Only model.path changes, to the kv6 package Inkling-attnv2-pool64-kv6opt: llm.loom PENDING (filled at staging; sha written to records/prearm-static.json and pinned in records/plan.json arms.B), storage.loom 3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb, model.json/tokenizer.json/prepare.loom/control.loom sha-identical to the production package. Format: 16 planes x 768 B 6-bit g16 u-codes (128 dim x 6 bit = 96 B/head x 8 heads) + 16 planes x 128 B f16 scales per 16-dim group = 14,336 B/position vs the int8 arm's 17,408 (16x1024 code + 16x64 f16 per-32 scales); the draft region (2 planes x pool x 2048 B = 4096 B/position) is a separate allocation and identical in both arms. Derived pool at --memory_bytes=64gib: 3,728,256 positions (page_bytes 294,912 = 16 x 18,432) vs production's 3,195,648 (page_bytes 344,064) — see tools/c2/kv6-geometry-audit-20261219. This deck was NEVER served by the task that authored it; it is a card-window template and the window has not been armed (records/plan.json prearm_blockers B1-B7)."
+  }
+ }
+}

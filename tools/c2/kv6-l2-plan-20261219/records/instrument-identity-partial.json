@@ -1,0 +1,1046 @@
+{
+ "schema": "kv6l2-instrument-identity-partial/1",
+ "generated_utc": "2026-12-19T10:48:00Z",
+ "patcher": {
+  "path": "/home/user/projects/inkling/bin/kl-patch-seq.py",
+  "sha256": "2a7fba05039e3c5178b46a23e2d3c4c638eb5d97fef4e7ed295d28685ea83986"
+ },
+ "scope": "llm.loom + storage.loom only (the two files the format change touches and the only two APU arm files present in this repo)",
+ "not_available_locally": [
+  "prepare.loom",
+  "control.loom",
+  "service.loom",
+  "model.json"
+ ],
+ "arms": {
+  "A_int8so": {
+   "files": {
+    "llm.loom": {
+     "source_path": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/out/llm.int8so.loom",
+     "source_sha256": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+     "arm_sha256": "899a73f742230fe31564bc7e71dbaf7399a1c137ec64a124a4a59b533ffb3ccf",
+     "hunk_count": 3,
+     "capture_blocks": [],
+     "instrument_delta": {
+      "ops": 3,
+      "kinds": [
+       "insert"
+      ],
+      "added": 93,
+      "removed": 0,
+      "added_lines": [
+       "// Phase 0 capture: softcapped f32 logits row of each selected span into the residual capture",
+       "// tail (row i at llm.capture_tail + i * 800256). Padding columns 200058..200063 are written",
+       "// here as the bit pattern 0x80644000 (an f32 denormal, -9.2065e-39 - the value formerly",
+       "// mislabelled -inf) so host-side softmaxes can ignore them; in-vocabulary values use the",
+       "// same softcap the",
+       "// sampler applies, so the row is the model's own distribution (argmax == greedy token).",
+       "kernel.def export(\"g_logits_capture\") @g_logits_capture(%spans: index) {",
+       "  %c1 = index.constant 1 : index",
+       "  %chunks = index.constant 1563 : index",
+       "  %c128 = index.constant 128 : index",
+       "  kernel.launch.config workgroups(%spans, %chunks, %c1) workgroup_size(%c128, %c1, %c1) : index",
+       "} launch(%spans_arg: index, %slots: index, %tail_arg: index, %metadata: buffer, %logits: buffer, %features: buffer) {",
+       "  %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index",
+       "  %span_id = kernel.workgroup.id<x> : index",
+       "  %span = index.assume %span_id [lt(%span_id, %spans)] : index",
+       "  %chunk_id = kernel.workgroup.id<y> : index",
+       "  %chunk = index.assume %chunk_id [range(%chunk_id, 0, 1562)] : index",
+       "  %lane_id = kernel.workitem.id<x> : index",
+       "  %lane = index.assume %lane_id [range(%lane_id, 0, 127)] : index",
+       "  // %tail_arg is llm.capture_tail (prepare.loom): the feedback-region size in slot 0's residual,",
+       "  // inside the pool; 2^40 B is above any pool this model is deployed with. The gfx11 target",
+       "  // context rejects the unassumed index->offset cast below (TARGET/005), so the bound is stated",
+       "  // like this program's other offset-argument kernels.",
+       "  %tail = index.assume %tail_arg [range(%tail_arg, 0, 1099511627776)] : index",
+       "  %zero = index.constant 0 : offset",
+       "  %c16 = index.constant 16 : offset",
+       "  %c128 = index.constant 128 : index",
+       "  %vocab = index.constant 200058 : index",
+       "  %row = index.constant 800256 : index",
+       "  %c0_i32 = scalar.constant 0 : i32",
+       "  %c1_i32 = scalar.constant 1 : i32",
+       "  %flag = scalar.constant 1073741824 : i32",
+       "  %neg_inf_bits = scalar.constant -2140913664 : i32",
+       "  %neg_inf = scalar.bitcast %neg_inf_bits : i32 to f32",
+       "  %header = buffer.view %metadata[%zero] : buffer -> view<4xi32>",
+       "  %count32 = view.load %header[0] : view<4xi32> -> i32",
+       "  %count_bound = scalar.assume %count32 [range(%count32, 0, 8192)] : i32",
+       "  %count = index.cast %count_bound : i32 to index",
+       "  %live_span = index.cmp ult, %span, %count : index",
+       "  scf.if %live_span {",
+       "    %packets = buffer.view %metadata[%c16] : buffer -> view<[%spans]x9xi32>",
+       "    %flags = view.load %packets[%span, 6] : view<[%spans]x9xi32> -> i32",
+       "    %bits = scalar.andi %flags, %c1_i32 : i32",
+       "    %selected = scalar.cmpi ne, %bits, %c0_i32 : i32",
+       "    %top_k = view.load %packets[%span, 7] : view<[%spans]x9xi32> -> i32",
+       "    %wanted_bits = scalar.andi %top_k, %flag : i32",
+       "    %wanted = scalar.cmpi ne, %wanted_bits, %c0_i32 : i32",
+       "    %wanted_row = scalar.andi %selected, %wanted : i1",
+       "    %has_slot = index.cmp ult, %span, %slots : index",
+       "    %capture = scalar.andi %wanted_row, %has_slot : i1",
+       "    scf.if %capture {",
+       "      %base = index.mul %chunk, %c128 : index",
+       "      %column = index.add %base, %lane : index",
+       "      %logit_view = buffer.view %logits[%zero] : buffer -> view<[%spans]x200064xf32>",
+       "      %x = view.load %logit_view[%span, %column] : view<[%spans]x200064xf32> -> f32",
+       "      %sc_k = scalar.constant 0.03333333333333333 : f32",
+       "      %sc_y = scalar.mulf %x, %sc_k : f32",
+       "      %sc_y2 = scalar.addf %sc_y, %sc_y : f32",
+       "      %sc_e = scalar.expf<afn> %sc_y2 : f32",
+       "      %sc_one = scalar.constant 1.0 : f32",
+       "      %sc_two = scalar.constant 2.0 : f32",
+       "      %sc_d = scalar.addf %sc_e, %sc_one : f32",
+       "      %sc_q = scalar.divf %sc_two, %sc_d : f32",
+       "      %sc_t = scalar.subf %sc_one, %sc_q : f32",
+       "      %sc_cap = scalar.constant 30.0 : f32",
+       "      %sc_v = scalar.mulf %sc_t, %sc_cap : f32",
+       "      %in_vocab = index.cmp ult, %column, %vocab : index",
+       "      %value = scf.select %in_vocab, %sc_v, %neg_inf : f32",
+       "      %row_base = index.mul %span, %row : index",
+       "      %at_i = index.add %tail, %row_base : index",
+       "      %at = index.cast %at_i : index to offset",
+       "      %out_view = buffer.view %features[%at] : buffer -> view<200064xf32>",
+       "      view.store %value, %out_view[%column] : f32, view<200064xf32>",
+       "    }",
+       "  }",
+       "  kernel.return",
+       "}",
+       "",
+       "",
+       "// Load-time capability (card config llm.capture_logits, default off): export the teacher-forced",
+       "// logits row of every selected span into the residual capture tail (g_logits_capture; Phase 0 KL).",
+       "config.def @llm.capture_logits = false : i1",
+       "",
+       "// Base byte offset of the capture tail in the residual (prepare.loom: the feedback-region size;",
+       "// storage.loom appends min(span_capacity, rows) x 800256 B after it under llm.capture_logits).",
+       "config.def @llm.capture_tail = 0 : index",
+       "  }",
+       "  // Phase 0 capture: same selected/wanted gate as g_logits_export, destination the residual tail.",
+       "  %capture_on = config.get @llm.capture_logits : i1",
+       "  scf.if %capture_on {",
+       "    %capture_slots = config.get @llm.logit_slots : index",
+       "    %capture_tail = config.get @llm.capture_tail : index",
+       "    kernel.launch @g_logits_capture[%spans](%spans, %capture_slots, %capture_tail, %metadata, %logits, %features) : [index](index, index, index, buffer, buffer, buffer)"
+      ],
+      "removed_lines": [],
+      "added_sha": "39c013aeacb7c13a",
+      "removed_sha": "e3b0c44298fc1c14"
+     }
+    },
+    "storage.loom": {
+     "source_path": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/out/storage.int8.loom",
+     "source_sha256": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+     "arm_sha256": "a2b10c20b3dc9aa39b0e3eb2472408cc7bb668365ee15abc45fc4c8a610c7eef",
+     "hunk_count": 2,
+     "capture_blocks": [
+      "075fc10991c77e95",
+      "2e45c4e1b04f7f0b"
+     ],
+     "instrument_delta": {
+      "ops": 2,
+      "kinds": [
+       "insert",
+       "replace"
+      ],
+      "added": 19,
+      "removed": 1,
+      "added_lines": [
+       "// capture:begin",
+       "config.decl @llm.capture_logits : i1",
+       "// capture:end",
+       "  // capture:begin",
+       "  // llm.capture_logits: extend slot 0 past the feedback region by min(span_capacity, rows)",
+       "  // capture rows (200064 f32 = 800256 B each). The tail starts at feedback_bytes \u2014 after every",
+       "  // byte the hidden-row kernels write \u2014 so no other state overlaps it; g_logits_capture lands the",
+       "  // rows there and @capture_epoch's residual triples name them for the sequence stream.",
+       "  %capture_cfg = config.get @llm.capture_logits : i1",
+       "  scf.if %capture_cfg {",
+       "    %capture_row = scalar.constant 800256 : i64",
+       "    %capture_slots = scalar.minui %span_capacity, %bounded_rows : i64",
+       "    %capture_bytes = scalar.muli %capture_slots, %capture_row : i64",
+       "    %slot0_total = scalar.addi %feedback_bytes, %capture_bytes : i64",
+       "    func.call @allocation(%allocations, %c0, %slot0_total, %c0_i64) : (buffer, index, i64, i64)",
+       "  } else {",
+       "    func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)",
+       "  }",
+       "  // capture:end"
+      ],
+      "removed_lines": [
+       "  func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)"
+      ],
+      "added_sha": "eb1711c24ede08d2",
+      "removed_sha": "a4eeb1c33f197a17"
+     }
+    }
+   }
+  },
+  "B_int6g16": {
+   "files": {
+    "llm.loom": {
+     "source_path": "/home/user/projects/loom-optimized/tools/c2/kv6-apu-port-fix-20261219/out/llm.int6g16.loom",
+     "source_sha256": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5",
+     "arm_sha256": "84cd7943d982b83dd544ea60c689372acc3c8867596fbb88840bcf861d8251a1",
+     "hunk_count": 3,
+     "capture_blocks": [],
+     "instrument_delta": {
+      "ops": 3,
+      "kinds": [
+       "insert"
+      ],
+      "added": 93,
+      "removed": 0,
+      "added_lines": [
+       "// Phase 0 capture: softcapped f32 logits row of each selected span into the residual capture",
+       "// tail (row i at llm.capture_tail + i * 800256). Padding columns 200058..200063 are written",
+       "// here as the bit pattern 0x80644000 (an f32 denormal, -9.2065e-39 - the value formerly",
+       "// mislabelled -inf) so host-side softmaxes can ignore them; in-vocabulary values use the",
+       "// same softcap the",
+       "// sampler applies, so the row is the model's own distribution (argmax == greedy token).",
+       "kernel.def export(\"g_logits_capture\") @g_logits_capture(%spans: index) {",
+       "  %c1 = index.constant 1 : index",
+       "  %chunks = index.constant 1563 : index",
+       "  %c128 = index.constant 128 : index",
+       "  kernel.launch.config workgroups(%spans, %chunks, %c1) workgroup_size(%c128, %c1, %c1) : index",
+       "} launch(%spans_arg: index, %slots: index, %tail_arg: index, %metadata: buffer, %logits: buffer, %features: buffer) {",
+       "  %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index",
+       "  %span_id = kernel.workgroup.id<x> : index",
+       "  %span = index.assume %span_id [lt(%span_id, %spans)] : index",
+       "  %chunk_id = kernel.workgroup.id<y> : index",
+       "  %chunk = index.assume %chunk_id [range(%chunk_id, 0, 1562)] : index",
+       "  %lane_id = kernel.workitem.id<x> : index",
+       "  %lane = index.assume %lane_id [range(%lane_id, 0, 127)] : index",
+       "  // %tail_arg is llm.capture_tail (prepare.loom): the feedback-region size in slot 0's residual,",
+       "  // inside the pool; 2^40 B is above any pool this model is deployed with. The gfx11 target",
+       "  // context rejects the unassumed index->offset cast below (TARGET/005), so the bound is stated",
+       "  // like this program's other offset-argument kernels.",
+       "  %tail = index.assume %tail_arg [range(%tail_arg, 0, 1099511627776)] : index",
+       "  %zero = index.constant 0 : offset",
+       "  %c16 = index.constant 16 : offset",
+       "  %c128 = index.constant 128 : index",
+       "  %vocab = index.constant 200058 : index",
+       "  %row = index.constant 800256 : index",
+       "  %c0_i32 = scalar.constant 0 : i32",
+       "  %c1_i32 = scalar.constant 1 : i32",
+       "  %flag = scalar.constant 1073741824 : i32",
+       "  %neg_inf_bits = scalar.constant -2140913664 : i32",
+       "  %neg_inf = scalar.bitcast %neg_inf_bits : i32 to f32",
+       "  %header = buffer.view %metadata[%zero] : buffer -> view<4xi32>",
+       "  %count32 = view.load %header[0] : view<4xi32> -> i32",
+       "  %count_bound = scalar.assume %count32 [range(%count32, 0, 8192)] : i32",
+       "  %count = index.cast %count_bound : i32 to index",
+       "  %live_span = index.cmp ult, %span, %count : index",
+       "  scf.if %live_span {",
+       "    %packets = buffer.view %metadata[%c16] : buffer -> view<[%spans]x9xi32>",
+       "    %flags = view.load %packets[%span, 6] : view<[%spans]x9xi32> -> i32",
+       "    %bits = scalar.andi %flags, %c1_i32 : i32",
+       "    %selected = scalar.cmpi ne, %bits, %c0_i32 : i32",
+       "    %top_k = view.load %packets[%span, 7] : view<[%spans]x9xi32> -> i32",
+       "    %wanted_bits = scalar.andi %top_k, %flag : i32",
+       "    %wanted = scalar.cmpi ne, %wanted_bits, %c0_i32 : i32",
+       "    %wanted_row = scalar.andi %selected, %wanted : i1",
+       "    %has_slot = index.cmp ult, %span, %slots : index",
+       "    %capture = scalar.andi %wanted_row, %has_slot : i1",
+       "    scf.if %capture {",
+       "      %base = index.mul %chunk, %c128 : index",
+       "      %column = index.add %base, %lane : index",
+       "      %logit_view = buffer.view %logits[%zero] : buffer -> view<[%spans]x200064xf32>",
+       "      %x = view.load %logit_view[%span, %column] : view<[%spans]x200064xf32> -> f32",
+       "      %sc_k = scalar.constant 0.03333333333333333 : f32",
+       "      %sc_y = scalar.mulf %x, %sc_k : f32",
+       "      %sc_y2 = scalar.addf %sc_y, %sc_y : f32",
+       "      %sc_e = scalar.expf<afn> %sc_y2 : f32",
+       "      %sc_one = scalar.constant 1.0 : f32",
+       "      %sc_two = scalar.constant 2.0 : f32",
+       "      %sc_d = scalar.addf %sc_e, %sc_one : f32",
+       "      %sc_q = scalar.divf %sc_two, %sc_d : f32",
+       "      %sc_t = scalar.subf %sc_one, %sc_q : f32",
+       "      %sc_cap = scalar.constant 30.0 : f32",
+       "      %sc_v = scalar.mulf %sc_t, %sc_cap : f32",
+       "      %in_vocab = index.cmp ult, %column, %vocab : index",
+       "      %value = scf.select %in_vocab, %sc_v, %neg_inf : f32",
+       "      %row_base = index.mul %span, %row : index",
+       "      %at_i = index.add %tail, %row_base : index",
+       "      %at = index.cast %at_i : index to offset",
+       "      %out_view = buffer.view %features[%at] : buffer -> view<200064xf32>",
+       "      view.store %value, %out_view[%column] : f32, view<200064xf32>",
+       "    }",
+       "  }",
+       "  kernel.return",
+       "}",
+       "",
+       "",
+       "// Load-time capability (card config llm.capture_logits, default off): export the teacher-forced",
+       "// logits row of every selected span into the residual capture tail (g_logits_capture; Phase 0 KL).",
+       "config.def @llm.capture_logits = false : i1",
+       "",
+       "// Base byte offset of the capture tail in the residual (prepare.loom: the feedback-region size;",
+       "// storage.loom appends min(span_capacity, rows) x 800256 B after it under llm.capture_logits).",
+       "config.def @llm.capture_tail = 0 : index",
+       "  }",
+       "  // Phase 0 capture: same selected/wanted gate as g_logits_export, destination the residual tail.",
+       "  %capture_on = config.get @llm.capture_logits : i1",
+       "  scf.if %capture_on {",
+       "    %capture_slots = config.get @llm.logit_slots : index",
+       "    %capture_tail = config.get @llm.capture_tail : index",
+       "    kernel.launch @g_logits_capture[%spans](%spans, %capture_slots, %capture_tail, %metadata, %logits, %features) : [index](index, index, index, buffer, buffer, buffer)"
+      ],
+      "removed_lines": [],
+      "added_sha": "39c013aeacb7c13a",
+      "removed_sha": "e3b0c44298fc1c14"
+     }
+    },
+    "storage.loom": {
+     "source_path": "/home/user/projects/loom-optimized/tools/c2/kv6-apu-port-fix-20261219/out/storage.int6g16.loom",
+     "source_sha256": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+     "arm_sha256": "db5d18026360d07995f03c22227dcb58451c26a649a5ffd0f90faaa70c2c367d",
+     "hunk_count": 2,
+     "capture_blocks": [
+      "075fc10991c77e95",
+      "2e45c4e1b04f7f0b"
+     ],
+     "instrument_delta": {
+      "ops": 2,
+      "kinds": [
+       "insert",
+       "replace"
+      ],
+      "added": 19,
+      "removed": 1,
+      "added_lines": [
+       "// capture:begin",
+       "config.decl @llm.capture_logits : i1",
+       "// capture:end",
+       "  // capture:begin",
+       "  // llm.capture_logits: extend slot 0 past the feedback region by min(span_capacity, rows)",
+       "  // capture rows (200064 f32 = 800256 B each). The tail starts at feedback_bytes \u2014 after every",
+       "  // byte the hidden-row kernels write \u2014 so no other state overlaps it; g_logits_capture lands the",
+       "  // rows there and @capture_epoch's residual triples name them for the sequence stream.",
+       "  %capture_cfg = config.get @llm.capture_logits : i1",
+       "  scf.if %capture_cfg {",
+       "    %capture_row = scalar.constant 800256 : i64",
+       "    %capture_slots = scalar.minui %span_capacity, %bounded_rows : i64",
+       "    %capture_bytes = scalar.muli %capture_slots, %capture_row : i64",
+       "    %slot0_total = scalar.addi %feedback_bytes, %capture_bytes : i64",
+       "    func.call @allocation(%allocations, %c0, %slot0_total, %c0_i64) : (buffer, index, i64, i64)",
+       "  } else {",
+       "    func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)",
+       "  }",
+       "  // capture:end"
+      ],
+      "removed_lines": [
+       "  func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)"
+      ],
+      "added_sha": "eb1711c24ede08d2",
+      "removed_sha": "a4eeb1c33f197a17"
+     }
+    }
+   }
+  },
+  "B_int6opt": {
+   "files": {
+    "llm.loom": {
+     "source_path": "/home/user/projects/loom-optimized/tools/c2/kv6-optimized-combine-20261219/out/llm.int6opt.loom",
+     "source_sha256": "e5cd3f4bb5f77e8ae9e3703c44c20e269f233a520ab685a4293c822870f38350",
+     "arm_sha256": "403758df8845522b254c5eafe7dd55cc88b7b28676d8df6867062434b596baee",
+     "hunk_count": 3,
+     "capture_blocks": [],
+     "instrument_delta": {
+      "ops": 3,
+      "kinds": [
+       "insert"
+      ],
+      "added": 93,
+      "removed": 0,
+      "added_lines": [
+       "// Phase 0 capture: softcapped f32 logits row of each selected span into the residual capture",
+       "// tail (row i at llm.capture_tail + i * 800256). Padding columns 200058..200063 are written",
+       "// here as the bit pattern 0x80644000 (an f32 denormal, -9.2065e-39 - the value formerly",
+       "// mislabelled -inf) so host-side softmaxes can ignore them; in-vocabulary values use the",
+       "// same softcap the",
+       "// sampler applies, so the row is the model's own distribution (argmax == greedy token).",
+       "kernel.def export(\"g_logits_capture\") @g_logits_capture(%spans: index) {",
+       "  %c1 = index.constant 1 : index",
+       "  %chunks = index.constant 1563 : index",
+       "  %c128 = index.constant 128 : index",
+       "  kernel.launch.config workgroups(%spans, %chunks, %c1) workgroup_size(%c128, %c1, %c1) : index",
+       "} launch(%spans_arg: index, %slots: index, %tail_arg: index, %metadata: buffer, %logits: buffer, %features: buffer) {",
+       "  %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index",
+       "  %span_id = kernel.workgroup.id<x> : index",
+       "  %span = index.assume %span_id [lt(%span_id, %spans)] : index",
+       "  %chunk_id = kernel.workgroup.id<y> : index",
+       "  %chunk = index.assume %chunk_id [range(%chunk_id, 0, 1562)] : index",
+       "  %lane_id = kernel.workitem.id<x> : index",
+       "  %lane = index.assume %lane_id [range(%lane_id, 0, 127)] : index",
+       "  // %tail_arg is llm.capture_tail (prepare.loom): the feedback-region size in slot 0's residual,",
+       "  // inside the pool; 2^40 B is above any pool this model is deployed with. The gfx11 target",
+       "  // context rejects the unassumed index->offset cast below (TARGET/005), so the bound is stated",
+       "  // like this program's other offset-argument kernels.",
+       "  %tail = index.assume %tail_arg [range(%tail_arg, 0, 1099511627776)] : index",
+       "  %zero = index.constant 0 : offset",
+       "  %c16 = index.constant 16 : offset",
+       "  %c128 = index.constant 128 : index",
+       "  %vocab = index.constant 200058 : index",
+       "  %row = index.constant 800256 : index",
+       "  %c0_i32 = scalar.constant 0 : i32",
+       "  %c1_i32 = scalar.constant 1 : i32",
+       "  %flag = scalar.constant 1073741824 : i32",
+       "  %neg_inf_bits = scalar.constant -2140913664 : i32",
+       "  %neg_inf = scalar.bitcast %neg_inf_bits : i32 to f32",
+       "  %header = buffer.view %metadata[%zero] : buffer -> view<4xi32>",
+       "  %count32 = view.load %header[0] : view<4xi32> -> i32",
+       "  %count_bound = scalar.assume %count32 [range(%count32, 0, 8192)] : i32",
+       "  %count = index.cast %count_bound : i32 to index",
+       "  %live_span = index.cmp ult, %span, %count : index",
+       "  scf.if %live_span {",
+       "    %packets = buffer.view %metadata[%c16] : buffer -> view<[%spans]x9xi32>",
+       "    %flags = view.load %packets[%span, 6] : view<[%spans]x9xi32> -> i32",
+       "    %bits = scalar.andi %flags, %c1_i32 : i32",
+       "    %selected = scalar.cmpi ne, %bits, %c0_i32 : i32",
+       "    %top_k = view.load %packets[%span, 7] : view<[%spans]x9xi32> -> i32",
+       "    %wanted_bits = scalar.andi %top_k, %flag : i32",
+       "    %wanted = scalar.cmpi ne, %wanted_bits, %c0_i32 : i32",
+       "    %wanted_row = scalar.andi %selected, %wanted : i1",
+       "    %has_slot = index.cmp ult, %span, %slots : index",
+       "    %capture = scalar.andi %wanted_row, %has_slot : i1",
+       "    scf.if %capture {",
+       "      %base = index.mul %chunk, %c128 : index",
+       "      %column = index.add %base, %lane : index",
+       "      %logit_view = buffer.view %logits[%zero] : buffer -> view<[%spans]x200064xf32>",
+       "      %x = view.load %logit_view[%span, %column] : view<[%spans]x200064xf32> -> f32",
+       "      %sc_k = scalar.constant 0.03333333333333333 : f32",
+       "      %sc_y = scalar.mulf %x, %sc_k : f32",
+       "      %sc_y2 = scalar.addf %sc_y, %sc_y : f32",
+       "      %sc_e = scalar.expf<afn> %sc_y2 : f32",
+       "      %sc_one = scalar.constant 1.0 : f32",
+       "      %sc_two = scalar.constant 2.0 : f32",
+       "      %sc_d = scalar.addf %sc_e, %sc_one : f32",
+       "      %sc_q = scalar.divf %sc_two, %sc_d : f32",
+       "      %sc_t = scalar.subf %sc_one, %sc_q : f32",
+       "      %sc_cap = scalar.constant 30.0 : f32",
+       "      %sc_v = scalar.mulf %sc_t, %sc_cap : f32",
+       "      %in_vocab = index.cmp ult, %column, %vocab : index",
+       "      %value = scf.select %in_vocab, %sc_v, %neg_inf : f32",
+       "      %row_base = index.mul %span, %row : index",
+       "      %at_i = index.add %tail, %row_base : index",
+       "      %at = index.cast %at_i : index to offset",
+       "      %out_view = buffer.view %features[%at] : buffer -> view<200064xf32>",
+       "      view.store %value, %out_view[%column] : f32, view<200064xf32>",
+       "    }",
+       "  }",
+       "  kernel.return",
+       "}",
+       "",
+       "",
+       "// Load-time capability (card config llm.capture_logits, default off): export the teacher-forced",
+       "// logits row of every selected span into the residual capture tail (g_logits_capture; Phase 0 KL).",
+       "config.def @llm.capture_logits = false : i1",
+       "",
+       "// Base byte offset of the capture tail in the residual (prepare.loom: the feedback-region size;",
+       "// storage.loom appends min(span_capacity, rows) x 800256 B after it under llm.capture_logits).",
+       "config.def @llm.capture_tail = 0 : index",
+       "  }",
+       "  // Phase 0 capture: same selected/wanted gate as g_logits_export, destination the residual tail.",
+       "  %capture_on = config.get @llm.capture_logits : i1",
+       "  scf.if %capture_on {",
+       "    %capture_slots = config.get @llm.logit_slots : index",
+       "    %capture_tail = config.get @llm.capture_tail : index",
+       "    kernel.launch @g_logits_capture[%spans](%spans, %capture_slots, %capture_tail, %metadata, %logits, %features) : [index](index, index, index, buffer, buffer, buffer)"
+      ],
+      "removed_lines": [],
+      "added_sha": "39c013aeacb7c13a",
+      "removed_sha": "e3b0c44298fc1c14"
+     }
+    },
+    "storage.loom": {
+     "source_path": "/home/user/projects/loom-optimized/tools/c2/kv6-optimized-combine-20261219/out/storage.int6g16.loom",
+     "source_sha256": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+     "arm_sha256": "db5d18026360d07995f03c22227dcb58451c26a649a5ffd0f90faaa70c2c367d",
+     "hunk_count": 2,
+     "capture_blocks": [
+      "075fc10991c77e95",
+      "2e45c4e1b04f7f0b"
+     ],
+     "instrument_delta": {
+      "ops": 2,
+      "kinds": [
+       "insert",
+       "replace"
+      ],
+      "added": 19,
+      "removed": 1,
+      "added_lines": [
+       "// capture:begin",
+       "config.decl @llm.capture_logits : i1",
+       "// capture:end",
+       "  // capture:begin",
+       "  // llm.capture_logits: extend slot 0 past the feedback region by min(span_capacity, rows)",
+       "  // capture rows (200064 f32 = 800256 B each). The tail starts at feedback_bytes \u2014 after every",
+       "  // byte the hidden-row kernels write \u2014 so no other state overlaps it; g_logits_capture lands the",
+       "  // rows there and @capture_epoch's residual triples name them for the sequence stream.",
+       "  %capture_cfg = config.get @llm.capture_logits : i1",
+       "  scf.if %capture_cfg {",
+       "    %capture_row = scalar.constant 800256 : i64",
+       "    %capture_slots = scalar.minui %span_capacity, %bounded_rows : i64",
+       "    %capture_bytes = scalar.muli %capture_slots, %capture_row : i64",
+       "    %slot0_total = scalar.addi %feedback_bytes, %capture_bytes : i64",
+       "    func.call @allocation(%allocations, %c0, %slot0_total, %c0_i64) : (buffer, index, i64, i64)",
+       "  } else {",
+       "    func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)",
+       "  }",
+       "  // capture:end"
+      ],
+      "removed_lines": [
+       "  func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)"
+      ],
+      "added_sha": "eb1711c24ede08d2",
+      "removed_sha": "a4eeb1c33f197a17"
+     }
+    }
+   }
+  },
+  "C_fp8": {
+   "files": {
+    "llm.loom": {
+     "source_path": "/home/user/projects/loom-optimized/tools/c2/s52-restore-20261212/programs/base.loom",
+     "source_sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+     "arm_sha256": "002a5215b8cb84947d5e29bd66239537886756adf09dae8ad544f8f44b37679d",
+     "hunk_count": 3,
+     "capture_blocks": [],
+     "instrument_delta": {
+      "ops": 3,
+      "kinds": [
+       "insert"
+      ],
+      "added": 93,
+      "removed": 0,
+      "added_lines": [
+       "// Phase 0 capture: softcapped f32 logits row of each selected span into the residual capture",
+       "// tail (row i at llm.capture_tail + i * 800256). Padding columns 200058..200063 are written",
+       "// here as the bit pattern 0x80644000 (an f32 denormal, -9.2065e-39 - the value formerly",
+       "// mislabelled -inf) so host-side softmaxes can ignore them; in-vocabulary values use the",
+       "// same softcap the",
+       "// sampler applies, so the row is the model's own distribution (argmax == greedy token).",
+       "kernel.def export(\"g_logits_capture\") @g_logits_capture(%spans: index) {",
+       "  %c1 = index.constant 1 : index",
+       "  %chunks = index.constant 1563 : index",
+       "  %c128 = index.constant 128 : index",
+       "  kernel.launch.config workgroups(%spans, %chunks, %c1) workgroup_size(%c128, %c1, %c1) : index",
+       "} launch(%spans_arg: index, %slots: index, %tail_arg: index, %metadata: buffer, %logits: buffer, %features: buffer) {",
+       "  %spans = index.assume %spans_arg [range(%spans_arg, 1, 8192)] : index",
+       "  %span_id = kernel.workgroup.id<x> : index",
+       "  %span = index.assume %span_id [lt(%span_id, %spans)] : index",
+       "  %chunk_id = kernel.workgroup.id<y> : index",
+       "  %chunk = index.assume %chunk_id [range(%chunk_id, 0, 1562)] : index",
+       "  %lane_id = kernel.workitem.id<x> : index",
+       "  %lane = index.assume %lane_id [range(%lane_id, 0, 127)] : index",
+       "  // %tail_arg is llm.capture_tail (prepare.loom): the feedback-region size in slot 0's residual,",
+       "  // inside the pool; 2^40 B is above any pool this model is deployed with. The gfx11 target",
+       "  // context rejects the unassumed index->offset cast below (TARGET/005), so the bound is stated",
+       "  // like this program's other offset-argument kernels.",
+       "  %tail = index.assume %tail_arg [range(%tail_arg, 0, 1099511627776)] : index",
+       "  %zero = index.constant 0 : offset",
+       "  %c16 = index.constant 16 : offset",
+       "  %c128 = index.constant 128 : index",
+       "  %vocab = index.constant 200058 : index",
+       "  %row = index.constant 800256 : index",
+       "  %c0_i32 = scalar.constant 0 : i32",
+       "  %c1_i32 = scalar.constant 1 : i32",
+       "  %flag = scalar.constant 1073741824 : i32",
+       "  %neg_inf_bits = scalar.constant -2140913664 : i32",
+       "  %neg_inf = scalar.bitcast %neg_inf_bits : i32 to f32",
+       "  %header = buffer.view %metadata[%zero] : buffer -> view<4xi32>",
+       "  %count32 = view.load %header[0] : view<4xi32> -> i32",
+       "  %count_bound = scalar.assume %count32 [range(%count32, 0, 8192)] : i32",
+       "  %count = index.cast %count_bound : i32 to index",
+       "  %live_span = index.cmp ult, %span, %count : index",
+       "  scf.if %live_span {",
+       "    %packets = buffer.view %metadata[%c16] : buffer -> view<[%spans]x9xi32>",
+       "    %flags = view.load %packets[%span, 6] : view<[%spans]x9xi32> -> i32",
+       "    %bits = scalar.andi %flags, %c1_i32 : i32",
+       "    %selected = scalar.cmpi ne, %bits, %c0_i32 : i32",
+       "    %top_k = view.load %packets[%span, 7] : view<[%spans]x9xi32> -> i32",
+       "    %wanted_bits = scalar.andi %top_k, %flag : i32",
+       "    %wanted = scalar.cmpi ne, %wanted_bits, %c0_i32 : i32",
+       "    %wanted_row = scalar.andi %selected, %wanted : i1",
+       "    %has_slot = index.cmp ult, %span, %slots : index",
+       "    %capture = scalar.andi %wanted_row, %has_slot : i1",
+       "    scf.if %capture {",
+       "      %base = index.mul %chunk, %c128 : index",
+       "      %column = index.add %base, %lane : index",
+       "      %logit_view = buffer.view %logits[%zero] : buffer -> view<[%spans]x200064xf32>",
+       "      %x = view.load %logit_view[%span, %column] : view<[%spans]x200064xf32> -> f32",
+       "      %sc_k = scalar.constant 0.03333333333333333 : f32",
+       "      %sc_y = scalar.mulf %x, %sc_k : f32",
+       "      %sc_y2 = scalar.addf %sc_y, %sc_y : f32",
+       "      %sc_e = scalar.expf<afn> %sc_y2 : f32",
+       "      %sc_one = scalar.constant 1.0 : f32",
+       "      %sc_two = scalar.constant 2.0 : f32",
+       "      %sc_d = scalar.addf %sc_e, %sc_one : f32",
+       "      %sc_q = scalar.divf %sc_two, %sc_d : f32",
+       "      %sc_t = scalar.subf %sc_one, %sc_q : f32",
+       "      %sc_cap = scalar.constant 30.0 : f32",
+       "      %sc_v = scalar.mulf %sc_t, %sc_cap : f32",
+       "      %in_vocab = index.cmp ult, %column, %vocab : index",
+       "      %value = scf.select %in_vocab, %sc_v, %neg_inf : f32",
+       "      %row_base = index.mul %span, %row : index",
+       "      %at_i = index.add %tail, %row_base : index",
+       "      %at = index.cast %at_i : index to offset",
+       "      %out_view = buffer.view %features[%at] : buffer -> view<200064xf32>",
+       "      view.store %value, %out_view[%column] : f32, view<200064xf32>",
+       "    }",
+       "  }",
+       "  kernel.return",
+       "}",
+       "",
+       "",
+       "// Load-time capability (card config llm.capture_logits, default off): export the teacher-forced",
+       "// logits row of every selected span into the residual capture tail (g_logits_capture; Phase 0 KL).",
+       "config.def @llm.capture_logits = false : i1",
+       "",
+       "// Base byte offset of the capture tail in the residual (prepare.loom: the feedback-region size;",
+       "// storage.loom appends min(span_capacity, rows) x 800256 B after it under llm.capture_logits).",
+       "config.def @llm.capture_tail = 0 : index",
+       "  }",
+       "  // Phase 0 capture: same selected/wanted gate as g_logits_export, destination the residual tail.",
+       "  %capture_on = config.get @llm.capture_logits : i1",
+       "  scf.if %capture_on {",
+       "    %capture_slots = config.get @llm.logit_slots : index",
+       "    %capture_tail = config.get @llm.capture_tail : index",
+       "    kernel.launch @g_logits_capture[%spans](%spans, %capture_slots, %capture_tail, %metadata, %logits, %features) : [index](index, index, index, buffer, buffer, buffer)"
+      ],
+      "removed_lines": [],
+      "added_sha": "39c013aeacb7c13a",
+      "removed_sha": "e3b0c44298fc1c14"
+     }
+    },
+    "storage.loom": {
+     "source_path": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/storage.rebase-fp8.loom",
+     "source_sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+     "arm_sha256": "5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793",
+     "hunk_count": 2,
+     "capture_blocks": [
+      "075fc10991c77e95",
+      "2e45c4e1b04f7f0b"
+     ],
+     "instrument_delta": {
+      "ops": 2,
+      "kinds": [
+       "insert",
+       "replace"
+      ],
+      "added": 19,
+      "removed": 1,
+      "added_lines": [
+       "// capture:begin",
+       "config.decl @llm.capture_logits : i1",
+       "// capture:end",
+       "  // capture:begin",
+       "  // llm.capture_logits: extend slot 0 past the feedback region by min(span_capacity, rows)",
+       "  // capture rows (200064 f32 = 800256 B each). The tail starts at feedback_bytes \u2014 after every",
+       "  // byte the hidden-row kernels write \u2014 so no other state overlaps it; g_logits_capture lands the",
+       "  // rows there and @capture_epoch's residual triples name them for the sequence stream.",
+       "  %capture_cfg = config.get @llm.capture_logits : i1",
+       "  scf.if %capture_cfg {",
+       "    %capture_row = scalar.constant 800256 : i64",
+       "    %capture_slots = scalar.minui %span_capacity, %bounded_rows : i64",
+       "    %capture_bytes = scalar.muli %capture_slots, %capture_row : i64",
+       "    %slot0_total = scalar.addi %feedback_bytes, %capture_bytes : i64",
+       "    func.call @allocation(%allocations, %c0, %slot0_total, %c0_i64) : (buffer, index, i64, i64)",
+       "  } else {",
+       "    func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)",
+       "  }",
+       "  // capture:end"
+      ],
+      "removed_lines": [
+       "  func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)"
+      ],
+      "added_sha": "eb1711c24ede08d2",
+      "removed_sha": "a4eeb1c33f197a17"
+     }
+    }
+   }
+  }
+ },
+ "checks": {
+  "hunk_counts": {
+   "per_arm": {
+    "A_int8so": {
+     "llm.loom": 3,
+     "storage.loom": 2
+    },
+    "B_int6g16": {
+     "llm.loom": 3,
+     "storage.loom": 2
+    },
+    "B_int6opt": {
+     "llm.loom": 3,
+     "storage.loom": 2
+    },
+    "C_fp8": {
+     "llm.loom": 3,
+     "storage.loom": 2
+    }
+   },
+   "expected": {
+    "llm.loom": 3,
+    "storage.loom": 2
+   },
+   "status": "PASS"
+  },
+  "instrument_delta_identical": {
+   "per_file": {
+    "llm.loom": {
+     "A_int8so": {
+      "ops": 3,
+      "kinds": [
+       "insert"
+      ],
+      "added": 93,
+      "removed": 0,
+      "added_sha": "39c013aeacb7c13a",
+      "removed_sha": "e3b0c44298fc1c14"
+     },
+     "B_int6g16": {
+      "ops": 3,
+      "kinds": [
+       "insert"
+      ],
+      "added": 93,
+      "removed": 0,
+      "added_sha": "39c013aeacb7c13a",
+      "removed_sha": "e3b0c44298fc1c14"
+     },
+     "B_int6opt": {
+      "ops": 3,
+      "kinds": [
+       "insert"
+      ],
+      "added": 93,
+      "removed": 0,
+      "added_sha": "39c013aeacb7c13a",
+      "removed_sha": "e3b0c44298fc1c14"
+     },
+     "C_fp8": {
+      "ops": 3,
+      "kinds": [
+       "insert"
+      ],
+      "added": 93,
+      "removed": 0,
+      "added_sha": "39c013aeacb7c13a",
+      "removed_sha": "e3b0c44298fc1c14"
+     },
+     "identical_between_arms": true
+    },
+    "storage.loom": {
+     "A_int8so": {
+      "ops": 2,
+      "kinds": [
+       "insert",
+       "replace"
+      ],
+      "added": 19,
+      "removed": 1,
+      "added_sha": "eb1711c24ede08d2",
+      "removed_sha": "a4eeb1c33f197a17"
+     },
+     "B_int6g16": {
+      "ops": 2,
+      "kinds": [
+       "insert",
+       "replace"
+      ],
+      "added": 19,
+      "removed": 1,
+      "added_sha": "eb1711c24ede08d2",
+      "removed_sha": "a4eeb1c33f197a17"
+     },
+     "B_int6opt": {
+      "ops": 2,
+      "kinds": [
+       "insert",
+       "replace"
+      ],
+      "added": 19,
+      "removed": 1,
+      "added_sha": "eb1711c24ede08d2",
+      "removed_sha": "a4eeb1c33f197a17"
+     },
+     "C_fp8": {
+      "ops": 2,
+      "kinds": [
+       "insert",
+       "replace"
+      ],
+      "added": 19,
+      "removed": 1,
+      "added_sha": "eb1711c24ede08d2",
+      "removed_sha": "a4eeb1c33f197a17"
+     },
+     "identical_between_arms": true
+    }
+   },
+   "status": "PASS"
+  },
+  "pair_diff_invariance": {
+   "rows": {
+    "A_int8so|B_int6g16|llm.loom": {
+     "source_pair_ops": 135,
+     "arm_pair_ops": 135,
+     "equal": true,
+     "source_pair_kinds": [
+      "delete",
+      "insert",
+      "replace"
+     ],
+     "arm_pair_kinds": [
+      "delete",
+      "insert",
+      "replace"
+     ]
+    },
+    "A_int8so|B_int6g16|storage.loom": {
+     "source_pair_ops": 6,
+     "arm_pair_ops": 6,
+     "equal": true,
+     "source_pair_kinds": [
+      "replace"
+     ],
+     "arm_pair_kinds": [
+      "replace"
+     ]
+    },
+    "A_int8so|B_int6opt|llm.loom": {
+     "source_pair_ops": 135,
+     "arm_pair_ops": 135,
+     "equal": true,
+     "source_pair_kinds": [
+      "delete",
+      "replace"
+     ],
+     "arm_pair_kinds": [
+      "delete",
+      "replace"
+     ]
+    },
+    "A_int8so|B_int6opt|storage.loom": {
+     "source_pair_ops": 6,
+     "arm_pair_ops": 6,
+     "equal": true,
+     "source_pair_kinds": [
+      "replace"
+     ],
+     "arm_pair_kinds": [
+      "replace"
+     ]
+    },
+    "B_int6g16|B_int6opt|llm.loom": {
+     "source_pair_ops": 55,
+     "arm_pair_ops": 55,
+     "equal": true,
+     "source_pair_kinds": [
+      "delete",
+      "insert",
+      "replace"
+     ],
+     "arm_pair_kinds": [
+      "delete",
+      "insert",
+      "replace"
+     ]
+    },
+    "B_int6g16|B_int6opt|storage.loom": {
+     "source_pair_ops": 0,
+     "arm_pair_ops": 0,
+     "equal": true,
+     "source_pair_kinds": [],
+     "arm_pair_kinds": []
+    },
+    "A_int8so|C_fp8|llm.loom": {
+     "source_pair_ops": 97,
+     "arm_pair_ops": 97,
+     "equal": true,
+     "source_pair_kinds": [
+      "delete",
+      "replace"
+     ],
+     "arm_pair_kinds": [
+      "delete",
+      "replace"
+     ]
+    },
+    "A_int8so|C_fp8|storage.loom": {
+     "source_pair_ops": 5,
+     "arm_pair_ops": 5,
+     "equal": true,
+     "source_pair_kinds": [
+      "delete",
+      "replace"
+     ],
+     "arm_pair_kinds": [
+      "delete",
+      "replace"
+     ]
+    }
+   },
+   "status": "PASS"
+  },
+  "capture_blocks_identical": {
+   "per_file": {
+    "llm.loom": {
+     "per_arm": {
+      "A_int8so": [],
+      "B_int6g16": [],
+      "B_int6opt": [],
+      "C_fp8": []
+     },
+     "identical": true
+    },
+    "storage.loom": {
+     "per_arm": {
+      "A_int8so": [
+       "075fc10991c77e95",
+       "2e45c4e1b04f7f0b"
+      ],
+      "B_int6g16": [
+       "075fc10991c77e95",
+       "2e45c4e1b04f7f0b"
+      ],
+      "B_int6opt": [
+       "075fc10991c77e95",
+       "2e45c4e1b04f7f0b"
+      ],
+      "C_fp8": [
+       "075fc10991c77e95",
+       "2e45c4e1b04f7f0b"
+      ]
+     },
+     "identical": true
+    }
+   },
+   "status": "PASS"
+  },
+  "storage_format_diff_is_4_constants": {
+   "pairs": {
+    "A_int8so|B_int6g16": {
+     "code_lines_removed": 4,
+     "code_lines_added": 4,
+     "comment_lines_removed": 16,
+     "comment_lines_added": 20,
+     "constants": [
+      {
+       "from": "%kv_position_bytes = scalar.constant 1024 : i64",
+       "to": "%kv_position_bytes = scalar.constant 768 : i64"
+      },
+      {
+       "from": "%sca_pos_bytes = scalar.constant 64 : i64",
+       "to": "%sca_pos_bytes = scalar.constant 128 : i64"
+      },
+      {
+       "from": "%sca_block_bytes = scalar.constant 1024 : i64",
+       "to": "%sca_block_bytes = scalar.constant 2048 : i64"
+      },
+      {
+       "from": "%block_bytes = scalar.constant 16384 : i64",
+       "to": "%block_bytes = scalar.constant 12288 : i64"
+      }
+     ],
+     "constant_names": [
+      "%block_bytes",
+      "%kv_position_bytes",
+      "%sca_block_bytes",
+      "%sca_pos_bytes"
+     ],
+     "four_constant_claim": true,
+     "removed": [
+      "%kv_position_bytes = scalar.constant 1024 : i64",
+      "%sca_pos_bytes = scalar.constant 64 : i64",
+      "%sca_block_bytes = scalar.constant 1024 : i64",
+      "%block_bytes = scalar.constant 16384 : i64"
+     ],
+     "added": [
+      "%kv_position_bytes = scalar.constant 768 : i64",
+      "%sca_pos_bytes = scalar.constant 128 : i64",
+      "%sca_block_bytes = scalar.constant 2048 : i64",
+      "%block_bytes = scalar.constant 12288 : i64"
+     ]
+    },
+    "A_int8so|B_int6opt": {
+     "code_lines_removed": 4,
+     "code_lines_added": 4,
+     "comment_lines_removed": 16,
+     "comment_lines_added": 20,
+     "constants": [
+      {
+       "from": "%kv_position_bytes = scalar.constant 1024 : i64",
+       "to": "%kv_position_bytes = scalar.constant 768 : i64"
+      },
+      {
+       "from": "%sca_pos_bytes = scalar.constant 64 : i64",
+       "to": "%sca_pos_bytes = scalar.constant 128 : i64"
+      },
+      {
+       "from": "%sca_block_bytes = scalar.constant 1024 : i64",
+       "to": "%sca_block_bytes = scalar.constant 2048 : i64"
+      },
+      {
+       "from": "%block_bytes = scalar.constant 16384 : i64",
+       "to": "%block_bytes = scalar.constant 12288 : i64"
+      }
+     ],
+     "constant_names": [
+      "%block_bytes",
+      "%kv_position_bytes",
+      "%sca_block_bytes",
+      "%sca_pos_bytes"
+     ],
+     "four_constant_claim": true,
+     "removed": [
+      "%kv_position_bytes = scalar.constant 1024 : i64",
+      "%sca_pos_bytes = scalar.constant 64 : i64",
+      "%sca_block_bytes = scalar.constant 1024 : i64",
+      "%block_bytes = scalar.constant 16384 : i64"
+     ],
+     "added": [
+      "%kv_position_bytes = scalar.constant 768 : i64",
+      "%sca_pos_bytes = scalar.constant 128 : i64",
+      "%sca_block_bytes = scalar.constant 2048 : i64",
+      "%block_bytes = scalar.constant 12288 : i64"
+     ]
+    }
+   },
+   "status": "PASS"
+  },
+  "capture_tail_arithmetic": {
+   "per_arm": {
+    "A_int8so": {
+     "hidden_row": 36864,
+     "residual_expr": true,
+     "feedback_maxui": true,
+     "matches_prepare_constant_36864": true
+    },
+    "B_int6g16": {
+     "hidden_row": 36864,
+     "residual_expr": true,
+     "feedback_maxui": true,
+     "matches_prepare_constant_36864": true
+    },
+    "B_int6opt": {
+     "hidden_row": 36864,
+     "residual_expr": true,
+     "feedback_maxui": true,
+     "matches_prepare_constant_36864": true
+    },
+    "C_fp8": {
+     "hidden_row": 36864,
+     "residual_expr": true,
+     "feedback_maxui": true,
+     "matches_prepare_constant_36864": true
+    }
+   },
+   "status": "PASS"
+  }
+ },
+ "verdict": "IDENTICAL_PARTIAL"
+}

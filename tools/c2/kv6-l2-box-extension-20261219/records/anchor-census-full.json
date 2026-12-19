@@ -1,0 +1,803 @@
+{
+ "schema": "kv6l2-box-anchor-census/1",
+ "generated_utc": "2026-12-19T11:59:28Z",
+ "campaign": "kv6-l2-box-extension-20261219",
+ "patcher": {
+  "path": "/home/user/projects/inkling/bin/kl-patch-seq.py",
+  "sha256": "2a7fba05039e3c5178b46a23e2d3c4c638eb5d97fef4e7ed295d28685ea83986"
+ },
+ "scope": "all five instrumented program files per arm; llm.loom+storage.loom from the repo arm outputs, prepare/control/service from the read-only box copy (box/PINS.txt)",
+ "expected_hunks": {
+  "llm.loom": 3,
+  "storage.loom": 2,
+  "prepare.loom": 5,
+  "control.loom": 5,
+  "service.loom": 1
+ },
+ "expected_anchor_total": 16,
+ "box_pins": {
+  "prepare.loom": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+  "control.loom": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+  "service.loom": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db",
+  "vision_prepare.loom": "07eced7f2aad47107ab0f8f4f712d826a69684bad8ec429950c535a37019dc28",
+  "vision_control.loom": "49eba21b9413167d0c293012732acdea2be1094d5e0af3cc8b86c48e8a50292b",
+  "vision_stages.loom": "0aa463123aa20128c17c6659f1a4b4539727cca472addaa61825597b2fae7004",
+  "vision_encoder.loom": "a58e5f7f0481ea7050f4122537baa4f0be22609be80a4a9dab24a2bf73d81c84",
+  "model.json": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411"
+ },
+ "arms": {
+  "A_int8so": {
+   "role": "control, deployed int8-g32",
+   "files": {
+    "llm.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/out/llm.int8so.loom",
+     "sha256": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+     "file_bytes": 8077502,
+     "hunk_count": 3,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// Rows of the logits region this stage may write (prepare.loom: min(spans, rows) under llm.logi"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "      %region = index.constant 32768 : offset"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  %logits_on = config.get @llm.logits : i1"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "storage.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kvint8-apu-port-20261217/out/storage.int8.loom",
+     "sha256": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+     "file_bytes": 15359,
+     "hunk_count": 2,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// logits:begin"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "prepare.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/prepare.loom",
+     "sha256": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+     "file_bytes": 19508,
+     "hunk_count": 5,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// logits:begin"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "global.rodata.def @logit_slots_key = bytes(\"6c6c6d2e6c6f6769745f736c6f7473\")"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  // logits:begin"
+      },
+      {
+       "hunk": 3,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "    // logits:begin"
+      },
+      {
+       "hunk": 4,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  view.store %pins, %layout[4] : i64, view<5xi64>"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "control.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/control.loom",
+     "sha256": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+     "file_bytes": 256225,
+     "hunk_count": 5,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.decl import(\"input\") @require(%condition: i32, %diagnostic: buffer)"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.def public @capture_epoch(%state: buffer, %shape: i32, %count: i32, %plan: buffer) -> (buff"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "    } else {"
+      },
+      {
+       "hunk": 3,
+       "anchor_kind": "regex",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  func\\.return %record : buffer\\n\\}\\n\\n(?P<lead>//[^\\n]*\\n)func\\.def public @bind_request\\(%stat"
+      },
+      {
+       "hunk": 4,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  view.store %input_length, %transfers[1, 4] : i64, view<2x5xi64>"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "service.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/service.loom",
+     "sha256": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db",
+     "file_bytes": 26042,
+     "hunk_count": 1,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.def public @sequence_request_options_v1(%defaults: buffer, %request: buffer, %nonce: i64) -"
+      }
+     ],
+     "status": "TESTED"
+    }
+   }
+  },
+  "B_int6g16": {
+   "role": "treatment, kv6 g16 base",
+   "files": {
+    "llm.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-apu-port-fix-20261219/out/llm.int6g16.loom",
+     "sha256": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5",
+     "file_bytes": 8250563,
+     "hunk_count": 3,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// Rows of the logits region this stage may write (prepare.loom: min(spans, rows) under llm.logi"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "      %region = index.constant 32768 : offset"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  %logits_on = config.get @llm.logits : i1"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "storage.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-apu-port-fix-20261219/out/storage.int6g16.loom",
+     "sha256": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+     "file_bytes": 15734,
+     "hunk_count": 2,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// logits:begin"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "prepare.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/prepare.loom",
+     "sha256": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+     "file_bytes": 19508,
+     "hunk_count": 5,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// logits:begin"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "global.rodata.def @logit_slots_key = bytes(\"6c6c6d2e6c6f6769745f736c6f7473\")"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  // logits:begin"
+      },
+      {
+       "hunk": 3,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "    // logits:begin"
+      },
+      {
+       "hunk": 4,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  view.store %pins, %layout[4] : i64, view<5xi64>"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "control.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/control.loom",
+     "sha256": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+     "file_bytes": 256225,
+     "hunk_count": 5,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.decl import(\"input\") @require(%condition: i32, %diagnostic: buffer)"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.def public @capture_epoch(%state: buffer, %shape: i32, %count: i32, %plan: buffer) -> (buff"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "    } else {"
+      },
+      {
+       "hunk": 3,
+       "anchor_kind": "regex",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  func\\.return %record : buffer\\n\\}\\n\\n(?P<lead>//[^\\n]*\\n)func\\.def public @bind_request\\(%stat"
+      },
+      {
+       "hunk": 4,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  view.store %input_length, %transfers[1, 4] : i64, view<2x5xi64>"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "service.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/service.loom",
+     "sha256": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db",
+     "file_bytes": 26042,
+     "hunk_count": 1,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.def public @sequence_request_options_v1(%defaults: buffer, %request: buffer, %nonce: i64) -"
+      }
+     ],
+     "status": "TESTED"
+    }
+   }
+  },
+  "B_int6opt": {
+   "role": "treatment, kv6 g16 q1/q2/q4 optimized (optional)",
+   "files": {
+    "llm.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-optimized-combine-20261219/out/llm.int6opt.loom",
+     "sha256": "e5cd3f4bb5f77e8ae9e3703c44c20e269f233a520ab685a4293c822870f38350",
+     "file_bytes": 8250526,
+     "hunk_count": 3,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// Rows of the logits region this stage may write (prepare.loom: min(spans, rows) under llm.logi"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "      %region = index.constant 32768 : offset"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  %logits_on = config.get @llm.logits : i1"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "storage.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-apu-port-fix-20261219/out/storage.int6g16.loom",
+     "sha256": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+     "file_bytes": 15734,
+     "hunk_count": 2,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// logits:begin"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "prepare.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/prepare.loom",
+     "sha256": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+     "file_bytes": 19508,
+     "hunk_count": 5,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// logits:begin"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "global.rodata.def @logit_slots_key = bytes(\"6c6c6d2e6c6f6769745f736c6f7473\")"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  // logits:begin"
+      },
+      {
+       "hunk": 3,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "    // logits:begin"
+      },
+      {
+       "hunk": 4,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  view.store %pins, %layout[4] : i64, view<5xi64>"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "control.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/control.loom",
+     "sha256": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+     "file_bytes": 256225,
+     "hunk_count": 5,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.decl import(\"input\") @require(%condition: i32, %diagnostic: buffer)"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.def public @capture_epoch(%state: buffer, %shape: i32, %count: i32, %plan: buffer) -> (buff"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "    } else {"
+      },
+      {
+       "hunk": 3,
+       "anchor_kind": "regex",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  func\\.return %record : buffer\\n\\}\\n\\n(?P<lead>//[^\\n]*\\n)func\\.def public @bind_request\\(%stat"
+      },
+      {
+       "hunk": 4,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  view.store %input_length, %transfers[1, 4] : i64, view<2x5xi64>"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "service.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/service.loom",
+     "sha256": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db",
+     "file_bytes": 26042,
+     "hunk_count": 1,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.def public @sequence_request_options_v1(%defaults: buffer, %request: buffer, %nonce: i64) -"
+      }
+     ],
+     "status": "TESTED"
+    }
+   }
+  },
+  "C_fp8": {
+   "role": "optional non-decisional fp8-KV anchor",
+   "files": {
+    "llm.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/s52-restore-20261212/programs/base.loom",
+     "sha256": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+     "file_bytes": 8017381,
+     "hunk_count": 3,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// Rows of the logits region this stage may write (prepare.loom: min(spans, rows) under llm.logi"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "      %region = index.constant 32768 : offset"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  %logits_on = config.get @llm.logits : i1"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "storage.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/apu-rebase-20261206/out/storage.rebase-fp8.loom",
+     "sha256": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+     "file_bytes": 12753,
+     "hunk_count": 2,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// logits:begin"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  func.call @allocation(%allocations, %c0, %feedback_bytes, %c0_i64) : (buffer, index, i64, i64)"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "prepare.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/prepare.loom",
+     "sha256": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+     "file_bytes": 19508,
+     "hunk_count": 5,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "// logits:begin"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "global.rodata.def @logit_slots_key = bytes(\"6c6c6d2e6c6f6769745f736c6f7473\")"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  // logits:begin"
+      },
+      {
+       "hunk": 3,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "    // logits:begin"
+      },
+      {
+       "hunk": 4,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  view.store %pins, %layout[4] : i64, view<5xi64>"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "control.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/control.loom",
+     "sha256": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+     "file_bytes": 256225,
+     "hunk_count": 5,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.decl import(\"input\") @require(%condition: i32, %diagnostic: buffer)"
+      },
+      {
+       "hunk": 1,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.def public @capture_epoch(%state: buffer, %shape: i32, %count: i32, %plan: buffer) -> (buff"
+      },
+      {
+       "hunk": 2,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "    } else {"
+      },
+      {
+       "hunk": 3,
+       "anchor_kind": "regex",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  func\\.return %record : buffer\\n\\}\\n\\n(?P<lead>//[^\\n]*\\n)func\\.def public @bind_request\\(%stat"
+      },
+      {
+       "hunk": 4,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "  view.store %input_length, %transfers[1, 4] : i64, view<2x5xi64>"
+      }
+     ],
+     "status": "TESTED"
+    },
+    "service.loom": {
+     "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/program/service.loom",
+     "sha256": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db",
+     "file_bytes": 26042,
+     "hunk_count": 1,
+     "all_unique": true,
+     "hunks": [
+      {
+       "hunk": 0,
+       "anchor_kind": "literal",
+       "occurrences": 1,
+       "unique": true,
+       "first_line": "func.def public @sequence_request_options_v1(%defaults: buffer, %request: buffer, %nonce: i64) -"
+      }
+     ],
+     "status": "TESTED"
+    }
+   }
+  }
+ },
+ "checks": {
+  "hunk_counts_as_expected": {
+   "per_arm": {
+    "A_int8so": {
+     "llm.loom": 3,
+     "storage.loom": 2,
+     "prepare.loom": 5,
+     "control.loom": 5,
+     "service.loom": 1
+    },
+    "B_int6g16": {
+     "llm.loom": 3,
+     "storage.loom": 2,
+     "prepare.loom": 5,
+     "control.loom": 5,
+     "service.loom": 1
+    },
+    "B_int6opt": {
+     "llm.loom": 3,
+     "storage.loom": 2,
+     "prepare.loom": 5,
+     "control.loom": 5,
+     "service.loom": 1
+    },
+    "C_fp8": {
+     "llm.loom": 3,
+     "storage.loom": 2,
+     "prepare.loom": 5,
+     "control.loom": 5,
+     "service.loom": 1
+    }
+   },
+   "expected": {
+    "llm.loom": 3,
+    "storage.loom": 2,
+    "prepare.loom": 5,
+    "control.loom": 5,
+    "service.loom": 1
+   },
+   "status": "PASS"
+  },
+  "shared_files_present": {
+   "shas": {
+    "prepare.loom": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+    "control.loom": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+    "service.loom": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db"
+   },
+   "status": "PASS"
+  },
+  "model_json_preconditions": {
+   "row": {
+    "path": "/home/user/projects/loom-optimized/tools/c2/kv6-l2-box-extension-20261219/box/model.json",
+    "sha256": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411",
+    "keys": {
+     "services": true,
+     "variants.gguf.services.chat": true,
+     "presets": true,
+     "programs.source.inputs": true
+    },
+    "all_present": true,
+    "programs_source_inputs": [
+     "program/prepare.loom",
+     "program/control.loom",
+     "program/storage.loom",
+     "program/service.loom",
+     "program/vision_prepare.loom",
+     "program/vision_control.loom"
+    ],
+    "programs_source_libraries": [
+     "program/llm.loom",
+     "program/vision_stages.loom",
+     "program/vision_encoder.loom"
+    ]
+   },
+   "status": "PASS"
+  },
+  "vision_files_uninstrumented": {
+   "per_file": {
+    "vision_prepare.loom": {
+     "sha256": "07eced7f2aad47107ab0f8f4f712d826a69684bad8ec429950c535a37019dc28",
+     "capture_markers": 0,
+     "capture_logits_refs": 0
+    },
+    "vision_control.loom": {
+     "sha256": "49eba21b9413167d0c293012732acdea2be1094d5e0af3cc8b86c48e8a50292b",
+     "capture_markers": 0,
+     "capture_logits_refs": 0
+    },
+    "vision_stages.loom": {
+     "sha256": "0aa463123aa20128c17c6659f1a4b4539727cca472addaa61825597b2fae7004",
+     "capture_markers": 0,
+     "capture_logits_refs": 0
+    },
+    "vision_encoder.loom": {
+     "sha256": "a58e5f7f0481ea7050f4122537baa4f0be22609be80a4a9dab24a2bf73d81c84",
+     "capture_markers": 0,
+     "capture_logits_refs": 0
+    }
+   },
+   "status": "PASS"
+  }
+ },
+ "anchor_total_per_arm": 16,
+ "verdict": "PASS_ALL_FIVE_FILES",
+ "scope_verdict": "ALL_FIVE_FILES"
+}

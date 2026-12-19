@@ -1,0 +1,324 @@
+--- sources/nc_hc_fused.loom	2026-12-19 05:32:49.863587944 -0500
++++ variants/nc_hc_fused.c1-f16streams.loom	2026-12-19 05:33:48.400876603 -0500
+@@ -1,3 +1,5 @@
++// C1-VARIANT nemochonk-kernel-opt-20261219: streams viewed as F16 in the 4 family
++// kernels below (76 sites); all arithmetic stays f32; base sha256 8710b27216e00e5a9f90011cd7c204744d5b58ddf2dc1845a2a12cb1c3f251a8
+ // Fused, single-pass, vector<4xf32>-coalesced 3-stream Wide Residual kernels (nc-batch, original).
+ // Layout: streams[T, 3, 3072] F32, update/out[T, 3072] F32.
+ // 256 threads/token, 3 x vector<4xf32> per thread (d0 = tid*4, d1 = d0+1024, d2 = d0+2048).
+@@ -2890,7 +2892,7 @@
+   %d1 = index.assume %d1_raw [range(%d1_raw, 1024, 2044)] : index
+   %d2_raw = index.add %d0, %c2048 : index
+   %d2 = index.assume %d2_raw [range(%d2_raw, 2048, 3068)] : index
+-  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf32>
++  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf16>
+   %m_v = buffer.view %mix[%o0] : buffer -> view<3x3xf32>
+   %ww_v = buffer.view %write_w[%o0] : buffer -> view<3xf32>
+   %u_v = buffer.view %update[%o0] : buffer -> view<[%n_tokens]x3072xf16>
+@@ -2918,33 +2920,51 @@
+   %w1 = vector.splat %w1_s : vector<4xf32>
+   %w2_s = view.load %ww_v[2] : view<3xf32> -> f32
+   %w2 = vector.splat %w2_s : vector<4xf32>
+-  %s0_c0 = vector.load %s_v[%tok, %c0, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c0 = vector.load %s_v[%tok, %c1, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c0 = vector.load %s_v[%tok, %c2, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %s0_h_c0 = vector.load %s_v[%tok, %c0, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c0 = vector.extf %s0_h_c0 : vector<4xf16> to vector<4xf32>
++  %s1_h_c0 = vector.load %s_v[%tok, %c1, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c0 = vector.extf %s1_h_c0 : vector<4xf16> to vector<4xf32>
++  %s2_h_c0 = vector.load %s_v[%tok, %c2, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c0 = vector.extf %s2_h_c0 : vector<4xf16> to vector<4xf32>
+   %u_h0 = vector.load %u_v[%tok, %d0] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c0 = vector.extf %u_h0 : vector<4xf16> to vector<4xf32>
+   %ns0_c0, %ns1_c0, %ns2_c0 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c0, %s1_c0, %s2_c0, %u_c0) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c0, %s_v[%tok, %c0, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c0, %s_v[%tok, %c1, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c0, %s_v[%tok, %c2, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  %s0_c1 = vector.load %s_v[%tok, %c0, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c1 = vector.load %s_v[%tok, %c1, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c1 = vector.load %s_v[%tok, %c2, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %ns0_h_c0 = vector.fptrunc %ns0_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c0, %s_v[%tok, %c0, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c0 = vector.fptrunc %ns1_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c0, %s_v[%tok, %c1, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c0 = vector.fptrunc %ns2_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c0, %s_v[%tok, %c2, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %s0_h_c1 = vector.load %s_v[%tok, %c0, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c1 = vector.extf %s0_h_c1 : vector<4xf16> to vector<4xf32>
++  %s1_h_c1 = vector.load %s_v[%tok, %c1, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c1 = vector.extf %s1_h_c1 : vector<4xf16> to vector<4xf32>
++  %s2_h_c1 = vector.load %s_v[%tok, %c2, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c1 = vector.extf %s2_h_c1 : vector<4xf16> to vector<4xf32>
+   %u_h1 = vector.load %u_v[%tok, %d1] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c1 = vector.extf %u_h1 : vector<4xf16> to vector<4xf32>
+   %ns0_c1, %ns1_c1, %ns2_c1 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c1, %s1_c1, %s2_c1, %u_c1) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c1, %s_v[%tok, %c0, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c1, %s_v[%tok, %c1, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c1, %s_v[%tok, %c2, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  %s0_c2 = vector.load %s_v[%tok, %c0, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c2 = vector.load %s_v[%tok, %c1, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c2 = vector.load %s_v[%tok, %c2, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %ns0_h_c1 = vector.fptrunc %ns0_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c1, %s_v[%tok, %c0, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c1 = vector.fptrunc %ns1_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c1, %s_v[%tok, %c1, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c1 = vector.fptrunc %ns2_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c1, %s_v[%tok, %c2, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %s0_h_c2 = vector.load %s_v[%tok, %c0, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c2 = vector.extf %s0_h_c2 : vector<4xf16> to vector<4xf32>
++  %s1_h_c2 = vector.load %s_v[%tok, %c1, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c2 = vector.extf %s1_h_c2 : vector<4xf16> to vector<4xf32>
++  %s2_h_c2 = vector.load %s_v[%tok, %c2, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c2 = vector.extf %s2_h_c2 : vector<4xf16> to vector<4xf32>
+   %u_h2 = vector.load %u_v[%tok, %d2] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c2 = vector.extf %u_h2 : vector<4xf16> to vector<4xf32>
+   %ns0_c2, %ns1_c2, %ns2_c2 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c2, %s1_c2, %s2_c2, %u_c2) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c2, %s_v[%tok, %c0, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c2, %s_v[%tok, %c1, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c2, %s_v[%tok, %c2, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
++  %ns0_h_c2 = vector.fptrunc %ns0_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c2, %s_v[%tok, %c0, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c2 = vector.fptrunc %ns1_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c2, %s_v[%tok, %c1, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c2 = vector.fptrunc %ns2_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c2, %s_v[%tok, %c2, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
+   %rw_a = buffer.view %read_w[%o0] : buffer -> view<3xf32>
+   %nw_a = buffer.view %norm_w[%o0] : buffer -> view<3072xf32>
+   %oh_a = buffer.view %out[%o0] : buffer -> view<[%n_tokens]x3136xf16>
+@@ -3041,7 +3061,7 @@
+   %d1 = index.assume %d1_raw [range(%d1_raw, 1024, 2044)] : index
+   %d2_raw = index.add %d0, %c2048 : index
+   %d2 = index.assume %d2_raw [range(%d2_raw, 2048, 3068)] : index
+-  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf32>
++  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf16>
+   %m_v = buffer.view %mix[%o0] : buffer -> view<3x3xf32>
+   %ww_v = buffer.view %write_w[%o0] : buffer -> view<3xf32>
+   %u_v = buffer.view %update[%o0] : buffer -> view<[%n_tokens]x3072xf16>
+@@ -3069,33 +3089,51 @@
+   %w1 = vector.splat %w1_s : vector<4xf32>
+   %w2_s = view.load %ww_v[2] : view<3xf32> -> f32
+   %w2 = vector.splat %w2_s : vector<4xf32>
+-  %s0_c0 = vector.load %s_v[%tok, %c0, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c0 = vector.load %s_v[%tok, %c1, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c0 = vector.load %s_v[%tok, %c2, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %s0_h_c0 = vector.load %s_v[%tok, %c0, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c0 = vector.extf %s0_h_c0 : vector<4xf16> to vector<4xf32>
++  %s1_h_c0 = vector.load %s_v[%tok, %c1, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c0 = vector.extf %s1_h_c0 : vector<4xf16> to vector<4xf32>
++  %s2_h_c0 = vector.load %s_v[%tok, %c2, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c0 = vector.extf %s2_h_c0 : vector<4xf16> to vector<4xf32>
+   %u_h0 = vector.load %u_v[%tok, %d0] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c0 = vector.extf %u_h0 : vector<4xf16> to vector<4xf32>
+   %ns0_c0, %ns1_c0, %ns2_c0 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c0, %s1_c0, %s2_c0, %u_c0) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c0, %s_v[%tok, %c0, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c0, %s_v[%tok, %c1, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c0, %s_v[%tok, %c2, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  %s0_c1 = vector.load %s_v[%tok, %c0, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c1 = vector.load %s_v[%tok, %c1, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c1 = vector.load %s_v[%tok, %c2, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %ns0_h_c0 = vector.fptrunc %ns0_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c0, %s_v[%tok, %c0, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c0 = vector.fptrunc %ns1_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c0, %s_v[%tok, %c1, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c0 = vector.fptrunc %ns2_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c0, %s_v[%tok, %c2, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %s0_h_c1 = vector.load %s_v[%tok, %c0, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c1 = vector.extf %s0_h_c1 : vector<4xf16> to vector<4xf32>
++  %s1_h_c1 = vector.load %s_v[%tok, %c1, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c1 = vector.extf %s1_h_c1 : vector<4xf16> to vector<4xf32>
++  %s2_h_c1 = vector.load %s_v[%tok, %c2, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c1 = vector.extf %s2_h_c1 : vector<4xf16> to vector<4xf32>
+   %u_h1 = vector.load %u_v[%tok, %d1] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c1 = vector.extf %u_h1 : vector<4xf16> to vector<4xf32>
+   %ns0_c1, %ns1_c1, %ns2_c1 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c1, %s1_c1, %s2_c1, %u_c1) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c1, %s_v[%tok, %c0, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c1, %s_v[%tok, %c1, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c1, %s_v[%tok, %c2, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  %s0_c2 = vector.load %s_v[%tok, %c0, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c2 = vector.load %s_v[%tok, %c1, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c2 = vector.load %s_v[%tok, %c2, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %ns0_h_c1 = vector.fptrunc %ns0_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c1, %s_v[%tok, %c0, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c1 = vector.fptrunc %ns1_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c1, %s_v[%tok, %c1, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c1 = vector.fptrunc %ns2_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c1, %s_v[%tok, %c2, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %s0_h_c2 = vector.load %s_v[%tok, %c0, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c2 = vector.extf %s0_h_c2 : vector<4xf16> to vector<4xf32>
++  %s1_h_c2 = vector.load %s_v[%tok, %c1, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c2 = vector.extf %s1_h_c2 : vector<4xf16> to vector<4xf32>
++  %s2_h_c2 = vector.load %s_v[%tok, %c2, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c2 = vector.extf %s2_h_c2 : vector<4xf16> to vector<4xf32>
+   %u_h2 = vector.load %u_v[%tok, %d2] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c2 = vector.extf %u_h2 : vector<4xf16> to vector<4xf32>
+   %ns0_c2, %ns1_c2, %ns2_c2 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c2, %s1_c2, %s2_c2, %u_c2) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c2, %s_v[%tok, %c0, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c2, %s_v[%tok, %c1, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c2, %s_v[%tok, %c2, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
++  %ns0_h_c2 = vector.fptrunc %ns0_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c2, %s_v[%tok, %c0, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c2 = vector.fptrunc %ns1_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c2, %s_v[%tok, %c1, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c2 = vector.fptrunc %ns2_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c2, %s_v[%tok, %c2, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
+   %rw_a = buffer.view %read_w[%o0] : buffer -> view<3xf32>
+   %nw_a = buffer.view %norm_w[%o0] : buffer -> view<3072xf32>
+   %r0_a_s = view.load %rw_a[0] : view<3xf32> -> f32
+@@ -3197,7 +3235,7 @@
+   %d1 = index.assume %d1_raw [range(%d1_raw, 1024, 2044)] : index
+   %d2_raw = index.add %d0, %c2048 : index
+   %d2 = index.assume %d2_raw [range(%d2_raw, 2048, 3068)] : index
+-  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf32>
++  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf16>
+   %m_v = buffer.view %mix[%o0] : buffer -> view<3x3xf32>
+   %ww_v = buffer.view %write_w[%o0] : buffer -> view<3xf32>
+   %u_v = buffer.view %update[%o0] : buffer -> view<[%n_tokens]x3072xf16>
+@@ -3225,33 +3263,51 @@
+   %w1 = vector.splat %w1_s : vector<4xf32>
+   %w2_s = view.load %ww_v[2] : view<3xf32> -> f32
+   %w2 = vector.splat %w2_s : vector<4xf32>
+-  %s0_c0 = vector.load %s_v[%tok, %c0, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c0 = vector.load %s_v[%tok, %c1, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c0 = vector.load %s_v[%tok, %c2, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %s0_h_c0 = vector.load %s_v[%tok, %c0, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c0 = vector.extf %s0_h_c0 : vector<4xf16> to vector<4xf32>
++  %s1_h_c0 = vector.load %s_v[%tok, %c1, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c0 = vector.extf %s1_h_c0 : vector<4xf16> to vector<4xf32>
++  %s2_h_c0 = vector.load %s_v[%tok, %c2, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c0 = vector.extf %s2_h_c0 : vector<4xf16> to vector<4xf32>
+   %u_h0 = vector.load %u_v[%tok, %d0] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c0 = vector.extf %u_h0 : vector<4xf16> to vector<4xf32>
+   %ns0_c0, %ns1_c0, %ns2_c0 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c0, %s1_c0, %s2_c0, %u_c0) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c0, %s_v[%tok, %c0, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c0, %s_v[%tok, %c1, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c0, %s_v[%tok, %c2, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  %s0_c1 = vector.load %s_v[%tok, %c0, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c1 = vector.load %s_v[%tok, %c1, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c1 = vector.load %s_v[%tok, %c2, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %ns0_h_c0 = vector.fptrunc %ns0_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c0, %s_v[%tok, %c0, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c0 = vector.fptrunc %ns1_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c0, %s_v[%tok, %c1, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c0 = vector.fptrunc %ns2_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c0, %s_v[%tok, %c2, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %s0_h_c1 = vector.load %s_v[%tok, %c0, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c1 = vector.extf %s0_h_c1 : vector<4xf16> to vector<4xf32>
++  %s1_h_c1 = vector.load %s_v[%tok, %c1, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c1 = vector.extf %s1_h_c1 : vector<4xf16> to vector<4xf32>
++  %s2_h_c1 = vector.load %s_v[%tok, %c2, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c1 = vector.extf %s2_h_c1 : vector<4xf16> to vector<4xf32>
+   %u_h1 = vector.load %u_v[%tok, %d1] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c1 = vector.extf %u_h1 : vector<4xf16> to vector<4xf32>
+   %ns0_c1, %ns1_c1, %ns2_c1 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c1, %s1_c1, %s2_c1, %u_c1) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c1, %s_v[%tok, %c0, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c1, %s_v[%tok, %c1, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c1, %s_v[%tok, %c2, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  %s0_c2 = vector.load %s_v[%tok, %c0, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c2 = vector.load %s_v[%tok, %c1, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c2 = vector.load %s_v[%tok, %c2, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %ns0_h_c1 = vector.fptrunc %ns0_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c1, %s_v[%tok, %c0, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c1 = vector.fptrunc %ns1_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c1, %s_v[%tok, %c1, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c1 = vector.fptrunc %ns2_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c1, %s_v[%tok, %c2, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %s0_h_c2 = vector.load %s_v[%tok, %c0, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c2 = vector.extf %s0_h_c2 : vector<4xf16> to vector<4xf32>
++  %s1_h_c2 = vector.load %s_v[%tok, %c1, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c2 = vector.extf %s1_h_c2 : vector<4xf16> to vector<4xf32>
++  %s2_h_c2 = vector.load %s_v[%tok, %c2, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c2 = vector.extf %s2_h_c2 : vector<4xf16> to vector<4xf32>
+   %u_h2 = vector.load %u_v[%tok, %d2] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c2 = vector.extf %u_h2 : vector<4xf16> to vector<4xf32>
+   %ns0_c2, %ns1_c2, %ns2_c2 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c2, %s1_c2, %s2_c2, %u_c2) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c2, %s_v[%tok, %c0, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c2, %s_v[%tok, %c1, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c2, %s_v[%tok, %c2, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
++  %ns0_h_c2 = vector.fptrunc %ns0_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c2, %s_v[%tok, %c0, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c2 = vector.fptrunc %ns1_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c2, %s_v[%tok, %c1, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c2 = vector.fptrunc %ns2_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c2, %s_v[%tok, %c2, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
+   %rw_a = buffer.view %read_w0[%o0] : buffer -> view<3xf32>
+   %nw_a = buffer.view %norm_w0[%o0] : buffer -> view<3072xf32>
+   %r0_a_s = view.load %rw_a[0] : view<3xf32> -> f32
+@@ -3757,7 +3813,7 @@
+   %d1 = index.assume %d1_raw [range(%d1_raw, 1024, 2044)] : index
+   %d2_raw = index.add %d0, %c2048 : index
+   %d2 = index.assume %d2_raw [range(%d2_raw, 2048, 3068)] : index
+-  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf32>
++  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf16>
+   %m_v = buffer.view %mix[%o0] : buffer -> view<3x3xf32>
+   %ww_v = buffer.view %write_w[%o0] : buffer -> view<3xf32>
+   %u_v = buffer.view %update[%o0] : buffer -> view<[%n_tokens]x3072xf16>
+@@ -3785,33 +3841,51 @@
+   %w1 = vector.splat %w1_s : vector<4xf32>
+   %w2_s = view.load %ww_v[2] : view<3xf32> -> f32
+   %w2 = vector.splat %w2_s : vector<4xf32>
+-  %s0_c0 = vector.load %s_v[%tok, %c0, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c0 = vector.load %s_v[%tok, %c1, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c0 = vector.load %s_v[%tok, %c2, %d0] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %s0_h_c0 = vector.load %s_v[%tok, %c0, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c0 = vector.extf %s0_h_c0 : vector<4xf16> to vector<4xf32>
++  %s1_h_c0 = vector.load %s_v[%tok, %c1, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c0 = vector.extf %s1_h_c0 : vector<4xf16> to vector<4xf32>
++  %s2_h_c0 = vector.load %s_v[%tok, %c2, %d0] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c0 = vector.extf %s2_h_c0 : vector<4xf16> to vector<4xf32>
+   %u_h0 = vector.load %u_v[%tok, %d0] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c0 = vector.extf %u_h0 : vector<4xf16> to vector<4xf32>
+   %ns0_c0, %ns1_c0, %ns2_c0 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c0, %s1_c0, %s2_c0, %u_c0) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c0, %s_v[%tok, %c0, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c0, %s_v[%tok, %c1, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c0, %s_v[%tok, %c2, %d0] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  %s0_c1 = vector.load %s_v[%tok, %c0, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c1 = vector.load %s_v[%tok, %c1, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c1 = vector.load %s_v[%tok, %c2, %d1] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %ns0_h_c0 = vector.fptrunc %ns0_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c0, %s_v[%tok, %c0, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c0 = vector.fptrunc %ns1_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c0, %s_v[%tok, %c1, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c0 = vector.fptrunc %ns2_c0 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c0, %s_v[%tok, %c2, %d0] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %s0_h_c1 = vector.load %s_v[%tok, %c0, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c1 = vector.extf %s0_h_c1 : vector<4xf16> to vector<4xf32>
++  %s1_h_c1 = vector.load %s_v[%tok, %c1, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c1 = vector.extf %s1_h_c1 : vector<4xf16> to vector<4xf32>
++  %s2_h_c1 = vector.load %s_v[%tok, %c2, %d1] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c1 = vector.extf %s2_h_c1 : vector<4xf16> to vector<4xf32>
+   %u_h1 = vector.load %u_v[%tok, %d1] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c1 = vector.extf %u_h1 : vector<4xf16> to vector<4xf32>
+   %ns0_c1, %ns1_c1, %ns2_c1 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c1, %s1_c1, %s2_c1, %u_c1) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c1, %s_v[%tok, %c0, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c1, %s_v[%tok, %c1, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c1, %s_v[%tok, %c2, %d1] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  %s0_c2 = vector.load %s_v[%tok, %c0, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s1_c2 = vector.load %s_v[%tok, %c1, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
+-  %s2_c2 = vector.load %s_v[%tok, %c2, %d2] : view<[%n_tokens]x3x3072xf32> -> vector<4xf32>
++  %ns0_h_c1 = vector.fptrunc %ns0_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c1, %s_v[%tok, %c0, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c1 = vector.fptrunc %ns1_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c1, %s_v[%tok, %c1, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c1 = vector.fptrunc %ns2_c1 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c1, %s_v[%tok, %c2, %d1] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %s0_h_c2 = vector.load %s_v[%tok, %c0, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s0_c2 = vector.extf %s0_h_c2 : vector<4xf16> to vector<4xf32>
++  %s1_h_c2 = vector.load %s_v[%tok, %c1, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s1_c2 = vector.extf %s1_h_c2 : vector<4xf16> to vector<4xf32>
++  %s2_h_c2 = vector.load %s_v[%tok, %c2, %d2] : view<[%n_tokens]x3x3072xf16> -> vector<4xf16>
++  %s2_c2 = vector.extf %s2_h_c2 : vector<4xf16> to vector<4xf32>
+   %u_h2 = vector.load %u_v[%tok, %d2] : view<[%n_tokens]x3072xf16> -> vector<4xf16>
+   %u_c2 = vector.extf %u_h2 : vector<4xf16> to vector<4xf32>
+   %ns0_c2, %ns1_c2, %ns2_c2 = func.call @nc_hc_update3_v4(%m00, %m01, %m02, %w0, %m10, %m11, %m12, %w1, %m20, %m21, %m22, %w2, %s0_c2, %s1_c2, %s2_c2, %u_c2) : (vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>, vector<4xf32>) -> (vector<4xf32>, vector<4xf32>, vector<4xf32>)
+-  vector.store %ns0_c2, %s_v[%tok, %c0, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns1_c2, %s_v[%tok, %c1, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
+-  vector.store %ns2_c2, %s_v[%tok, %c2, %d2] : vector<4xf32>, view<[%n_tokens]x3x3072xf32>
++  %ns0_h_c2 = vector.fptrunc %ns0_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns0_h_c2, %s_v[%tok, %c0, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns1_h_c2 = vector.fptrunc %ns1_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns1_h_c2, %s_v[%tok, %c1, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
++  %ns2_h_c2 = vector.fptrunc %ns2_c2 : vector<4xf32> to vector<4xf16>
++  vector.store %ns2_h_c2, %s_v[%tok, %c2, %d2] : vector<4xf16>, view<[%n_tokens]x3x3072xf16>
+   %rw_a = buffer.view %read_w0[%o0] : buffer -> view<3xf32>
+   %nw_a = buffer.view %norm_w0[%o0] : buffer -> view<3072xf32>
+   %r0_a_s = view.load %rw_a[0] : view<3xf32> -> f32

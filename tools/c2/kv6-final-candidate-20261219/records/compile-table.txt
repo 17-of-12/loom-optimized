@@ -1,0 +1,57 @@
+$ python3 compile_matrix.py   (target amdgpu:gfx1151, SDK hrx-loom 0.3.0)
+  base      work/base.loom          c787053c9342454d7f90a74fc9ede6383edc1ef13403b6caaf2ee273d0b99eaa  (far fix, kv6-reader-far-fix-20261219)
+  candidate out/llm.int6final.loom  b608deabae20a32d5110dbaca5003e71575b8810626ea9eb2a56c494014f13bd  (far fix + q1 safe + q2/q4 all)
+  root set: 19 stage-1 roots (survey == far-fix set) + supplementary g_dsp_attn_split_full_v2
+
+root                                 base hsaco c787053c...        candidate hsaco b608deab...     identical
+g16_ink_attn_split_listed            ddddfabdcadb002e…                  ddddfabdcadb002e…                  YES
+g_dsp_attn_split_full                c7e8142f082c1455…                  c7e8142f082c1455…                  YES
+g_dsp_kv_store_paged                 0fdbf9176ae5b0b1…                  0fdbf9176ae5b0b1…                  YES
+g_ink_attention_flash2_far           7667b976e872b0ed…                  7667b976e872b0ed…                  YES
+g_ink_attention_flash2_partial       b33a36b2855149e3…                  b33a36b2855149e3…                  YES
+g_ink_attention_flash2_ts2           7868e5c23cef6f4b…                  7868e5c23cef6f4b…                  YES
+g_ink_attn_combine                   bffb257440cb147f…                  bffb257440cb147f…                  YES
+g_ink_attn_direct                    60260efae0285fa2…                  60260efae0285fa2…                  YES
+g_ink_attn_split                     5b5ac745793f31e3…                  5b5ac745793f31e3…                  YES
+g_ink_attn_split_span                ab2dd8107f7fb156…                  ab2dd8107f7fb156…                  YES
+g_ink_attn_split_span_q1             cb8424d2ecd83281…                  f4e47035531c9de5…                  no   <- target
+g_ink_attn_split_span_q2             943619e602bbebb3…                  ec14cec524864253…                  no   <- target
+g_ink_attn_split_span_q4             d6a97731fccca3fb…                  5810339041563906…                  no   <- target
+g_ink_attn_split_swa                 fd7f6c3259d175e4…                  fd7f6c3259d175e4…                  YES
+g_ink_attn_split_swa_span            bda4854111ba8aaf…                  bda4854111ba8aaf…                  YES
+g_ink_far_zero                       ede5a01c0a9bea0c…                  ede5a01c0a9bea0c…                  YES
+g_ink_kv_prep_store                  d48b39c73e4d00d4…                  d48b39c73e4d00d4…                  YES
+g_ink_kv_prep_store_lv               3dfad0438467a6a7…                  3dfad0438467a6a7…                  YES
+g_ink_sconv1_dyn_kv_prep_store       7762ed141caae712…                  7762ed141caae712…                  YES
+g_dsp_attn_split_full_v2             3e6ea83caafdce42…                  3e6ea83caafdce42…                  YES   [supplementary]
+
+resources (base -> candidate) for the changed and fixed roots:
+  far (fixed in base, carried unchanged): 185 VGPR/52 SGPR/50% occ/18944 B LDS
+  far candidate:                         185 VGPR/52 SGPR/50% occ/18944 B LDS
+  g_ink_attn_split_span_q1: 148 VGPR/104 SGPR/56% occ/4612 icount  ->  92 VGPR/72 SGPR/100% occ/4457 icount
+  g_ink_attn_split_span_q2: 170 VGPR/80 SGPR/50% occ/6585 icount  ->  114 VGPR/90 SGPR/75% occ/5100 icount
+  g_ink_attn_split_span_q4: 220 VGPR/106 SGPR/37% occ/8924 icount  ->  191 VGPR/106 SGPR/50% occ/7085 icount
+
+checks:
+CHECK all_roots_rc0_zero_spill_launchable_zero_unsupported       PASS
+CHECK base_far_hsaco_bytes_equal_farfix_campaign_file            PASS
+CHECK base_far_matches_farfix_record_row                         PASS
+CHECK base_nonfar_hsacos_match_superseded_oldbase_record         PASS
+CHECK base_q1_matches_parent_record                              PASS
+CHECK base_q2_matches_parent_record                              PASS
+CHECK base_q4_matches_parent_record                              PASS
+CHECK base_reproduces_pinned_farfix_hsacos                       PASS
+CHECK candidate_far_matches_farfix_record_row                    PASS
+CHECK candidate_nonfar_hsacos_match_optimized_combine_candidate  PASS
+CHECK candidate_q1_matches_parent_record                         PASS
+CHECK candidate_q2_matches_parent_record                         PASS
+CHECK candidate_q4_matches_parent_record                         PASS
+CHECK candidate_report_bytes_equal_base_report_for_non_target_roots PASS
+CHECK extra_g_dsp_attn_split_full_v2_matches_dspfull_v2_artifacts PASS
+CHECK non_target_hsaco_byte_identical_to_base                    PASS
+CHECK prefix_far_report_differs_from_fixed_far_report            PASS
+CHECK report_json_bytes_equal_every_available_parent             PASS
+CHECK spill_rows_identical_base_vs_candidate                     PASS
+CHECK target_roots_actually_differ_from_base                     PASS
+CHECK writer_hsacos_equal_writer_campaign_artifacts              PASS
+ALL PASS

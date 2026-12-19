@@ -1,0 +1,101 @@
+{
+  "base_campaign": "kv6-apu-port-fix-20261219",
+  "base_gen_sha256": "3aaf1587955c1a994bb17229d474d113e2308ddc66028898303aaf79bcfd9954",
+  "base_output_sha256": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5",
+  "campaign": "kv6-reader-far-fix-20261219",
+  "claim": "tested (compile matrix + pairing checker); NOT a numerical-equivalence claim (G4/G5 outstanding)",
+  "compile": {
+    "determinism_probe": {
+      "deterministic": true,
+      "root": "g_ink_attn_split_swa",
+      "sha_a": "fd7f6c3259d175e49c17f2804492838ea59b68931b4450a3fc8804c37b31875b",
+      "sha_b": "fd7f6c3259d175e49c17f2804492838ea59b68931b4450a3fc8804c37b31875b"
+    },
+    "failures": [],
+    "protected_comparison": {
+      "g_dsp_attn_split_full": {
+        "identical": true,
+        "input_sha256": "c7e8142f082c14558996c5e17a974a4822d3c34737e603e5887de6dfd817934c",
+        "output_sha256": "c7e8142f082c14558996c5e17a974a4822d3c34737e603e5887de6dfd817934c"
+      },
+      "g_dsp_kv_store_paged": {
+        "identical": true,
+        "input_sha256": "0fdbf9176ae5b0b1c7ee57dd9bec452a3249546e4d3385b9dc0d28f261318f56",
+        "output_sha256": "0fdbf9176ae5b0b1c7ee57dd9bec452a3249546e4d3385b9dc0d28f261318f56"
+      },
+      "g_ink_attn_combine": {
+        "identical": true,
+        "input_sha256": "bffb257440cb147faf94b273e28f27766aee2f3dcfa1d526c6f876dd72c75105",
+        "output_sha256": "bffb257440cb147faf94b273e28f27766aee2f3dcfa1d526c6f876dd72c75105"
+      },
+      "g_ink_attn_split_swa": {
+        "identical": true,
+        "input_sha256": "fd7f6c3259d175e49c17f2804492838ea59b68931b4450a3fc8804c37b31875b",
+        "output_sha256": "fd7f6c3259d175e49c17f2804492838ea59b68931b4450a3fc8804c37b31875b"
+      },
+      "g_ink_attn_split_swa_span": {
+        "identical": true,
+        "input_sha256": "bda4854111ba8aafba72d232b77149be77189f15a805eb2a26f79781676f2e90",
+        "output_sha256": "bda4854111ba8aafba72d232b77149be77189f15a805eb2a26f79781676f2e90"
+      },
+      "g_ink_far_zero": {
+        "identical": true,
+        "input_sha256": "ede5a01c0a9bea0c7aa4483e73239d764691a943ded87b721f2d72a96bd5beac",
+        "output_sha256": "ede5a01c0a9bea0c7aa4483e73239d764691a943ded87b721f2d72a96bd5beac"
+      }
+    }
+  },
+  "date": "2026-12-19",
+  "fixes": [
+    "D1: far code-loader base head term kv*96 -> 0 (head lives in the view<8x24x4xi8> row only)",
+    "D2a: far K chunk-2 window indices 3(g1+4)+j -> 3g1+j relative to the +48 B la1 view",
+    "D2: far scalar half-unpack emission order A0,B0,A1,B1,.. -> A0..A3,B0..B3 (natural dim order)"
+  ],
+  "gates": {
+    "checker_output": {
+      "rc": 0,
+      "tail": "PAIRING PASS (160 sites: K 23, V 23, X 8, S 50, L 2, R 36, C 10, F 8)\n",
+      "tool": "check_pairing_apu.py (output pairing)"
+    }
+  },
+  "gs_clone": {
+    "contract": [
+      "index.constant 16 : index",
+      "index.constant 40 : offset",
+      "index.assume",
+      "index.cast",
+      "index.madd",
+      "index.scale",
+      "func.return %bytes : offset"
+    ],
+    "name": "g_kv_offset8s",
+    "sha256": "4ac4f838f436189e103bbea6530b93ce609f41ec1b1eb0dd85e6587f1941e745"
+  },
+  "header_identity": {
+    "defs_checked": 13,
+    "identical": true,
+    "mismatches": []
+  },
+  "input": "/home/user/projects/loom-optimized/tools/c2/s52-restore-20261212/programs/patched.loom",
+  "input_sha256": "bad809057596ff9065e0b687d9766a8c1e580b11e45943d6c119249f12230501",
+  "marker_count": 14,
+  "optimization": {
+    "log": [],
+    "variant": "current"
+  },
+  "output": "/home/user/projects/loom-optimized/tools/c2/kv6-reader-far-fix-20261219/out/llm.int6g16.loom",
+  "output_sha256": "c787053c9342454d7f90a74fc9ede6383edc1ef13403b6caaf2ee273d0b99eaa",
+  "q1_lds_bytes": 4608,
+  "stats": {
+    "defs_patched": 13,
+    "exts": 86,
+    "inserted": 3670,
+    "loads": 88,
+    "scale_loads": 88,
+    "scale_views": 92,
+    "stores": 6,
+    "truncs": 6,
+    "views": 50
+  },
+  "task": "far reader 6-bit addressing/scale fix (D1/D2/D2a)"
+}

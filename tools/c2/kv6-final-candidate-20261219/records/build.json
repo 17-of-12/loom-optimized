@@ -1,0 +1,192 @@
+{
+  "all_pass": true,
+  "campaign": "kv6-final-candidate-20261219",
+  "candidate": {
+    "pass": true,
+    "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/out/llm.int6final.loom",
+    "sha256": "b608deabae20a32d5110dbaca5003e71575b8810626ea9eb2a56c494014f13bd"
+  },
+  "checks": {
+    "candidate": {
+      "pass": true,
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/out/llm.int6final.loom",
+      "sha256": "b608deabae20a32d5110dbaca5003e71575b8810626ea9eb2a56c494014f13bd"
+    },
+    "far_def_carried_over_from_base": {
+      "far_body_sha256": "382f10cac762269c973c37f5e9c8e5c491d0b6696f5907a006c3cd8619633b27",
+      "note": "far fix body copied from work/base.loom; neither opt engine touches it",
+      "pass": true
+    },
+    "order_independence_on_far_fix_base": {
+      "pass": true,
+      "q1_log": [
+        "interleave: NEAR loop reordered [KsiteN,KconsN]x8 + middle + [VsiteN,VconsN]x8",
+        "sharepos: deleted the V scale index chain (3 lines); V load now uses the K chain's %kv8_89",
+        "vecstage: deleted 10 scalar staging scale chain lines (2 source chains x 8 runtime iters); inserted one-shot vector<8xf16> staging (K: lanes 0-15 rows 0-15, V: lanes 16-31 rows 0-15)",
+        "pdepth1: FAR consumer pipeline depth 3 -> 1"
+      ],
+      "q1_then_q2q4_sha": "b608deabae20a32d5110dbaca5003e71575b8810626ea9eb2a56c494014f13bd",
+      "q2q4_log": [
+        "q2| interleave: NEAR loop reordered [Ksite_n,Kcons_n]x8 + middle + [Vsite_n,Vcons_n]x8 (T=2 streams)",
+        "q2| pdepth1: FAR consumer pipeline depth 3 -> 1",
+        "q2| unroll1: FAR consumer unroll 2 -> 1",
+        "q4| interleave: NEAR loop reordered [Ksite_n,Kcons_n]x8 + middle + [Vsite_n,Vcons_n]x8 (T=4 streams)",
+        "q4| pdepth1: FAR consumer pipeline depth 3 -> 1",
+        "q4| unroll1: FAR consumer unroll 2 -> 1"
+      ],
+      "q2q4_then_q1_sha": "b608deabae20a32d5110dbaca5003e71575b8810626ea9eb2a56c494014f13bd"
+    },
+    "pin:out/storage.int6g16.loom == pinned storage": {
+      "expected": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+      "got": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+      "pass": true,
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/out/storage.int6g16.loom"
+    },
+    "pin:q1opt.py == the verified q1 engine": {
+      "expected": "9487d315f9f7bb09541b1d73438f2fb4e5a6dcb0c1c38e2b12192555d8714045",
+      "got": "9487d315f9f7bb09541b1d73438f2fb4e5a6dcb0c1c38e2b12192555d8714045",
+      "pass": true,
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/q1opt.py"
+    },
+    "pin:q1safe+q2q4all(old base) == kv6-optimized-combine out/llm.int6opt.loom": {
+      "expected": "e5cd3f4bb5f77e8ae9e3703c44c20e269f233a520ab685a4293c822870f38350",
+      "got": "e5cd3f4bb5f77e8ae9e3703c44c20e269f233a520ab685a4293c822870f38350",
+      "pass": true,
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/work/opt-on-oldbase.loom"
+    },
+    "pin:q2q4opt.py == the verified q2/q4 engine": {
+      "expected": "e9080f6eae9cf745ecddfd9b82dfae6564157ca48ce958452fbfeed4f2cf762d",
+      "got": "e9080f6eae9cf745ecddfd9b82dfae6564157ca48ce958452fbfeed4f2cf762d",
+      "pass": true,
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/q2q4opt.py"
+    },
+    "pin:work/base.loom == far-fix program": {
+      "expected": "c787053c9342454d7f90a74fc9ede6383edc1ef13403b6caaf2ee273d0b99eaa",
+      "got": "c787053c9342454d7f90a74fc9ede6383edc1ef13403b6caaf2ee273d0b99eaa",
+      "pass": true,
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/work/base.loom"
+    },
+    "pin:work/base_old.loom == superseded 4dd2db53": {
+      "expected": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5",
+      "got": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5",
+      "pass": true,
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/work/base_old.loom"
+    },
+    "pin:work/q1safe.parent.loom == verified q1-safe": {
+      "expected": "688e1038ccd449ff5b4ce60ef9f8e46fc7ab7045bd5f2605d46c7e84457cee8c",
+      "got": "688e1038ccd449ff5b4ce60ef9f8e46fc7ab7045bd5f2605d46c7e84457cee8c",
+      "pass": true,
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/work/q1safe.parent.loom"
+    },
+    "pin:work/q2q4all.parent.loom == verified q2/q4 all": {
+      "expected": "50c84fc6df666cf9ef2d3e9c9949cc43328f9ea821f93d1ad8bb1a0e1667d967",
+      "got": "50c84fc6df666cf9ef2d3e9c9949cc43328f9ea821f93d1ad8bb1a0e1667d967",
+      "pass": true,
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/work/q2q4all.parent.loom"
+    },
+    "target_bodies_identical_to_verified_parents": {
+      "bodies": {
+        "g_ink_attn_split_span_q1": {
+          "byte_identical_to_verified_parent": true,
+          "candidate_body_sha256": "3bae23e14d65cdcf44a965d186ccd7dca905369d7c726349ea172f64b3d27bc6",
+          "lines": 1241,
+          "parent_body_sha256": "3bae23e14d65cdcf44a965d186ccd7dca905369d7c726349ea172f64b3d27bc6",
+          "parent_program": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/work/q1safe.parent.loom"
+        },
+        "g_ink_attn_split_span_q2": {
+          "byte_identical_to_verified_parent": true,
+          "candidate_body_sha256": "fe6581be7cd8e437f406a45fe09ccf034f0e9e280d4136b7d2e81af4c7ba9a6a",
+          "lines": 1627,
+          "parent_body_sha256": "fe6581be7cd8e437f406a45fe09ccf034f0e9e280d4136b7d2e81af4c7ba9a6a",
+          "parent_program": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/work/q2q4all.parent.loom"
+        },
+        "g_ink_attn_split_span_q4": {
+          "byte_identical_to_verified_parent": true,
+          "candidate_body_sha256": "be457d4e817f2d468e9e980270bbeb97086a6f20176032961001ae769587a325",
+          "lines": 2498,
+          "parent_body_sha256": "be457d4e817f2d468e9e980270bbeb97086a6f20176032961001ae769587a325",
+          "parent_program": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/work/q2q4all.parent.loom"
+        }
+      },
+      "pass": true
+    }
+  },
+  "date": "2026-12-19",
+  "inputs": {
+    "farfix_program": {
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-reader-far-fix-20261219/out/llm.int6g16.loom",
+      "sha256": "c787053c9342454d7f90a74fc9ede6383edc1ef13403b6caaf2ee273d0b99eaa"
+    },
+    "oldbase_program": {
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-apu-port-fix-20261219/out/llm.int6g16.loom",
+      "sha256": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5"
+    },
+    "optimized_combine_candidate": {
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-optimized-combine-20261219/out/llm.int6opt.loom",
+      "sha256": "e5cd3f4bb5f77e8ae9e3703c44c20e269f233a520ab685a4293c822870f38350"
+    },
+    "q1opt_engine": {
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/q1opt.py",
+      "sha256": "9487d315f9f7bb09541b1d73438f2fb4e5a6dcb0c1c38e2b12192555d8714045"
+    },
+    "q1safe_parent": {
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-q1-safe-verify-20261219/out/llm.int6q1safe.loom",
+      "sha256": "688e1038ccd449ff5b4ce60ef9f8e46fc7ab7045bd5f2605d46c7e84457cee8c"
+    },
+    "q2q4all_parent": {
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-q2q4-opt-20261219/work/all.loom",
+      "sha256": "50c84fc6df666cf9ef2d3e9c9949cc43328f9ea821f93d1ad8bb1a0e1667d967"
+    },
+    "q2q4opt_engine": {
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-final-candidate-20261219/q2q4opt.py",
+      "sha256": "e9080f6eae9cf745ecddfd9b82dfae6564157ca48ce958452fbfeed4f2cf762d"
+    },
+    "storage": {
+      "path": "/home/user/projects/loom-optimized/tools/c2/kv6-apu-port-fix-20261219/out/storage.int6g16.loom",
+      "sha256": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb"
+    }
+  },
+  "reproduction": {
+    "work/base.loom": "c787053c9342454d7f90a74fc9ede6383edc1ef13403b6caaf2ee273d0b99eaa",
+    "work/base_old.loom": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5",
+    "work/opt-on-oldbase.loom": "e5cd3f4bb5f77e8ae9e3703c44c20e269f233a520ab685a4293c822870f38350",
+    "work/q1safe.parent.loom": "688e1038ccd449ff5b4ce60ef9f8e46fc7ab7045bd5f2605d46c7e84457cee8c",
+    "work/q2q4all.parent.loom": "50c84fc6df666cf9ef2d3e9c9949cc43328f9ea821f93d1ad8bb1a0e1667d967"
+  },
+  "step": "build",
+  "transforms_applied": {
+    "g_ink_attn_split_span_q1": {
+      "engine": "kv6-final-candidate-20261219/q1opt.py",
+      "expected": {
+        "instruction_count": 4457,
+        "occupancy_percent": 100,
+        "sgpr": 72,
+        "vgpr": 92
+      },
+      "provenance": "kv6-q1-safe-verify-20261219/out/llm.int6q1safe.loom",
+      "variant": "safe"
+    },
+    "g_ink_attn_split_span_q2": {
+      "engine": "kv6-final-candidate-20261219/q2q4opt.py",
+      "expected": {
+        "instruction_count": 5100,
+        "occupancy_percent": 75,
+        "sgpr": 90,
+        "vgpr": 114
+      },
+      "provenance": "kv6-q2q4-opt-20261219/work/all.loom",
+      "variant": "all"
+    },
+    "g_ink_attn_split_span_q4": {
+      "engine": "kv6-final-candidate-20261219/q2q4opt.py",
+      "expected": {
+        "instruction_count": 7085,
+        "occupancy_percent": 50,
+        "sgpr": 106,
+        "vgpr": 191
+      },
+      "provenance": "kv6-q2q4-opt-20261219/work/all.loom",
+      "variant": "all"
+    }
+  }
+}

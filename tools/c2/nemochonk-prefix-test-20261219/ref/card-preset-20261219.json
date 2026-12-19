@@ -1,0 +1,79 @@
+{
+ "kind": "derived-card-excerpt",
+ "note": "Excerpt derived from the live NemoChonk model card on strix-play for deck validation. Not a copy of the card: only the preset execution block, the service constraints and the identifiers the deck schema must agree with. The card itself is never copied or rewritten by this kit.",
+ "source": {
+  "host": "strix-play (192.168.6.143)",
+  "path": "/home/austinsr/models/NemoChonk-Nano-95B-A7B-Preview-loom/model.json",
+  "sha256": "db8c3ef4a4c118b5884f2c3e892c73a6d4da737f0271606e9414994b686b1281",
+  "read_utc": "2026-12-19T03:59:17Z",
+  "command": "ssh -o BatchMode=yes austinsr@192.168.6.143 'sha256sum /home/austinsr/models/NemoChonk-Nano-95B-A7B-Preview-loom/model.json'"
+ },
+ "model_id": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+ "model_name": "NemoChonk-Nano-95B-A7B-Preview (Unsloth UD-Q4_K_XL)",
+ "preset_names": [
+  "chat-1m"
+ ],
+ "program_names": [
+  "text-m1-source"
+ ],
+ "preset_chat_1m": {
+  "service": "chat",
+  "variant": "mxfp4-moe",
+  "programs": "text-m1-source",
+  "options": {
+   "sampling": {
+    "temperature": 1.0,
+    "top_p": 1.0,
+    "top_k": 0,
+    "min_p": 0.005
+   }
+  },
+  "execution": {
+   "rows": 4,
+   "context_capacity": 1048576,
+   "prefill_capacity": 4096,
+   "draft_depth": 7,
+   "continuation_epochs": 1,
+   "checkpoint_capacity": 16,
+   "max_tokens": 65536,
+   "prefix_cache_capacity": 16
+  }
+ },
+ "chat_service_constraints": {
+  "targets": [
+   "AMDGPU RDNA"
+  ],
+  "draft_depth": {
+   "minimum": 0,
+   "maximum": 7
+  },
+  "continuation_epochs": [
+   1
+  ],
+  "context_capacity": {
+   "multiple_of": 64
+  },
+  "prefill_capacity": {
+   "maximum": 4096
+  }
+ },
+ "production_restoration": {
+  "note": "Inkling production artifacts this window must return the device to (read back 2026-12-19).",
+  "units": [
+   "loom-serve-apu",
+   "loom-pool-guard-apu"
+  ],
+  "loom_serve_binary": "/home/austinsr/loom03/bin/loom-serve",
+  "exec_start": "--device=amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295 --model=/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json --pool_backing=elastic --parameter_idle_ms=0 --memory_bytes=64gib --listen=0.0.0.0:8402",
+  "shas": {
+   "/home/austinsr/models/Inkling-attnv2-pool64/program/llm.loom": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+   "/home/austinsr/models/Inkling-attnv2-pool64/program/storage.loom": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+   "/home/austinsr/loom-decks/inkling-apu-pool64-d3-rebased.json": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07"
+  },
+  "restore_probe": {
+   "model": "inkling-apu-pool64-d3-rebased",
+   "prompt": "What is 17 x 23? Reply with only the number.",
+   "expected": "391"
+  }
+ }
+}

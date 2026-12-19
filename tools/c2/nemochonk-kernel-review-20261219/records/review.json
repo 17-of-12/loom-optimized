@@ -1,0 +1,376 @@
+{
+ "campaign": "nemochonk-kernel-review-20261219",
+ "date": "2026-12-19",
+ "scope": "kernel-SOURCE review of the NemoChonk hot chain (static + derived). No card window, no service change, no strix mutation.",
+ "hosts": {
+  "source_host": "strix-play 192.168.6.143 (read-only ssh scp of .loom text; no writes)",
+  "package": "/home/austinsr/models/NemoChonk-Nano-95B-A7B-Preview-loom (loom-fun/NemoChonk-Nano-95B-A7B-Preview-loom @ f4be381fb550afffb8acae3f51fd7815fb42c318)",
+  "local_compiler": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile (hrx_loom 0.3.0)",
+  "gpu_under_review": "gfx1151 Radeon 8060S, 40 CU, 124.5 GiB GTT"
+ },
+ "program_source_hashes": {
+  "note": "sha256 of the 17 sources copied to sources/; `diff local-sha.txt remote-sha.txt` is empty, i.e. the local snapshot is byte-identical to strix's program tree (work/local-sha.txt, work/remote-sha.txt)",
+  "kernel/nc_linear_wmma.loom": "b1b06620d332129639040f721a3e0c11a955b891ba1ead1a11fabf81e0868a3b",
+  "kernel/nc_moe_mxfp4_pf.loom": "981bad5a96d3845197c35a94de06154b871fb5ebb6cfd6b07c82407c2cecc442",
+  "kernel/nc_moe_mxfp4_dec.loom": "eec03d414f5e160a83ed4d003e5d927b15a8ab2e5c715bd0cdaa1c0374723ab1",
+  "kernel/nc_linear_fast.loom": "a5e0be2179c11cd030c899c2ed2756a8677c715b736de4824b28e223ea6267df",
+  "kernel/nc_gdp_prefill_f16.loom": "b43fe47421f461c1d00885fd5694f43c77ced8c48b2da59a87f5b0b84084f987",
+  "kernel/nc_dsa_attn.loom": "47bbec1fd9e2aef5d191f57e626dc533f9034594cfd136986dc09b155093588c",
+  "kernel/nc_dsa_topk_1wg_b128.loom": "8b37d08d74aa9476294a9fb65043d49a2884b8a77615e24dd735aaa37a2ac982",
+  "kernel/nc_dsa_idx_pf_v4.loom": "505085764eb0959224e04d8face6a92235a4e48394609333c9307b384dcb9c6a",
+  "kernel/nc_hc_fused.loom": "8710b27216e00e5a9f90011cd7c204744d5b58ddf2dc1845a2a12cb1c3f251a8",
+  "kernel/nc_head_screen_q4.loom": "ffee2009a20ee41484c88319ce93537f62553170d92d7f1969b4f9a59e3b466c",
+  "kernel/nc_linear_t8.loom": "f87e372ef03c9f62498d11ebafb8b138a645f268365be05fdf70a1914cb1c864",
+  "kernel/nc_linear_t8de.loom": "8e5da54de0eddc78113796d6f3e361e42f64109b290d58304c1e125e75fee250",
+  "kernel/nc_formats.loom": "3f297cb151bc972abb573be565cae012b6cfec0da68bfbd4a184197e5cb73524",
+  "kernel/nc_moe_route.loom": "e27c44e099d34d807a745c8a6ca5c7996fe28589087cc8e07fd1bcc8e5d056c6",
+  "nc_epoch.loom": "ff910ca0bed36ddf0408d2771840be14f5027a7950eab9c350747aeede315d61",
+  "nc_mtp.loom": "ed90db79bb7ba79afa4acc6d19d5e48f2a3779c4d9ea8244136f4f025dc47f78",
+  "nc_prepare.loom": "b934ffcd57384422a5d2143134d1451e1c4c2e89ae3756939fd18df3aff1b566"
+ },
+ "compile": {
+  "command": "loom-compile sources/kernel/<file>.loom --target=amdgpu:gfx1151 --format=amdgpu-hsaco --root=@<kernel> --compile-report=details --compile-report-output=<stem>.report.json",
+  "driver": "work/compile_sweep.py -> records/compile-sweep.json (25/26 roots, rc=0, 7.5 s); it writes full details reports to work/reports/ (168 MB, work/.gitignore'd, regenerable) and the cited subsets are kept as work/facts/*.fact.json",
+  "package_context_needed_for": {
+   "nc_head_q4_scan_wmma_ep": "SYMBOL/007: config '@qwen38.packet_capacity' requires an exact definition for final compilation (kernel/nc_head_screen_q4.loom:8). The package materializes it per stage (nc_prepare.loom:193-213 config_i64), so this one root has no standalone report; no numbers claimed for it."
+  },
+  "unchanged_roots_verified_by_existing_report": "all other 25 roots compile as single files with no sibling-file import"
+ },
+ "profile_inputs": {
+  "exports": "tools/c2/nemochonk-profile-20261219/kernels-{32k,short}.json (verbatim, 4 decimals)",
+  "sum_32k_ms": 18753.69,
+  "sum_short_ms": 373.75,
+  "preset": "chat-1m: rows 4, context 1048576, prefill_capacity 4096, draft_depth 7 (model.json presets)",
+  "caveat": "recorded sums are LOWER BOUNDS: 7.3 % (32k) and 15.6 % (short) of dispatch records were dropped by the bounded ring; no number here is extrapolated over a hole"
+ },
+ "static_resources": {
+  "note": "from records/compile-sweep.json; occupancy and limiting resource are the compiler's residency model, not a card counter",
+  "nc_linear_q8_0_wmma_128x256_f16x_gdp_qkvg_f16_panelA_k64": {
+   "wg": 256,
+   "vgpr": 240,
+   "sgpr": 60,
+   "lds_bytes": 36864,
+   "occupancy_pct": 37,
+   "resident_subgroups_per_simd": 6,
+   "limiting": [
+    "amdgpu.vgpr",
+    "amdgpu.lds"
+   ],
+   "static_instr": 3865,
+   "wmma_sites": 256,
+   "valu_sites": 1816,
+   "artifact_bytes": 33840
+  },
+  "nc_moe_pf_up_tm128": {
+   "wg": 256,
+   "vgpr": 216,
+   "lds_bytes": 18432,
+   "occupancy_pct": 43,
+   "limiting": [
+    "amdgpu.vgpr"
+   ],
+   "static_instr": 3714,
+   "wmma_sites": 128,
+   "valu_sites": 2491
+  },
+  "nc_moe_pf_dn_tm128_f16ys": {
+   "wg": 256,
+   "vgpr": 184,
+   "lds_bytes": 34816,
+   "occupancy_pct": 37,
+   "limiting": [
+    "amdgpu.lds"
+   ],
+   "static_instr": 2161,
+   "wmma_sites": 128,
+   "valu_sites": 740
+  },
+  "nc_linear_q8_0_wmma_128x256_f16x_relu2_f16_pad128_to_panel_k64": {
+   "vgpr": 239,
+   "lds_bytes": 36864,
+   "occupancy_pct": 37,
+   "limiting": [
+    "amdgpu.vgpr"
+   ]
+  },
+  "nc_linear_q8_0_wmma_128x256_f16x_shdn_latup_panelA_k64_f16out": {
+   "vgpr": 240,
+   "lds_bytes": 36864,
+   "occupancy_pct": 37,
+   "limiting": [
+    "amdgpu.vgpr"
+   ]
+  },
+  "nc_gdp_prefill_f16_panel_k64": {
+   "wg": 256,
+   "vgpr": 189,
+   "lds_bytes": 62816,
+   "occupancy_pct": 25,
+   "limiting": [
+    "amdgpu.lds"
+   ]
+  },
+  "nc_dsa_prefill_sparse_wmma_panel_k64": {
+   "vgpr": 213,
+   "lds_bytes": 13568,
+   "occupancy_pct": 43,
+   "limiting": [
+    "amdgpu.vgpr"
+   ]
+  },
+  "nc_dsa_topk_1wg_b128": {
+   "wg": 256,
+   "vgpr": 21,
+   "lds_bytes": 24704,
+   "occupancy_pct": 62,
+   "limiting": [
+    "amdgpu.lds"
+   ]
+  },
+  "nc_dsa_idx_score_pf_v4": {
+   "wg": 256,
+   "vgpr": 221,
+   "lds_bytes": 52480,
+   "occupancy_pct": 25,
+   "limiting": [
+    "amdgpu.lds"
+   ]
+  },
+  "nc_hc_write_read_norm_f16_pad128_u16": {
+   "wg": 256,
+   "vgpr": 73,
+   "lds_bytes": 32,
+   "occupancy_pct": 100,
+   "limiting": [
+    "max_waves"
+   ]
+  },
+  "nc_moe_mxfp4_up_act": {
+   "wg": 64,
+   "vgpr": 115,
+   "lds_bytes": 0,
+   "occupancy_pct": 75,
+   "limiting": [
+    "amdgpu.vgpr"
+   ]
+  },
+  "nc_moe_mxfp4_down_split_r2": {
+   "wg": 64,
+   "vgpr": 115,
+   "lds_bytes": 0,
+   "occupancy_pct": 75,
+   "limiting": [
+    "amdgpu.vgpr"
+   ]
+  },
+  "nc_gdp_in_proj_q8_0_t4_g": {
+   "wg": 256,
+   "vgpr": 96,
+   "lds_bytes": 10240,
+   "occupancy_pct": 100,
+   "limiting": [
+    "max_waves"
+   ]
+  },
+  "nc_linear_q8_0_wmma_64x256_f16x_gdp_qkvg_f16": {
+   "vgpr": 144,
+   "lds_bytes": 18432,
+   "occupancy_pct": 62,
+   "limiting": [
+    "amdgpu.vgpr"
+   ]
+  }
+ },
+ "derived_rates": {
+  "note": "work/time from cited shapes (sources/nc_epoch.loom launch-site weight view sizes) divided by the recorded per-launch times; script work/derive_rates.py, output records/derived-rates.json. Not counter measurements.",
+  "q8_0_gemm_family_total": {
+   "flop": "268.7 TFLOP",
+   "bytes": "1115.3 GB",
+   "time_s": 6.569,
+   "tflops": 40.9,
+   "gbs": 169.8,
+   "kernels": [
+    "qkvg panelA",
+    "relu2 pad128",
+    "shdn_latup"
+   ]
+  },
+  "mxfp4_moe_prefill_pair": {
+   "flop": "173.2 TFLOP",
+   "bytes": "575.0 GB",
+   "time_s": 5.447,
+   "tflops": 31.8,
+   "gbs": 105.6
+  },
+  "per_launch": {
+   "qkvg": {
+    "us": 11305.1,
+    "tflops": 41.0,
+    "gbs": 170.3,
+    "work": "4096 tok x 18432 N x 3072 K"
+   },
+   "relu2_pad128": {
+    "us": 3152.4,
+    "tflops": 40.9,
+    "gbs": 169.6,
+    "work": "28x(3072,4096)+4x(3072,12288) per chunk / 32 launches"
+   },
+   "shdn_latup": {
+    "us": 3026.7,
+    "tflops": 40.4,
+    "gbs": 167.8,
+    "work": "one launch = (768->3072) + (3072->4096)"
+   },
+   "moe_pf_up": {
+    "us": 8318.4,
+    "tflops": 31.0,
+    "gbs": 102.9,
+    "work": "40,960 assignments x 4096 N x 768 K"
+   },
+   "moe_pf_dn": {
+    "us": 7893.0,
+    "tflops": 32.6,
+    "gbs": 108.4,
+    "work": "40,960 assignments x 768 N x 4096 K"
+   },
+   "hc_norm_pad128": {
+    "us": 1704.2,
+    "gbs": 207.0,
+    "work": "86,144 B/token (3 f32 streams rd+wr, update f16, mix out f16 padded to 3136)"
+   },
+   "moe_dec_up_act": {
+    "us": 385.7,
+    "gbs_range": [
+     43.3,
+     173.2
+    ],
+    "work": "10 experts x 4096 x 408 B per token; n_tokens in 1..4"
+   }
+  },
+  "anchors": {
+   "hbm": "256 GB/s theoretical, ~240 peak / 165-197 effective on balthasar-class hardware (docs/STRIX-HALO-DEPLOY.md:84-88)",
+   "f16_wmma_theoretical": "~118 TFLOP/s at 40 CU x 1024 FLOP/clk x 2.9 GHz (arithmetic, not measured)",
+   "prior_claim_corrected": "the analysis campaign divided the qkvg rate into '43.8 TFLOP/s i8-WMMA peak' from FACTS.md; the shipped kernel issues vector.mma on vector<16xf16> (nc_linear_wmma.loom:388-424; 1,322/1,322 `vector.mma` sites in the 17 copied sources carry `vector<16xf16>, vector<16xf16>, vector<8xf32>`, i.e. zero integer mma sites), and `v_wmma_i32_16x16x16_iu8` does not assemble on gfx1151 in the f16 operand form (isa-probe INDETERMINATE per the tool's own rule). The 94 %-of-i8-peak reading is therefore unsupported; the defensible statement is that all three Q8_0 GEMMs land at 40.4-41.0 TFLOP/s and 168-170 GB/s, i.e. at the top of the effective-bandwidth band."
+  }
+ },
+ "candidates": [
+  {
+   "id": "C1",
+   "title": "Wide-residual fused norm round-trips 3 streams as f32 (86,144 B/token, 207.0 GB/s = 86 % of the peak anchor)",
+   "evidence": [
+    "kernel/nc_hc_fused.loom:2869-2871 grid = n_tokens, WG 256",
+    "kernel/nc_hc_fused.loom:2893 `view<[n_tokens]x3x3072xf32>` read and written back (store at 2927)",
+    "kernel/nc_hc_fused.loom:2896 update is already f16; mix output 2950 is f16 (3136-padded view)",
+    "derived: 207.0 GB/s achieved on the pad128 variant; family = 8.3 % of 32k prefill (hc norm_resid: 654+450+227+222 ms)"
+   ],
+   "why": "the only byte-bound family in the chain: keeping the 3 streams in f16 would cut the dominant kernel's traffic 42.8 % (86,144 -> 49,280 B/token)",
+   "upside": "derived upper bound 0.428 x (654+450+227+222) ms = ~0.66 s of 18.49 s prefill (3.6 %) if all four hc variants scale; real gain lower where the kernel has non-stream bytes",
+   "risk": "numerical: the streams persist across 72 sublayers with retention 0.999 and update scale 0.01; f16 (11-bit) accumulation is a model-behaviour change, not a kernel detail",
+   "experiment": "1) compile gate on a pad128 f16-stream variant; 2) L1 would need a new fixture (none exists) - do not claim numerics from an emulator run; 3) card window: golden token-by-token + KL gate at 2k and 32k per docs/23 L1/L2, then paired prefill A/B; ship only if the KL gate holds",
+   "rank": 1
+  },
+  {
+   "id": "C2",
+   "title": "MoE prefill pair runs at 31.8 TFLOP/s / 105.6 GB/s while the Q8_0 GEMMs run at 40.9 TFLOP/s / 169.8 GB/s (22 % gap)",
+   "evidence": [
+    "kernel/nc_moe_mxfp4_pf.loom:301-397 the MXFP4 decode is hand-written AMDGPU asm: per 16 values 4 v_and + 4 v_perm + 4 v_lshl + 4 v_bfi + 8 v_perm + 8 v_pk_mul_f16 (32 instructions / 16 values)",
+    "compile report: up body 2,491 vector-ALU sites vs 128 WMMA sites (19.5:1); dn 740 vs 128 (5.8:1)",
+    "kernel/nc_moe_mxfp4_pf.loom:2520-2534 16-row sub-block `scf.if %blive_N` guards, so the padding waste is at 16-row granularity only (~10 % of rows), not the 37.5 % a whole-128-row tile would waste"
+   ],
+   "why": "the deficit is inside the decode/dot loop, and the guards already remove the obvious row waste. The 25 % gap to the model's own best GEMM rate is the largest single discrepancy in the chain (5.45 s of 18.49 s)",
+   "upside": "if the pair reached the Q8_0 rate, 5.45 s -> 4.24 s (6.5 % of 32k prefill); a decode-free timing probe measures the ceiling before any rewrite",
+   "risk": "low for the probe (it changes numerics deliberately and must never ship); medium for any real change to the asm decoder",
+   "experiment": "1) compile a probe variant with the decode replaced by a constant (same mma shape) and read its static mix - this prices the decode ceiling with zero card time; 2) if the probe says >15 %, try one decode variant: fold the per-32 block scale into the fixed-point multiply and drop one v_perm, gated by exact-match against the current decoder on all 256 nibble values; 3) card window only after that",
+   "rank": 2
+  },
+  {
+   "id": "C3",
+   "title": "DSA sparse prefill attention runs one 128-thread workgroup per token, and the 32-way split+reduce pair it already ships is wired for decode only",
+   "evidence": [
+    "kernel/nc_dsa_attn.loom:3414-3426 grid = n_tokens, workgroup_size(128)",
+    "kernel/nc_dsa_attn.loom:3525 key tiles strided across the 4 waves; :3553 gathers view<64x2x256xf16>",
+    "kernel/nc_dsa_attn.loom:53 nc_dsa_mqa_split writes [T,16,32,256] partials and :523 nc_dsa_mqa_reduce combines them",
+    "nc_epoch.loom:1706-1708 the decode stage calls split+reduce; :1719 the prefill stage calls the single-WG kernel with grid = n_sparse (sp_meta[0], nc_epoch.loom:977-982)",
+    "profile: 96 launches = 8 DSA layers x 12 chunks (8 launch sites in the epoch), 8225.3 us/launch mean, 4.2 % of 32k prefill"
+   ],
+   "why": "the grid is one workgroup per token, so per-launch parallelism equals the token count and the launch is one workgroup latency; the split form that would multiply it already exists in the same file and is unused on this path",
+   "upside": "NOT QUANTIFIED: the byte model does not close (see unknowns), so no GB/s or time figure is claimed",
+   "risk": "medium: the reduce must reproduce the single-WG softmax combine; gate on attention output identity at the current tolerance",
+   "experiment": "1) compile gate both roots; 2) no L1 fixture exists; 3) card window paired A/B at 32K and 128K with attention-output identity + top-2048 id-set equality",
+   "rank": 3
+  },
+  {
+   "id": "C4",
+   "title": "DSA sparse top-k pass 1 does one LDS atomic per candidate score, one workgroup per token",
+   "evidence": [
+    "kernel/nc_dsa_topk_1wg_b128.loom:43-47 grid = n_tokens, WG 256",
+    "kernel/nc_dsa_topk_1wg_b128.loom:139-142 three 8 KiB LDS buffers + 128 B aux = 24,704 B",
+    "kernel/nc_dsa_topk_1wg_b128.loom:172-189 pass 1: 11-bit MSB histogram, `view.atomic.rmw<addi>` per candidate",
+    "profile: 1,536 launches, 271.5 us/launch mean at 32k (2.2 %); analysis record measured topk_1wg 0.7 us guard in the dense path -> 340-624 us/launch in the sparse path"
+   ],
+   "why": "grid = n_tokens (256 WGs per launch at 16-way sub-batching) is one occupancy round on 40 CU (compiler: 62 % occ, LDS-limited 2 WGs/CU -> 160 concurrent), so per-token serial work is exposed; cost of pass 1 scales with live candidates = live context, which is why this term grows with context",
+   "upside": "unquantified from this bundle (no counters); at 32k 2.2 % of prefill, and the analysis measured the term ~linear in context",
+   "risk": "high: exact top-2048 membership and the tie-ordering key (`nc_tk1w_order_key`) are correctness-carrying; a different selection algorithm changes which ties win",
+   "experiment": "1) compile gate: loom-compile --root=@nc_dsa_topk_1wg_b128 on both arms, require OK + identical launch config; 2) no L1 fixture exists for nc_* kernels (searched tools/c2/nemochonk-*, no check.file.read.npy), so no emulator gate; 3) card window: paired 32k and 128k prefill A/B with a set-equality check on the emitted topk buffer ids, not just timing",
+   "rank": 4
+  },
+  {
+   "id": "C5",
+   "title": "Decode MoE is launched at 2,560 workgroups of 64 threads per token per layer",
+   "evidence": [
+    "kernel/nc_moe_mxfp4_dec.loom:246-252 up_act grid (256, 10, n_tokens) WG 64 -> 16 output channels per workgroup, K=768",
+    "kernel/nc_moe_mxfp4_dec.loom:639-644 down_split grid (384,10,n_tokens); 917-923 down_split_r2 grid (192,10,n_tokens), both WG 64",
+    "decode stages are T==1 and 2<=T<=4 only (nc_prepare.loom:671-687, tags 101/104/108)",
+    "profile: up_act 21.8 % of short decode, down_split 12.6 %, r2 9.8 %"
+   ],
+   "why": "per-workgroup work is 12,288 MAC (up) / 8,192-16,384 (down) with ~8 KiB of weight bytes, i.e. 4,000x less per workgroup than a prefill tile; the launch is one to three occupancy rounds, so per-round latency, not throughput, sets the time",
+   "upside": "not derivable from this bundle (n_tokens per launch is not recorded, no counters); the byte model gives 43 GB/s at T=1 and 173 GB/s at T=4 as the bracket for the same 168.8 us mean launch, so any claim needs a measurement first",
+   "risk": "medium: 32-channel workgroups change the reduction order only if the dot tree changes; keep per-channel deterministic order",
+   "experiment": "1) compile gate: a 128-thread / 32-channel variant of up_act, require identical static wmma count per output channel and OK status; 2) build the missing L1 fixture (small: one expert, K=768, 32 rows) - this is the only candidate here where an emulator gate is worth the fixture cost; 3) card window paired A/B on the 2k decode shape with golden tokens",
+   "rank": 5
+  },
+  {
+   "id": "C6",
+   "title": "Two kernels are LDS-bound below one workgroup per SIMD-pair: nc_gdp_prefill_f16_panel_k64 (62,816 B) and nc_dsa_idx_score_pf_v4 (52,480 B)",
+   "evidence": [
+    "kernel/nc_gdp_prefill_f16.loom:2420-2426 grid (24 heads, n_spans), WG 256",
+    "kernel/nc_gdp_prefill_f16.loom:2540-2549 size block (62,816 B) and 2552-2560 nine alloca",
+    "compile report: occupancy 25 %, limiting amdgpu.lds (next tier needs -20,032 B)",
+    "kernel/nc_dsa_idx_pf_v4.loom:27-38 grid (ceil(n_tokens/32), ceil(score_stride/4096)), WG 256",
+    "compile report: vgpr 221, lds 52,480, occupancy 25 %, limiting amdgpu.lds",
+    "profile: 1,536 launches, 252.7 us/launch = 2.1 % of 32k prefill"
+   ],
+   "why": "25 % occupancy in both, limiting resource amdgpu.lds; for gdp_prefill the recurrence is serial over a 128-token span inside the workgroup, so more resident workgroups is the only latency-hiding lever",
+   "upside": "raw ceilings 5.2 % and 2.1 % of 32k prefill; the gdp_prefill 2->3 WGs/CU path is the larger of the two and still below 1.7 % after efficiency factors",
+   "risk": "medium for gdp_prefill (shaving kdt/olds changes double-buffering in the Householder path), low-medium for idx_score",
+   "experiment": "compile-only first: a variant with <= 43,690 B LDS (3 WGs/CU) for gdp_prefill and a 32 KiB-staged idx_score; close without a card if 3+ WGs/CU is not reached",
+   "rank": 6
+  },
+  {
+   "id": "C7",
+   "title": "Q8_0 GEMM registers: 240 VGPR caps the tile at 6 subgroups/SIMD (37 %)",
+   "evidence": [
+    "kernel/nc_linear_wmma.loom:13705-13710 the accumulator is vector<16x8xf32> = 128 f32 per lane (cNTOT=16 fragments)",
+    "compile report: vgpr 240, next better tier needs -24, 8 subgroups needs <=192",
+    "derived: the same kernel already runs at 40.9 TFLOP/s and 169.8 GB/s, at the top of the measured effective-bandwidth band"
+   ],
+   "why": "NOT recommended as a first move: the accumulator alone is 128 registers, so reaching 192 VGPR means dropping 3 of 16 fragments (or 2 of 8 waves), which costs the weight-reuse that makes the 128-row panel possible; a 256-row panel is not buildable at 240 VGPR (it needs 512 threads = 16 subgroups, and a 240-VGPR workgroup reserves 6)",
+   "upside": "none demonstrated; the rate is already at the bandwidth band",
+   "risk": "high, for no measured gain",
+   "experiment": "none proposed; recorded so the next reviewer does not re-derive it",
+   "rank": 7
+  }
+ ],
+ "measured_away": [
+  "command/launch overhead: analysis record 0.01-0.37 % of the capture; empty guard launches measured in the short profile export: nc_gdp_in_proj_q8_0_t8 188 x 0.8 us (0.16 ms), nc_dsa_in_proj_q8_0_t8 47 x 0.7 us (0.03 ms), nc_dsa_idx_topk2048 1,606 launches at ~1 us -> ~1.8 ms per capture",
+  "nc_moe_mxfp4_down_split 1,020.7 us mean is COLD, not a T==1 inefficiency: the 2k capture records the same kernel at 59.4 us, i.e. faster than the r2 variant's 73.3 us there",
+  "cold activation (28 nc_prep_f32_bf16_kern dispatches, 1.6-1.9 ms device inside 2.1-8.3 s wall) is host-bound; no kernel change moves it"
+ ],
+ "unknowns": [
+  "per-launch launch arguments (k, n, n_tokens, max_tiles, n_sparse) are not in a dispatch-events bundle, so the decode MoE's achieved GB/s is a bracket (43-173 GB/s) and the sparse attention's coverage per launch is unknown",
+  "OPEN CONTRADICTION (C3): the DSA sparse attention's byte model and its recorded time disagree by ~4x at the 240 GB/s anchor. 2048 keys x 1 KB (f16 K+V) per token at 8225.3 us/launch admits at most ~985 tokens per launch, yet the sparse path is meant to cover the whole chunk; and the kernel is launched 8 times per chunk (96 = 8x12, 8 launch sites) rather than the '8 layers x 16 sub-batches = 128/chunk' the analysis record states. One of {n_sparse semantics, KV row size, top-k count} is not what the source suggests",
+  "no hardware counters: compute-bound vs bandwidth-bound is asserted only as a derived comparison against two named anchors",
+  "the panelA_f16out shape inventory from the epoch has 44 call sites (32x1536->3072, 8x4096->3072, 4x12288->3072) but the profile records 40 launches per chunk, so no per-launch rate is claimed for that kernel",
+  "why 32k's cold activation is 3.5x the 2k run's on identical weights (analysis record; not attributable from dispatch events, not re-attempted)"
+ ]
+}

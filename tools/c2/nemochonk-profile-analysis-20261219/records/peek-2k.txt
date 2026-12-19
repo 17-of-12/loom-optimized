@@ -1,0 +1,84 @@
+bundle: /home/user/projects/loom-optimized/tools/c2/nemochonk-profile-20261219/2k.irpf
+bytes: 9107255
+finalized=true sessions=1 producers=amd-gpu functions=278 dispatchEvents=24604 queueEvents=33274 executableTraces=0 counterSamples=0 dropped=["dispatch-events:8597"] failedSessions=0
+
+== irpf::summarize ==
+{
+  "bytes": 9107255,
+  "finalized": true,
+  "sessions": 1,
+  "producers": [
+    "amd-gpu"
+  ],
+  "functions": 278,
+  "dispatchEvents": 24604,
+  "queueEvents": 33274,
+  "executableTraces": 0,
+  "executableTraceBytes": 0,
+  "counterSamples": 0,
+  "counterSets": 0,
+  "counterNames": [],
+  "truncated": [
+    {
+      "family": "dispatch-events",
+      "dropped": 8597
+    }
+  ],
+  "failedSessions": [],
+  "perProducer": [
+    {
+      "producer": "amd-gpu",
+      "sessions": 1,
+      "dispatchEvents": 24604,
+      "queueEvents": 33274
+    }
+  ]
+}
+format=HRX native profile · IRPF 2.0 unit=ns origin=108335171141257 start=0.0 end=4331461126.1 span=4331461126.1 ns
+dispatches=24604 codeObjects=278 waves=0 intervals=0 counters=0 eventCounters=0 hostCalls=0 markers=0 decoderEvents=0
+warning: HRX native profile (IRPF 2.0). Dispatch names, workgroup counts and sizes are the producer's own records.
+warning: Timestamps are raw device ticks converted to elapsed nanoseconds using the device timestamp frequency (99810000 Hz). Only relative timing within this capture is meaningful.
+warning: IRPF dispatch-events chunk is TRUNCATED: the producer dropped 8597 record(s) from this stream. The imported dispatch-events data is partial, not a complete representation of the capture. The native AMD GPU driver keeps a bounded ring per queue between flushes; re-capture with a periodic flush (--device_profiling_flush_interval_ms) or a narrower filter.
+warning: Coverage is unknown from a native dispatch stream alone: wave occupancy, ISA hotspots and hardware counters are not part of these IRPF bundles.
+
+== per-kernel (235 distinct kernels, 24604 records, 1989.017012 ms total) ==
+kernel                             family             n     total_ms    mean_ms     p50_ms     min_ms     max_ms    share
+nc_linear_q8_0_wmma_128x256_f16x_gdp_qkvg_f16_panelA_k64 other             32      290.073      9.065      9.125      8.585      9.322   14.58%
+nc_moe_pf_up_tm128                 other             28      205.048      7.323      7.231      6.758      8.168   10.31%
+nc_gdp_in_proj_q8_0_t4_g           other            712      194.186      0.273      0.269      0.264      0.446    9.76%
+... 232 further kernels in the CSV
+
+== family rollup ==
+metadata          60 records         0.189 ms    0.01%
+other          24544 records      1988.828 ms   99.99%
+
+== attention, per kernel x grid ==
+kernel                                       grid      n     total_ms    mean_ms     min_ms     max_ms      first_start
+
+== per-queue ==
+queue                  n      first_start         last_end          span_ns           sum_ns         union_ns     busy%  overlaps
+HRX queue 0        24604              0.0     4331461126.1     4331461126.1     1989017012.3     1989017012.3    45.92%         0
+  24604 dispatches, 29 distinct busy bursts (>=1 ms idle splits), 0 overlapping pairs
+  burst     2070824035.7 ->     3256758711.6 ns     954 records  busy     1185.089 ms
+  burst     3986812874.5 ->     4145969031.2 ns    4096 records  busy      153.525 ms
+  burst     3390437741.7 ->     3535438192.6 ns    4096 records  busy      139.237 ms
+  burst     3800428363.9 ->     3939578940.0 ns    4096 records  busy      133.752 ms
+  burst     4195718044.3 ->     4331461126.1 ns    4096 records  busy      130.188 ms
+
+== inter-dispatch gaps (whole capture) ==
+coverage: span 4331.461126 ms, dispatched 1989.017012 ms, union 1989.017012 ms, not-a-dispatch 2342.444114 ms (54.0798% of span)
+24603 inter-dispatch gaps, total 2342444113.8 ns (2342.444114 ms)
+min 561.1 ns  p1 561.1  p50 601.1  p90 601.1  p99 2164.1  max 259987746.7 ns
+    < 1 us:   24003 gaps      14368820.8 ns    0.61% of idle
+   < 10 us:     510 gaps       1090231.4 ns    0.05% of idle
+  < 100 us:       8 gaps        236549.4 ns    0.01% of idle
+    < 1 ms:      54 gaps      24931299.5 ns    1.06% of idle
+   < 10 ms:      11 gaps      42945496.4 ns    1.83% of idle
+  < 100 ms:       7 gaps     415741438.7 ns   17.75% of idle
+     < 1 s:      10 gaps    1843130277.5 ns   78.68% of idle
+    >= 1 s:       0 gaps            -0.0 ns   -0.00% of idle
+  largest gap    259987746.7 ns  after nc_prep_f32_bf16_kern (end 55170003.0) -> nc_prep_f32_bf16_kern (start 315157749.7)
+  largest gap    241946458.3 ns  after nc_prep_f32_bf16_kern (end 1828877577.4) -> __command_launch_counts_0 (start 2070824035.7)
+  largest gap    194944434.4 ns  after nc_prep_f32_bf16_kern (end 315223113.9) -> nc_prep_f32_bf16_kern (start 510167548.3)
+  largest gap    182674461.5 ns  after nc_prep_f32_bf16_kern (end 1294673239.2) -> nc_prep_f32_bf16_kern (start 1477347700.6)
+  largest gap    178362739.2 ns  after nc_prep_f32_bf16_kern (end 609787275.8) -> nc_prep_f32_bf16_kern (start 788150015.0)

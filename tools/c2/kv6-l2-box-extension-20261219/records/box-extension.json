@@ -1,0 +1,329 @@
+{
+ "schema": "kv6l2-box-extension/1",
+ "campaign": "kv6-l2-box-extension-20261219",
+ "date": "2026-12-19",
+ "status": "LOCAL_PREPARATION_COMPLETE_CARD_STILL_REQUIRED",
+ "verdict": "PASS_LOCAL_CHECKS",
+ "parent_plan": "tools/c2/kv6-l2-plan-20261219/",
+ "question": "Which of the L2 plan's locally-closable blockers close once prepare.loom, control.loom, service.loom and model.json are on disk, with no card, no serve and no strix-play write?",
+ "authoring_task_boundary": {
+  "host": "austinsr-Venus-series only",
+  "card": "none: no serve, no swap, no emulator dispatch",
+  "strix_play": "read-only ssh (sha256sum/ls) + scp pull; nothing written or restarted there",
+  "writes": "tools/c2/kv6-l2-box-extension-20261219/ only; no edit to the parent campaign; no git commit"
+ },
+ "box_read": {
+  "host": "strix-play",
+  "package": "/home/austinsr/models/Inkling-attnv2-pool64/",
+  "method": "ssh -o BatchMode=yes austinsr@192.168.6.143 'sha256sum ...' then scp pull, one file per call; box/sha256sum.txt is the verbatim read-back and box/PINS.txt the human-readable copy",
+  "remote_sha256sum": {
+   "program/llm.loom": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+   "program/storage.loom": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+   "program/prepare.loom": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+   "program/control.loom": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+   "program/service.loom": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db",
+   "program/vision_prepare.loom": "07eced7f2aad47107ab0f8f4f712d826a69684bad8ec429950c535a37019dc28",
+   "program/vision_control.loom": "49eba21b9413167d0c293012732acdea2be1094d5e0af3cc8b86c48e8a50292b",
+   "program/vision_stages.loom": "0aa463123aa20128c17c6659f1a4b4539727cca472addaa61825597b2fae7004",
+   "program/vision_encoder.loom": "a58e5f7f0481ea7050f4122537baa4f0be22609be80a4a9dab24a2bf73d81c84",
+   "model.json": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411",
+   "tokenizer.json": "440cd8cf3b7f6ba2dcd37e710aa2880e2a306306b2af2f075703177d84c2c8be",
+   "weights.loom": "9f1aa250572ffb5dd047e0d3b3209d008c2c85d2aec9f9fc394f758b2fb215e0",
+   "head_weights.loom": "746132fc59c158cd5d6b43a57275b023280675d97c1c477e1ec3b41ed7f66ded",
+   "llm_config.json": "26279f6d51a7053cdcea6a8a98baf061cd05b8e14a2a9b180e591e237e626077"
+  },
+  "arm_a_is_production": {
+   "llm.loom": true,
+   "storage.loom": true,
+   "evidence": "records/build-arms.json A_int8so source shas vs box/sha256sum.txt"
+  },
+  "copied": {
+   "prepare.loom": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+   "control.loom": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+   "service.loom": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db",
+   "vision_prepare.loom": "07eced7f2aad47107ab0f8f4f712d826a69684bad8ec429950c535a37019dc28",
+   "vision_control.loom": "49eba21b9413167d0c293012732acdea2be1094d5e0af3cc8b86c48e8a50292b",
+   "vision_stages.loom": "0aa463123aa20128c17c6659f1a4b4539727cca472addaa61825597b2fae7004",
+   "vision_encoder.loom": "a58e5f7f0481ea7050f4122537baa4f0be22609be80a4a9dab24a2bf73d81c84",
+   "model.json": "9d53380e47f2d26cb11efdd03064a9111531c74c5536b3b95edb2492d7211411"
+  },
+  "not_copied": {
+   "program/llm.loom": "repo copy is byte-identical to the box file (7f5aefe6\u2026, arm_a_is_production.llm.loom true)",
+   "program/storage.loom": "same (8d386b65\u2026)",
+   "tokenizer.json|weights.loom|head_weights.loom|llm_config.json": "program inputs, not instrument targets; shas in box/sha256sum.txt"
+  }
+ },
+ "local_pins": {
+  "A_int8so": {
+   "llm.loom": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+   "storage.loom": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+   "prepare.loom": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+   "control.loom": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+   "service.loom": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db"
+  },
+  "B_int6g16": {
+   "llm.loom": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5",
+   "storage.loom": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+   "prepare.loom": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+   "control.loom": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+   "service.loom": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db"
+  },
+  "B_int6opt": {
+   "llm.loom": "e5cd3f4bb5f77e8ae9e3703c44c20e269f233a520ab685a4293c822870f38350",
+   "storage.loom": "3c4ec0f62a46cd417f01426448490fe3f457c19ee62b53916282377790798ceb",
+   "prepare.loom": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+   "control.loom": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+   "service.loom": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db"
+  },
+  "C_fp8": {
+   "llm.loom": "c8ab834bde52a74fa30ee90ec4d8853adad66c04d46d9f026081bb10e9e8d6e3",
+   "storage.loom": "5133094f7abd220a5daab1f4a352942af1086791ba7e51dea578b151e1fd173f",
+   "prepare.loom": "3450779e6f3517edbaa01927edea53a9581d3ac2c75e68adfa48dd6f08dc1cfb",
+   "control.loom": "ce2133116d7b9d18f9af5e620522cc310ab327d316a59e88ba1639935b3d9ebd",
+   "service.loom": "5dcd083b26d98f39b3215f9f47b9acfaa08e62df406718cdb92aa0684323f7db"
+  }
+ },
+ "instrument": {
+  "patcher": {
+   "path": "/home/user/projects/inkling/bin/kl-patch-seq.py",
+   "sha256": "2a7fba05039e3c5178b46a23e2d3c4c638eb5d97fef4e7ed295d28685ea83986"
+  },
+  "anchors_per_arm": {
+   "A_int8so": 16,
+   "B_int6g16": 16,
+   "B_int6opt": 16,
+   "C_fp8": 16
+  },
+  "expected_anchors_per_arm": 16,
+  "all_anchors_unique": true,
+  "arm_program_sha256_after_patch": {
+   "A_int8so": {
+    "llm.loom": "899a73f742230fe31564bc7e71dbaf7399a1c137ec64a124a4a59b533ffb3ccf",
+    "storage.loom": "a2b10c20b3dc9aa39b0e3eb2472408cc7bb668365ee15abc45fc4c8a610c7eef",
+    "prepare.loom": "9560e08ecc064a30331557b665f7c9dbd83e8c23d8d751a2b0fe2feda39dd290",
+    "control.loom": "ecc223060185a61e0f8648f3f0fa5444b74f2973da88f62e772844d348f9ccb0",
+    "service.loom": "d728cc91864970c72e794bce26949f401a49c909a66da2a752ad94bc3ec25d97"
+   },
+   "B_int6g16": {
+    "llm.loom": "84cd7943d982b83dd544ea60c689372acc3c8867596fbb88840bcf861d8251a1",
+    "storage.loom": "db5d18026360d07995f03c22227dcb58451c26a649a5ffd0f90faaa70c2c367d",
+    "prepare.loom": "9560e08ecc064a30331557b665f7c9dbd83e8c23d8d751a2b0fe2feda39dd290",
+    "control.loom": "ecc223060185a61e0f8648f3f0fa5444b74f2973da88f62e772844d348f9ccb0",
+    "service.loom": "d728cc91864970c72e794bce26949f401a49c909a66da2a752ad94bc3ec25d97"
+   },
+   "B_int6opt": {
+    "llm.loom": "403758df8845522b254c5eafe7dd55cc88b7b28676d8df6867062434b596baee",
+    "storage.loom": "db5d18026360d07995f03c22227dcb58451c26a649a5ffd0f90faaa70c2c367d",
+    "prepare.loom": "9560e08ecc064a30331557b665f7c9dbd83e8c23d8d751a2b0fe2feda39dd290",
+    "control.loom": "ecc223060185a61e0f8648f3f0fa5444b74f2973da88f62e772844d348f9ccb0",
+    "service.loom": "d728cc91864970c72e794bce26949f401a49c909a66da2a752ad94bc3ec25d97"
+   },
+   "C_fp8": {
+    "llm.loom": "002a5215b8cb84947d5e29bd66239537886756adf09dae8ad544f8f44b37679d",
+    "storage.loom": "5ca4b9c6e294b13fb2c9e7d8819ca3b1a7e1a813a62dd23254808a6ad25cf793",
+    "prepare.loom": "9560e08ecc064a30331557b665f7c9dbd83e8c23d8d751a2b0fe2feda39dd290",
+    "control.loom": "ecc223060185a61e0f8648f3f0fa5444b74f2973da88f62e772844d348f9ccb0",
+    "service.loom": "d728cc91864970c72e794bce26949f401a49c909a66da2a752ad94bc3ec25d97"
+   }
+  },
+  "arm_model_json_sha256_after_patch": {
+   "A_int8so": "c353f156bd4eb7737e7084f98d4bc6c11b7e093b2f027e746739c851c606ad9a",
+   "B_int6g16": "c353f156bd4eb7737e7084f98d4bc6c11b7e093b2f027e746739c851c606ad9a",
+   "B_int6opt": "c353f156bd4eb7737e7084f98d4bc6c11b7e093b2f027e746739c851c606ad9a",
+   "C_fp8": "c353f156bd4eb7737e7084f98d4bc6c11b7e093b2f027e746739c851c606ad9a"
+  }
+ },
+ "evidence": [
+  {
+   "record": "records/anchor-census-full.json",
+   "verdict": "PASS_ALL_FIVE_FILES",
+   "proves": "16/16 instrument anchors occur exactly once in each of the five files, in all four arms; model.json carries every key model_json() indexes; the four vision_* programs carry no instrument marker",
+   "detail": {
+    "checks": {
+     "hunk_counts_as_expected": "PASS",
+     "shared_files_present": "PASS",
+     "model_json_preconditions": "PASS",
+     "vision_files_uninstrumented": "PASS"
+    }
+   }
+  },
+  {
+   "record": "records/build-arms.json",
+   "verdict": "PASS",
+   "proves": "the patcher's own fail-closed patch() applies all 16 hunks and its model_json() transform to every arm; the five arm deltas are identical across arms and the patched model.json is byte-identical across arms",
+   "detail": {
+    "model_json_identical_across_arms": true
+   }
+  },
+  {
+   "record": "records/instrument-identity-full.json",
+   "verdict": "IDENTICAL_ALL_FIVE_FILES",
+   "proves": "the docs/23 identity amendment over the whole instrument: instrument delta identical across arms in all five files, capture blocks identical, storage source diff exactly the 4 geometry constants, prepare/storage tail arithmetic agrees (36864, max(...)), the shared three files and model.json are byte-identical between arms, every new symbol has one definition and declarations elsewhere, and the one rewriting hunk keeps the shipped @capture_epoch body (capture off)",
+   "detail": {
+    "checks": {
+     "hunk_counts": "PASS",
+     "instrument_delta_identical": "PASS",
+     "pair_diff_invariance": "PASS",
+     "capture_blocks_identical": "PASS",
+     "storage_format_diff_is_4_constants": "PASS",
+     "capture_tail_arithmetic": "PASS",
+     "shared_sources_identical_between_arms": "PASS",
+     "model_json_capture_service": "PASS",
+     "symbol_ownership": "PASS",
+     "per_hunk_effect": "PASS",
+     "shipped_epoch_body_preserved": "PASS"
+    },
+    "storage_diff": [
+     {
+      "from": "%kv_position_bytes = scalar.constant 1024 : i64",
+      "to": "%kv_position_bytes = scalar.constant 768 : i64"
+     },
+     {
+      "from": "%sca_pos_bytes = scalar.constant 64 : i64",
+      "to": "%sca_pos_bytes = scalar.constant 128 : i64"
+     },
+     {
+      "from": "%sca_block_bytes = scalar.constant 1024 : i64",
+      "to": "%sca_block_bytes = scalar.constant 2048 : i64"
+     },
+     {
+      "from": "%block_bytes = scalar.constant 16384 : i64",
+      "to": "%block_bytes = scalar.constant 12288 : i64"
+     }
+    ]
+   }
+  },
+  {
+   "record": "records/storage-gate-variant.json",
+   "verdict": "PASS",
+   "proves": "the pre-registered unconditional fallback exists for all four arms and leaves no dangling %capture_cfg",
+   "detail": {
+    "A_int8so": "d9e6594b88fcaf8171bb9692f672e2cc59b834fc557f180d390e07f3c9b0c356",
+    "B_int6g16": "bc7a7c96a1922ab15c5f625ce3eff3737bb23050555e2e94938912926aac35ef",
+    "B_int6opt": "bc7a7c96a1922ab15c5f625ce3eff3737bb23050555e2e94938912926aac35ef",
+    "C_fp8": "039652ff71810ff78fd8294ded4e5e78bad44238b6a5e615e0c2d79050bbb8c8"
+   }
+  },
+  {
+   "record": "records/link-compile-verify.json",
+   "verdict": "PASS",
+   "proves": "24/24 gated loom-link merges (5-file and 8-file x src/patched/uncond x 4 arms) rc=0; 16/16 patched-vs-source HSACOs identical for four pre-existing roots; g_logits_capture compiles identically (9184 B) in all four arms; merge's own scope measured (duplicate/garbage fail, unresolved-config storage alone passes)",
+   "detail": {
+    "gated_merges": 24,
+    "gated_rc_zero": true,
+    "nine_file_merges": 12,
+    "patched_equals_source_roots": 16,
+    "new_root_bytes": [
+     9184
+    ]
+   }
+  }
+ ],
+ "blocker_status": [
+  {
+   "id": "B1",
+   "what": "prepare/control/service anchors could not be censused off the box",
+   "status": "CLOSED_LOCALLY",
+   "evidence": "records/anchor-census-full.json PASS_ALL_FIVE_FILES: 16 anchors/arm, all unique, 4 arms; model.json preconditions PASS",
+   "remaining": "the arm must still be built ON the box (B4) and the box shas re-read at run time (B7); this closes the local half only"
+  },
+  {
+   "id": "B2",
+   "what": "the gated storage extension is a known run-time trap",
+   "status": "OPEN_CARD_ONLY",
+   "evidence": "unchanged by this lane: a config.get inside @llm_storage is a serve-time property; the pre-registered fallback is built and verified (records/storage-gate-variant.json)",
+   "remaining": "the 300 s smoke's first append decides it"
+  },
+  {
+   "id": "B3",
+   "what": "the 64-row kind:sequence deck has never served on strix-play",
+   "status": "OPEN_CARD_ONLY",
+   "evidence": "nothing local changes a registration outcome; rows 48 fallback unchanged",
+   "remaining": "smoke registration"
+  },
+  {
+   "id": "B4",
+   "what": "no capture package exists; the base package is 18 GB behind a symlink",
+   "status": "LOCAL_HALF_CLOSED",
+   "evidence": "the k=5 program files + model.json now build and verify card-free (build/identity/merge/compile records); the package copy itself (weights symlink, tokenizer, vision files) is still a box action",
+   "remaining": "copy_package on strix-play, then the arm's first serve"
+  },
+  {
+   "id": "B5",
+   "what": "the lane needs a numpy+tokenizers interpreter on the box",
+   "status": "OPEN_BOX_ONLY",
+   "evidence": "not touched by this lane",
+   "remaining": "preflight import test in the arm driver"
+  },
+  {
+   "id": "B6",
+   "what": "restore discipline: one loom-serve per device",
+   "status": "OPEN_CARD_ONLY",
+   "evidence": "not touched by this lane",
+   "remaining": "kl_arm_c1.sh restore block re-pointed at the int8so pins"
+  },
+  {
+   "id": "B7",
+   "what": "unit-file sha and drop-in-dir emptiness re-read at run time",
+   "status": "OPEN_BOX_ONLY",
+   "evidence": "this lane read shas only, never the unit; its pins are a starting point, not a substitute for step 0",
+   "remaining": "step-0 precondition read-back"
+  }
+ ],
+ "new_findings": [
+  {
+   "id": "N1",
+   "what": "loom-link cannot merge llm.loom with vision_encoder.loom at all: remap_payload.c:92 OUT_OF_RANGE, a 16-bit SSA encoding reference",
+   "scope": "measured on unpatched sources too (bisect: vision_encoder alone rc=0, llm alone rc=0, llm+vision_encoder rc=1), so it is a tool limit, not an instrument defect",
+   "consequence": "no whole-package (9-file) module check is possible locally; the merge gate's ceiling is the 5-file instrument set and the 8-file set (5 + the three small vision programs), both of which pass"
+  },
+  {
+   "id": "N2",
+   "what": "the instrument is not purely additive: control.loom h1 replaces the body of @capture_epoch, a symbol the deployed package already defines and service.loom already exports as @sequence_capture_epoch_v1",
+   "scope": "measured +110/-19 for control.loom; 18 of the 19 dropped lines reappear verbatim in the new text, the 19th is the function's return, replaced by the gated scf.if's result (records/instrument-identity-full.json checks.shipped_epoch_body_preserved)",
+   "consequence": "with llm.capture_logits false the arm's epoch behaviour is the shipped constant-triple behaviour; if the smoke misbehaves the epoch rewrite is a named suspect beside the storage gate"
+  },
+  {
+   "id": "N3",
+   "what": "control.loom h2 (role 'slot_layout') is a no-op hunk: old == new, five lines",
+   "scope": "measured per hunk (checks.per_hunk_effect.rows['control.loom|h2'])",
+   "consequence": "its only effect is a second anchor gate - it can refuse a package whose slot-layout lines moved, it can never change one"
+  },
+  {
+   "id": "N4",
+   "what": "loom-link merge is a parse + duplicate-definition gate, not a resolution gate: storage.loom alone merges rc=0 although loom-compile on it fails (SYMBOL/007 family), and the same file twice fails SYMBOL/005",
+   "scope": "measured (records/link-compile-verify.json probes)",
+   "consequence": "the parent campaign's 'merge verifies the module' wording overstates the tool; a merge pass must be reported as a namespace check"
+  },
+  {
+   "id": "N5",
+   "what": "the deployed package already carries the sequence capture-epoch surface: service.loom declares @capture_epoch and defines @sequence_capture_epoch_v1, control.loom defines @capture_epoch",
+   "scope": "read-back of box/program/{service,control}.loom, shas pinned in box/PINS.txt",
+   "consequence": "the parent plan's 'no capture package exists anywhere' is exact for the logits path only (llm.capture_logits, g_logits_capture, the slot-0 extension, the capture tail); the epoch ABI is already shipped"
+  }
+ ],
+ "l2_readiness": {
+  "verdict": "LOCAL_PREPARATION_COMPLETE_CARD_STILL_REQUIRED",
+  "closed_locally": [
+   "B1 anchor half",
+   "B4 arm-construction half"
+  ],
+  "still_required_before_arming": [
+   "B2 storage-gate smoke (card)",
+   "B3 64-row deck registration (card)",
+   "B5 numpy+tokenizers on the box",
+   "B6 restore block re-pointed (card)",
+   "B7 step-0 re-pin (box)",
+   "B4 package copy with weights symlink (box)"
+  ],
+  "what_this_lane_changes_for_the_arm": "the five-file instrument set is now a measured object instead of a 2/5 placeholder: anchor census 16/16 x 4 arms, identity 11/11 checks, 24/24 gated merges, 16/16 identical HSACOs, new root 9184 B in every arm"
+ },
+ "not_claimed": [
+  "no KL number for any arm: nothing was captured and no card was touched",
+  "no serve, registration, throughput or deployment verdict",
+  "no claim that the five-file package serves, registers or fits the deck",
+  "no claim that the 9-file programs.source set links: it does not, with this loom-link (N1)",
+  "no strix-play state is described here beyond the shas and sizes read on 2026-12-19"
+ ],
+ "generated_utc": "2026-12-19T12:00:52Z"
+}

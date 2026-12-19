@@ -1,0 +1,100 @@
+{
+ "arm": "swa_span_r1",
+ "kernel": "g_ink_attn_split_swa_span",
+ "oracle_source": "source-level oracle written from the g_ink_attn_split_swa_span contract (f16 ring path; the 6-bit format oracle does not apply)",
+ "hsaco_sha256": "bda4854111ba8aafba72d232b77149be77189f15a805eb2a26f79781676f2e90",
+ "program": {
+  "path": "/home/user/projects/loom-optimized/tools/c2/kv6-apu-port-fix-20261219/out/llm.int6g16.loom",
+  "sha256": "4dd2db5336557a101dfebc1e168cb54cceacb15a72e6c5317d1a3cbaf287f3d5"
+ },
+ "cells_expected": {
+  "pm": 19968,
+  "pl": 19968,
+  "po": 2555904,
+  "active_pm_cells": 19104,
+  "inactive_pm_cells": 864
+ },
+ "launch_signature": "%tokens_arg: index, %spans_arg: index, %swa_off_arg: index, %metadata: buffer, %origins: buffer, %q_in: buffer, %r_in: buffer, %rel_bias: buffer, %arena: buffer, %pm: buffer, %pl: buffer, %po: buffer",
+ "launch_config": "workgroups(%spans, %cKH, %cS) workgroup_size(%lanes, %c1, %c1) : index",
+ "spec_sha256": "50eadb1ab9b2e847ce7ff9a6da0ef4e45392659c7fbc0ccc75e499a668fbfd0a",
+ "constants": {
+  "cEXT": "1024",
+  "cG": "3",
+  "cKH": "8",
+  "cRING": "1040",
+  "cS": "64",
+  "cWIN1": "1023",
+  "g_gdn_slots.record_stride": "40",
+  "lanes": "96",
+  "neg_inf": "-3.40282347e+38",
+  "plane_sz": "2129920",
+  "scale": "0.08838834764831843"
+ },
+ "checks": {
+  "coverage": "19968 cells == 13x24x64 (every cell exactly once)",
+  "arena_verified": "ring_f16.raw vs arena.raw -- all f16 slots byte-compared",
+  "ring": {
+   "slots_total": 1040,
+   "max_slots_read_per_chunk": 17
+  }
+ },
+ "chunks": [
+  {
+   "span": 0,
+   "cb": 0,
+   "pos_0": 1040,
+   "pos_last": 1043,
+   "n_in": 4,
+   "nk_min": 1024,
+   "s_eff": 64,
+   "n_keys": 1027,
+   "chunk": 17,
+   "ring_slots": 17,
+   "n_empty": 3
+  },
+  {
+   "span": 0,
+   "cb": 4,
+   "pos_0": 1044,
+   "pos_last": 1044,
+   "n_in": 1,
+   "nk_min": 1024,
+   "s_eff": 64,
+   "n_keys": 1024,
+   "chunk": 16,
+   "ring_slots": 16,
+   "n_empty": 0
+  },
+  {
+   "span": 1,
+   "cb": 0,
+   "pos_0": 1056,
+   "pos_last": 1059,
+   "n_in": 4,
+   "nk_min": 1024,
+   "s_eff": 64,
+   "n_keys": 1027,
+   "chunk": 17,
+   "ring_slots": 17,
+   "n_empty": 3
+  },
+  {
+   "span": 1,
+   "cb": 4,
+   "pos_0": 1060,
+   "pos_last": 1063,
+   "n_in": 4,
+   "nk_min": 1024,
+   "s_eff": 64,
+   "n_keys": 1027,
+   "chunk": 17,
+   "ring_slots": 17,
+   "n_empty": 3
+  }
+ ],
+ "sha": {
+  "pm": "78c44d2680e02f60ced717f03735e6de4acffb52231470b7919db64aa645efd8",
+  "pl": "34172674a0aba675b0d7aa8da150ef9bc9a28ccd42ea3c2a26ee6432fea7d1cf",
+  "po": "34f9a0cc8053c522b807d2b89a4ee081fa817d5fceb45ee2da5188415b7af845"
+ }
+}

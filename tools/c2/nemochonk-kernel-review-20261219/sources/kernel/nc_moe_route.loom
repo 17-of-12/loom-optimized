@@ -1,0 +1,108 @@
+// NemoChonk-Nano-95B-A7B-Preview Fast Register-Only MoE Top-10 Router (28 E layers).
+// E=512 experts, K_act=10, score-space bias, tie-break: lower expert index wins, scale 3.16.
+// Keeps all 16 biased selection scores per lane in VGPRs (vector<16xf32>): ZERO LDS reads in the 10-pass loop!
+
+amdgpu.target<gfx11-generic> @nc_moe_wave32 {subgroup_size = 32}
+
+func.decl @nc_sigmoid_f32(%x: f32) -> (f32)
+
+kernel.def target(@nc_moe_wave32) @nc_moe_route(%n_tokens: index) {
+  %c32 = index.constant 32 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c32, %c1, %c1) : index
+} launch(%logits_arg: buffer, %bias_arg: buffer, %top_ids_arg: buffer, %top_w_arg: buffer) {
+  %logits, %bias, %top_ids, %top_w = buffer.assume.noalias %logits_arg, %bias_arg, %top_ids_arg, %top_w_arg : buffer, buffer, buffer, buffer
+  %tok_raw = kernel.workgroup.id<x> : index
+  %n_tokens = kernel.workgroup.count<x> : index
+  %lane_raw = kernel.subgroup.lane.id : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c10 = index.constant 10 : index
+  %c16 = index.constant 16 : index
+  %c32 = index.constant 32 : index
+  %o0 = index.constant 0 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+
+  %lg_v = buffer.view %logits[%o0] : buffer -> view<[%n_tokens]x512xf32>
+  %b_v = buffer.view %bias[%o0] : buffer -> view<512xf32>
+  %id_v = buffer.view %top_ids[%o0] : buffer -> view<[%n_tokens]x10xi32>
+  %w_v = buffer.view %top_w[%o0] : buffer -> view<[%n_tokens]x10xf32>
+
+  // Tiny LDS for probs[512] (written once, read only 10 times total) + 10 raw selected weights.
+  %b2048 = index.constant 2048 : offset
+  %b64 = index.constant 64 : offset
+  %lp_buf = buffer.alloca<workgroup> align(16) %b2048 : buffer
+  %lw_buf = buffer.alloca<workgroup> align(16) %b64 : buffer
+  %lp = buffer.view %lp_buf[%o0] : buffer -> view<512xf32>
+  %lw = buffer.view %lw_buf[%o0] : buffer -> view<16xf32>
+
+  // Load 16 logits & biases per lane into VGPR vector<16xf32> (sel_v) and build expert ID vector.
+  %z16f = vector.splatf 0.0 : vector<16xf32>
+  %z16i = vector.splati 0 : vector<16xi32>
+  %sel_init, %eid_v = scf.for %m = [%c0 to %c16 step %c1](%sv = %z16f : vector<16xf32>, %ev = %z16i : vector<16xi32>) -> (vector<16xf32>, vector<16xi32>) unroll schedule(linear) {
+    %m_ok = index.assume %m [range(%m, 0, 15)] : index
+    %e_raw = index.madd %m_ok, %c32, %lane : index
+    %e = index.assume %e_raw [range(%e_raw, 0, 511)] : index
+    %e32 = index.cast %e : index to i32
+    %lg = view.load %lg_v[%tok, %e] : view<[%n_tokens]x512xf32> -> f32
+    %bi = view.load %b_v[%e] : view<512xf32> -> f32
+    %pr = func.call @nc_sigmoid_f32(%lg) : (f32) -> (f32)
+    %sel = scalar.addf %pr, %bi : f32
+    view.store %pr, %lp[%e] : f32, view<512xf32>
+    %nsv = vector.insert %sel into %sv[%m_ok] : f32, vector<16xf32>
+    %nev = vector.insert %e32 into %ev[%m_ok] : i32, vector<16xi32>
+    scf.yield %nsv, %nev : vector<16xf32>, vector<16xi32>
+  }
+
+  %neg_inf = scalar.constant -3.40282347e+38 : f32
+  %neg_inf_v = vector.splat %neg_inf : vector<16xf32>
+  %big_id = scalar.constant 999999 : i32
+  %z0f = scalar.constant 0.0 : f32
+  %is_l0 = index.cmp eq, %lane, %c0 : index
+
+  %w_sum, %_sel_end = scf.for %k = [%c0 to %c10 step %c1](%sum_acc = %z0f : f32, %cur_sel = %sel_init : vector<16xf32>) -> (f32, vector<16xf32>) {
+    %k_ok = index.assume %k [range(%k, 0, 9)] : index
+    // Pure register max across 16 values (since e_0 < e_1 < ... < e_15, strictly > preserves lowest-index tie-break!).
+    %loc_v, %loc_i = scf.for %m = [%c0 to %c16 step %c1](%bv = %neg_inf : f32, %bi = %big_id : i32) -> (f32, i32) unroll schedule(linear) {
+      %m_ok = index.assume %m [range(%m, 0, 15)] : index
+      %sv = vector.extract %cur_sel[%m_ok] : vector<16xf32> -> f32
+      %e32 = vector.extract %eid_v[%m_ok] : vector<16xi32> -> i32
+      %gt = scalar.cmpf ogt, %sv, %bv : f32
+      %nv = scf.select %gt, %sv, %bv : f32
+      %ni = scf.select %gt, %e32, %bi : i32
+      scf.yield %nv, %ni : f32, i32
+    }
+    %best_v = kernel.subgroup.reduce<maxnumf> %loc_v : f32
+    %is_cand = scalar.cmpf oeq, %loc_v, %best_v : f32
+    %cand_i = scf.select %is_cand, %loc_i, %big_id : i32
+    %win_i = kernel.subgroup.reduce<minsi> %cand_i : i32
+    %win_idx_raw = index.cast %win_i : i32 to index
+    %win_idx = index.assume %win_idx_raw [range(%win_idx_raw, 0, 511)] : index
+    %win_p = view.load %lp[%win_idx] : view<512xf32> -> f32
+    scf.if %is_l0 {
+      view.store %win_i, %id_v[%tok, %k_ok] : i32, view<[%n_tokens]x10xi32>
+      view.store %win_p, %lw[%k_ok] : f32, view<16xf32>
+    }
+    %win_splat = vector.splat %win_i : vector<16xi32>
+    %is_win_m = vector.cmpi eq, %eid_v, %win_splat : vector<16xi32> -> vector<16xi1>
+    %next_sel = vector.select %is_win_m, %neg_inf_v, %cur_sel : vector<16xf32>
+    %nsum = scalar.addf %sum_acc, %win_p : f32
+    scf.yield %nsum, %next_sel : f32, vector<16xf32>
+  }
+
+  %min_sum = scalar.constant 6.103515625e-5 : f32
+  %clamped_sum = scalar.maxnumf %w_sum, %min_sum : f32
+  %scale = scalar.constant 3.16 : f32
+  %factor = scalar.divf %scale, %clamped_sum : f32
+  %is_k = index.cmp ult, %lane, %c10 : index
+  scf.if %is_k {
+    %k_ok = index.assume %lane [range(%lane, 0, 9)] : index
+    %raw_w = view.load %lw[%k_ok] : view<16xf32> -> f32
+    %nw = scalar.mulf %raw_w, %factor : f32
+    view.store %nw, %w_v[%tok, %k_ok] : f32, view<[%n_tokens]x10xf32>
+  }
+  kernel.return
+}

@@ -1,0 +1,156 @@
+{
+ "campaign": "nemochonk-kernel-opt-20261219",
+ "candidate": "C1",
+ "model": "bandwidth-bound: t_new/t_old = bytes_new/bytes_old at constant achieved GB/s; UPPER BOUND on the saving (non-stream bytes do not scale; variant adds conversions)",
+ "inputs": {
+  "base_source_sha256": "8710b27216e00e5a9f90011cd7c204744d5b58ddf2dc1845a2a12cb1c3f251a8",
+  "variant_source_sha256": "c17af21487077a4713f41c06ca7a792651aa0726f93823605230558cb7cf7189",
+  "profile_export": "/home/user/projects/loom-optimized/tools/c2/nemochonk-profile-20261219/kernels-32k.json",
+  "compile_record": "records/compile-c1.json"
+ },
+ "family": [
+  {
+   "kernel": "nc_hc_write_read_norm_f16_pad128_u16",
+   "profile": {
+    "launches": 384,
+    "total_ms": 654.4,
+    "mean_us_per_launch": 1704.2
+   },
+   "bytes_per_token": {
+    "streams_rd_wr_base": 73728,
+    "streams_rd_wr_variant": 36864,
+    "update_rd": 6144,
+    "out_wr": 6272,
+    "out_views": {
+     "out": "[T]x3136xf16"
+    },
+    "base_total": 86144,
+    "variant_total": 49280,
+    "delta": -36864,
+    "delta_pct": -42.8
+   },
+   "bandwidth_bound_model": {
+    "time_ratio": 0.5721,
+    "saving_fraction": 0.4279,
+    "base_ms": 654.4,
+    "variant_ms_if_bw_bound": 374.4,
+    "saved_ms_upper_bound": 280.0
+   }
+  },
+  {
+   "kernel": "nc_hc_write_read_norm_f16_panel_k64_u16",
+   "profile": {
+    "launches": 132,
+    "total_ms": 226.7,
+    "mean_us_per_launch": 1717.3
+   },
+   "bytes_per_token": {
+    "streams_rd_wr_base": 73728,
+    "streams_rd_wr_variant": 36864,
+    "update_rd": 6144,
+    "out_wr": 6144,
+    "out_views": {
+     "out": "[n_mt]x48x128x64xf16 (per 128-tok tile)"
+    },
+    "base_total": 86016,
+    "variant_total": 49152,
+    "delta": -36864,
+    "delta_pct": -42.9
+   },
+   "bandwidth_bound_model": {
+    "time_ratio": 0.5714,
+    "saving_fraction": 0.4286,
+    "base_ms": 226.7,
+    "variant_ms_if_bw_bound": 129.5,
+    "saved_ms_upper_bound": 97.1
+   }
+  },
+  {
+   "kernel": "nc_hc_write_read_norm_dual_f16_panel_k64_u16",
+   "profile": {
+    "launches": 240,
+    "total_ms": 449.7,
+    "mean_us_per_launch": 1873.5
+   },
+   "bytes_per_token": {
+    "streams_rd_wr_base": 73728,
+    "streams_rd_wr_variant": 36864,
+    "update_rd": 6144,
+    "out_wr": 12288,
+    "out_views": {
+     "out0": "[n_mt]x48x128x64xf16 (per 128-tok tile)",
+     "out1": "[T]x3072xf16"
+    },
+    "base_total": 92160,
+    "variant_total": 55296,
+    "delta": -36864,
+    "delta_pct": -40.0
+   },
+   "bandwidth_bound_model": {
+    "time_ratio": 0.6,
+    "saving_fraction": 0.4,
+    "base_ms": 449.7,
+    "variant_ms_if_bw_bound": 269.8,
+    "saved_ms_upper_bound": 179.9
+   }
+  },
+  {
+   "kernel": "nc_hc_write_read_norm_dual_dsa_f16_panel_k64_u16",
+   "profile": {
+    "launches": 96,
+    "total_ms": 222.2,
+    "mean_us_per_launch": 2314.9
+   },
+   "bytes_per_token": {
+    "streams_rd_wr_base": 73728,
+    "streams_rd_wr_variant": 36864,
+    "update_rd": 6144,
+    "out_wr": 24576,
+    "out_views": {
+     "out0": "[n_mt]x48x128x64xf16 (per 128-tok tile)",
+     "out0_f32": "[T]x3072xf32",
+     "out1": "[T]x3072xf16"
+    },
+    "base_total": 104448,
+    "variant_total": 67584,
+    "delta": -36864,
+    "delta_pct": -35.3
+   },
+   "bandwidth_bound_model": {
+    "time_ratio": 0.6471,
+    "saving_fraction": 0.3529,
+    "base_ms": 222.2,
+    "variant_ms_if_bw_bound": 143.8,
+    "saved_ms_upper_bound": 78.4
+   }
+  }
+ ],
+ "family_totals": {
+  "base_ms": 1553.0,
+  "saved_ms_upper_bound": 635.5,
+  "recorded_32k_kernel_sum_ms": 18753.7,
+  "saved_share_of_recorded_sum_pct": 3.39
+ },
+ "review_comparison": {
+  "review_cited_family_ms": "654+450+227+222 (nemochonk-kernel-review-20261219 REPORT.md section 4 C1)",
+  "review_uniform_ceiling": "0.428 x family = ~0.66 s (review's uniform fraction across all four)",
+  "note": "this record's per-kernel fractions are slightly lower for the two dual kernels because their out-byte volume (incl. dual_dsa's f32 out) does not halve"
+ },
+ "compile_corroboration": {
+  "note": "the compiler's own static byte counters move by exactly the stream delta",
+  "nc_hc_write_read_norm_f16_pad128_u16": {
+   "global_load_byte_count": "216 -> 144 (-72 B/thread static: streams 9x16B -> 9x8B)",
+   "global_store_byte_count": "168 -> 96 (-72 B/thread static: streams 9x16B -> 9x8B)",
+   "per_token_check": "72 B/thread x 256 threads = 18,432 B saved on load and 18,432 B on store per token = 36,864 B/token total, matching the source arithmetic"
+  }
+ },
+ "contract_surface_not_in_variant": {
+  "note": "full rollout changes the residual buffer contract; these sites are NOT edited by the variant",
+  "nc_prepare.loom": "380: stream_row_bytes 36864 -> 18432 (residual alloc = packet_capacity x row + 455082240 Q4 tail)",
+  "nc_head_screen_q4.loom": "17,20-21,41-43,847-849: flag_off = pkt_cap x 36864 must become x 18432",
+  "nc_hc_fused.loom_other_kernels": "17 kernels, 296 x3x3072xf32 sites remain f32 in the variant (read_norm_v4 x3, write_v4 x2, 12 write_read_norm/dual non-family)",
+  "nc_embed_q8_0_and_media": "declared nc_epoch.loom:21-22, launched :1173-1175; defs NOT in the 17-source snapshot; they write the initial stream state",
+  "nc_mtp": "nc_mtp.loom:181,192,213 launch warm_prep/gather/commit over %residual; defs NOT in snapshot",
+  "coincidental_constant_do_not_change": "nc_epoch.loom:941-943 %o36864 sizes the arena K buffer (sb_kb_eff, decode stage), not the residual"
+ }
+}

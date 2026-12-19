@@ -1,0 +1,56 @@
+2026-12-19T04:47:59Z === NEMOCHONK PREFIX TEST host=strix-play work=/home/austinsr/nemochonk-prefix-test-20261219 log=/home/austinsr/nemochonk-prefix-test-20261219/window-20261219T044759Z.log ===
+2026-12-19T04:47:59Z decks: nemochonk-p16-d7
+2026-12-19T04:47:59Z snapshot ok: active active 
+2026-12-19T04:47:59Z === WINDOW START deck=nemochonk-p16-d7 work=/home/austinsr/nemochonk-prefix-test-20261219/run-nemochonk-p16-d7 ===
+2026-12-19T04:47:59Z --- stop Inkling ---
+2026-12-19T04:48:00Z --- start NemoChonk on 127.0.0.1:8402 ---
+2026-12-19T04:48:00Z launched /home/austinsr/loom03/bin/loom-serve --model=/home/austinsr/nemochonk-prefix-test-20261219/decks/nemochonk-p16-d7.json pid=850509
+2026-12-19T04:48:02Z ready in 2s, model id: nemochonk-p16-d7
+2026-12-19T04:48:02Z --- client --mode prefix --deck nemochonk-p16-d7 --out /home/austinsr/nemochonk-prefix-test-20261219/run-nemochonk-p16-d7/prefix.json --limit 3 ---
+2026-12-19T04:48:25Z --- client --mode draft --deck nemochonk-p16-d7 ---
+2026-12-19T04:48:32Z --- stop NemoChonk and restore Inkling ---
+2026-12-19T04:48:32Z stopping NemoChonk pid 850509
+2026-12-19T04:48:45Z restore: units started, ready=1 after ~14s
+2026-12-19T04:48:47Z restore probe [What is 17 x 23? Reply with only the number.] expected 391: ok 391
+2026-12-19T04:48:47Z === WINDOW END deck=nemochonk-p16-d7 status=ok -> /home/austinsr/nemochonk-prefix-test-20261219/run-nemochonk-p16-d7 ===
+2026-12-19T04:48:47Z === ALL WINDOWS DONE exit=0 ===
+# NemoChonk prefix/draft test - analysis of /home/austinsr/nemochonk-prefix-test-20261219
+
+## deck nemochonk-p16-d0 (prefix_cache_capacity=16, draft_depth=0, status=ok, ready_seconds=1, deck_sha=f6e660316c5e)
+  no client results (see meta.json; the launch may have failed)
+
+## deck nemochonk-p16-d7 (prefix_cache_capacity=16, draft_depth=7, status=ok, ready_seconds=2, deck_sha=9b1f144ac7d2)
+  prefix: 9/9 requests (chain=3, fan=3, probe=3) model=nemochonk-p16-d7
+  chain cached_tokens: 0 4096 12288
+  chain: max_cached=12288 max_expected_record=16384 expected_matches=3/3 mean_cached_ratio=0.3215 plateau_index=None complete=True
+  probe chain#1: cached=4096 expected_if_retained=4096 -> retained
+  probe fan#1: cached=4096 expected_if_retained=4096 -> retained
+  probe chain#2: cached=12288 expected_if_retained=12288 -> retained
+  telemetry: {"prefix_cache": {"capacity": 16, "endpoints": 4}, "session_cache": {"capacity": 66, "endpoints": 0}, "pool": {"capacity_tokens": 11600384, "reserved_tokens": 6400, "resident_tokens": 26048}, "cache_target_bytes": 2147483648}
+   phase   #  prompt  cached   ratio   ttft_s   wall_s  expected match
+   chain   1    6379       0     0.0   7.4015   7.4975         0  True
+   chain   2   12743    4096  0.3214   3.4231   3.4909      4096  True
+   chain   3   19107   12288  0.6431    2.663   2.7309     12288  True
+     fan   1    6379       0     0.0   2.4127   2.5079                
+     fan   2    6379       0     0.0    2.428   2.5235                
+     fan   3    6379       0     0.0   2.4225   2.5228                
+   probe   1    6379    4096  0.6421   0.9147   1.0106                
+   probe   1    6379    4096  0.6421   0.9194   1.0151                
+   probe   2   12743   12288  0.9643    0.288   0.3561                
+  draft: decode=58.137 wall=27.673 prefill=2594.899 over 2 measured request(s); warmup status=200 decode=57.174
+    measured_1: prompt=3189 completion=64 decode=58.306 wall=27.711 prefill=2595.004 ttft=1.2289 status=200
+    measured_2: prompt=3189 completion=64 decode=57.968 wall=27.635 prefill=2594.793 ttft=1.229 status=200
+
+## deck nemochonk-p64-d0 (prefix_cache_capacity=64, draft_depth=0, status=ok, ready_seconds=1, deck_sha=6a06087bfadf)
+  no client results (see meta.json; the launch may have failed)
+
+## deck nemochonk-p64-d7 (prefix_cache_capacity=64, draft_depth=7, status=ok, ready_seconds=1, deck_sha=52e654611711)
+  no client results (see meta.json; the launch may have failed)
+
+## Lever verdicts
+- prefix_cache_capacity: UNTESTED
+    need prefix results on a cap-16 and a cap-64 arm; have ['16']
+    falsified_if: n/a
+- draft_depth: UNTESTED
+    need draft results on a d7 and a d0 arm; have ['7']
+    caveat: n/a

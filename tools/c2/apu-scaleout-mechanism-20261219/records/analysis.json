@@ -1,0 +1,1254 @@
+{
+ "schema": "c2-analysis/1",
+ "campaign": "tools/c2/apu-scaleout-mechanism-20261219",
+ "question": "why does the scale_out code delta (q1 wave instructions -4.73%) measure +8.03% wall at single-row 139,761 tokens (16 pairs) when an instruction-share model predicts at most -2.89%?",
+ "generator": "tools/c2/apu-scaleout-mechanism-20261219/derive.py",
+ "inputs": {
+  "tools/c2/kvint8-apu-port-20261217/work/window2/records/records.jsonl": "ab01810cbeb133896f833bb3900fb91576b47f89112dddfec99cc9d978069889",
+  "tools/c2/kvint8-apu-port-20261217/work/window2/plan.json": "1b8bf197d22c936c2ecaf06437e5b621db924807d4203dd3452a03081156581a",
+  "tools/c2/kvint8-apu-port-20261217/work/window2/REPORT.md": "367360394e05a7e1a15ab1d1fe90718976c3b6b15b958c14acf2f35224c1179e",
+  "tools/c2/kvint8-apu-port-20261217/work/window_rev/records/records.jsonl": "adaee9f6c6833d8f4697f976994206e05002b5b40493e4430d9d492478a53872",
+  "tools/c2/kvint8-apu-port-20261217/work/window_rev/records/REVERSAL-STATS.json": "bb310a25251c324bac2c92db21568a755ee9820fcfa79f7c0bd217f5caf2bb8e",
+  "tools/c2/kvint8-apu-port-20261217/work/window3/records/records.jsonl": "e7213a86723de4e244f48550f2c58d88287f9d34e71bb56886705e88615633d4",
+  "tools/c2/kvint8-apu-port-20261217/work/window4/records/records.jsonl": "0c0afac0912adbc52b50e2fd2825f194e517090b382ba201b5e1ee0178ce728c",
+  "tools/c2/kvint8-apu-port-20261217/out/llm.int8.loom": "5ade575ff7f7adbe235d2c7d117479f1b0f9f295d4a8247488b2a4ca27045a59",
+  "tools/c2/kvint8-apu-port-20261217/out/llm.int8so.loom": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+  "tools/c2/kvint8-apu-port-20261217/out/llm.int8p1.loom": "71703037531c75f4276c9b09962e4cc4f9d6a68aca32f4dcbe95c39b0436872c",
+  "tools/c2/kvint8-apu-port-20261217/out/llm.int8nc.loom": "bc158bb3d6d6b327b080de16a627bf128324a45f7fd11f228070ab07070bc77b",
+  "tools/c2/kvint8-apu-port-20261217/out/storage.int8.loom": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+  "tools/c2/kvint8-apu-port-20261217/work/deploy/inkling-apu-pool64-d3-rebased.json": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07",
+  "tools/c2/kvint8-apu-port-20261217/work/deploy/inkling-apu-pool64-int8so.json": "db1dfccef17f395b8f68a145651853ccd350a69751b01f8066e0006c051c5712",
+  "tools/c2/kvint8-apu-port-20261217/work/opt2/records/apply-scaleout.json": "70d8e36ce0877b4007cfeb640317fa95220eedfccc8586c2b37c8a8f39649f0f",
+  "tools/c2/kvint8-apu-port-20261217/work/opt2/records/l1-scaleout.json": "5fd7118eea552b31881039cb1b4cc385e959b354889401df4e961af99c3ef385",
+  "tools/c2/kvint8-apu-port-20261217/work/opt2/compile/compile-table.json": "ba0d96891c87734ca50f1faead39c5cff637c4421e6aa6809a4164727a375836",
+  "tools/c2/kvint8-apu-port-20261217/work/opt2/diffs/scaleout-vs-base.diff": "d1e75efc713504e30d9ef76fbf651af8158617254d4cbf550637c684b7ff5f0e",
+  "tools/c2/kvint8-apu-port-20261217/work/opt4/records/compare_p1.json": "a842c6efe3470a6d1e6690adbcb3af8338469f9f7488cf03eab4a43272feea92",
+  "tools/c2/kvint8-apu-port-20261217/work/opt4/records/mix_table.json": "d3bd6c86be7dcd8ea9d9affe1380540567109eefe113b9ac42ebb429a9b6bab9",
+  "tools/c2/kvint8-apu-port-20261217/work/opt5/records/compare_nc.json": "a98e21ac8c4fbf5e1ff5c67055eb23b4a0644dbcfb3e0d7b151352ef50d2f095",
+  "tools/c2/kvint8-apu-port-20261217/work/opt5/records/mix_table.json": "b533c0e014acba23cbba8c3ee351708955fc0060e2e64aee9f223e40b6092027",
+  "tools/c2/kvint8-apu-port-20261217/work/opt5/REPORT.md": "59f16b6ca2de0cee9f442da02f925b880fe7a788d326765c626dac9dd0cb16de",
+  "tools/c2/apu-profile-deep-20261218/REPORT.md": "f066192258ba427ea111c5ca00d0832dc422cf500cfb9bfb7945ac14987d014a",
+  "tools/c2/apu-profile-deep-20261218/analysis/decode_dispatches.csv": "3a1a0c55f4b95bfe21bbc433bf968964165f88ad5c6712e16f2d8d96e1b9faea",
+  "tools/c2/apu-profile-deep-20261218/analysis/steady_report.json": "335f82cb2fcb73bb9539afa77f08cacba6aef37b8fca8af0c9a2e3cbf403103d",
+  "tools/c2/apu-profile-deep-20261218/results/workload-summary.json": "cf4fec4a2880a8384efb3f54717a95594990b10122dd3dd264d2efa1ae915de8",
+  "tools/c2/deep-q1-far-20261218/records/census-analysis.json": "23a98be1cbbcef5cf904c0cc9bf4446075933fe34941517356c01bc12a274361",
+  "tools/c2/deep-q1-far-20261218/records/census-far.json": "4bbbfc294464ef716a2514259bc0671720468af053f0ec25d97b7bfa43ff3969"
+ },
+ "planned_verbatim_facts_rechecked": {
+  "window2_A_median_ms_tok": 23.369,
+  "window2_B_median_ms_tok": 21.482,
+  "window2_gain_rel_A": 0.080748,
+  "window2_gain_rel_A_source": 0.08032,
+  "note": "the source REPORT prints +8.032% (median pair ratio 0.08022); the difference-of-medians convention gives +8.076%. Both are recorded; do not mix."
+ },
+ "S1_plan": {
+  "prompt_tokens": 139761,
+  "max_tokens": 256,
+  "temperature": 0.0,
+  "pairs_required": 16,
+  "kv_bytes_per_token": null
+ },
+ "wall": {
+  "window2": {
+   "record": "tools/c2/kvint8-apu-port-20261217/work/window2/records/records.jsonl",
+   "n_pairs": 16,
+   "A_median_ms_tok": 23.369,
+   "B_median_ms_tok": 21.482,
+   "ratio_of_medians": 1.087841,
+   "gain_rel_A_of_medians": 0.080748,
+   "median_pair_ratio": 1.087215,
+   "median_pair_gain_rel_A": 0.080219,
+   "pairs_positive": 16,
+   "A_programs": [
+    "5ade575ff7f7adbe"
+   ],
+   "B_programs": [
+    "7f5aefe6f9d12452"
+   ],
+   "stream_matched_pairs": 0,
+   "stream_matched": null,
+   "A_stream_shas": [
+    "05d0080e50e3cfee"
+   ],
+   "B_stream_shas": [
+    "77e0ada6273928f0"
+   ],
+   "pairs": [
+    {
+     "pair": 1,
+     "A_ms_tok": 23.23,
+     "B_ms_tok": 21.465,
+     "ratio_A_over_B": 1.0822268809690194,
+     "gain_rel_A": 0.07597933706414121,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 2,
+     "A_ms_tok": 23.367,
+     "B_ms_tok": 21.488,
+     "ratio_A_over_B": 1.0874441548771407,
+     "gain_rel_A": 0.08041254760987723,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 3,
+     "A_ms_tok": 23.527,
+     "B_ms_tok": 21.516,
+     "ratio_A_over_B": 1.093465328127905,
+     "gain_rel_A": 0.08547626131678508,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 4,
+     "A_ms_tok": 23.371,
+     "B_ms_tok": 21.52,
+     "ratio_A_over_B": 1.0860130111524162,
+     "gain_rel_A": 0.07920071883958749,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 5,
+     "A_ms_tok": 23.52,
+     "B_ms_tok": 21.5,
+     "ratio_A_over_B": 1.093953488372093,
+     "gain_rel_A": 0.08588435374149658,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 6,
+     "A_ms_tok": 23.383,
+     "B_ms_tok": 21.484,
+     "ratio_A_over_B": 1.0883913610128466,
+     "gain_rel_A": 0.08121284694008457,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 7,
+     "A_ms_tok": 23.473,
+     "B_ms_tok": 21.48,
+     "ratio_A_over_B": 1.0927839851024208,
+     "gain_rel_A": 0.08490606228432661,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 8,
+     "A_ms_tok": 22.898,
+     "B_ms_tok": 21.441,
+     "ratio_A_over_B": 1.0679539200596988,
+     "gain_rel_A": 0.0636300113547035,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 9,
+     "A_ms_tok": 23.289,
+     "B_ms_tok": 21.461,
+     "ratio_A_over_B": 1.0851777643166676,
+     "gain_rel_A": 0.07849199192751956,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 10,
+     "A_ms_tok": 23.391,
+     "B_ms_tok": 21.48,
+     "ratio_A_over_B": 1.0889664804469272,
+     "gain_rel_A": 0.08169808900859296,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 11,
+     "A_ms_tok": 23.297,
+     "B_ms_tok": 21.492,
+     "ratio_A_over_B": 1.0839847385073516,
+     "gain_rel_A": 0.07747778683950722,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 12,
+     "A_ms_tok": 23.469,
+     "B_ms_tok": 21.43,
+     "ratio_A_over_B": 1.0951469902006534,
+     "gain_rel_A": 0.08688056585282719,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 13,
+     "A_ms_tok": 23.309,
+     "B_ms_tok": 21.559,
+     "ratio_A_over_B": 1.081172596131546,
+     "gain_rel_A": 0.07507829593719163,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 14,
+     "A_ms_tok": 23.43,
+     "B_ms_tok": 21.555,
+     "ratio_A_over_B": 1.0869867780097424,
+     "gain_rel_A": 0.08002560819462227,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 15,
+     "A_ms_tok": 23.32,
+     "B_ms_tok": 21.402,
+     "ratio_A_over_B": 1.0896177927296513,
+     "gain_rel_A": 0.0822469982847341,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    },
+    {
+     "pair": 16,
+     "A_ms_tok": 23.25,
+     "B_ms_tok": 21.398,
+     "ratio_A_over_B": 1.0865501448733528,
+     "gain_rel_A": 0.07965591397849464,
+     "A_stream_sha16": "05d0080e50e3cfee",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": false,
+     "A_chunks": 105,
+     "B_chunks": 88,
+     "A_program_sha16": "5ade575ff7f7adbe",
+     "B_program_sha16": "7f5aefe6f9d12452"
+    }
+   ]
+  },
+  "window_rev": {
+   "record": "tools/c2/kvint8-apu-port-20261217/work/window_rev/records/records.jsonl",
+   "n_pairs": 8,
+   "A_median_ms_tok": 21.502,
+   "B_median_ms_tok": 23.377,
+   "ratio_of_medians": 0.919793,
+   "gain_rel_A_of_medians": -0.087201,
+   "median_pair_ratio": 0.919023,
+   "median_pair_gain_rel_A": -0.088112,
+   "pairs_positive": 0,
+   "A_programs": [
+    "7f5aefe6f9d12452"
+   ],
+   "B_programs": [
+    "5ade575ff7f7adbe"
+   ],
+   "stream_matched_pairs": 0,
+   "stream_matched": null,
+   "A_stream_shas": [
+    "77e0ada6273928f0"
+   ],
+   "B_stream_shas": [
+    "05d0080e50e3cfee"
+   ],
+   "pairs": [
+    {
+     "pair": 1,
+     "A_ms_tok": 21.5,
+     "B_ms_tok": 23.246,
+     "ratio_A_over_B": 0.9248903037081649,
+     "gain_rel_A": -0.08120930232558134,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "05d0080e50e3cfee",
+     "streams_equal": false,
+     "A_chunks": 88,
+     "B_chunks": 105,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "5ade575ff7f7adbe"
+    },
+    {
+     "pair": 2,
+     "A_ms_tok": 21.633,
+     "B_ms_tok": 23.852,
+     "ratio_A_over_B": 0.9069679691430488,
+     "gain_rel_A": -0.10257477002727321,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "05d0080e50e3cfee",
+     "streams_equal": false,
+     "A_chunks": 88,
+     "B_chunks": 105,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "5ade575ff7f7adbe"
+    },
+    {
+     "pair": 3,
+     "A_ms_tok": 21.543,
+     "B_ms_tok": 23.629,
+     "ratio_A_over_B": 0.9117186508104447,
+     "gain_rel_A": -0.09682959662071217,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "05d0080e50e3cfee",
+     "streams_equal": false,
+     "A_chunks": 88,
+     "B_chunks": 105,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "5ade575ff7f7adbe"
+    },
+    {
+     "pair": 4,
+     "A_ms_tok": 21.484,
+     "B_ms_tok": 23.379,
+     "ratio_A_over_B": 0.9189443517686813,
+     "gain_rel_A": -0.08820517594488919,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "05d0080e50e3cfee",
+     "streams_equal": false,
+     "A_chunks": 88,
+     "B_chunks": 105,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "5ade575ff7f7adbe"
+    },
+    {
+     "pair": 5,
+     "A_ms_tok": 21.504,
+     "B_ms_tok": 23.332,
+     "ratio_A_over_B": 0.921652665866621,
+     "gain_rel_A": -0.08500744047619044,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "05d0080e50e3cfee",
+     "streams_equal": false,
+     "A_chunks": 88,
+     "B_chunks": 105,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "5ade575ff7f7adbe"
+    },
+    {
+     "pair": 6,
+     "A_ms_tok": 21.484,
+     "B_ms_tok": 23.375,
+     "ratio_A_over_B": 0.919101604278075,
+     "gain_rel_A": -0.08801899087693157,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "05d0080e50e3cfee",
+     "streams_equal": false,
+     "A_chunks": 88,
+     "B_chunks": 105,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "5ade575ff7f7adbe"
+    },
+    {
+     "pair": 7,
+     "A_ms_tok": 21.488,
+     "B_ms_tok": 23.84,
+     "ratio_A_over_B": 0.9013422818791946,
+     "gain_rel_A": -0.10945644080416979,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "05d0080e50e3cfee",
+     "streams_equal": false,
+     "A_chunks": 88,
+     "B_chunks": 105,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "5ade575ff7f7adbe"
+    },
+    {
+     "pair": 8,
+     "A_ms_tok": 21.676,
+     "B_ms_tok": 23.297,
+     "ratio_A_over_B": 0.9304202257801433,
+     "gain_rel_A": -0.07478317032662864,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "05d0080e50e3cfee",
+     "streams_equal": false,
+     "A_chunks": 88,
+     "B_chunks": 105,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "5ade575ff7f7adbe"
+    }
+   ]
+  },
+  "window3": {
+   "record": "tools/c2/kvint8-apu-port-20261217/work/window3/records/records.jsonl",
+   "n_pairs": 16,
+   "A_median_ms_tok": 21.381,
+   "B_median_ms_tok": 21.375,
+   "ratio_of_medians": 1.000281,
+   "gain_rel_A_of_medians": 0.000281,
+   "median_pair_ratio": 1.000468,
+   "median_pair_gain_rel_A": 0.000468,
+   "pairs_positive": 9,
+   "A_programs": [
+    "7f5aefe6f9d12452"
+   ],
+   "B_programs": [
+    "71703037531c75f4"
+   ],
+   "stream_matched_pairs": 15,
+   "stream_matched": {
+    "n": 15,
+    "A_median_ms_tok": 21.383,
+    "B_median_ms_tok": 21.375,
+    "gain_rel_A_of_medians": 0.000374,
+    "note": "A and B produced the byte-identical greedy continuation, so MoE routing, draft acceptance and token count are matched by construction"
+   },
+   "A_stream_shas": [
+    "77e0ada6273928f0"
+   ],
+   "B_stream_shas": [
+    "77e0ada6273928f0",
+    "dcf5963baed97239"
+   ],
+   "pairs": [
+    {
+     "pair": 1,
+     "A_ms_tok": 21.469,
+     "B_ms_tok": 21.395,
+     "ratio_A_over_B": 1.0034587520448703,
+     "gain_rel_A": 0.0034468303134753187,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 2,
+     "A_ms_tok": 21.375,
+     "B_ms_tok": 21.375,
+     "ratio_A_over_B": 1.0,
+     "gain_rel_A": 0.0,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 3,
+     "A_ms_tok": 21.387,
+     "B_ms_tok": 21.34,
+     "ratio_A_over_B": 1.0022024367385192,
+     "gain_rel_A": 0.0021975966708748583,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 4,
+     "A_ms_tok": 21.379,
+     "B_ms_tok": 21.434,
+     "ratio_A_over_B": 0.9974339833908743,
+     "gain_rel_A": -0.002572617989615965,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 5,
+     "A_ms_tok": 21.504,
+     "B_ms_tok": 21.32,
+     "ratio_A_over_B": 1.0086303939962478,
+     "gain_rel_A": 0.008556547619047667,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 6,
+     "A_ms_tok": 21.383,
+     "B_ms_tok": 21.363,
+     "ratio_A_over_B": 1.000936198099518,
+     "gain_rel_A": 0.0009353224524154503,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 7,
+     "A_ms_tok": 21.395,
+     "B_ms_tok": 21.383,
+     "ratio_A_over_B": 1.0005611934714493,
+     "gain_rel_A": 0.0005608787099789884,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 8,
+     "A_ms_tok": 21.484,
+     "B_ms_tok": 21.375,
+     "ratio_A_over_B": 1.0050994152046784,
+     "gain_rel_A": 0.005073543101843314,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 9,
+     "A_ms_tok": 21.371,
+     "B_ms_tok": 21.363,
+     "ratio_A_over_B": 1.000374479239807,
+     "gain_rel_A": 0.0003743390576013813,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 10,
+     "A_ms_tok": 21.504,
+     "B_ms_tok": 21.508,
+     "ratio_A_over_B": 0.999814022689232,
+     "gain_rel_A": -0.00018601190476180167,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 11,
+     "A_ms_tok": 21.379,
+     "B_ms_tok": 21.461,
+     "ratio_A_over_B": 0.9961791156050511,
+     "gain_rel_A": -0.0038355395481545996,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 12,
+     "A_ms_tok": 21.371,
+     "B_ms_tok": 21.508,
+     "ratio_A_over_B": 0.993630277106193,
+     "gain_rel_A": -0.006410556361424382,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 13,
+     "A_ms_tok": 21.402,
+     "B_ms_tok": 21.336,
+     "ratio_A_over_B": 1.003093363329584,
+     "gain_rel_A": 0.0030838239416878096,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 14,
+     "A_ms_tok": 21.352,
+     "B_ms_tok": 21.801,
+     "ratio_A_over_B": 0.9794046144672264,
+     "gain_rel_A": -0.021028475084301147,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "dcf5963baed97239",
+     "streams_equal": false,
+     "A_chunks": 88,
+     "B_chunks": 92,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 15,
+     "A_ms_tok": 21.359,
+     "B_ms_tok": 21.371,
+     "ratio_A_over_B": 0.999438491413598,
+     "gain_rel_A": -0.0005618240554331617,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    },
+    {
+     "pair": 16,
+     "A_ms_tok": 21.359,
+     "B_ms_tok": 21.34,
+     "ratio_A_over_B": 1.0008903467666355,
+     "gain_rel_A": 0.0008895547544361582,
+     "A_stream_sha16": "77e0ada6273928f0",
+     "B_stream_sha16": "77e0ada6273928f0",
+     "streams_equal": true,
+     "A_chunks": 88,
+     "B_chunks": 88,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "71703037531c75f4"
+    }
+   ]
+  },
+  "window4": {
+   "record": "tools/c2/kvint8-apu-port-20261217/work/window4/records/records.jsonl",
+   "n_pairs": 16,
+   "A_median_ms_tok": 12.5255,
+   "B_median_ms_tok": 12.4765,
+   "ratio_of_medians": 1.003927,
+   "gain_rel_A_of_medians": 0.003912,
+   "median_pair_ratio": 1.000642,
+   "median_pair_gain_rel_A": 0.000641,
+   "pairs_positive": 10,
+   "A_programs": [
+    "7f5aefe6f9d12452"
+   ],
+   "B_programs": [
+    "bc158bb3d6d6b327"
+   ],
+   "stream_matched_pairs": 16,
+   "stream_matched": {
+    "n": 16,
+    "A_median_ms_tok": 12.5255,
+    "B_median_ms_tok": 12.4765,
+    "gain_rel_A_of_medians": 0.003912,
+    "note": "A and B produced the byte-identical greedy continuation, so MoE routing, draft acceptance and token count are matched by construction"
+   },
+   "A_stream_shas": [
+    "1b8dc12c7bfaf136"
+   ],
+   "B_stream_shas": [
+    "1b8dc12c7bfaf136"
+   ],
+   "pairs": [
+    {
+     "pair": 1,
+     "A_ms_tok": 12.449,
+     "B_ms_tok": 12.441,
+     "ratio_A_over_B": 1.0006430351257938,
+     "gain_rel_A": 0.0006426218973410811,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 2,
+     "A_ms_tok": 12.461,
+     "B_ms_tok": 13.082,
+     "ratio_A_over_B": 0.9525301941599144,
+     "gain_rel_A": -0.049835486718561944,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 3,
+     "A_ms_tok": 12.617,
+     "B_ms_tok": 12.465,
+     "ratio_A_over_B": 1.0121941436020858,
+     "gain_rel_A": 0.012047237853689547,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 4,
+     "A_ms_tok": 12.508,
+     "B_ms_tok": 12.539,
+     "ratio_A_over_B": 0.9975277135337746,
+     "gain_rel_A": -0.0024784138151583454,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 5,
+     "A_ms_tok": 12.543,
+     "B_ms_tok": 12.453,
+     "ratio_A_over_B": 1.0072271741748977,
+     "gain_rel_A": 0.007175316909830173,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 6,
+     "A_ms_tok": 12.457,
+     "B_ms_tok": 12.488,
+     "ratio_A_over_B": 0.9975176169122358,
+     "gain_rel_A": -0.0024885606486311955,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 7,
+     "A_ms_tok": 12.461,
+     "B_ms_tok": 12.672,
+     "ratio_A_over_B": 0.9833491161616161,
+     "gain_rel_A": -0.01693283043094457,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 8,
+     "A_ms_tok": 12.625,
+     "B_ms_tok": 12.461,
+     "ratio_A_over_B": 1.013161062515047,
+     "gain_rel_A": 0.012990099009900967,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 9,
+     "A_ms_tok": 12.812,
+     "B_ms_tok": 12.863,
+     "ratio_A_over_B": 0.9960351395475394,
+     "gain_rel_A": -0.0039806431470496536,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 10,
+     "A_ms_tok": 12.504,
+     "B_ms_tok": 12.496,
+     "ratio_A_over_B": 1.000640204865557,
+     "gain_rel_A": 0.0006397952655149648,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 11,
+     "A_ms_tok": 12.449,
+     "B_ms_tok": 12.562,
+     "ratio_A_over_B": 0.9910046170991881,
+     "gain_rel_A": -0.009077034299943734,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 12,
+     "A_ms_tok": 12.449,
+     "B_ms_tok": 12.445,
+     "ratio_A_over_B": 1.0003214142225794,
+     "gain_rel_A": 0.00032131094867054056,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 13,
+     "A_ms_tok": 12.863,
+     "B_ms_tok": 12.637,
+     "ratio_A_over_B": 1.0178839914536677,
+     "gain_rel_A": 0.017569773769727053,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 14,
+     "A_ms_tok": 12.594,
+     "B_ms_tok": 12.438,
+     "ratio_A_over_B": 1.0125422093584178,
+     "gain_rel_A": 0.012386850881371987,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 15,
+     "A_ms_tok": 12.586,
+     "B_ms_tok": 12.438,
+     "ratio_A_over_B": 1.011899019134909,
+     "gain_rel_A": 0.01175909740982041,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    },
+    {
+     "pair": 16,
+     "A_ms_tok": 12.559,
+     "B_ms_tok": 12.449,
+     "ratio_A_over_B": 1.0088360510884409,
+     "gain_rel_A": 0.008758659128911493,
+     "A_stream_sha16": "1b8dc12c7bfaf136",
+     "B_stream_sha16": "1b8dc12c7bfaf136",
+     "streams_equal": true,
+     "A_chunks": 74,
+     "B_chunks": 74,
+     "A_program_sha16": "7f5aefe6f9d12452",
+     "B_program_sha16": "bc158bb3d6d6b327"
+    }
+   ]
+  }
+ },
+ "same_program_cross_window_spread_pct": {
+  "7f5aefe6_at_S1_127K": {
+   "values_ms_tok": [
+    21.482,
+    21.502,
+    21.381
+   ],
+   "spread_pct": 0.566
+  },
+  "5ade575f_at_S1_127K": {
+   "values_ms_tok": [
+    23.369,
+    23.377
+   ],
+   "spread_pct": 0.034
+  }
+ },
+ "instructions": {
+  "record": "tools/c2/kvint8-apu-port-20261217/work/opt2/records/l1-scaleout.json (wave instructions), tools/c2/kvint8-apu-port-20261217/work/opt2/compile/compile-table.json (static icount/VGPR/occ)",
+  "q1_wave_instructions_base_5ade575f": 2788584,
+  "q1_wave_instructions_scaleout_7f5aefe6": 2656560,
+  "q1_wave_instructions_delta": -132024,
+  "q1_wave_instructions_delta_pct": -4.734,
+  "q1_static_icount": [
+   2581,
+   2461
+  ],
+  "q2_static_icount": [
+   3706,
+   3608
+  ],
+  "q4_static_icount": [
+   6249,
+   6232
+  ],
+  "q1_vgpr_raw_rounded": [
+   [
+    92,
+    96
+   ],
+   [
+    88,
+    96
+   ]
+  ],
+  "q1_occupancy_pct": [
+   100,
+   100
+  ],
+  "q1_lds_bytes": [
+   4352,
+   4352
+  ],
+  "q4_occupancy_pct": [
+   50,
+   56
+  ],
+  "q1_tick_span_per_wg": [
+   852440,
+   844248
+  ],
+  "q1_dispatch_envelope_ticks": [
+   3074,
+   3074
+  ],
+  "q1_L1_verdict": [
+   "PASS",
+   "PASS"
+  ],
+  "q1_outputs_bit_identical": false,
+  "memory_instruction_sites_changed_by_scaleout": {
+   "grep_plus_minus_buffer_load_store_or_ds_": 0,
+   "note": "work/opt2/diffs/scaleout-vs-base.diff contains no added or removed global/LDS load or store site: the 54 converted sites replace the f16 dequant chain (splat/mulf/extf/sitofp-to-f16) with an i8->f32 dot plus a scalar f32 multiply. Bytes per position are unchanged by construction.",
+   "diff_lines": 1170
+  },
+  "emulator_prices_the_gain_at": "per-wg tick span -0.96%, dispatch envelope 3074 in both arms (opt2 REPORT); the emulator has no cycle/cache/DRAM model (deep-q1-far REPORT 'Unknown / not claimed')",
+  "frozen_structure_of_one_q1_step_4rows": {
+   "q1_dispatches_per_step": 8,
+   "note": "8 = the 8 global layer visits of 48 total; 40 SWA visits read a 1024-position window and are context-independent"
+  },
+  "scaleout_sites": 54,
+  "barrier_ops_in_the_three_q1_candidates": {
+   "base_7f5aefe6_s_barrier_ops_per_wave_suite": 48,
+   "scaleout_7f5aefe6_vs_5ade575f": "unchanged: scale_out rewrites no loop structure (work/opt2 REPORT: no barrier, LDS or launch-config edit)",
+   "p1_71703037_s_barrier_ops": 48,
+   "nc_bc158bb3_s_barrier_ops": 3168,
+   "reading": "the one candidate that cut 20% of instructions also multiplied barrier ops 66x; the one that left every barrier in place (p1) measured a null. Neither isolates instruction count from stall structure."
+  },
+  "q1_far_per_page_fits_from_census": {
+   "ds_load_b64": 16,
+   "ds_load_u16": 16,
+   "s_barrier": 2,
+   "global_load_b64": 6,
+   "wave_instructions_per_far_page_band": [
+    1068.49,
+    1072.24
+   ],
+   "measured_far_page_share_of_visits_in_fixture": 0.875,
+   "inferred_far_page_share_at_139761_positions": 0.99634,
+   "note": "the emulator census says the FAR loop is issue/ALU-dominated ON COUNTS (vector+scalar 78.5% of executions vs global 1.2%); it cannot say whether silicon is DRAM-bound, which is what the HAL profile measures at rows=4"
+  }
+ },
+ "profile": {
+  "record": "tools/c2/apu-profile-deep-20261218/analysis/decode_dispatches.csv",
+  "program": "7f5aefe6 (arm B of window2 = live production)",
+  "regime": "rows=4, 4x~192K, draft_depth 3, 32 decode tokens per row",
+  "dispatches_total": 28558,
+  "steady_steps": 18,
+  "steady_steps_source": 17,
+  "step_total_ms_median": 115.625,
+  "step_total_ms_median_source": 115.681,
+  "q1_dispatches_per_step": [
+   8,
+   8,
+   8
+  ],
+  "q1_ms_per_step_median": 72.079,
+  "q1_ms_per_step_source": 72.073,
+  "q1_share_pct": 62.338,
+  "q1_share_pct_source": 62.303,
+  "q1_mean_ms_per_dispatch": 9.01,
+  "step_queue_gap_ms_median": 0.8594,
+  "q1_bytes_per_4row_step": 13369692160,
+  "q1_effective_GBs": 185.49,
+  "q1_effective_GBs_source": 185.7,
+  "step_selection": "steps anchored on every 8th q1 dispatch, keeping those whose q4 attention launches are all empty (>1000 dispatches, no q4 >0.1 ms); that admits 18 and the source's own window is 17 - the medians agree to 0.05% either way",
+  "note": "the steady 4-row step has no visible device bubble (queue gaps sum to <1% of the step), so step total == sum of dispatch durations. The kernels are the _r4/_r2 (rows>1) family; at rows=1 the model selects different row variants and drafting becomes productive, so this capture cannot be scaled to S1."
+ },
+ "arithmetic": {
+  "q1_bytes_per_position_per_step": 17408,
+  "q1_bytes_per_S1_step": 2432959488,
+  "S1_positions": 139761,
+  "q1_ms_per_S1_step_at_4row_measured_rate": 13.116,
+  "required_q1_time_cut_ms": 1.8746,
+  "required_q1_time_cut_pct_of_q1": 14.29,
+  "required_amplification_of_the_4.73pct_instruction_delta": 3.02,
+  "max_q1_share_admissible_for_a_pure_q1_explanation": 0.6106,
+  "amplification_at_the_measurable_ceiling": "1.70x even if q1 were 100% of the step: 8.03/4.735; a 4.73% instruction cut cannot produce an 8.03% wall gain under ANY share",
+  "amplification_by_assumed_share": {
+   "0.44 (fp8-era balthasar, other host/program)": 3.85,
+   "0.54 (fp8-era upper)": 3.14,
+   "0.623 (measured, this program, rows=4)": 2.72,
+   "0.6106 (S1 ceiling if q1 cannot beat 185.49 GB/s)": 2.78
+  },
+  "implied_q1_Bw_for_a_q1_only_explanation_GBs": 216.4,
+  "implied_q1_Bw_gain_vs_4row_rate_pct": 16.7,
+  "acceptance_account": {
+   "formula": "ms/tok = per_iteration_ms / (1 + k_accepted); equal per-iteration cost => (1+k_B) = (A/B)(1+k_A)",
+   "ratio_A_over_B": 1.087841,
+   "k_B_for_k_A": {
+    "k_A=0.2": 0.3054,
+    "k_A=0.3": 0.4142,
+    "k_A=0.35": 0.4686,
+    "k_A=0.4": 0.523
+   },
+   "reading": "an increase of ~0.10-0.12 accepted drafts per token - a different 256-token greedy continuation - reproduces the whole 8.7% with zero code effect",
+   "status": "inferred; draft acceptance is in no committed record (no field in any round record; /v1/status fields captured by driver.py carry no acceptance counter)"
+  },
+  "profile_scaling_tension": {
+   "statement": "linear scaling of the rows=4 profile to rows=1 overshoots: q1 13.11 ms + context-independent 45.7/4 = 11.4 ms = 24.5 ms > measured 21.48 ms",
+   "why": "at rows=1 the model selects different row-variant kernels (_r1 vs _r4), and drafting is active at rows=1 while at rows=4 every proposal is rejected; the 4-row capture is not a scaled S1 capture",
+   "consequence": "the S1 q1 share is bounded [0, 0.6106] and unmeasured"
+  },
+  "q1_only_prediction": {
+   "predicted_wall_gain_pct_if_q1_time_scaled_with_instructions": -2.891,
+   "note": "even at the largest admissible share the instruction delta predicts -2.89%, against a measured +8.03%"
+  },
+  "statistic_conventions": {
+   "why": "the campaign reports 'median gain' three ways and the three differ; every figure in this record says which one it is",
+   "window2": {
+    "median_of_per_pair_gains_source_REPORT": 0.08032,
+    "median_of_per_pair_gains_recomputed": 0.080219,
+    "difference_of_medians_recomputed": 0.080748,
+    "median_pair_ratio_recomputed": 1.087215,
+    "per_pair_gain_min_max": [
+     0.06363,
+     0.086881
+    ]
+   },
+   "window3": {
+    "median_of_per_pair_gains_source_RESULTS": 0.00047,
+    "median_of_per_pair_gains_recomputed": 0.000468,
+    "difference_of_medians_recomputed": 0.000281
+   },
+   "window4": {
+    "median_of_per_pair_gains_source_RESULTS": 0.00064,
+    "median_of_per_pair_gains_recomputed": 0.000641,
+    "difference_of_medians_recomputed": 0.003912,
+    "caution": "for window4 the two conventions differ 6x (0.064% vs 0.39%): difference of medians is NOT median of differences, and the pre-registered statistic is the latter. Both are far below the 20.06% instruction cut."
+   }
+  }
+ },
+ "comparisons": {
+  "window2_scaleout_vs_base": {
+   "n_pairs": 16,
+   "A_median_ms_tok": 23.369,
+   "B_median_ms_tok": 21.482,
+   "ratio_of_medians": 1.087841,
+   "gain_rel_A_of_medians": 0.080748,
+   "median_pair_gain_rel_A": 0.080219,
+   "pairs_positive": 16,
+   "stream_matched_pairs": 0,
+   "arms": "A=5ade575f (all), B=7f5aefe6 (all_scaleout)",
+   "q1_wave_instruction_delta_pct": -4.734,
+   "barriers_or_LDS_changed": false,
+   "streams": "differ in every pair (A 05d0080e..., B 77e0ada6...)",
+   "verdict": "measured e2e; mechanism not identified (stream-confounded)"
+  },
+  "window_rev_reversed_order": {
+   "n_pairs": 8,
+   "A_median_ms_tok": 21.502,
+   "B_median_ms_tok": 23.377,
+   "ratio_of_medians": 0.919793,
+   "gain_rel_A_of_medians": -0.087201,
+   "stream_matched_pairs": 0,
+   "arms": "A=7f5aefe6 served 2nd, B=5ade575f served 1st",
+   "streams": "same two shas, same role (A 77e0ada6..., B 05d0080e...)",
+   "verdict": "order/thermal position ruled out; stream confounding untouched"
+  },
+  "window3_p1_vs_scaleout": {
+   "n_pairs": 16,
+   "A_median_ms_tok": 21.381,
+   "B_median_ms_tok": 21.375,
+   "ratio_of_medians": 1.000281,
+   "gain_rel_A_of_medians": 0.000281,
+   "stream_matched_pairs": 15,
+   "stream_matched": {
+    "n": 15,
+    "A_median_ms_tok": 21.383,
+    "B_median_ms_tok": 21.375,
+    "gain_rel_A_of_medians": 0.000374,
+    "note": "A and B produced the byte-identical greedy continuation, so MoE routing, draft acceptance and token count are matched by construction"
+   },
+   "arms": "A=7f5aefe6, B=71703037 (all_scaleout_p1, q1 FAR pipeline depth 3->1)",
+   "q1_wave_instructions": [
+    2656560,
+    2628504
+   ],
+   "q1_wave_instruction_delta_pct": -1.056,
+   "s_barrier_ops_per_wave_suite": [
+    48,
+    48
+   ],
+   "LDS_bytes_unchanged": true,
+   "record": "tools/c2/kvint8-apu-port-20261217/work/opt4/records/mix_table.json",
+   "verdict": "STREAM-MATCHED and null: a 1.06% instruction cut moved the wall by 0.047%"
+  },
+  "window4_nc_vs_scaleout": {
+   "n_pairs": 16,
+   "A_median_ms_tok": 12.5255,
+   "B_median_ms_tok": 12.4765,
+   "ratio_of_medians": 1.003927,
+   "gain_rel_A_of_medians": 0.003912,
+   "stream_matched_pairs": 16,
+   "arms": "A=7f5aefe6, B=bc158bb3 (all_scaleout_nc, q1 NEAR-path LDS staging)",
+   "q1_wave_instructions": [
+    2656560,
+    2123744
+   ],
+   "q1_wave_instruction_delta_pct": -20.057,
+   "s_barrier_ops_per_wave_suite": [
+    48,
+    3168
+   ],
+   "record": "tools/c2/kvint8-apu-port-20261217/work/opt5/records/mix_table.json",
+   "verdict": "STREAM-MATCHED and null: a 20.06% instruction cut moved the wall by 0.064% at 10,936 tokens (2 extra barriers/NEAR iteration are the pre-registered confound)"
+  }
+ },
+ "verdict": {
+  "status": "unresolved",
+  "instruction_and_share_account": "refuted: arithmetically bounded at 1.70x-3.86x depending on an unmeasured share, and the campaign's two stream-matched q1 comparisons (window3 -1.06% instr, window4 -20.06% instr) both measured the wall at +0.05%",
+  "surviving_accounts": [
+   "draft acceptance: the two arms run different greedy continuations, so the accepted-drafts-per-token differ; unmeasured in every record",
+   "MoE routing/locality: different expert ids per token, same byte count, different DRAM locality; unmeasured"
+  ],
+  "why_it_is_not_explained": "the only positive measurement is also the only one in which the token streams differ (0/16 and 0/8 stream-matched pairs), so the code delta and the stream delta are perfectly confounded (n_eff = 1 comparison)",
+  "what_the_8.03pct_does_establish": "5ade575f is reproducibly 8.7% slower than 7f5aefe6 on the stream 5ade575f itself produces, with order ruled out"
+ },
+ "next_experiment": {
+  "name": "S1/127K paired dispatch-events capture, both arms, one prompt",
+  "why_one": "a capture yields three numbers at once: q1 ms/token per arm, decode iterations per round (=> accepted drafts per token = 256/n_iter - 1), and the non-q1 device sum per arm. That prices the instruction account and the acceptance account in the same run.",
+  "arms": {
+   "A": "5ade575f (package Inkling-attnv2-pool64, deck 6db07d0a)",
+   "B": "7f5aefe6 (package Inkling-attnv2-pool64-kvint8so, deck db1dfcce)"
+  },
+  "flags": "--device_profiling_mode=dispatch-events,executable-metadata,queue-events --device_profiling_flush_interval_ms=200 (executable-traces is UNIMPLEMENTED on 0.3.0; the apu-profile-deep capture used exactly this set)",
+  "reads": [
+   "q1 ms/step and dispatches/step per arm",
+   "decode iterations per round per arm (acceptance)",
+   "per-kernel device ms per arm (the row-458 missing number)"
+  ],
+  "decision_rule": "if iterations/token match within 1% and q1 ms/token still differs by >=10%, the instruction/bandwidth-efficiency account is live; if iterations differ by ~8%, the acceptance account is the whole effect and the scale_out wall claim must be restated as stream-conditional",
+  "cost": "2 serves + 2 captures + 2 warm rounds at ~7 s decode each; ~20 min wall; bundle ~50 MB per capture kept on strix, not committed",
+  "restore_discipline": "one loom-serve per device, serialized: stop loom-serve-apu, serve A, capture, serve B, capture, restore production (program 7f5aefe6, deck 6db07d0a, storage 8d386b65), then verify program sha read-back, registration ready, a real completion (391 probe) and dmesg fault count == baseline. No deployment; production stays 7f5aefe6."
+ },
+ "gate_note": "campaign-local record: not registered in gate/{measurements,claims}.json, so no number here is rendered into a verdict-bearing document. Registering any of these figures in docs/ requires a gate entry first (AGENTS.md section 9b)."
+}

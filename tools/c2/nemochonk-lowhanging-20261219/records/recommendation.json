@@ -1,0 +1,406 @@
+{
+  "kind": "consolidated-low-hanging-recommendation",
+  "created_utc": "2026-12-19T09:26:57Z",
+  "package": "tools/c2/nemochonk-lowhanging-20261219",
+  "repo_root": "/home/user/projects/loom-optimized",
+  "consolidates": [
+    "tools/c2/nemochonk-agent-slow-20261219/REPORT.md",
+    "tools/c2/nemochonk-prefix-test-20261219/PLAN.md",
+    "tools/c2/nemochonk-prefix-test-20261219/{decks,check-decks.py,tests}",
+    "tools/c2/nemochonk-prefix-window-20261219/REPORT.md",
+    "tools/c2/nemochonk-prefix-window-20261219/results-20261219/",
+    "tools/c2/nemochonk-profile-analysis-20261219/REPORT.md",
+    "tools/c2/nemochonk-kernel-review-20261219/REPORT.md",
+    "tools/c2/nemochonk-profile-20261219/",
+    "tools/c2/nemochonk-20261218/{FACTS.md,PERF-RESULTS-20261219.md}"
+  ],
+  "subject": {
+    "model_id_card": "mistralai/NemoChonk-Nano-95B-A7B-Preview",
+    "model_name": "NemoChonk-Nano-95B-A7B-Preview (Unsloth UD-Q4_K_XL, Loom)",
+    "card_preset_examined": "chat-1m",
+    "card_preset_fields": {
+      "rows": 4,
+      "context_capacity": 1048576,
+      "prefill_capacity": 4096,
+      "draft_depth": 7,
+      "continuation_epochs": 1,
+      "checkpoint_capacity": 16,
+      "max_tokens": 65536,
+      "prefix_cache_capacity": 16
+    },
+    "card_sha256": "db8c3ef4a4c118b5884f2c3e892c73a6d4da737f0271606e9414994b686b1281",
+    "card_preset_excerpt": "tools/c2/nemochonk-prefix-test-20261219/ref/card-preset-20261219.json",
+    "package_rev": "loom-fun/NemoChonk-Nano-95B-A7B-Preview-loom@f4be381fb550afffb8acae3f51fd7815fb42c318",
+    "host": "strix-play 192.168.6.143 (gfx1151 Radeon 8060S, 40 CU, 124.5 GiB GTT)",
+    "server": "loom-serve 0.3.0, /home/austinsr/loom03/bin/loom-serve, elastic pool"
+  },
+
+  "recommended_deck": {
+    "path": "tools/c2/nemochonk-lowhanging-20261219/decks/nemochonk-p64-d7.json",
+    "sha256": "52e6546117117374b6fa1eb98c16696bbdb0ec6f8813f7a9f73dc57d594dea82",
+    "source": "tools/c2/nemochonk-prefix-test-20261219/decks/nemochonk-p64-d7.json",
+    "copied_verbatim": true,
+    "byte_identity_proof": "records/deck-check.txt (`cmp` exit 0, identical sha256)",
+    "measured_arm": {
+      "arm": "nemochonk-p64-d7",
+      "meta": "tools/c2/nemochonk-prefix-window-20261219/results-20261219/run-nemochonk-p64-d7/meta.json",
+      "deck_sha256": "52e6546117117374b6fa1eb98c16696bbdb0ec6f8813f7a9f73dc57d594dea82",
+      "status": "ok",
+      "ready_seconds": 2,
+      "window_utc": "2026-12-19T04:50:51Z..04:52:34Z",
+      "confirmation": "the recommended file is byte-identical to the deck that arm served; no re-rendering"
+    },
+    "served_model_id": "nemochonk-p64-d7",
+    "served_model_id_evidence": "tools/c2/nemochonk-prefix-window-20261219/results-20261219/run-nemochonk-p64-d7/models.json (id == deck name)",
+    "definition": {
+      "kind": "text",
+      "max_sessions": 4,
+      "rows": 4,
+      "context_capacity": 1048576,
+      "prefill_capacity": 4096,
+      "max_tokens": 65536,
+      "draft_depth": 7,
+      "continuation_epochs": 1,
+      "checkpoint_capacity": 16,
+      "prefix_cache_capacity": 64,
+      "admission_overtakes": 0
+    },
+    "delta_vs_baseline_arm_p16_d7": ["name", "definition.prefix_cache_capacity 16 -> 64", "definition.options.notes"],
+    "delta_vs_card_preset_chat_1m": {
+      "prefix_cache_capacity": {"card": 16, "deck": 64},
+      "max_sessions": {"card": "absent", "deck": 4, "note": "kit convention, held constant across all four measured arms"},
+      "admission_overtakes": {"card": "absent", "deck": 0, "note": "explicit FIFO; server default is rows; held constant across arms"}
+    },
+    "validation": {
+      "command": "python3 tools/c2/nemochonk-prefix-test-20261219/check-decks.py --decks-dir tools/c2/nemochonk-lowhanging-20261219/decks --card tools/c2/nemochonk-prefix-test-20261219/ref/card-preset-20261219.json",
+      "card_excerpt_sha256_prefix": "f1b8e760a6b0",
+      "output": "OK    nemochonk-p64-d7.json / # 1 deck(s), 0 error(s), 0 warning(s) / exit=0",
+      "artifact": "records/deck-check.txt"
+    },
+    "serve_documented_not_executed": {
+      "supported_driver": "ssh austinsr@192.168.6.143 '/home/austinsr/nemochonk-prefix-test-20261219/window.sh --deck nemochonk-p64-d7 --yes'",
+      "underlying_command": "cd /home/austinsr/loom03 && LD_LIBRARY_PATH=/home/austinsr/loom03/lib setsid nohup /home/austinsr/loom03/bin/loom-serve --device='amdgpu://id/000000e200000080ae8bb2b429a187f4?completion_spin_ns=4294967295' --model=/home/austinsr/nemochonk-prefix-test-20261219/decks/nemochonk-p64-d7.json --pool_backing=elastic --listen=127.0.0.1:8402 > arm.log 2>&1 &",
+      "command_source": "tools/c2/nemochonk-prefix-test-20261219/window.sh:381-389",
+      "ready_gate": "/v1/models must return a NON-EMPTY data array; the server answers {\"object\":\"list\",\"data\":[]} with HTTP 200 while registering",
+      "restore": "window.sh EXIT/INT/TERM trap; criteria in PLAN.md section 4 and decks/README.md"
+    }
+  },
+
+  "levers_ranked": [
+    {
+      "rank": 1,
+      "lever": "prefix_cache_capacity 16 -> 64",
+      "class": "config (deck)",
+      "verdict": "CONFIRMED at the table, extrapolated to the session",
+      "measured": {
+        "cap16_arms": {"p16-d7": {"prefix_cache": {"capacity": 16, "endpoints": 16}}, "p16-d0": {"prefix_cache": {"capacity": 16, "endpoints": 16}}},
+        "cap64_arms": {"p64-d7": {"prefix_cache": {"capacity": 64, "endpoints": 21}}, "p64-d0": {"prefix_cache": {"capacity": 64, "endpoints": 22}}},
+        "probes_cap16": ["chain#1 re-send cached 0 (expected_if_retained 4096) -> evicted", "fan#1 re-send cached 4096 -> retained", "chain#2 re-send cached 4096 of 12288 -> shallow"],
+        "probes_cap64": ["chain#1 re-send cached 4096 -> retained", "fan#1 re-send cached 4096 -> retained", "chain#2 re-send cached 12288 -> retained at full depth"],
+        "analyzer_verdict": "prefix_cache_capacity: CONFIRMED (more retained records 22 vs 16; cap-16 probes evicted (1) while cap-64 retained (3))",
+        "chain_prompt_max_tokens": 70019,
+        "expected_matches": "11/11 on every arm; mean_cached_ratio 0.6667 identical across arms"
+      },
+      "expected_effect": {
+        "value_s": -1774,
+        "unit": "seconds of model time in a 4069.0 s wall session (4060.45 s model)",
+        "pct_of_model_time": 43.7,
+        "pct_of_wall": 43.6,
+        "basis": "unbounded-table replay of the same prompt sequence needs 402234 prefill tokens instead of the observed 3789626 (-89 %), i.e. -3387392 tokens at the fitted 1909.7 tok/s",
+        "classification": "extrapolation (model), not an end-to-end A/B"
+      },
+      "evidence": [
+        {"path": "tools/c2/nemochonk-prefix-window-20261219/results-20261219/analysis.txt", "what": "per-arm chain curves, probe verdicts, telemetry prefix_cache capacity/endpoints, Lever verdicts block"},
+        {"path": "tools/c2/nemochonk-prefix-window-20261219/results-20261219/analysis.json", "what": "machine-readable per-request rows incl. requests[].telemetry"},
+        {"path": "tools/c2/nemochonk-prefix-window-20261219/REPORT.md", "what": "H1 holds / H2 falsified, scope: chain peaked at 70019 tokens"},
+        {"path": "tools/c2/nemochonk-agent-slow-20261219/records/session-analysis.json", "what": "post_plateau_attribution and cache_simulation_unbounded"}
+      ],
+      "caveats": [
+        "the window's chain peaked at 70019 tokens, below the session's 151552-token plateau; retention was measured at <=70K, the 43.7 % is a replay extrapolation to 269K",
+        "the re-prefill share of model time is 45.0 % (3491407 tokens = 1828 s); the 43.7 % is smaller because the replay keeps a 4095-token/turn capture-granularity floor, which is irreducible",
+        "H2 as pre-registered (capture/epoch rule => NO_EFFECT) is falsified; the narrower silent-pin-refusal variant is not reproduced here because the cap-16 arms reached their cap exactly (16/16 endpoints)"
+      ]
+    },
+    {
+      "rank": 2,
+      "lever": "cap thinking level in the agent loop (pi thinkingLevelMap xhigh -> reasoning_effort max)",
+      "class": "agent loop (client)",
+      "verdict": "INFERRED from the measured fit; no run at a lower effort was measured",
+      "measured": {
+        "output_tokens": 91896,
+        "output_seconds": 2107.1,
+        "output_share_of_model_time_pct": 51.9,
+        "ms_per_output_token": 22.929,
+        "one_output_token_equals_input_tokens_of_wall": 43.8,
+        "thinking_chars": 219710,
+        "text_chars": 5581,
+        "session_thinking_level": "xhigh"
+      },
+      "expected_effect": {
+        "value_s": -1054,
+        "unit": "seconds of the 4069.0 s session",
+        "pct": -25.9,
+        "basis": "50 % output cut x 2107.1 s of decode time",
+        "classification": "hypothesis"
+      },
+      "evidence": [
+        {"path": "tools/c2/nemochonk-agent-slow-20261219/records/session-analysis.json", "what": "totals.output_tokens, fit_no_intercept.b_s_per_token, thinking_level"},
+        {"path": "tools/c2/nemochonk-agent-slow-20261219/REPORT.md", "what": "lever table row 2, -1000 s est. at a 50 % cut"},
+        {"path": "/home/austinsr/.pi/agent/settings.json", "what": "defaultThinkingLevel xhigh; compaction.modelOverrides"},
+        {"path": "/home/austinsr/.pi/agent/models.json", "what": "provider strix-nemochonk thinkingLevelMap xhigh->max, samplingParams temperature 1.0"}
+      ],
+      "caveats": [
+        "reasoning_effort is not recorded in the session JSONL; only the pi thinking level xhigh is, so the mapping is inferred from models.json",
+        "a quality regression is unquantified: no task-quality comparison at high vs max exists in any artifact"
+      ]
+    },
+    {
+      "rank": 3,
+      "lever": "keep draft_depth 7 (do not set 0)",
+      "class": "config (deck)",
+      "verdict": "CONFIRMED as a screening result",
+      "measured": {
+        "cap16_pair_decode_tok_s": {"p16-d7": 56.737, "p16-d0": 37.995, "delta_pct": 49.33},
+        "cap64_pair_decode_tok_s": {"p64-d7": 55.084, "p64-d0": 39.197, "delta_pct": 40.5},
+        "wall_tok_s": {"p16-d7": 26.957, "p16-d0": 21.934, "note": "wall rate +23 % because TTFT dominates a 64-token completion"},
+        "request_shape": "max_tokens 64, temperature 0, distinct ~3189-token prompts, n=2 measured requests per arm",
+        "tokens_per_head_pass_at_depth_7": [3.5, 3.56, 2.29]
+      },
+      "expected_effect": {"value_s": null, "unit": "no session-scale number", "basis": "a 64-token-completion screening A/B is not a long-decode benchmark", "classification": "measured (screening)"},
+      "evidence": [
+        {"path": "tools/c2/nemochonk-prefix-window-20261219/results-20261219/analysis.txt", "what": "Lever verdicts: draft_depth DRAFT7_FASTER +49.33 % with the n=2 caveat"},
+        {"path": "tools/c2/nemochonk-profile-analysis-20261219/REPORT.md", "what": "section 6 tokens per head pass 3.50/3.56/2.29 at draft_depth 7 (max 8); acceptance not exposed"}
+      ],
+      "caveats": [
+        "n=2 measured requests per arm at max_tokens 64, temp 0: a bounded screening number, not a decode benchmark",
+        "MTP acceptance is unmeasured anywhere; do not turn this into an acceptance claim",
+        "contrast: on Inkling casper at rows=4 the SDK's rows>1 draft gate makes depth pure cost - this result is gfx1151 + this package only"
+      ]
+    },
+    {
+      "rank": 4,
+      "lever": "max_tokens / compaction hygiene",
+      "class": "config (deck + client)",
+      "verdict": "NO MEASURED GAIN - its stated rationale was falsified",
+      "measured": {
+        "max_tokens": 65536,
+        "reservation_per_request": "input + max_tokens - 1 + draft_depth - 1 ~= 65541 positions",
+        "largest_session_output_tokens": 19324,
+        "pi_reserveTokens": 73728,
+        "compaction_trigger_tokens": 974848,
+        "session_peak_prompt_tokens": 269138
+      },
+      "expected_effect": {"value_s": 0, "unit": "seconds measured in the session", "basis": "compaction never fired (269138 < 974848); the reservation was never exhausted", "classification": "measured absence of effect"},
+      "evidence": [
+        {"path": "tools/c2/nemochonk-agent-slow-20261219/REPORT.md", "what": "lever table rows 5 and 7; schedule.c:8-21 reservation"},
+        {"path": "/home/austinsr/.pi/agent/settings.json", "what": "compaction.modelOverrides[strix-nemochonk/...].reserveTokens 73728"},
+        {"path": "/home/austinsr/.pi/agent/models.json", "what": "strix-nemochonk maxTokens 65536"}
+      ],
+      "caveats": [
+        "the lever's purpose was to give a silent-pin-refusal (H2) headroom; the window falsified H2 as a mechanism at this workload, so this is hygiene only",
+        "16384 is NOT safe (largest observed output 19324); 32768 is the safe cut if a smaller reservation is wanted",
+        "a compaction does un-latch the prefix table (no ancestor => oldest eviction), which no longer matters at capacity 64"
+      ]
+    },
+    {
+      "rank": 5,
+      "lever": "context hygiene while the cache is latched (fewer/late large tool results)",
+      "class": "agent loop",
+      "verdict": "SUPERSEDED by rank 1",
+      "measured": {
+        "cost_of_one_token_at_turn_k_s": "0.000523642 x (64 - k)",
+        "worked_example": "a 1000-token tool result at turn 10 ~= 28 s",
+        "reads": 34,
+        "prompt_growth_per_turn_pct": 2.3
+      },
+      "expected_effect": {"value_s": null, "unit": "tens of seconds", "basis": "only while the table is latched", "classification": "hypothesis, superseded"},
+      "evidence": [{"path": "tools/c2/nemochonk-agent-slow-20261219/REPORT.md", "what": "lever table row 6"}],
+      "caveats": ["once rank 1 is deployed the multiplier is no longer 64 - k; keep it out of the plan"]
+    },
+    {
+      "rank": 6,
+      "lever": "decode-rate gap (43.6 tok/s implied vs 55.7 @256K / 60.5 @32K measured greedy)",
+      "class": "kernel + drafter",
+      "verdict": "NOT RECOMMENDED without a quality gate",
+      "measured": {
+        "session_implied_decode_tok_s": 43.6,
+        "greedy_measured_decode_tok_s": {"short": 68.05, "2k": 60.73, "32k": 60.46, "128k": 55.37, "256k": 55.71},
+        "sampling_in_the_session": "temperature 1.0 / top_p 1.0 / top_k 0"
+      },
+      "expected_effect": {"value_s": -500, "unit": "seconds, if the gap closed entirely", "basis": "up to +25 % decode on 2107.1 s", "classification": "hypothesis; the two rates are different sampling regimes"},
+      "evidence": [
+        {"path": "tools/c2/nemochonk-20261218/PERF-RESULTS-20261219.md", "what": "greedy decode/prefill table (temp 0; four-stream temp 1.0)"},
+        {"path": "/home/austinsr/.pi/agent/models.json", "what": "samplingParams temperature 1.0, top_p 1.0, top_k 0 for strix-nemochonk"}
+      ],
+      "caveats": ["dividing a sampled run's implied rate by a greedy measured rate is the same-regime error the repo's gate exists to prevent"]
+    },
+    {
+      "rank": 7,
+      "lever": "kernel work on the hot chain",
+      "class": "kernel",
+      "verdict": "HARDWARE-BOUND or needs a card window + numerics gate",
+      "measured": {
+        "q8_0_gemm_family_tflops": [40.4, 40.9, 41.0],
+        "q8_0_gemm_family_gbs": [167.8, 169.6, 170.3],
+        "mxfp4_moe_prefill_pair_tflops": {"up": 31.0, "dn": 32.6, "pair_weighted": 31.8},
+        "wide_residual_norm_gbs": 207.0,
+        "prefill_device_busy_pct": 99.9,
+        "command_records_share_pct_max": 0.37
+      },
+      "expected_effect": {"value_s": null, "unit": "not quantified for any candidate", "basis": "kernel-review section 4 ceilings; C1 ~= 0.66 s of an 18.49 s prefill (3.6 %) before any efficiency factor", "classification": "derived ceiling, unmeasured"},
+      "evidence": [
+        {"path": "tools/c2/nemochonk-kernel-review-20261219/records/derived-rates.json", "what": "per-kernel TFLOP/s and GB/s from launch shapes"},
+        {"path": "tools/c2/nemochonk-kernel-review-20261219/REPORT.md", "what": "section 3 hardware-bound list, section 4 candidates C1-C7, section 5 gates"},
+        {"path": "tools/c2/nemochonk-profile-analysis-20261219/REPORT.md", "what": "section 4 385.1 us/token = 2597 tok/s device-phase prefill; section 9 ranked opportunities"}
+      ],
+      "caveats": [
+        "no L1 fixture harness exists for any nc_* kernel, so every candidate starts by paying for a fixture",
+        "C1 and C2 change model numerics: golden token-by-token + KL gate (docs/23 L1/L2) before any timing"
+      ]
+    }
+  ],
+
+  "confirmed_facts": [
+    {
+      "fact": "prefix_cache_capacity 16 was the binding constraint on record retention",
+      "artifact": "tools/c2/nemochonk-prefix-window-20261219/results-20261219/analysis.txt (Lever verdicts)",
+      "numbers": "cap16 endpoints 16/16 with re-sent probes evicted/shallow; cap64 endpoints 21-22/64 with all three probes retained at recorded depth"
+    },
+    {
+      "fact": "draft_depth 7 vs 0 screening result",
+      "artifact": "same, per-arm draft section",
+      "numbers": "56.737 vs 37.995 decode tok/s (p16 pair, +49.33 %); 55.084 vs 39.197 (p64 pair, +40.5 %); n=2/arm, max_tokens 64, temp 0"
+    },
+    {
+      "fact": "agent session time decomposition",
+      "artifact": "tools/c2/nemochonk-agent-slow-20261219/records/session-analysis.json",
+      "numbers": "wall 4069.0 s, model 4060.45 s, tools 7.3 s; prefill 1984.4 s (48.9 %) at 1909.7 tok/s; decode 2107.1 s (51.9 %) at 43.6 tok/s; R2 0.9927, residual RMS 5.7 s"
+    },
+    {
+      "fact": "cost of the thinking/output volume",
+      "artifact": "same (totals + fit)",
+      "numbers": "91896 output tokens = 51.9 % of model time; 22.929 ms per output token vs 0.523642 ms per input token (1 output token = 43.8 input tokens of wall); thinking 219710 chars vs text 5581 chars"
+    },
+    {
+      "fact": "provider temperature 1.0 sampling",
+      "artifact": "/home/austinsr/.pi/agent/models.json provider strix-nemochonk samplingParams",
+      "numbers": "temperature 1.0, top_p 1.0, top_k 0 - the 68-minute session decoded fully sampled while every card-window decode number in this package is greedy temp 0"
+    },
+    {
+      "fact": "the cache plateau and its consequence",
+      "artifact": "session-analysis.json cache_plateau + post_plateau_attribution",
+      "numbers": "151552 = 37 x 4096 from turn 13 and holding for all 52 later turns; 3608479 uncached tokens post-plateau of which 3491407 were re-prefilled (= 1828 s, 45.0 % of model time)"
+    }
+  ],
+
+  "superseded_or_unmeasured": [
+    {
+      "claim": "H2: capacity is 16 but pins are silently refused, so no slot fills (agent-slow REPORT section 2)",
+      "status": "FALSIFIED as pre-registered (capture/epoch rule => NO_EFFECT); the narrower silent-pin-refusal variant is not reproduced",
+      "evidence": "cap-64 arms extended past 16 records (21/22 endpoints) and retained every re-sent probe; cap-16 arms reported capacity 16 with endpoints exactly 16/16",
+      "residual_unknown": "the 68-minute session fits a capacity-11 replay exactly (64/64 turns) while capacity 16 predicts an extension to 159744 at turn 17 that never happened (record plateau_predicted 196608 for cap 16); why 11 of 16 records were usable in a 269K-token conversation is unexplained at the 70K scale the window measured"
+    },
+    {
+      "claim": "MTP acceptance at draft_depth 7",
+      "status": "UNMEASURED",
+      "evidence": "tokens per head pass 3.50/3.56/2.29 of a max 8 (profile-analysis section 6); no artifact in this tree exposes acceptance counters; the JSONL archives no server telemetry"
+    },
+    {
+      "claim": "kernel optimization candidates (C1-C7)",
+      "status": "UNMEASURED - ceilings derived from launch shapes, not from a variant build",
+      "evidence": "kernel-review sections 4 and 6"
+    },
+    {
+      "claim": "prefill_capacity / continuation_epochs as a lever",
+      "status": "BLOCKED by the card (prefill_capacity max 4096, continuation_epochs [1])",
+      "evidence": "ref/card-preset-20261219.json chat_service_constraints"
+    },
+    {
+      "claim": "\"41.0 TFLOP/s = 94 % of the 43.8 TFLOP/s i8-WMMA peak\" (profile-analysis section 4)",
+      "status": "RETRACTED - the 43.8 TFLOP/s integer-WMMA peak does not apply: all 1322 vector.mma sites in the 17 sources are vector<16xf16> (zero integer mma), and v_wmma_i32_16x16x16_iu8 does not assemble on gfx1151 in the f16 operand form",
+      "evidence": "tools/c2/nemochonk-kernel-review-20261219/REPORT.md section 3 item 5 and Pre-existing findings",
+      "replacement": "the Q8_0 GEMM family is byte-bound at 167.8-170.3 GB/s (40.4-41.0 TFLOP/s), shape-independent, against 256 GB/s theoretical and ~240 peak / 165-197 effective; the ceiling is a byte ceiling"
+    },
+    {
+      "claim": "32K prefill ~2.6k tok/s",
+      "status": "TRUE for the device prefill phase only",
+      "evidence": "18.4896 s / 48016 tokens = 385.1 us/token = 2597 tok/s [derived] in profile-analysis section 4; the same capture's client-side result-32k.json reports prefill_tok_s 1856 because it includes a 7.193 s cold activation",
+      "rule": "do not divide one regime into the other"
+    }
+  ],
+
+  "hardware_bound": [
+    {"item": "Q8_0 GEMM chain (qkvg + relu2 + shdn_latup)", "rate": "40.4-41.0 TFLOP/s / 167.8-170.3 GB/s over three shapes", "share_of_32k_prefill_pct": 35.5, "why": "a shape-independent rate is a machine rate, not a tiling defect", "share_basis": "6568.6 ms of 18489.6 ms (profile-analysis section 4 table)"},
+    {"item": "nc_hc_write_read_norm_f16_pad128_u16 (wide-residual read/write + norm)", "rate": "207.0 GB/s", "share_of_32k_prefill_pct": 3.5, "why": "at the peak anchor; only fewer bytes help (C1, whose whole ceiling is 3.6 % of prefill)"},
+    {"item": "prefill host/launch overhead", "rate": "99.9 % device busy; command records <= 0.37 %", "why": "nothing to reclaim"},
+    {"item": "256-row GEMM panel", "rate": "not buildable", "why": "vector<16x8xf32> accumulator at 240 VGPR / 6 subgroups per SIMD; 512 threads would need 240 VGPR per workgroup, rejected by the residency model"},
+    {"item": "elastic-pool re-serve within ~2 s of an Inkling stop", "rate": "1 failed arm (libamdf ERRNO 0xB memory_reservation_update UNAVAILABLE)", "why": "recovered with a 30 s settle; undocumented at the driver level, no dmesg entry"}
+  ],
+
+  "pi_provider_settings": {
+    "scope": "client-side only; no service, deck or infrastructure change",
+    "findings": [
+      {
+        "setting": "thinking level",
+        "current": "settings.json defaultThinkingLevel xhigh; models.json strix-nemochonk thinkingLevelMap {off:none, minimal:low, low:low, medium:high, high:high, xhigh:max, max:max}",
+        "served_capability": "the model advertises supported_reasoning_levels [none, low, high, max], default high (run-nemochonk-p64-d7/models.json)",
+        "recommendation": "use high (or low for mechanical work) as the default and raise to max only for the analysis turn; the map loses nothing because the served set is exactly none/low/high/max",
+        "cost_of_not_doing_it": "91896 output tokens = 2107 s = 51.9 % of the one measured session"
+      },
+      {
+        "setting": "temperature",
+        "current": "samplingParams temperature 1.0 / top_p 1.0 / top_k 0 (the card's own recommendation in docs/params.json and README, via nemochonk-20261218/FACTS.md)",
+        "caveat": "greedy temp 0 is what every perf window measured; switching the provider to temp 0 would make the session comparable to those numbers but changes model behaviour, so it belongs in a quality A/B, not a silent provider edit"
+      },
+      {
+        "setting": "maxTokens",
+        "current": "65536, equal to the deck's max_tokens; each request reserves prompt + 65535 + (draft_depth - 1) positions",
+        "caveat": "the largest session output was 19324 tokens; 32768 is the safe cut, 16384 is not safe. No measured gain from cutting it (rank 4)"
+      },
+      {
+        "setting": "compaction",
+        "current": "reserveTokens 73728 for this model => trigger at 1048576 - 73728 = 974848 tokens",
+        "observed": "the session peaked at 269138 tokens, so compaction never fired; no effect on this run"
+      },
+      {
+        "setting": "model id",
+        "current": "provider model id mistralai/NemoChonk-Nano-95B-A7B-Preview",
+        "caveat": "serving the recommended deck publishes the model as nemochonk-p64-d7 (deck name is the HTTP selector), so the provider needs an entry with that id, and /logz/stream needs X-Loom-Model: nemochonk-p64-d7"
+      }
+    ],
+    "why_prefix_fix_is_about_44_percent": {
+      "chain": "the table latched at turn 13 => every later request re-prefilled its whole prompt past 151552 tokens => 3491407 of 3608479 post-plateau prefill tokens were recomputation => 45.0 % of model time; an unbounded table needs 402234 prefill tokens on the same prompt sequence (-89 %) => -1774 s = 43.7 % of the 4069 s session (~68 min -> ~38 min)",
+      "classification": "extrapolation on a fitted rate, corroborated by four near-pure-prefill turns at 1780/1816/1838/1839 tok/s (median 1827) around the fitted 1910"
+    }
+  },
+
+  "restore": {
+    "verified": true,
+    "evidence": "tools/c2/nemochonk-prefix-window-20261219/results-20261219/run-*/restore.txt: 5 retained files (p16-d7, p64-d7, p16-d0, p64-d0, p64-d0-FAILED-0454Z), each 'units: active active' and 'probe_verdict: ok 391'",
+    "pins": {
+      "llm.loom": "7f5aefe6f9d12452a7ee3ad2cf6f07650485a17487f8ae56edf5d7eb7f3a1dbe",
+      "storage.loom": "8d386b65e7f3d79ace45c4b8fa3550c5db02989283d219f1ecd32075781d96ce",
+      "deck": "6db07d0a50da0eb11da776c9f9ff99548dd6e27363bd471e9895c1c4819bef07"
+    },
+    "pins_artifact": "tools/c2/nemochonk-prefix-window-20261219/results-20261219/preflight/snapshot-shas.txt (matched at preflight 04:42:59Z and re-verified after the last window)",
+    "window_report_claim": "10/10 windows returned 391 and a final independent verification at 2026-12-19T05:01:52Z matched all three pins; earlier windows' directories were replaced by re-runs (PLAN.md section 6), which is why only 5 restore.txt survive",
+    "verified_by_this_package": "read-back of the records only - no card was touched, so this package does not itself re-verify the live service"
+  },
+
+  "limits": [
+    "one agent session, one conversation, one host, one package revision: 43.6 tok/s decode and 1910 tok/s re-prefill are that run's effective rates, not a benchmark",
+    "the session timing is a 2-parameter fit on 64 points (R2 0.9927, residual RMS 5.7 s), not device counters; the harness does not record the server's text_work/text_memory",
+    "the prefix window measured a 70019-token chain, not the 151552-token plateau; the session-scale gain is a replay extrapolation",
+    "the draft A/B is n=2 measured requests per arm at max_tokens 64",
+    "all kernel rates are derived from launch shapes and a dispatch-events bundle that records no counters; 7.3 %-25.9 % of the records were dropped by the ring, so sums are lower bounds"
+  ],
+
+  "not_done": {
+    "card_window": "none run by this package",
+    "production_changes": "none - nothing served, stopped, started or restarted; no strix or casper mutation",
+    "card_files": "none written - model.json is not edited; the recommended deploy is a deck, not a package change",
+    "other_campaigns": "none edited",
+    "commits": "none",
+    "l1_fixture": "not built for any nc_* kernel"
+  }
+}

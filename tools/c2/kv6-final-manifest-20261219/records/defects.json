@@ -1,0 +1,322 @@
+{
+ "campaign": "kv6-final-manifest-20261219",
+ "date": "2026-12-19",
+ "defects": [
+  {
+   "id": "D1",
+   "severity": "high",
+   "class": "comparator crashes on the failure path",
+   "where": "kv6-reader-q2q4-oracle-20261219/compare_q2q4_6bit.py:170 (`for i, j in ii` unpacks a 4-tuple for the po buffer)",
+   "observed": {
+    "command": "python3 compare_q2q4_6bit.py arm kv6-reader-q2q4-oracle-20261219/runs/neg_q2_base_head",
+    "rc": 1,
+    "tail": [
+     "  File \"/home/user/projects/loom-optimized/tools/c2/kv6-reader-q2q4-oracle-20261219/compare_q2q4_6bit.py\", line 278, in main",
+     "    rep = compare_arm(a.dir)",
+     "  File \"/home/user/projects/loom-optimized/tools/c2/kv6-reader-q2q4-oracle-20261219/compare_q2q4_6bit.py\", line 170, in compare_arm",
+     "    for i, j in ii]",
+     "        ^^^^",
+     "ValueError: too many values to unpack (expected 2, got 4)"
+    ],
+    "comparator_sha256": "404a68fbc7c459135665e17b4c0b7b42f68783df1329c59a1476818b6b10269d",
+    "cited_in_report_as": "404a68fb\u2026 (same file)"
+   },
+   "impact": "12 of the campaign's 14 negative controls are recorded only as `compare rc=1` with no value evidence (audit F3's crash-counts-as-pass shape, realised). The clean-arm PASS is unaffected (n_over 0 never reaches the formatting branch), but a future failing arm crashes instead of reporting which cells overflowed.",
+   "fix": "index with the full tuple: `idx = tuple(a.item() for a in (i, j)); dact[idx] / tol[idx]`, or `np.argwhere(over)[:5]` with per-dimension unpacking; then re-run the 14 controls and keep one compare.json each.",
+   "corroborating_record": [
+    {
+     "case": "neg_q2_base_group0",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    },
+    {
+     "case": "neg_q2_base_head",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    },
+    {
+     "case": "neg_q2_base_nibbleswap",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    },
+    {
+     "case": "neg_q2_base_page0",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    },
+    {
+     "case": "neg_q2_base_rowq",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    },
+    {
+     "case": "neg_q2_base_scb",
+     "compare_json": true,
+     "recomputed_here": false,
+     "verdict": "FAIL",
+     "n_over": 1584,
+     "value_evidence": true
+    },
+    {
+     "case": "neg_q2_base_vplane",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    },
+    {
+     "case": "neg_q4_base_group0",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    },
+    {
+     "case": "neg_q4_base_head",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    },
+    {
+     "case": "neg_q4_base_nibbleswap",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    },
+    {
+     "case": "neg_q4_base_page0",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    },
+    {
+     "case": "neg_q4_base_rowq",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    },
+    {
+     "case": "neg_q4_base_scb",
+     "compare_json": true,
+     "recomputed_here": false,
+     "verdict": "FAIL",
+     "n_over": 3168,
+     "value_evidence": true
+    },
+    {
+     "case": "neg_q4_base_vplane",
+     "compare_json": false,
+     "recomputed_here": true,
+     "verdict": "FAIL",
+     "n_over": null,
+     "value_evidence": false
+    }
+   ]
+  },
+  {
+   "id": "D2",
+   "severity": "medium",
+   "class": "comparator scores a NaN expectation as PASS (expected-side guard absent)",
+   "where": "kv6-reader-dspfull-v2-20261219/compare_v2.py:66 (guards the kernel buffers only); kv6-reader-q2q4-oracle-20261219/compare_q2q4_6bit.py:115 (structural() checks kernel output only) + :161 `over = dact > tol`",
+   "observed": {
+    "dspfull_v2": {
+     "baseline_rc": 0,
+     "nan_expected_rc": 0,
+     "magnitude_expected_rc": 1,
+     "blind_to_nan_expected": true,
+     "comparator": "kv6-reader-dspfull-v2-20261219/compare_v2.py",
+     "run_dir": "kv6-reader-dspfull-v2-20261219"
+    },
+    "q2q4_oracle": {
+     "baseline_rc": 0,
+     "nan_expected_rc": 0,
+     "magnitude_expected_rc": 1,
+     "blind_to_nan_expected": true,
+     "comparator": "kv6-reader-q2q4-oracle-20261219/compare_q2q4_6bit.py",
+     "run_dir": "kv6-reader-q2q4-oracle-20261219"
+    },
+    "farfix": {
+     "baseline_rc": 0,
+     "nan_expected_rc": 1,
+     "magnitude_expected_rc": 1,
+     "blind_to_nan_expected": false,
+     "comparator": "kv6-reader-far-fix-20261219/compare_far.py",
+     "run_dir": "kv6-reader-far-fix-20261219"
+    },
+    "combine_listed": {
+     "baseline_rc": 0,
+     "nan_expected_rc": 1,
+     "magnitude_expected_rc": 1,
+     "blind_to_nan_expected": false,
+     "comparator": "kv6-reader-farzero-combine-20261219/l1/combine/compare_combine.py",
+     "run_dir": "kv6-reader-farzero-combine-20261219"
+    }
+   },
+   "impact": "Same hole as audit F5 (span, dspfull) \u2014 the two campaigns that landed after that finding reproduce it. No published verdict changes: both clean arms report real deltas 4-5 orders inside tolerance and 0 non-finite kernel cells, and the magnitude probe still FAILs.",
+   "fix": "add `~np.isfinite(ref)` / `~np.isfinite(expected)` to the mask, as compare_direct.py:76 and compare_far.py:80 already do; the hardened copies in kv6-comparator-hardening-20261219 show the exact pattern."
+  },
+  {
+   "id": "D3",
+   "severity": "medium",
+   "class": "record pins a generator that does not exist",
+   "where": "kv6-generator-opt-20261219/records/l1-patch.json:64 generator_sha256",
+   "observed": {
+    "claimed_in_l1-patch": "54d5ae5f73f11e5d2ebaab2c40dcdbd968605834dc6acc80310ffe28484ad0b5",
+    "claimed_in_optimized-generator": "ab20cdfb4f272339538012426d4a8f29219c86cefa16396bbcc9e01ed131ded9",
+    "actual_gen_kv6_apu.py": "ab20cdfb4f272339538012426d4a8f29219c86cefa16396bbcc9e01ed131ded9",
+    "claimed_matches_actual": false,
+    "file_sha256": "25ffc18c4f98a99ffb85d2e5a7efaf7f940eaabea9e66710b942b1198f6d513d"
+   },
+   "impact": "A reader who trusts l1-patch.json cannot tell which generator produced out/llm.int6g16.loom and out/llm.int6opt.loom; the campaign's other record and the file agree on ab20cdfb\u2026, so the artifacts themselves are pinned twice by the same file that the REPORT names.",
+   "fix": "regenerate l1-patch.json (or record both `generator_at_build` and `generator_now`), as kv6-d0-bound did with a patch record."
+  },
+  {
+   "id": "D4",
+   "severity": "low",
+   "class": "baseline audit mislabels the compile table's `input:` rows",
+   "where": "kv6-l1-audit-20261219/REPORT.md \u00a72 (\"input: = pre-patch, output: = fixed\")",
+   "observed": {
+    "input:g_ink_attention_flash2_far": {
+     "program_field": "patched.loom",
+     "hsaco_sha256": "b7dd6dc7beb9b3bebb3b6527e9b3880cd4fc9b321eb3d76aa9a858e7bef39aea"
+    },
+    "output:g_ink_attention_flash2_far": {
+     "program_field": "llm.int6g16.loom",
+     "hsaco_sha256": "c783fd0f24efb74dc884d633b181dbb50b40f0d20b19d4926948670c8cc70016"
+    },
+    "fp8_input_program": "bad80905\u2026 (s52-restore-20261212/programs/patched.loom, re-hashed)",
+    "kept_fp8_input_objects_now": 52
+   },
+   "impact": "`input:` rows are the fp8 `patched.loom` roots, not the pre-writer-fix kv6 program. The audit's conclusion (0 wrong-artifact objects) is still true of its 183-artifact snapshot, but its class label would score a kept fp8 root object as a defect once a campaign keeps one (52 exist now).",
+   "fix": "name the class by the record's `program` field; this manifest does (`fp8_input_objects` vs `prefix_kv6_objects`)."
+  },
+  {
+   "id": "D5",
+   "severity": "low",
+   "class": "claims name artifacts the tree does not keep",
+   "where": "writer campaigns' `body_sha256`; l2-plan/resource-survey/reader-direct `hsaco_sha256` of scratch compiles",
+   "observed": {
+    "n_body_sha256_unresolved": 52,
+    "n_hsaco_sha256_unresolved": 54,
+    "body_distinct_prefixes": [
+     "6f5d5bd20f79",
+     "b042e5a569b3"
+    ],
+    "hsaco_distinct_prefixes": [
+     "0a58d2fe7e04",
+     "13200fd0fd6e",
+     "21d74d39e0f2",
+     "27bdef9675d9",
+     "292e617b4b31",
+     "30b015a8e292",
+     "3aecc00165e5",
+     "4c8e3dfcf420"
+    ],
+    "total_pins_unverified": 108,
+    "total_pins": 633
+   },
+   "impact": "None of these is contradicted \u2014 they simply cannot be re-derived from a kept file. The compile-table claims they back are re-derivable by recompiling (resource survey proved 19/19 that way); the writer body hashes have no such reissue script in the campaign.",
+   "fix": "keep the extracted body under `work/` next to its hash (as far-fix does with kernel_body_far.gir), or drop the field from the record."
+  },
+  {
+   "id": "D6",
+   "severity": "medium",
+   "class": "card-window kit on disk still reports the pre-far-fix carrier state",
+   "where": "kv6-window-plan-20261219/REPORT.md \u00a72 and records/prearm-status.json (12 L1-tested, 1 blocked, 4 with no own L1; arms.B program PENDING)",
+   "observed": {
+    "prearm_record_sha256": "ccb2828ceeed452c9ccbd75af0b453e2796a4b08cc24d13ba3974ffc65dde16b",
+    "carriers_tested_now": 16,
+    "blocked_rows_now": 1,
+    "not_attempted_now": 3
+   },
+   "impact": "Four campaigns landed after this kit was written (far-fix, q2q4-oracle, farzero-combine, dspfull-v2). The kit's own gating logic is unchanged and still fails closed, but a reader who opens it today sees `far: blocked` (blocker B1) and `q2/q4: no own L1` as live blockers when the far def now PASSes on c787053c and q2/q4 have a numeric oracle on 4dd2db53. The candidate placeholder is still PENDING (correct: no program is adopted).",
+   "fix": "re-run `stage/collect_status.py` against this manifest's matrix and point arms.B at the adopted program sha; do not arm on the stale table."
+  },
+  {
+   "id": "D7",
+   "severity": "low",
+   "class": "the one launched f16 attention root is still outside the stage-1 gate",
+   "where": "g_dsp_attn_split_full_v2 in program 4dd2db53 / c787053c / b608deab",
+   "observed": {
+    "bound_hsacos": 343,
+    "unbound_hsacos": 18,
+    "unbound_files": [
+     "kv6-final-candidate-20261219/compile/base/compile-reports/g_dsp_attn_split_full_v2.hsaco",
+     "kv6-final-candidate-20261219/compile/candidate/compile-reports/g_dsp_attn_split_full_v2.hsaco",
+     "kv6-reader-dspfull-v2-20261219/compile/g_dsp_attn_split_full_v2.hsaco",
+     "kv6-reader-dspfull-v2-20261219/runs/r1/kernel.hsaco",
+     "kv6-reader-far-20261219/compile/probe_wmma.hsaco",
+     "kv6-reader-far-20261219/probe_runs/p1/kernel.hsaco",
+     "kv6-reader-far-20261219/probe_runs/p2a/kernel.hsaco",
+     "kv6-reader-far-20261219/probe_runs/p2b/kernel.hsaco",
+     "kv6-reader-far-20261219/probe_runs2/r1/kernel.hsaco",
+     "kv6-reader-far-20261219/probe_runs2/r2/kernel.hsaco",
+     "kv6-reader-far-20261219/probe_runs3/r3/kernel.hsaco",
+     "kv6-reader-far-20261219/probe_runs3/r4/kernel.hsaco",
+     "kv6-reader-far-20261219/probe_runs3/r5/kernel.hsaco",
+     "kv6-reader-farzero-combine-20261219/compile/fp8.g16_ink_attn_combine_listed.hsaco",
+     "kv6-reader-farzero-combine-20261219/compile/int8.g16_ink_attn_combine_listed.hsaco",
+     "kv6-reader-farzero-combine-20261219/compile/kv6.g16_ink_attn_combine_listed.hsaco",
+     "kv6-reader-farzero-combine-20261219/runs/cb1/kernel.hsaco",
+     "kv6-reader-farzero-combine-20261219/runs/neg_cb_list_swap/kernel.hsaco"
+    ]
+   },
+   "impact": "Its code object (3e6ea83c, stable across all three programs and 33,776 B) appears in no 19-root table, so the compile/pairing gate that every other carrier passes never sees it \u2014 including in the final candidate's compile matrix. Only the dspfull-v2 campaign's own L1 covers it.",
+   "fix": "add the root to gen_kv6_apu.py's compile matrix (and to the patcher's recorded-latent list) so a rebuild cannot silently change it."
+  }
+ ],
+ "pre_existing_findings": [
+  {
+   "what": "kv6-apu-port-20261218/records/l1-patch.json still claims 'tested (compile matrix + pairing)' for the refuted 87abb5f9 program",
+   "where": "kv6-apu-port-20261218/records/l1-patch.json",
+   "state": "uncorrected"
+  },
+  {
+   "what": "gen_kv6_apu.py hardcodes campaign 'kv6-apu-port-20261218' in MARK and generated comments, so fix/far-fix/d0bound artifacts name the wrong campaign",
+   "where": "kv6-apu-port-fix-20261219/gen_kv6_apu.py",
+   "state": "inherited by 3 copies"
+  },
+  {
+   "what": "the 6-bit patcher has no mechanism to record a latent protected kernel (outside DEFS\u222aPROTECTED, byte-identical pass-through); _v2 is the second such case after the non-v2 _full",
+   "where": "gen_kv6_apu.py",
+   "state": "open"
+  },
+  {
+   "what": "no campaign commits anything; the whole kv6-* family is untracked, against AGENTS \u00a73's records-before-the-document rule",
+   "where": "tools/c2/kv6-*",
+   "state": "open"
+  },
+  {
+   "what": "a new campaign directory (kv6-chain-writer-partial-20261219) appeared empty during this audit at 07:00; any manifest snapshot of this tree is bounded by its generated_utc",
+   "where": "tools/c2/kv6-chain-writer-partial-20261219",
+   "state": "in flight"
+  }
+ ],
+ "generated_utc": "2026-12-19T12:21:10Z",
+ "tool_sha256": "6910efc85815179867dd10f069112788de20deea25f2e9f77f0dfc80fc64a6ca"
+}

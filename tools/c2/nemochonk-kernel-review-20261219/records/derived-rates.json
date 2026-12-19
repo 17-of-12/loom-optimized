@@ -1,0 +1,103 @@
+{
+ "derives_from": {
+  "profile": "tools/c2/nemochonk-profile-20261219/kernels-{32k,short}.json",
+  "shapes": "sources/nc_epoch.loom launch sites (weight view<...xi8> sizes)",
+  "q8_row_rule": "Q8_0 row = (K/32)*34 B",
+  "tokens_per_chunk": 4096,
+  "chunks": 12
+ },
+ "prefill_32k": {
+  "nc_linear_q8_0_wmma_128x256_f16x_gdp_qkvg_f16_panelA_k64": {
+   "launches": 384,
+   "us_per_launch": 11305.1,
+   "tflops": 41.0,
+   "gbs": 170.3,
+   "flop": 463856467968,
+   "bytes": 1925185536,
+   "note": "K/N from epoch :1229 weight views; weights re-read once per 128-row panel",
+   "share_of_32k_sum_pct": 23.1
+  },
+  "nc_linear_q8_0_wmma_128x256_f16x_relu2_f16_pad128_to_panel_k64": {
+   "launches": 384,
+   "us_per_launch": 3152.4,
+   "tflops": 40.9,
+   "gbs": 169.6,
+   "flop": 128849018880.0,
+   "bytes": 534773760.0,
+   "note": "28x(K3072,N4096) + 4x(K3072,N12288) per chunk (epoch :1264...,:1351...)",
+   "share_of_32k_sum_pct": 6.5
+  },
+  "nc_linear_q8_0_wmma_128x256_f16x_shdn_latup_panelA_k64_f16out": {
+   "launches": 336,
+   "us_per_launch": 3026.7,
+   "tflops": 40.4,
+   "gbs": 167.8,
+   "flop": 122406567936,
+   "bytes": 508035072,
+   "note": "weight views 2506752 = 3072*816 (K768) and 13369344 = 4096*3264 (K3072), epoch :1772",
+   "share_of_32k_sum_pct": 5.4
+  },
+  "nc_moe_pf_up_tm128": {
+   "launches": 336,
+   "us_per_launch": 8318.4,
+   "tflops": 31.0,
+   "gbs": 102.9,
+   "flop": 257698037760,
+   "bytes": 855638016,
+   "note": "grid.y=max_tiles; rows packed per expert, 16-row sub-block guards (nc_moe_mxfp4_pf.loom:2530-2535)",
+   "share_of_32k_sum_pct": 14.9
+  },
+  "nc_moe_pf_dn_tm128_f16ys": {
+   "launches": 336,
+   "us_per_launch": 7893.0,
+   "tflops": 32.6,
+   "gbs": 108.4,
+   "flop": 257698037760,
+   "bytes": 855638016,
+   "note": "MXFP4 block = 17 B / 32 values (nc_formats.loom:8)",
+   "share_of_32k_sum_pct": 14.1
+  },
+  "nc_hc_write_read_norm_f16_pad128_u16": {
+   "launches": 384,
+   "us_per_launch": 1704.2,
+   "tflops": null,
+   "gbs": 207.0,
+   "flop": 0,
+   "bytes": 352845824,
+   "note": "streams view <[n]x3x3072xf32> read+written, update/mix f16 (nc_hc_fused.loom:2893-2905)",
+   "share_of_32k_sum_pct": 3.5
+  }
+ },
+ "decode_short": {
+  "nc_moe_mxfp4_up_act": {
+   "launches": 211,
+   "us_per_launch": 385.7,
+   "tflops": null,
+   "gbs": 43.3,
+   "flop": null,
+   "bytes": 16711680,
+   "note": "per token, 10 experts; n_tokens not recorded",
+   "share_of_short_sum_pct": 21.8
+  },
+  "nc_moe_mxfp4_down_split": {
+   "launches": 46,
+   "us_per_launch": 1020.7,
+   "tflops": null,
+   "gbs": 16.4,
+   "flop": null,
+   "bytes": 16711680,
+   "note": "per token, 10 experts",
+   "share_of_short_sum_pct": 12.6
+  },
+  "nc_moe_mxfp4_down_split_r2": {
+   "launches": 165,
+   "us_per_launch": 222.0,
+   "tflops": null,
+   "gbs": 75.3,
+   "flop": null,
+   "bytes": 16711680,
+   "note": "same work, 2 channels/WG",
+   "share_of_short_sum_pct": 9.8
+  }
+ }
+}
