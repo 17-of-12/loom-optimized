@@ -21,7 +21,13 @@ Two parts, deliberately separated:
      - router staged transform 6,291,456 -> 3,145,728 (nc_weights.loom, no in-place shrink)
 
 2. quant_error -- Q8_0 -> MXFP4 (e4m3, E8M0 per-32 scale, RNE) requantization error:
-   per-tensor rel_rms and GEMV relative error against a seeded x.
+   per-tensor rel_rms and GEMV relative error against a seeded x. The Q8_0 source
+   layout is GGML's: 32-element blocks, scale-first -- 2 B little-endian ggml_half
+   d + 32 int8 = 34 B/block (verified against the local gguf module, block_size 32,
+   and the pinned 0f0e1e17 views, which close exactly on this layout:
+   13,369,344 = 16,384 rows x (768/32) x 34 and 2,506,752 = 6,144 rows x (384/32) x 34).
+   Dequant is fail-closed (cols % 32 != 0 or raw length != rows*(cols//32)*34 ->
+   ValueError with exact numbers); see --selftest.
    PRE-REGISTERED thresholds (PLAN-ARCHITECT-v2.md, D1 ab1 line):
      per-tensor rel_rms <= 0.05 and GEMV relative error <= 0.03.
    NOTE: the shipped variant uses 2-bit E8M0 deltas over a per-row E8M0 base
@@ -38,18 +44,19 @@ Two parts, deliberately separated:
    agreement (boundary rank correlation + agreement fraction), not RMS alone.
 
 Usage:
+  ab1_quant_error.py --selftest                    # CPU self-test: Q8_0 34 B/32-elem roundtrip
+                                                   # + fail-closed refusals + not_attempted check
   ab1_quant_error.py --layout-only                 # layout verification (runs everywhere)
   ab1_quant_error.py --layout-only --write-json P  # + machine-readable record
   ab1_quant_error.py --gguf-dir DIR --tensor-regex 'ffn_up_exps|ffn_down_exps|ffn_up_shexp|ffn_down_shexp|ffn_latent'
   ab1_quant_error.py                               # layout + quant-error if inputs present, else not_attempted
-Exit codes: 0 = completed (not_attempted parts are marked, not failed); 1 = layout miss or refusal.
+Exit codes: 0 = completed (not_attempted parts are marked, not failed); 1 = layout miss, refusal, or selftest FAIL.
 """
 import argparse
 import hashlib
 import json
 import math
 import re
-import struct
 import sys
 from datetime import datetime, timezone
 
@@ -183,23 +190,44 @@ def mxfp4_requant(w32):
 
 
 def q8_0_dequant(raw, rows, cols):
-    """GGUF Q8_0: 256-element blocks, 256 int8 + one f32 d; v = d * data."""
+    """GGUF Q8_0 dequant: the GGML layout -- 32-element blocks, scale-first.
+
+    Each block is 34 bytes: a 2-byte little-endian ggml_half (IEEE f16) scale `d`
+    followed by 32 int8 codes; value = d * code. Verified against the local gguf
+    module (gguf.quants.Q8_0: block_size 32, block = concatenate([d, qs]),
+    dequantize = (x * d), "bit-exact same results as reference implementation in
+    ggml-quants.c") and against the pinned 0f0e1e17 views, which close exactly on
+    this layout:
+      shared 13,369,344 B = 16,384 rows x (768/32) x 34  (816 B/row)
+      lat    2,506,752 B  =  6,144 rows x (384/32) x 34  (408 B/row)
+    (The 256-element / 260 B / data-first / f32-d assumption of an earlier draft of
+    this script does not close on any pinned view and is removed.)
+
+    Fail closed: cols % 32 != 0, or raw length != rows * (cols//32) * 34. A raw
+    length matching the 36 B/block f32-d form is named but refused too: this
+    package's pinned geometry requires the 34 B ggml_half form.
+    """
     import numpy as np
-    if cols % 256 != 0:
+    if cols % 32 != 0:
         raise ValueError(
-            f"Q8_0 dequant refusal: cols={cols} is not a multiple of 256; a trailing partial "
-            f"block would be silently dropped (fail closed)")
-    buf = np.frombuffer(raw, dtype=np.uint8)
-    out = np.zeros((rows, cols), dtype=np.float32)
-    nb = cols // 256
-    for r in range(rows):
-        base = r * cols
-        for b in range(nb):
-            off = base + b * 256
-            data = buf[off:off + 256].astype(np.int8).astype(np.float32)
-            d = struct.unpack_from("<f", raw, off + 256)[0]
-            out[r, b * 256:(b + 1) * 256] = data * d
-    return out
+            f"Q8_0 dequant refusal: cols={cols} is not a multiple of 32 (GGML QK8_0 "
+            f"block size); cols%32={cols % 32}; a trailing partial block would be "
+            f"silently dropped (fail closed)")
+    nb = cols // 32
+    expected = rows * nb * 34
+    if len(raw) != expected:
+        hint = ""
+        if len(raw) == rows * nb * 36:
+            hint = ("; raw length matches the 36 B/block f32-d form, which this "
+                    "package's pinned geometry does not use (34 B ggml_half blocks required)")
+        raise ValueError(
+            f"Q8_0 dequant refusal: raw length {len(raw)} != expected {expected} for "
+            f"rows={rows} cols={cols} ({nb} blocks/row x 34 B/block){hint}")
+    block_dt = np.dtype([("d", "<f2"), ("qs", "<i1", (32,))])
+    blocks = np.frombuffer(raw, dtype=block_dt).reshape(rows, nb)
+    d = blocks["d"].astype(np.float32)
+    qs = blocks["qs"].astype(np.float32)
+    return (d[:, :, None] * qs).reshape(rows, cols)
 
 
 def run_quant_error(gguf_dir, tensor_regex, max_tensors):
@@ -273,6 +301,107 @@ def run_quant_error(gguf_dir, tensor_regex, max_tensors):
             "per_tensor": results}
 
 
+def selftest():
+    """CPU self-test for the Q8_0 layout (guards the 34 B / 32-elem / scale-first regression).
+
+    1. synthetic 32-element block roundtrips (known f16 scales + int8 codes -> exact floats)
+    2. pinned-view closing arithmetic (34 B form closes; the removed 260 B form does not)
+    3. fail-closed refusals (cols % 32 != 0; truncated/short raw length; 36 B f32-d form)
+    4. not_attempted behavior of run_quant_error when the pinned shards are absent
+
+    Returns (ok, lines). No inputs, no network, no card.
+    """
+    import os
+    import numpy as np
+    lines = []
+    ok = True
+
+    def check(name, cond, detail=""):
+        nonlocal ok
+        if not cond:
+            ok = False
+        lines.append(f"[{'ok' if cond else 'FAILED'}] {name}" + (f" -- {detail}" if detail else ""))
+
+    def expect_refusal(name, fn, *need):
+        try:
+            fn()
+        except ValueError as e:
+            msg = str(e)
+            good = all(s in msg for s in need)
+            check(name, good, msg if not good else "refused as expected")
+        except Exception as e:
+            check(name, False, f"wrong exception type: {type(e).__name__}: {e}")
+        else:
+            check(name, False, "no exception raised (fail-open bug)")
+
+    # 1) synthetic 32-element block roundtrip. Exact equality holds: f16->f32 and
+    #    int8->f32 are exact, and an f16 value (11-bit significand) times an int8
+    #    (8 bits) fits in the f32 significand (24 bits).
+    d = np.float16(0.25)
+    codes = np.array([-128, -127, -64, -33, -2, -1, 0, 1, 2, 33, 64, 127, 126, -21, 7, 42,
+                      -42, 99, -99, 55, -55, 11, -11, 0, 1, -1, 100, -100, 2, -2, 127, -128],
+                     dtype=np.int8)
+    raw = d.view(np.uint16).tobytes() + codes.tobytes()
+    got = q8_0_dequant(raw, 1, 32)
+    want = np.float32(d) * codes.astype(np.float32)
+    check("roundtrip: one 32-elem block, d=0.25f16, 32 codes (exact)",
+          got.shape == (1, 32) and got.dtype == np.float32 and bool(np.array_equal(got[0], want)),
+          f"got[0..2]={[round(float(v), 6) for v in got[0, :3]]} "
+          f"want[0..2]={[round(float(v), 6) for v in want[:3]]}")
+
+    # multi-block: 2 rows x 64 cols = 4 blocks, mixed scales (negative, large, tiny, zero)
+    rng = np.random.default_rng(42)
+    scales = [np.float16(-0.1875), np.float16(2.0), np.float16(2.0 ** -10), np.float16(0.0)]
+    raw2 = b""
+    want2 = np.zeros((2, 64), dtype=np.float32)
+    for r in range(2):
+        for b in range(2):
+            sc = scales[r * 2 + b]
+            cd = rng.integers(-128, 128, size=32, dtype=np.int8)
+            raw2 += sc.view(np.uint16).tobytes() + cd.tobytes()
+            want2[r, b * 32:(b + 1) * 32] = np.float32(sc) * cd.astype(np.float32)
+    got2 = q8_0_dequant(raw2, 2, 64)
+    check("roundtrip: 2x64 tensor, 4 blocks, scales {-0.1875, 2.0, 2**-10, 0.0} (exact)",
+          bool(np.array_equal(got2, want2)),
+          f"max|got-want|={float(np.abs(got2 - want2).max()):.3e}")
+
+    # 2) pinned-view closing arithmetic: the 34 B form closes exactly; the removed
+    #    260 B/256-elem assumption does not close on the pinned shared view.
+    check("pinned views close on 34 B/32-elem layout: shared 13,369,344 = 16,384 x (768/32) x 34",
+          16384 * (768 // 32) * 34 == 13369344)
+    check("pinned views close on 34 B/32-elem layout: lat 2,506,752 = 6,144 x (384/32) x 34",
+          6144 * (384 // 32) * 34 == 2506752)
+    check("removed 260 B/256-elem assumption does NOT close on the pinned shared view",
+          16384 * (768 // 256) * 260 != 13369344,
+          f"would be {16384 * (768 // 256) * 260} B, pinned is 13,369,344 B")
+
+    # 3) fail-closed refusals
+    expect_refusal("refusal: cols=31 (cols % 32 != 0)", lambda: q8_0_dequant(b"\x00" * 34, 1, 31),
+                   "cols=31", "not a multiple of 32")
+    expect_refusal("refusal: raw length 33 != 34 (single block truncated)", lambda: q8_0_dequant(b"\x00" * 33, 1, 32),
+                   "33", "34")
+    expect_refusal("refusal: one short block in 1x64 (raw 34 != expected 68)", lambda: q8_0_dequant(b"\x00" * 34, 1, 64),
+                   "34", "68")
+    expect_refusal("refusal: 36 B/block f32-d form (named, refused)", lambda: q8_0_dequant(b"\x00" * 36, 1, 32),
+                   "36 B/block f32-d")
+
+    # 4) not_attempted behavior: with the pinned shards absent, the run is reported
+    #    not_attempted with the required inputs named (marked, not failed)
+    res = run_quant_error(None,
+                          "ffn_up_exps|ffn_down_exps|ffn_up_shexp|ffn_down_shexp|ffn_latent", 4)
+    missing = [r["path"] for r in REQUIRED_GGUF if not os.path.isfile(r["path"])]
+    if missing:
+        check("not_attempted with required inputs named (shards absent on this host)",
+              res["status"] == "not_attempted"
+              and [i["path"] for i in res.get("required_inputs", [])] == [r["path"] for r in REQUIRED_GGUF],
+              res.get("reason", ""))
+    else:
+        lines.append(f"[skip] not_attempted check: pinned shards present on this host "
+                     f"(status={res['status']}; the absent-shard path is not exercised here)")
+
+    return ok, lines
+
+
 def router_selection_agreement(x_shortcut_npy, router_q8_path, router_mxfp4_path, top_k=10):
     """Top-10 expert selection agreement between the q8_0 and MXFP4 router GEMVs.
 
@@ -300,6 +429,9 @@ def router_selection_agreement(x_shortcut_npy, router_q8_path, router_mxfp4_path
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--selftest", action="store_true",
+                    help="CPU self-test: Q8_0 34 B/32-elem roundtrip + fail-closed refusals "
+                         "+ not_attempted behavior (no inputs needed)")
     ap.add_argument("--layout-only", action="store_true",
                     help="run only the layout verification (no GGUF inputs needed)")
     ap.add_argument("--gguf-dir", default=None,
@@ -308,6 +440,13 @@ def main():
     ap.add_argument("--max-tensors", type=int, default=16)
     ap.add_argument("--write-json", default=None, help="also write the record to this path")
     args = ap.parse_args()
+
+    if args.selftest:
+        ok, lines = selftest()
+        for line in lines:
+            print(line)
+        print("SELFTEST " + ("PASS" if ok else "FAIL"))
+        return 0 if ok else 1
 
     layout_ok, layout_details = check_layout()
     doc = {
@@ -340,6 +479,9 @@ def main():
     if args.write_json:
         json.dump(doc, open(args.write_json, "w"), indent=1)
         print("wrote", args.write_json)
+    if doc["quant_error"] is not None and doc["quant_error"]["status"] == "refused":
+        print("QUANT-ERROR REFUSED (fail closed) -- " + doc["quant_error"]["reason"], file=sys.stderr)
+        return 1
     return 0
 
 

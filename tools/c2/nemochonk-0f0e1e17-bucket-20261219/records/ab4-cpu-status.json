@@ -4,6 +4,7 @@
  "generated_utc": "2026-12-19T21:10:01+00:00",
  "scope": "CPU/venus only; no card, no loom-serve, no ssh to strix",
  "recheck_2026_12_19": "qwen-reviewer fix pass (re-dispatch): the e4m3 oracle claim and the 0.2.0/0.3.0 agreement claim are struck (not retained — no committed test/reports substantiate them); ab4/PLAN.md workgroup line and t8e/t8d peak-live values corrected to match records/d2p-static.json (raw 0.3.0 reports: t8e peak_live 98, t8d 95); q8_0_dequant now refuses cols % 256 != 0; artifact shas below refreshed for this edit",
+ "q8_0_layout_fix_2026_12_19": "qwen-reviewer recheck fix: q8_0_dequant rewritten to the actual GGML Q8_0 layout — 32-element blocks, scale-first, 2 B little-endian ggml_half d + 32 int8 = 34 B/block (verified against the local gguf module, gguf.quants.Q8_0 block_size 32 / dequantize_blocks bit-exact, and the pinned 0f0e1e17 views which close exactly: 13,369,344 = 16,384 rows x (768/32) x 34, 2,506,752 = 6,144 rows x (384/32) x 34). The old 256-element data-first 260 B/f32-d assumption closed on no pinned view (would be 12,779,520 B for the shared view) and is removed. Fail-closed guards: cols % 32 == 0 and raw length == rows*(cols//32)*34 (a 36 B/block f32-d length is named and refused too; ValueError with exact numbers). main() now exits 1 on a quant-error 'refused' status (docstring contract; 'not_attempted' still exits 0). --selftest added (synthetic 32-elem roundtrip + multi-block + pinned-view arithmetic + 4 refusal cases + not_attempted behavior); committed output records/ab1-selftest-20261219.txt, PASS, rc 0. PLAN-ARCHITECT-v2.md:5 stale path ab4/d2p-static.json -> records/d2p-static.json; pre-move v1 goal numbers qualified. Artifact shas below refreshed for this edit.",
  "d2p_static": {
   "script": "ab4/static_d2p.sh",
   "loom_compile": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile",
@@ -119,6 +120,14 @@
    "status": "not_attempted",
    "reason": "real GGUF weight shards absent on this host (strix-play paths; no ssh, no copy per boundaries)"
   },
+  "selftest": {
+   "flag": "--selftest",
+   "status": "PASS",
+   "exit": 0,
+   "record": "records/ab1-selftest-20261219.txt",
+   "record_sha256": "18bcc30dae5d773bd57f3f4da6418fb7099d97cf876a970bbad3bceaef376008",
+   "covers": "synthetic 32-elem Q8_0 block roundtrip (exact) + 2x64 multi-block + pinned-view 34 B closing arithmetic + refusals (cols%32, truncated length, short block, 36 B f32-d) + not_attempted behavior"
+  },
   "quant_error_required_inputs": [
    {
     "path": "/home/austinsr/models/NemoChonk-Nano-95B-A7B-Preview-loom-0f0e1e17/parameter/UD-Q4_K_XL/NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf",
@@ -154,8 +163,8 @@
  },
  "artifacts": {
   "ab4/static_d2p.sh": "650ef9a461d137d74c27a7854687eab309867a13c035bc620681cda6d21f9309",
-  "ab4/ab1_quant_error.py": "876e939131f768cc59d61528ccafc4e7c38fe3606313ecbdae1b4bacb435ade3",
-  "ab4/PLAN.md": "1d3bb92a9e968ac88966cfdcdc3921fe7d31f62a4723e75486a980aabb8e2261",
+  "ab4/ab1_quant_error.py": "042e52d12869e04211710d0aca2ed35c87bf63a0603461a9d7fe7ca30f38ce10",
+  "ab4/PLAN.md": "85f1287dced755faff5713f31a228dd361aefb7ba578212602079c1f89d025dc",
   "records/d2p-static.json": "122b5e632e9bc66310e434b58a7c5c9333928755a1a53524ae3824ed555750ef"
  }
 }
