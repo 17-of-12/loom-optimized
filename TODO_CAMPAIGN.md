@@ -47,16 +47,16 @@ Created the TODO-format plan, package registry, wall-record schema, optimization
 
 ## Active Work Bundles
 
-### Bundle A — NemoChonk `0f0e1e17` bucket roofline + top-bucket design round (PENDING 2026-12-19)
+### Bundle A — NemoChonk `0f0e1e17` bucket roofline + top-bucket design round (IN PROGRESS 2026-12-19)
 **Project directory:** `/home/user/projects/loom-optimized/tools/c2/nemochonk-20261218`
 **Pin:** nemochonk@0f0e1e17a6775a23f017228aa5f7d59e50ced9f1
-**Bucket:** pending — run `roofline.py --buckets` and rank by ms over budget
+**Bucket:** MoE FFN/shared+latent path — ~+0.98 ms/tok decode over budget (2k; ffn bucket); MoE prefill pair 31.8 vs 40.9 TFLOP/s (29.7% of 32k prefill)
 
-- [ ] A1: Preflight CURRENT for `nemochonk@0f0e1e17`; paste parity output.
-- [ ] A2: Run `roofline.py --buckets` on the pinned package and commit `bench/roofline-nemochonk.json` with revision.
-- [ ] A3: Record the top millisecond-over-budget bucket in this header.
-- [ ] A4: Write the bucket dataflow + two structurally different designs and price the premise with a cheap ablation.
-- [ ] A5: One leased CARD block: canonical `ab_perf.py` ABBA + whole `profile_stats.py`; restore Inkling and paste hashes/probe.
+- [x] A1: Preflight CURRENT for `nemochonk@0f0e1e17`; paste parity output. (`tools/c2/nemochonk-0f0e1e17-bucket-20261219/REPORT.md` A1)
+- [x] A2: Run roofline on the pinned package and commit `bench/roofline-nemochonk.json` with revision. (Corrected canonical gathered-embedding row bug; record pins shards + model.json sha.)
+- [x] A3: Record the top millisecond-over-budget bucket in this header. (`records/buckets.json`; profile capture 0f0e1e17 committed under `tools/c2/nemochonk-profile-0f0e1e17-20261219/` and analysis under `...-analysis-0f0e1e17-20261219/`.)
+- [ ] A4: Write the bucket dataflow + two structurally different designs and price the premise with a cheap ablation. (Architect lane dispatched with pinned sources + profile evidence.)
+- [ ] A5: One leased CARD block: canonical `ab_perf.py` ABBA + whole `profile_stats.py`; restore Inkling and paste hashes/probe. (Blocked on A4 design + implement lane.)
 - [ ] A6: Same-day integration: `perf.py` row, `decisions.jsonl`, `LEVEL=dev gates.sh`, `gate/derive.py --check`; close with Kept or Stop reason and update Session Summary.
 
 ## Remaining Tasks (for future runs)
@@ -70,6 +70,7 @@ Created the TODO-format plan, package registry, wall-record schema, optimization
 | Date (Local) | Task | Status | Notes |
 |---|---|---|---|
 | 2026-12-19 | Bundle W | COMPLETED | Master-architect workflow plan implemented: TODO_CAMPAIGN, packages registry, walls schema, OPTIMIZATION-PLAYBOOK, parity registry/state/dual-skill check, tracker validator, preflight refusal chain, morning report; selftests PASS; full pytest 112 passed; CPU gate todo-campaign PASS. |
+| 2026-12-19 | Bundle A A1-A3 | IN PROGRESS | Parity CURRENT 0f0e1e17; roofline generated after fixing gathered-embedding row bug (decode 40.9 tok/s); 0f0e1e17 profile captured (short/2k/32k) and Inkling restored; top over-budget bucket ffn/MoE (+0.98 ms/tok at 2k, +0.91 at 32k), MoE 37.6% of 32k prefill at 31.8 TFLOP/s; A4 design delegated to qwen-architect. |
 
 ## Session Summary
 

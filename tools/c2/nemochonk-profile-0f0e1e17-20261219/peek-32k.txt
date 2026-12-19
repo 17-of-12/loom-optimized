@@ -1,0 +1,27 @@
+bundle: /home/user/projects/loom-optimized/tools/c2/nemochonk-profile-0f0e1e17-20261219/32k.irpf
+bytes: 8626513
+finalized=true sessions=1 producers=amd-gpu functions=273 dispatchEvents=20118 queueEvents=33133 executableTraces=0 counterSamples=0 dropped=["dispatch-events:1938"] failedSessions=0
+format=HRX native profile · IRPF 2.0 unit=ns origin=113153387889989 start=0.0 end=26681210570.1 span=26681210570.1 ns
+dispatches=20118 codeObjects=273 waves=0 intervals=0 counters=0 eventCounters=0 hostCalls=0 markers=0 decoderEvents=0
+warning: HRX native profile (IRPF 2.0). Dispatch names, workgroup counts and sizes are the producer's own records.
+warning: Timestamps are raw device ticks converted to elapsed nanoseconds using the device timestamp frequency (99810000 Hz). Only relative timing within this capture is meaningful.
+warning: IRPF dispatch-events chunk is TRUNCATED: the producer dropped 1938 record(s) from this stream. The imported dispatch-events data is partial, not a complete representation of the capture. The native AMD GPU driver keeps a bounded ring per queue between flushes; re-capture with a periodic flush (--device_profiling_flush_interval_ms) or a narrower filter.
+warning: Coverage is unknown from a native dispatch stream alone: wave occupancy, ISA hotspots and hardware counters are not part of these IRPF bundles.
+
+== per-kernel (214 distinct kernels, 20118 records, 19479.093297 ms total) ==
+kernel                             family             n     total_ms    mean_ms     p50_ms     min_ms     max_ms    share
+nc_linear_q8_0_wmma_128x256_f16x_gdp_qkvg_f16_panelA_k64 other            288     4303.222     14.942     15.674      8.042     16.603   22.09%
+nc_moe_pf_up_tm128_t6              other            252     2661.424     10.561     10.973      5.127     12.309   13.66%
+nc_moe_pf_dn_tm128_f16ys           other            252     2588.537     10.272     10.721      5.290     11.755   13.29%
+nc_linear_q8_0_wmma_128x256_f16x_relu2_f16_pad128_to_panel_k64 other            288     1160.319      4.029      3.416      1.780     10.582    5.96%
+nc_linear_q8_0_wmma_128x256_f16x_shdn_latup_panelA_k64_f16out other            252      967.793      3.840      4.030      2.155      4.382    4.97%
+... 209 further kernels in the CSV
+
+== family rollup ==
+metadata          35 records         0.091 ms    0.00%
+other          20083 records     19479.002 ms  100.00%
+
+== attention, per kernel x grid ==
+kernel                                       grid      n     total_ms    mean_ms     min_ms     max_ms      first_start
+
+wrote /home/user/projects/loom-optimized/tools/c2/nemochonk-profile-0f0e1e17-20261219/kernels-32k.csv (214 rows)
