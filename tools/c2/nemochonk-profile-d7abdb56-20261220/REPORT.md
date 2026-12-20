@@ -228,3 +228,29 @@ NemoChonk `d7abdb56b95e6f542b46dfe6c354befefad24495`, `strix-halo-124.5gib` /
    24.8 % both, 32k 9.7 % vs 8.8 %), because the d7abdb56 short request finished in 6.37 s of wall vs
    10.01 s — the 200 ms flush window covers a different fraction of a shorter request. Any cross-revision
    comparison of device busy sums has to carry that; the client-side seconds are the stable column.
+
+## 7. Commits, push status, and filed investigations
+
+| commit | content |
+|---|---|
+| `3c740b0a` | pre-registered `PLAN.md`, `run_profile.sh`, `client.py` (before first card contact) |
+| `47e8764f` | capture bundle: `irpf/` artifacts + sha256 manifest, serve/status/models logs, `result-*.json`, stage logs, host copy-back, `restore.txt`, `dmesg-before.txt` (+ `dmesg-after-stop.txt`, `after-stop-listen.txt`), `restore-run-20261220.sh` |
+| `38f4f2ea` | this report + analysis kit and records + d7abdb56 bucket record (`gen_buckets.py`, `records/buckets.json`, bucket `REPORT.md`) |
+| `5e336218` | `TODO_CAMPAIGN.md`: A3 checked, header bucket line moved to the d7abdb56 measurement, A5 card-window blocker closed, session-log row |
+
+**Push:** attempted and blocked on this host. `origin` is `https://github.com/17-of-12/loom-optimized.git`
+(reads work anonymously, pushes prompt for a username → `fatal: could not read Username for
+'https://github.com'`); the target named in the task, `git@github.com:Inu-42/loom-optimized.git`,
+answers `Permission denied (publickey)`; `gh auth status` reports "not logged into any GitHub hosts" and
+no `GH_TOKEN`/`GITHUB_TOKEN` is set. `origin/main` therefore still points at `dcd25a3e` while local
+`main` is 38 commits ahead (this window's work included). Filed as
+investigation `cb7c16b9-7aae-4eee-9c5e-2302a7892ed5` (infrastructure). No `build.yml` exists in either
+`loom-optimized` or `lean-kernel`, and `lean-kernel/TODO.md` points at `TODO_CAMPAIGN.md` (line 4) as the
+campaign tracker — that is the file updated. `python3 scripts/todo-campaign-check.py` → `TODO_CAMPAIGN OK`;
+`bash gate/check.sh` → `no blocking defect` (174/184 verified, 10 waived).
+
+**Investigations filed from §6:**
+`c75dd5ff-ecad-406d-bc2d-fa08a2579086` (tooling — §6.1 lease release verb + `--card` owner check; §6.4
+`irpf-peek` output-mode shape) and `cb7c16b9-7aae-4eee-9c5e-2302a7892ed5` (infrastructure — §7 push
+credential). §6.2 (no `--release` verb) is covered inside the tooling investigation's body rather than as
+a duplicate record.
