@@ -1,0 +1,343 @@
+{
+ "attn_note": "nc_linear_q8_0_t4_k1536 is the GDP attn_output GEMM (32/step) moved from ffn to attn (AUDIT-INVESTIGATOR B1). The 8 DSA attn_output GEMMs inside nc_linear_*_t4_k32 are NOT separable from dense ffn and remain in ffn.",
+ "bucket_rules": {
+  "attn": "nc_linear_q8_0_t4_k1536 (GDP attn_output GEMM, nc_verify.loom:1816,1864,1871,548-556) plus gdp/dsa family except nc_gdp_conv_recur*",
+  "embed/head": "embed/lm_head family",
+  "experts (active)": "nc_moe_mxfp4_up_act_t6_b16, nc_moe_mxfp4_dn_km_sk2_w16",
+  "ffn": "remaining moe/linear family (incl. dense FFN, latent projections, router, t8e/t8d, decode combine)",
+  "mtp": "name contains mtp",
+  "other": "everything else (command, prep, norm/resid, orchestration)",
+  "recurrent state": "nc_gdp_conv_recur* (serial state read/write)"
+ },
+ "budget_rule": "OPTIMIZATION-PLAYBOOK.md 2.2: shared-weight buckets budget_ms_per_tok = floor_ms_per_step / tokens_per_step / 0.9; experts (active) budget_ms_per_tok = floor_ms_per_step / 0.9 (per verified token; not divided by tokens/step); both divisor 0.9 (primary) and 1.0 (reference) recorded",
+ "captures": {
+  "2k": {
+   "buckets": {
+    "attn": {
+     "budget_ms_per_tok": 3.7259,
+     "budget_ms_per_tok_div1.0": 3.3534,
+     "floor_ms_per_step": 10.2197,
+     "measured_ms_per_tok": 3.8018,
+     "over_ms_per_tok": 0.0759,
+     "over_ms_per_tok_div1.0": 0.4485,
+     "total_ms": 243.32
+    },
+    "embed/head": {
+     "budget_ms_per_tok": 1.3682,
+     "budget_ms_per_tok_div1.0": 1.2314,
+     "floor_ms_per_step": 3.7528,
+     "measured_ms_per_tok": 0.8619,
+     "over_ms_per_tok": -0.5063,
+     "over_ms_per_tok_div1.0": -0.3694,
+     "total_ms": 55.16
+    },
+    "experts (active)": {
+     "budget_ms_per_tok": 4.5607,
+     "budget_ms_per_tok_div1.0": 4.1046,
+     "floor_ms_per_step": 4.1046,
+     "measured_ms_per_tok": 2.3323,
+     "over_ms_per_tok": -2.2284,
+     "over_ms_per_tok_div1.0": -1.7723,
+     "total_ms": 149.27
+    },
+    "ffn": {
+     "budget_ms_per_tok": 2.2177,
+     "budget_ms_per_tok_div1.0": 1.996,
+     "floor_ms_per_step": 6.0829,
+     "measured_ms_per_tok": 2.6913,
+     "over_ms_per_tok": 0.4736,
+     "over_ms_per_tok_div1.0": 0.6954,
+     "total_ms": 172.24
+    },
+    "kv": {
+     "budget_ms_per_tok": 0.0262,
+     "budget_ms_per_tok_div1.0": 0.0236,
+     "floor_ms_per_step": 0.0719,
+     "measured_ms_per_tok": null,
+     "note": "kv floor = full-f16 KV read (8 layers x 1024 B/token); actual DSA sparse KV is much smaller, so the attn verdict at this context is undecidable under full-KV vs sparse",
+     "over_ms_per_tok": null,
+     "total_ms": null
+    },
+    "mtp": {
+     "budget_ms_per_tok": null,
+     "budget_ms_per_tok_div1.0": null,
+     "floor_ms_per_step": 0.0,
+     "measured_ms_per_tok": 0.5112,
+     "note": "no roofline floor (draft cost, no budget)",
+     "over_ms_per_tok": null,
+     "total_ms": 32.72
+    },
+    "other": {
+     "budget_ms_per_tok": 0.0313,
+     "budget_ms_per_tok_div1.0": 0.0281,
+     "floor_ms_per_step": 0.0858,
+     "measured_ms_per_tok": 0.2471,
+     "over_ms_per_tok": 0.2159,
+     "over_ms_per_tok_div1.0": 0.219,
+     "total_ms": 15.82
+    },
+    "recurrent state": {
+     "budget_ms_per_tok": 0.0805,
+     "budget_ms_per_tok_div1.0": 0.0724,
+     "floor_ms_per_step": 0.2208,
+     "measured_ms_per_tok": 0.2737,
+     "over_ms_per_tok": 0.1932,
+     "over_ms_per_tok_div1.0": 0.2013,
+     "total_ms": 17.52
+    }
+   },
+   "client_decode_ms": 867.14,
+   "coverage_of_client_window": 0.7912,
+   "decode_busy_ms": 686.05,
+   "decode_minus_client_ms": -181.0957,
+   "decode_ms_per_tok": 10.7195,
+   "mtp_inference": {
+    "detail": "2k: 33.29 nc_moe_mxfp4_up_act_t6_b16 and 33.29 nc_moe_mxfp4_dn_km_sk2_w16 launches per observed decode step vs 28 trunk MoE layers; the excess (111 + 111 launches, ~23.7 ms) is inferred MTP draft-block traffic. Inferred, not traced; the measured experts (active) sum is left unchanged.",
+    "estimated_extra_launches": {
+     "nc_moe_mxfp4_dn_km_sk2_w16": 111,
+     "nc_moe_mxfp4_up_act_t6_b16": 111
+    },
+    "estimated_ms_per_capture": 23.7,
+    "estimated_ms_per_step": 1.129,
+    "expert_launches": {
+     "nc_moe_mxfp4_dn_km_sk2_w16": {
+      "mean_us": 52.2,
+      "n": 699
+     },
+     "nc_moe_mxfp4_up_act_t6_b16": {
+      "mean_us": 161.3,
+      "n": 699
+     }
+    },
+    "expert_launches_per_step": {
+     "nc_moe_mxfp4_dn_km_sk2_w16": 33.29,
+     "nc_moe_mxfp4_up_act_t6_b16": 33.29
+    },
+    "moved": false,
+    "observed_decode_steps": 21,
+    "trunk_moe_layers": 28
+   },
+   "note": "lower-bound cross-check only (record drop 24.8 %; steps not called internally complete)",
+   "record_drop_fraction": 0.248,
+   "role": "lower_bound_cross_check",
+   "steps": 21,
+   "tokens": 64,
+   "tokens_per_step": 3.048,
+   "top_over_budget_bucket": "ffn",
+   "top_over_budget_ms_per_tok": 0.4736
+  },
+  "32k": {
+   "buckets": {
+    "attn": {
+     "budget_ms_per_tok": 4.2582,
+     "budget_ms_per_tok_div1.0": 3.8324,
+     "floor_ms_per_step": 10.2197,
+     "measured_ms_per_tok": 4.3417,
+     "over_ms_per_tok": 0.0835,
+     "over_ms_per_tok_div1.0": 0.5093,
+     "total_ms": 69.47
+    },
+    "embed/head": {
+     "budget_ms_per_tok": 1.5637,
+     "budget_ms_per_tok_div1.0": 1.4073,
+     "floor_ms_per_step": 3.7528,
+     "measured_ms_per_tok": 0.8411,
+     "over_ms_per_tok": -0.7226,
+     "over_ms_per_tok_div1.0": -0.5662,
+     "total_ms": 13.46
+    },
+    "experts (active)": {
+     "budget_ms_per_tok": 4.5607,
+     "budget_ms_per_tok_div1.0": 4.1046,
+     "floor_ms_per_step": 4.1046,
+     "measured_ms_per_tok": 2.1642,
+     "over_ms_per_tok": -2.3964,
+     "over_ms_per_tok_div1.0": -1.9404,
+     "total_ms": 34.63
+    },
+    "ffn": {
+     "budget_ms_per_tok": 2.5346,
+     "budget_ms_per_tok_div1.0": 2.2811,
+     "floor_ms_per_step": 6.0829,
+     "measured_ms_per_tok": 3.0295,
+     "over_ms_per_tok": 0.495,
+     "over_ms_per_tok_div1.0": 0.7484,
+     "total_ms": 48.47
+    },
+    "kv": {
+     "budget_ms_per_tok": 0.7188,
+     "budget_ms_per_tok_div1.0": 0.647,
+     "floor_ms_per_step": 1.7252,
+     "measured_ms_per_tok": null,
+     "note": "kv floor = full-f16 KV read (8 layers x 1024 B/token); actual DSA sparse KV is much smaller, so the attn verdict at this context is undecidable under full-KV vs sparse",
+     "over_ms_per_tok": null,
+     "total_ms": null
+    },
+    "mtp": {
+     "budget_ms_per_tok": null,
+     "budget_ms_per_tok_div1.0": null,
+     "floor_ms_per_step": 0.0,
+     "measured_ms_per_tok": 0.9263,
+     "note": "no roofline floor (draft cost, no budget)",
+     "over_ms_per_tok": null,
+     "total_ms": 14.82
+    },
+    "other": {
+     "budget_ms_per_tok": 0.0357,
+     "budget_ms_per_tok_div1.0": 0.0322,
+     "floor_ms_per_step": 0.0858,
+     "measured_ms_per_tok": 0.2548,
+     "over_ms_per_tok": 0.2191,
+     "over_ms_per_tok_div1.0": 0.2226,
+     "total_ms": 4.08
+    },
+    "recurrent state": {
+     "budget_ms_per_tok": 0.092,
+     "budget_ms_per_tok_div1.0": 0.0828,
+     "floor_ms_per_step": 0.2208,
+     "measured_ms_per_tok": 0.2673,
+     "over_ms_per_tok": 0.1753,
+     "over_ms_per_tok_div1.0": 0.1845,
+     "total_ms": 4.28
+    }
+   },
+   "client_decode_ms": 186.58,
+   "coverage_of_client_window": 1.014,
+   "decode_busy_ms": 189.2,
+   "decode_minus_client_ms": 2.6194,
+   "decode_ms_per_tok": 11.8249,
+   "mtp_inference": {
+    "detail": "32k: 31.0 nc_moe_mxfp4_up_act_t6_b16 and 31.0 nc_moe_mxfp4_dn_km_sk2_w16 launches per observed decode step vs 28 trunk MoE layers; the excess (18 + 18 launches, ~3.4 ms) is inferred MTP draft-block traffic. Inferred, not traced; the measured experts (active) sum is left unchanged.",
+    "estimated_extra_launches": {
+     "nc_moe_mxfp4_dn_km_sk2_w16": 18,
+     "nc_moe_mxfp4_up_act_t6_b16": 18
+    },
+    "estimated_ms_per_capture": 3.4,
+    "estimated_ms_per_step": 0.559,
+    "expert_launches": {
+     "nc_moe_mxfp4_dn_km_sk2_w16": {
+      "mean_us": 46.4,
+      "n": 186
+     },
+     "nc_moe_mxfp4_up_act_t6_b16": {
+      "mean_us": 139.8,
+      "n": 186
+     }
+    },
+    "expert_launches_per_step": {
+     "nc_moe_mxfp4_dn_km_sk2_w16": 31.0,
+     "nc_moe_mxfp4_up_act_t6_b16": 31.0
+    },
+    "moved": false,
+    "observed_decode_steps": 6,
+    "trunk_moe_layers": 28
+   },
+   "note": "primary decode capture (lowest record drop of the two published shapes; decode-phase coverage of the client window 101.4 %)",
+   "record_drop_fraction": 0.097,
+   "role": "primary",
+   "steps": 6,
+   "tokens": 16,
+   "tokens_per_step": 2.667,
+   "top_over_budget_bucket": "ffn",
+   "top_over_budget_ms_per_tok": 0.495
+  }
+ },
+ "dispatch_csvs": {
+  "2k": "tools/c2/nemochonk-profile-analysis-d7abdb56-20261220/records/dispatches-2k.csv",
+  "32k": "tools/c2/nemochonk-profile-analysis-d7abdb56-20261220/records/dispatches-32k.csv",
+  "short": "tools/c2/nemochonk-profile-analysis-d7abdb56-20261220/records/dispatches-short.csv"
+ },
+ "divisor": 0.9,
+ "generated_by": "gen_buckets.py (this file; regenerate: python3 gen_buckets.py)",
+ "historical": "tools/c2/nemochonk-0f0e1e17-bucket-20261219/records/buckets.json",
+ "input_hashes": {
+  "analysis.json": "e47f70a7599231bdc40b86e41f7b9fb64b672e4c20836ef5a2551ecea03010ae",
+  "dispatches-2k.csv": "3002d49cfa9b54c8dcb87fd1edfe20d05ea455c30ea897f403c7bb18f616298a",
+  "dispatches-32k.csv": "d96bf6417ba0e04e4cb2cca27de275024f0d3fadae6d5ac4d836933cacba6183",
+  "dispatches-short.csv": "0eabef9508921526dd9bb31210f19899eedd2e6244ad4e97869b9edeb7c062dc",
+  "result-2k.json": "3d0cd096a7636fa766961df8ddc45c278840c7a79c691302fa120b8b59b4b0f4",
+  "result-32k.json": "0af8a8d0729caac582efb8d6d1524a579e99c5e0682ad1970ffcab0affd0e42b",
+  "result-short.json": "e2828aeb83b9e3173a1586d6d9cc0da587f7ca7b176d00310bea58eeb609d63e",
+  "roofline-nemochonk.json": "fbe2333ab8f9a8f099cda2a775e9e61d3c380ac0cb00256f3cb47cb6d7540a8b"
+ },
+ "measured_on": {
+  "host": "strix-play (gfx1151, Radeon 8060S iGPU, 124.5 GiB unified)",
+  "package": "/home/austinsr/models/NemoChonk-Nano-95B-A7B-Preview-loom-d7abdb56",
+  "package_model_json_sha256": "5e47fad14bd9a56f27180afbcc09308484339fb1df62424f7c83cbd019b765d0",
+  "served_with": "/home/austinsr/loom03/bin/loom-serve 0.3.0 (commit e2c41a720363911c04606ce0f4417e2d55630352), --pool_backing=elastic",
+  "window": "2026-12-20T03:12:53Z-03:14:12Z leased window (owner bundle-a-profile-d7abdb56)"
+ },
+ "prefill_32k": {
+  "busy_ms": 17751.798,
+  "moe_pf_pair": {
+   "flops": 169170708725760,
+   "flops_formula": "48,016 tokens * 28 MoE layers * 10 active experts * 2 * (768*4096) * 2 (up+dn)",
+   "kernels": [
+    "nc_moe_pf_up_tm128_t6",
+    "nc_moe_pf_dn_tm128_f16ys"
+   ],
+   "n": 504,
+   "share_of_prefill_busy": 0.2941,
+   "tflops_per_s": 32.4069,
+   "total_ms": 5220.212
+  },
+  "prompt_tokens": 48016,
+  "qkvg_q8_0": {
+   "caveat": "same-MMA caveat: compare MXFP4 vs Q8_0 rates only with the same v_wmma mnemonic; the Q8_0 qkvg rate is the Q8_0 reference, not a mixed-family mean",
+   "flops": 174004157546496,
+   "flops_formula": "32 gdp layers * 2 * 48,016 tokens * 18,432 * 3,072",
+   "kernel": "nc_linear_q8_0_wmma_128x256_f16x_gdp_qkvg_f16_panelA_k64",
+   "n": 288,
+   "share_of_prefill_busy": 0.2406,
+   "tflops_per_s": 40.7414,
+   "total_ms": 4270.942
+  },
+  "us_per_token": 369.7
+ },
+ "profile_analysis": "tools/c2/nemochonk-profile-analysis-d7abdb56-20261220/records/analysis.json",
+ "profile_capture": "tools/c2/nemochonk-profile-d7abdb56-20261220",
+ "promotion": {
+  "blocker": "lean-kernel rank cell 20261220-A10-SRM-SLOT-01 (SRM-SLOT-01) unresolved: d7abdb56 has no published rank, so this table cannot replace the 0f0e1e17 published table until that cell closes",
+  "checklist": [
+   "A3 profile on d7abdb56 (this record) \u2014 done 2026-12-20",
+   "rank cell 20261220-A10-SRM-SLOT-01 closes and publishes a d7abdb56 rank \u2014 open",
+   "A4/A5 consume the d7abdb56 table instead of the 0f0e1e17 table \u2014 blocked on the above"
+  ],
+  "status": "recorded, not promotable"
+ },
+ "revision": "d7abdb56b95e6f542b46dfe6c354befefad24495",
+ "roofline": "bench/roofline-nemochonk.json",
+ "schema": "nemochonk-buckets/2",
+ "short": {
+  "client_decode_ms": 173.44,
+  "decode_busy_ms": 201.07,
+  "mtp_inference": {
+   "detail": "short: 35.0 nc_moe_mxfp4_up_act_t6_b16 and 35.0 nc_moe_mxfp4_dn_km_sk2_w16 launches per observed decode step vs 28 trunk MoE layers; the excess (42 + 42 launches, ~17.0 ms) is inferred MTP draft-block traffic. Inferred, not traced; the measured experts (active) sum is left unchanged.",
+   "estimated_extra_launches": {
+    "nc_moe_mxfp4_dn_km_sk2_w16": 42,
+    "nc_moe_mxfp4_up_act_t6_b16": 42
+   },
+   "estimated_ms_per_capture": 17.0,
+   "estimated_ms_per_step": 2.836,
+   "expert_launches": {
+    "nc_moe_mxfp4_dn_km_sk2_w16": {
+     "mean_us": 98.0,
+     "n": 210
+    },
+    "nc_moe_mxfp4_up_act_t6_b16": {
+     "mean_us": 307.1,
+     "n": 210
+    }
+   },
+   "expert_launches_per_step": {
+    "nc_moe_mxfp4_dn_km_sk2_w16": 35.0,
+    "nc_moe_mxfp4_up_act_t6_b16": 35.0
+   },
+   "moved": false,
+   "observed_decode_steps": 6,
+   "trunk_moe_layers": 28
+  },
+  "never_published": true,
+  "reason": "decode busy 201.07 ms > client decode window 173.44 ms = phase segmentation leak (device decode region includes prefill tail); short never appears in a published bucket table"
+ }
+}

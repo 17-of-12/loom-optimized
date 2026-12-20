@@ -1,0 +1,84 @@
+
+=== short: 5939 recorded, 1387 dropped (18.9%), recorded sum 1918.79 ms (lower bound), span 6.309 s
+    prompt/completion tokens 29/21 (http 200, 44 prompt chars)
+    client wall 6.368527412414551 s, TTFT 6.19493556022644 s, decode 0.17343950271606445 s (decode 115.31398376263647 tok/s, prefill 4.681243205528998 tok/s)
+    cold    n=   154 busy=   1635.5 ms span=   5966.3 ms busy%= 27.4
+    prefill n=   599 busy=     82.2 ms span=     82.6 ms busy%= 99.6
+    decode  n=  5186 busy=    201.1 ms span=    259.6 ms busy%= 77.4
+    family shares (whole, excl command): {'dsa': 0.3, 'embed': 0.0, 'gdp': 4.3, 'linear': 2.0, 'lm_head': 1.1, 'moe': 6.0, 'mtp': 0.8, 'norm_resid': 0.2, 'other': 85.2, 'prep': 0.1}
+    top kernels: 
+      nc_prep_mxfp4_dn_km_ip_sq128                               other     n=   29    509.30 ms mean= 17562.2 us min= 14665.5 max=  20697.4 26.6%
+      nc_prep_mxfp4_up_t6_ip_kern                                other     n=   29    417.19 ms mean= 14385.9 us min= 12116.4 max=  16412.2 21.8%
+      nc_prep_mxfp4_dn_km_ip_p2                                  other     n=   29    365.03 ms mean= 12587.1 us min= 11502.2 max=  13786.9 19.0%
+      nc_prep_mxfp4_dn_km_ip_c6x128                              other     n=   29    341.83 ms mean= 11787.4 us min= 10620.9 max=  12771.6 17.8%
+      nc_moe_mxfp4_up_act_t6_b16                                 moe       n=  210     64.50 ms mean=   307.1 us min=     0.6 max=   1632.9  3.4%
+      nc_gdp_in_proj_q8_0_t4_g                                   gdp       n=  180     53.16 ms mean=   295.3 us min=   266.5 max=    457.5  2.8%
+      nc_linear_q8_0_wmma_64x256_f16x_gdp_qkvg_f16               gdp       n=   32     22.46 ms mean=   701.9 us min=   592.2 max=    848.2  1.2%
+      nc_moe_mxfp4_dn_km_sk2_w16                                 moe       n=  210     20.59 ms mean=    98.0 us min=     0.6 max=    577.2  1.1%
+      nc_t8e_moe_in_t4                                           moe       n=  157     14.75 ms mean=    94.0 us min=    83.7 max=    243.7  0.8%
+      nc_head_q4_scan_wmma_ep                                    lm_head   n=    6     13.64 ms mean=  2272.9 us min=  2131.2 max=   2416.2  0.7%
+    prefill chunk bodies (tail_ms = head/MTP guard section after the body):
+      chunk 1 n=  599 busy=    82.2 ms tail=   0.0 ms dsa=    0.2 ms (0.2%) topk=0.6 us idx=0.7 us
+    decode steps observed: 6, records/step: [927, 936, 936, 1421, 936, 30], tokens/observed step: 3.5
+    wall recon: wall 6.369 = span 6.309 + uncovered 0.060; cold span 5.966 s (1635.5 ms device); TTFT 6.195
+
+=== 2k: 21312 recorded, 7016 dropped (24.8%), recorded sum 3445.76 ms (lower bound), span 9.977 s
+    prompt/completion tokens 3216/64 (http 200, 12880 prompt chars)
+    client wall 10.11863899230957 s, TTFT 9.251232147216797 s, decode 0.8671426773071289 s (decode 72.65240386465992 tok/s, prefill 347.62936966915515 tok/s)
+    cold    n=   154 busy=   1607.3 ms span=   7866.7 ms busy%= 20.4
+    prefill n=  1355 busy=   1152.4 ms span=   1153.5 ms busy%= 99.9
+    decode  n= 19803 busy=    686.0 ms span=    956.6 ms busy%= 71.7
+    family shares (whole, excl command): {'dsa': 1.8, 'embed': 0.1, 'gdp': 16.3, 'linear': 7.6, 'lm_head': 1.6, 'moe': 21.6, 'mtp': 1.0, 'norm_resid': 3.3, 'other': 46.7, 'prep': 0.1}
+    top kernels: 
+      nc_prep_mxfp4_dn_km_ip_sq128                               other     n=   29    503.37 ms mean= 17357.8 us min= 14837.8 max=  27285.3 14.6%
+      nc_prep_mxfp4_up_t6_ip_kern                                other     n=   29    394.59 ms mean= 13606.5 us min= 12018.8 max=  21479.6 11.5%
+      nc_prep_mxfp4_dn_km_ip_p2                                  other     n=   29    367.93 ms mean= 12687.1 us min= 11741.5 max=  15984.7 10.7%
+      nc_prep_mxfp4_dn_km_ip_c6x128                              other     n=   29    339.38 ms mean= 11702.7 us min= 11041.5 max=  12664.0  9.9%
+      nc_linear_q8_0_wmma_128x256_f16x_gdp_qkvg_f16_panelA_k64   gdp       n=   32    285.91 ms mean=  8934.7 us min=  8544.8 max=   9341.2  8.3%
+      nc_moe_pf_up_tm128_t6                                      moe       n=   28    198.81 ms mean=  7100.5 us min=  6562.6 max=   7542.0  5.8%
+      nc_moe_pf_dn_tm128_f16ys                                   moe       n=   28    193.03 ms mean=  6893.9 us min=  6470.3 max=   7408.6  5.6%
+      nc_gdp_in_proj_q8_0_t4_g                                   gdp       n=  664    174.43 ms mean=   262.7 us min=     0.6 max=    451.6  5.1%
+      nc_moe_mxfp4_up_act_t6_b16                                 moe       n=  699    112.75 ms mean=   161.3 us min=     0.6 max=    346.3  3.3%
+      nc_linear_q8_0_wmma_128x256_f16x_relu2_f16_pad128_to_panel linear    n=   32     80.76 ms mean=  2523.8 us min=  1904.0 max=   6130.8  2.3%
+    prefill chunk bodies (tail_ms = head/MTP guard section after the body):
+      chunk 1 n= 1355 busy=  1152.4 ms tail=   0.0 ms dsa=   29.7 ms (2.6%) topk=0.7 us idx=5.1 us
+    decode steps observed: 21, records/step: [926, 936, 936, 936, 936, 936, 1288, 936, 936, 936, 1288, 936, 936, 936, 1288, 936, 936, 936, 1288, 594, 27], tokens/observed step: 3.05
+    wall recon: wall 10.119 = span 9.977 + uncovered 0.142; cold span 7.867 s (1607.3 ms device); TTFT 9.251
+
+=== 32k: 19914 recorded, 2142 dropped (9.7%), recorded sum 19508.15 ms (lower bound), span 27.491 s
+    prompt/completion tokens 48016/16 (http 200, 193200 prompt chars)
+    client wall 27.61915135383606 s, TTFT 27.43233299255371 s, decode 0.18657946586608887 s (decode 80.39469901133572 tok/s, prefill 1750.343290635673 tok/s)
+    cold    n=   154 busy=   1567.2 ms span=   9397.4 ms busy%= 16.7
+    prefill n= 14739 busy=  17751.8 ms span=  17821.8 ms busy%= 99.6
+    decode  n=  5021 busy=    189.2 ms span=    272.3 ms busy%= 69.5
+    family shares (whole, excl command): {'dsa': 8.4, 'embed': 0.2, 'gdp': 27.0, 'linear': 13.5, 'lm_head': 0.1, 'moe': 34.4, 'mtp': 0.1, 'norm_resid': 8.3, 'other': 8.1, 'prep': 0.0}
+    top kernels: 
+      nc_linear_q8_0_wmma_128x256_f16x_gdp_qkvg_f16_panelA_k64   gdp       n=  288   4270.94 ms mean= 14829.7 us min=  8041.4 max=  16343.7 21.9%
+      nc_moe_pf_up_tm128_t6                                      moe       n=  252   2643.07 ms mean= 10488.4 us min=  5303.0 max=  11955.4 13.5%
+      nc_moe_pf_dn_tm128_f16ys                                   moe       n=  252   2577.14 ms mean= 10226.8 us min=  5533.0 max=  11709.3 13.2%
+      nc_linear_q8_0_wmma_128x256_f16x_relu2_f16_pad128_to_panel linear    n=  288   1156.33 ms mean=  4015.0 us min=  1790.3 max=  10573.3  5.9%
+      nc_linear_q8_0_wmma_128x256_f16x_shdn_latup_panelA_k64_f16 moe       n=  252    978.67 ms mean=  3883.6 us min=  2176.6 max=   4382.1  5.0%
+      nc_gdp_prefill_f16_panel_k64                               gdp       n=  288    942.21 ms mean=  3271.6 us min=  1714.7 max=   3674.5  4.8%
+      nc_dsa_prefill_sparse_wmma_panel_k64                       dsa       n=   72    835.63 ms mean= 11606.0 us min=  5344.8 max=  21452.9  4.3%
+      nc_hc_write_read_norm_f16_pad128_u16                       norm_resid n=  288    642.67 ms mean=  2231.5 us min=  1105.9 max=   2627.6  3.3%
+      nc_linear_q8_0_wmma_128x256_panelA_k64_f16out              linear    n=  360    630.89 ms mean=  1752.5 us min=   764.6 max=   6107.3  3.2%
+      nc_prep_mxfp4_dn_km_ip_sq128                               other     n=   29    478.27 ms mean= 16492.2 us min= 15028.9 max=  28326.6  2.5%
+    prefill chunk bodies (tail_ms = head/MTP guard section after the body):
+      chunk 1 n= 1643 busy=  1939.5 ms tail=  15.0 ms dsa=   67.3 ms (3.5%) topk=0.7 us idx=12.8 us
+      chunk 2 n= 1643 busy=  1972.0 ms tail=   6.9 ms dsa=  103.8 ms (5.3%) topk=0.7 us idx=42.2 us
+      chunk 3 n= 1643 busy=  2007.8 ms tail=   6.9 ms dsa=  125.5 ms (6.3%) topk=0.7 us idx=66.0 us
+      chunk 4 n= 1643 busy=  2058.5 ms tail=   6.6 ms dsa=  177.0 ms (8.6%) topk=150.1 us idx=91.0 us
+      chunk 5 n= 1643 busy=  2078.9 ms tail=   7.0 ms dsa=  202.5 ms (9.7%) topk=168.9 us idx=113.3 us
+      chunk 6 n= 1643 busy=  2111.6 ms tail=   7.0 ms dsa=  227.1 ms (10.8%) topk=187.3 us idx=147.5 us
+      chunk 7 n= 1643 busy=  2149.8 ms tail=   7.0 ms dsa=  263.3 ms (12.2%) topk=198.6 us idx=164.2 us
+      chunk 8 n= 1643 busy=  2185.7 ms tail=   7.0 ms dsa=  299.1 ms (13.7%) topk=214.1 us idx=191.7 us
+      chunk 9 n= 1355 busy=  1184.6 ms tail=   0.0 ms dsa=  151.4 ms (12.8%) topk=158.9 us idx=141.4 us
+    decode steps observed: 6, records/step: [926, 936, 1602, 936, 594, 27], tokens/observed step: 2.67
+    wall recon: wall 27.619 = span 27.491 + uncovered 0.128; cold span 9.397 s (1567.2 ms device); TTFT 27.432
+
+=== derivations ===
+  32k_prefill_per_token_us: 369.7
+  32k_prefill_throughput_tok_s: 2705.0
+  2k_prefill_per_token_us: 358.3
+  32k_decode_ms_per_tok_recorded: 11.8249
+  2k_decode_ms_per_tok_recorded: 10.7195
