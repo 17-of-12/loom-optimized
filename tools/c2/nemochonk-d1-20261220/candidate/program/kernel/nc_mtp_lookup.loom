@@ -1,0 +1,413 @@
+// NemoChonk-Nano-95B-A7B-Preview Crucible T3 Exact Suffix-Match Prompt Lookup (Phase 1: lookup=3 on T<=4).
+// Technique adapted in Loom IR from jaedync/crucible-strix-halo @ d7ab941b (v0.46.8, Apache-2.0):
+//   model-free exact suffix matcher over prompt + committed output (min 8 IDs, max 32 IDs,
+//   longest match then latest position), verified losslessly by target (@nc_verify) so drafted==undrafted holds.
+//
+// Elastic-safe storage inside non-paged %carry (allocations[6]):
+//   [0 .. 1,048,576)           : carry hidden states (up to 85 owners)
+//   [1,048,576 .. 52,429,056)  : Q1S ready flag (256 B) + 49.0 MiB lazy Q1S K=1536 table (@nc_carry_* helpers)
+//   [52,429,056 .. +2,097,152) : token history ring (@nc_carry_hist_off): 16 rows x 16,384 slots x 2xi32 = {pos_tag, tok_id}
+
+amdgpu.target<gfx11-generic> @nc_lkp_wave32 {subgroup_size = 32}
+
+func.decl readonly @nc_carry_hist_off() -> (offset)
+func.decl @qwen38_input_store_token(%mixed: index, %capacity: index, %inputs: buffer, %input: index, %id: i32)
+
+// 1. Append all committed span tokens (including pos==0) into the per-row (pos_tag, tok_id) ring.
+//    Called at the end of @nc_mtp_warm; media placeholders get pos_tag=-1 so they never match text suffixes.
+kernel.def target(@nc_lkp_wave32) @nc_mtp_history_append(%n_spans: index) {
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_spans, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%mixed_arg: index, %max_tok_arg: index, %accepted_arg: buffer, %target_tokens_arg: buffer, %carry_arg: buffer) {
+  %accepted, %target_tokens, %carry = buffer.assume.noalias %accepted_arg, %target_tokens_arg, %carry_arg : buffer, buffer, buffer
+  %s_raw = kernel.workgroup.id<x> : index
+  %n_spans = kernel.workgroup.count<x> : index
+  %tid_raw = kernel.workitem.id<x> : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c256 = index.constant 256 : index
+  %o0 = index.constant 0 : offset
+  %o12 = index.constant 12 : offset
+  %o_hist = func.call readonly @nc_carry_hist_off() : () -> (offset)
+  %c0_i = scalar.constant 0 : i32
+  %cm1_i = scalar.constant -1 : i32
+  %c16_i = scalar.constant 16 : i32
+  %mask_i = scalar.constant 16383 : i32
+
+  %max_tok = index.assume %max_tok_arg [range(%max_tok_arg, 1, 32768)] : index
+  %mixed = index.assume %mixed_arg [range(%mixed_arg, 0, 1)] : index
+  %s = index.assume %s_raw [ge(%s_raw, 0), lt(%s_raw, %n_spans), lt(%s_raw, %max_tok)] : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+
+  %desc_v = buffer.view %accepted[%o12] : buffer -> view<[%max_tok]x6xi32>
+  %len_i = view.load %desc_v[%s, %c0] : view<[%max_tok]x6xi32> -> i32
+  %pos_i = view.load %desc_v[%s, %c1] : view<[%max_tok]x6xi32> -> i32
+  %beg_i = view.load %desc_v[%s, %c2] : view<[%max_tok]x6xi32> -> i32
+  %row_i = view.load %desc_v[%s, %c3] : view<[%max_tok]x6xi32> -> i32
+
+  %row_ge0 = scalar.cmpi sge, %row_i, %c0_i : i32
+  %row_lt16 = scalar.cmpi slt, %row_i, %c16_i : i32
+  %row_ok_b = scalar.andi %row_ge0, %row_lt16 : i1
+  scf.if %row_ok_b {
+    %row_u = index.cast %row_i : i32 to index
+    %row = index.assume %row_u [range(%row_u, 0, 15)] : index
+    %len_u = index.cast %len_i : i32 to index
+    %len = index.assume %len_u [range(%len_u, 0, %max_tok)] : index
+    %beg_u = index.cast %beg_i : i32 to index
+    %hist = buffer.view %carry[%o_hist] : buffer -> view<16x16384x2xi32>
+    %is_mix = index.cmp ne, %mixed, %c0 : index
+
+    scf.for %j = [%tid to %len step %c256] {
+      %src_r = index.add %beg_u, %j : index
+      %in_tok = index.cmp ult, %src_r, %max_tok : index
+      scf.if %in_tok {
+        %src = index.assume %src_r [ge(%src_r, 0), lt(%src_r, %max_tok)] : index
+        %j32 = index.cast %j : index to i32
+        %tpos = scalar.addi %pos_i, %j32 : i32
+        %pos_ge0 = scalar.cmpi sge, %tpos, %c0_i : i32
+        scf.if %pos_ge0 {
+          %slot_i = scalar.andi %tpos, %mask_i : i32
+          %slot_u = index.cast %slot_i : i32 to index
+          %slot = index.assume %slot_u [range(%slot_u, 0, 16383)] : index
+          %tag, %tok = scf.if %is_mix -> (i32, i32) {
+            %mv = buffer.view %target_tokens[%o0] : buffer -> view<[%max_tok]x8xi32>
+            %ti = view.load %mv[%src, %c0] : view<[%max_tok]x8xi32> -> i32
+            %fi = view.load %mv[%src, %c1] : view<[%max_tok]x8xi32> -> i32
+            %is_med = scalar.cmpi ne, %fi, %c0_i : i32
+            %tg = scf.select %is_med, %cm1_i, %tpos : i32
+            %tk = scf.select %is_med, %c0_i, %ti : i32
+            scf.yield %tg, %tk : i32, i32
+          } else {
+            %tv = buffer.view %target_tokens[%o0] : buffer -> view<[%max_tok]xi32>
+            %ti = view.load %tv[%src] : view<[%max_tok]xi32> -> i32
+            scf.yield %tpos, %ti : i32, i32
+          }
+          view.store %tag, %hist[%row, %slot, %c0] : i32, view<16x16384x2xi32>
+          view.store %tok, %hist[%row, %slot, %c1] : i32, view<16x16384x2xi32>
+        }
+      }
+    }
+  }
+  kernel.return
+}
+
+// 2. Exact suffix-match prompt lookup (1 WG of 256 threads per active draft slot).
+//    Records anchor token at cur_pos, searches [max(7, cur_pos-16350) .. cur_pos-max_k] for
+//    longest exact suffix match L in [8..32] (tie -> latest p) with valid lookahead p+1..p+max_k.
+//    On hit: writes max_k tokens to %target_tokens, sets target_spans[owner,0]=1+max_k, marks draft_spans[s,0]=0.
+kernel.def target(@nc_lkp_wave32) @nc_mtp_prompt_lookup(%n_live: index) {
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_live, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%mixed_arg: index, %depth_arg: index, %ep_cap_arg: index, %max_d_arg: index, %epoch_arg: buffer, %target_tokens_arg: buffer, %draft_arg: buffer, %orig_arg: buffer, %draft_ids_arg: buffer, %carry_arg: buffer) {
+  %epoch, %target_tokens, %draft, %orig, %draft_ids, %carry = buffer.assume.noalias %epoch_arg, %target_tokens_arg, %draft_arg, %orig_arg, %draft_ids_arg, %carry_arg : buffer, buffer, buffer, buffer, buffer, buffer
+  %slot_raw = kernel.workgroup.id<x> : index
+  %n_live = kernel.workgroup.count<x> : index
+  %tid_raw = kernel.workitem.id<x> : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c32 = index.constant 32 : index
+  %c256 = index.constant 256 : index
+  %o0 = index.constant 0 : offset
+  %o12 = index.constant 12 : offset
+  %o_hist = func.call readonly @nc_carry_hist_off() : () -> (offset)
+  %o128 = index.constant 128 : offset
+  %o256 = index.constant 256 : offset
+
+  %c0_i = scalar.constant 0 : i32
+  %c1_i = scalar.constant 1 : i32
+  %c7_i = scalar.constant 7 : i32
+  %c8_i = scalar.constant 8 : i32
+  %c16_i = scalar.constant 16 : i32
+  %c24_i = scalar.constant 24 : i32
+  %mask_i = scalar.constant 16383 : i32
+  %win_i = scalar.constant 16350 : i32
+  %pmask_i = scalar.constant 16777215 : i32
+
+  %mixed = index.assume %mixed_arg [range(%mixed_arg, 0, 1)] : index
+  %depth = index.assume %depth_arg [range(%depth_arg, 1, 7)] : index
+  %ep_cap = index.assume %ep_cap_arg [range(%ep_cap_arg, 1, 32768)] : index
+  %max_d = index.assume %max_d_arg [range(%max_d_arg, 1, 32768)] : index
+  %slot = index.assume %slot_raw [ge(%slot_raw, 0), lt(%slot_raw, %n_live), lt(%slot_raw, %max_d)] : index
+  %tid = index.assume %tid_raw [range(%tid_raw, 0, 255)] : index
+  %is_t0 = index.cmp eq, %tid, %c0 : index
+
+  %d_spans = buffer.view %draft[%o12] : buffer -> view<[%max_d]x6xi32>
+  %t_spans = buffer.view %epoch[%o12] : buffer -> view<[%ep_cap]x6xi32>
+  %map_v = buffer.view %orig[%o0] : buffer -> view<[%max_d]x3xi32>
+  %id_v = buffer.view %draft_ids[%o0] : buffer -> view<[%max_d]xi32>
+  %hist = buffer.view %carry[%o_hist] : buffer -> view<16x16384x2xi32>
+
+  %cur_pos = view.load %d_spans[%slot, %c1] : view<[%max_d]x6xi32> -> i32
+  %row_i = view.load %d_spans[%slot, %c3] : view<[%max_d]x6xi32> -> i32
+  %anchor = view.load %id_v[%slot] : view<[%max_d]xi32> -> i32
+  %tbeg_i = view.load %map_v[%slot, %c0] : view<[%max_d]x3xi32> -> i32
+  %owner_i = view.load %map_v[%slot, %c2] : view<[%max_d]x3xi32> -> i32
+
+  %row_ge0 = scalar.cmpi sge, %row_i, %c0_i : i32
+  %row_lt16 = scalar.cmpi slt, %row_i, %c16_i : i32
+  %pos_ge0 = scalar.cmpi sge, %cur_pos, %c0_i : i32
+  %row_valid0 = scalar.andi %row_ge0, %row_lt16 : i1
+  %row_valid = scalar.andi %row_valid0, %pos_ge0 : i1
+
+  scf.if %row_valid {
+    %row_u = index.cast %row_i : i32 to index
+    %row = index.assume %row_u [range(%row_u, 0, 15)] : index
+    scf.if %is_t0 {
+      %aslot_i = scalar.andi %cur_pos, %mask_i : i32
+      %aslot_u = index.cast %aslot_i : i32 to index
+      %aslot = index.assume %aslot_u [range(%aslot_u, 0, 16383)] : index
+      view.store %cur_pos, %hist[%row, %aslot, %c0] : i32, view<16x16384x2xi32>
+      view.store %anchor, %hist[%row, %aslot, %c1] : i32, view<16x16384x2xi32>
+    }
+    kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+    %owner_u = index.cast %owner_i : i32 to index
+    %owner = index.assume %owner_u [ge(%owner_u, 0), lt(%owner_u, %ep_cap)] : index
+    %res_len = view.load %t_spans[%owner, %c0] : view<[%ep_cap]x6xi32> -> i32
+    %res_m1 = scalar.subi %res_len, %c1_i : i32
+    %depth_i = index.cast %depth : index to i32
+    %max_k = scalar.minsi %depth_i, %res_m1 : i32
+    %hi_i = scalar.subi %cur_pos, %max_k : i32
+    %k_ok = scalar.cmpi sge, %max_k, %c1_i : i32
+    %hi_ok = scalar.cmpi sge, %hi_i, %c7_i : i32
+    %do_search = scalar.andi %k_ok, %hi_ok : i1
+
+    scf.if %do_search {
+      %lds = buffer.alloca<workgroup> align(16) %o256 : buffer
+      %sfx_tok = buffer.view %lds[%o0] : buffer -> view<32xi32>
+      %sfx_ok = buffer.view %lds[%o128] : buffer -> view<32xi32>
+
+      %in32 = index.cmp ult, %tid, %c32 : index
+      scf.if %in32 {
+        %d = index.assume %tid [range(%tid, 0, 31)] : index
+        %d_i = index.cast %d : index to i32
+        %qp = scalar.subi %cur_pos, %d_i : i32
+        %qge0 = scalar.cmpi sge, %qp, %c0_i : i32
+        %st, %so = scf.if %qge0 -> (i32, i32) {
+          %qs_i = scalar.andi %qp, %mask_i : i32
+          %qs_u = index.cast %qs_i : i32 to index
+          %qs = index.assume %qs_u [range(%qs_u, 0, 16383)] : index
+          %hp = view.load %hist[%row, %qs, %c0] : view<16x16384x2xi32> -> i32
+          %ht = view.load %hist[%row, %qs, %c1] : view<16x16384x2xi32> -> i32
+          %eq = scalar.cmpi eq, %hp, %qp : i32
+          %ok_i = scf.select %eq, %c1_i, %c0_i : i32
+          scf.yield %ht, %ok_i : i32, i32
+        } else {
+          scf.yield %c0_i, %c0_i : i32, i32
+        }
+        view.store %st, %sfx_tok[%d] : i32, view<32xi32>
+        view.store %so, %sfx_ok[%d] : i32, view<32xi32>
+      }
+      kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+
+      %eff_m, %_alive = scf.for %d = [%c0 to %c32 step %c1](%em = %c0_i : i32, %al = %c1_i : i32) -> (i32, i32) {
+        %d_ok = index.assume %d [range(%d, 0, 31)] : index
+        %okw = view.load %sfx_ok[%d_ok] : view<32xi32> -> i32
+        %nal = scalar.andi %al, %okw : i32
+        %nem = scalar.addi %em, %nal : i32
+        scf.yield %nem, %nal : i32, i32
+      }
+
+      %has_8 = scalar.cmpi sge, %eff_m, %c8_i : i32
+      scf.if %has_8 {
+        %lo_raw = scalar.subi %cur_pos, %win_i : i32
+        %lo_i = scalar.maxsi %c7_i, %lo_raw : i32
+        %span_m1 = scalar.subi %hi_i, %lo_i : i32
+        %span_i = scalar.addi %span_m1, %c1_i : i32
+        %span_pos = scalar.cmpi sgt, %span_i, %c0_i : i32
+        scf.if %span_pos {
+          %span_u = index.cast %span_i : i32 to index
+          %span = index.assume %span_u [range(%span_u, 1, 16384)] : index
+          %s0 = view.load %sfx_tok[%c0] : view<32xi32> -> i32
+          %s1 = view.load %sfx_tok[%c1] : view<32xi32> -> i32
+          %eff_u = index.cast %eff_m : i32 to index
+          %eff_idx = index.assume %eff_u [range(%eff_u, 8, 32)] : index
+          %mk_u = index.cast %max_k : i32 to index
+          %mk_idx = index.assume %mk_u [range(%mk_u, 1, 7)] : index
+
+          %best_loc = scf.for %off = [%tid to %span step %c256](%bk = %c0_i : i32) -> (i32) {
+            %off_i = index.cast %off : index to i32
+            %p = scalar.subi %hi_i, %off_i : i32
+            %ps0_i = scalar.andi %p, %mask_i : i32
+            %ps0_u = index.cast %ps0_i : i32 to index
+            %ps0 = index.assume %ps0_u [range(%ps0_u, 0, 16383)] : index
+            %ht0 = view.load %hist[%row, %ps0, %c1] : view<16x16384x2xi32> -> i32
+            %m0 = scalar.cmpi eq, %ht0, %s0 : i32
+            %nbk = scf.if %m0 -> (i32) {
+              %hp0 = view.load %hist[%row, %ps0, %c0] : view<16x16384x2xi32> -> i32
+              %t0 = scalar.cmpi eq, %hp0, %p : i32
+              %pm1 = scalar.subi %p, %c1_i : i32
+              %ps1_i = scalar.andi %pm1, %mask_i : i32
+              %ps1_u = index.cast %ps1_i : i32 to index
+              %ps1 = index.assume %ps1_u [range(%ps1_u, 0, 16383)] : index
+              %ht1 = view.load %hist[%row, %ps1, %c1] : view<16x16384x2xi32> -> i32
+              %hp1 = view.load %hist[%row, %ps1, %c0] : view<16x16384x2xi32> -> i32
+              %m1a = scalar.cmpi eq, %ht1, %s1 : i32
+              %m1b = scalar.cmpi eq, %hp1, %pm1 : i32
+              %m1 = scalar.andi %m1a, %m1b : i1
+              %m01 = scalar.andi %t0, %m1 : i1
+              %cand_bk = scf.if %m01 -> (i32) {
+                %c2_i = scalar.constant 2 : i32
+                %mlen, %_cont = scf.for %d = [%c2 to %eff_idx step %c1](%ml = %c2_i : i32, %ct = %c1_i : i32) -> (i32, i32) {
+                  %d_ok = index.assume %d [range(%d, 2, 31)] : index
+                  %d_i = index.cast %d_ok : index to i32
+                  %pd = scalar.subi %p, %d_i : i32
+                  %keep = scalar.cmpi ne, %ct, %c0_i : i32
+                  %pd_ge0 = scalar.cmpi sge, %pd, %c0_i : i32
+                  %chk = scalar.andi %keep, %pd_ge0 : i1
+                  %nml, %nct = scf.if %chk -> (i32, i32) {
+                    %psd_i = scalar.andi %pd, %mask_i : i32
+                    %psd_u = index.cast %psd_i : i32 to index
+                    %psd = index.assume %psd_u [range(%psd_u, 0, 16383)] : index
+                    %hpd = view.load %hist[%row, %psd, %c0] : view<16x16384x2xi32> -> i32
+                    %htd = view.load %hist[%row, %psd, %c1] : view<16x16384x2xi32> -> i32
+                    %sd = view.load %sfx_tok[%d_ok] : view<32xi32> -> i32
+                    %e1 = scalar.cmpi eq, %hpd, %pd : i32
+                    %e2 = scalar.cmpi eq, %htd, %sd : i32
+                    %eq = scalar.andi %e1, %e2 : i1
+                    %ml1 = scalar.addi %ml, %c1_i : i32
+                    %rml = scf.select %eq, %ml1, %ml : i32
+                    %rct = scf.select %eq, %c1_i, %c0_i : i32
+                    scf.yield %rml, %rct : i32, i32
+                  } else {
+                    scf.yield %ml, %c0_i : i32, i32
+                  }
+                  scf.yield %nml, %nct : i32, i32
+                }
+                %ge8 = scalar.cmpi sge, %mlen, %c8_i : i32
+                %fin_bk = scf.if %ge8 -> (i32) {
+                  %la_ok = scf.for %r = [%c0 to %mk_idx step %c1](%ok = %c1_i : i32) -> (i32) {
+                    %r1 = index.add %r, %c1 : index
+                    %r1_i = index.cast %r1 : index to i32
+                    %pr = scalar.addi %p, %r1_i : i32
+                    %psr_i = scalar.andi %pr, %mask_i : i32
+                    %psr_u = index.cast %psr_i : i32 to index
+                    %psr = index.assume %psr_u [range(%psr_u, 0, 16383)] : index
+                    %hpr = view.load %hist[%row, %psr, %c0] : view<16x16384x2xi32> -> i32
+                    %eqr = scalar.cmpi eq, %hpr, %pr : i32
+                    %okr = scf.select %eqr, %ok, %c0_i : i32
+                    scf.yield %okr : i32
+                  }
+                  %v_la = scalar.cmpi ne, %la_ok, %c0_i : i32
+                  %lsh = scalar.shli %mlen, %c24_i : i32
+                  %plo = scalar.andi %p, %pmask_i : i32
+                  %key = scalar.ori %lsh, %plo : i32
+                  %k_eff = scf.select %v_la, %key, %c0_i : i32
+                  %mx = scalar.maxsi %bk, %k_eff : i32
+                  scf.yield %mx : i32
+                } else {
+                  scf.yield %bk : i32
+                }
+                scf.yield %fin_bk : i32
+              } else {
+                scf.yield %bk : i32
+              }
+              scf.yield %cand_bk : i32
+            } else {
+              scf.yield %bk : i32
+            }
+            scf.yield %nbk : i32
+          }
+
+          %win_key = kernel.workgroup.reduce<maxsi> %best_loc : i32
+          %has_hit = scalar.cmpi sgt, %win_key, %c0_i : i32
+          %pub = scalar.andi %is_t0, %has_hit : i1
+          scf.if %pub {
+            %win_p = scalar.andi %win_key, %pmask_i : i32
+            %tbeg_u = index.cast %tbeg_i : i32 to index
+            %tbeg = index.assume %tbeg_u [ge(%tbeg_u, 0), lt(%tbeg_u, %ep_cap)] : index
+            scf.for %r = [%c0 to %mk_idx step %c1] {
+              %r1 = index.add %r, %c1 : index
+              %r1_i = index.cast %r1 : index to i32
+              %pr = scalar.addi %win_p, %r1_i : i32
+              %psr_i = scalar.andi %pr, %mask_i : i32
+              %psr_u = index.cast %psr_i : i32 to index
+              %psr = index.assume %psr_u [range(%psr_u, 0, 16383)] : index
+              %tok_r = view.load %hist[%row, %psr, %c1] : view<16x16384x2xi32> -> i32
+              %dst_r = index.add %tbeg, %r1 : index
+              %dst = index.assume %dst_r [ge(%dst_r, 0), lt(%dst_r, %ep_cap)] : index
+              func.call @qwen38_input_store_token(%mixed, %ep_cap, %target_tokens, %dst, %tok_r) : (index, index, buffer, index, i32)
+            }
+            %new_tlen = scalar.addi %max_k, %c1_i : i32
+            view.store %new_tlen, %t_spans[%owner, %c0] : i32, view<[%ep_cap]x6xi32>
+            view.store %c0_i, %d_spans[%slot, %c0] : i32, view<[%max_d]x6xi32>
+          }
+        }
+      }
+    }
+  }
+  kernel.return
+}
+
+// 3. Compact lookup-satisfied slots (draft_spans[s,0]==0) out of %draft before neural gather/rounds.
+//    Also updates spans[dst,2]=dst and spans[dst,5]=dst for clean compacted slot indexing.
+kernel.def target(@nc_lkp_wave32) @nc_mtp_lookup_compact() {
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c1, %c1, %c1) workgroup_size(%c1, %c1, %c1) : index
+} launch(%max_d_arg: index, %draft_arg: buffer, %orig_arg: buffer, %ids_arg: buffer) {
+  %draft, %orig, %ids = buffer.assume.noalias %draft_arg, %orig_arg, %ids_arg : buffer, buffer, buffer
+  %max_d = index.assume %max_d_arg [range(%max_d_arg, 1, 32768)] : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c5 = index.constant 5 : index
+  %c6 = index.constant 6 : index
+  %o0 = index.constant 0 : offset
+  %o12 = index.constant 12 : offset
+  %c0_i = scalar.constant 0 : i32
+
+  %hdr = buffer.view %draft[%o0] : buffer -> view<3xi32>
+  %spans = buffer.view %draft[%o12] : buffer -> view<[%max_d]x6xi32>
+  %map_v = buffer.view %orig[%o0] : buffer -> view<[%max_d]x3xi32>
+  %id_v = buffer.view %ids[%o0] : buffer -> view<[%max_d]xi32>
+
+  %cnt_w = view.load %hdr[1] : view<3xi32> -> i32
+  %cnt_u = index.cast %cnt_w : i32 to index
+  %cnt = index.assume %cnt_u [range(%cnt_u, 0, %max_d)] : index
+
+  %n_act = scf.for %src = [%c0 to %cnt step %c1](%dst = %c0 : index) -> (index) {
+    %src_ok = index.assume %src [ge(%src, 0), lt(%src, %max_d)] : index
+    %len = view.load %spans[%src_ok, %c0] : view<[%max_d]x6xi32> -> i32
+    %alive = scalar.cmpi ne, %len, %c0_i : i32
+    %nd = scf.if %alive -> (index) {
+      %dst_ok = index.assume %dst [ge(%dst, 0), lt(%dst, %max_d)] : index
+      %need_mv = index.cmp ne, %dst_ok, %src_ok : index
+      scf.if %need_mv {
+        scf.for %j = [%c0 to %c6 step %c1] {
+          %j_ok = index.assume %j [range(%j, 0, 5)] : index
+          %sw = view.load %spans[%src_ok, %j_ok] : view<[%max_d]x6xi32> -> i32
+          view.store %sw, %spans[%dst_ok, %j_ok] : i32, view<[%max_d]x6xi32>
+        }
+        %dst_i = index.cast %dst_ok : index to i32
+        view.store %dst_i, %spans[%dst_ok, %c2] : i32, view<[%max_d]x6xi32>
+        view.store %dst_i, %spans[%dst_ok, %c5] : i32, view<[%max_d]x6xi32>
+        scf.for %j = [%c0 to %c3 step %c1] {
+          %j_ok = index.assume %j [range(%j, 0, 2)] : index
+          %mw = view.load %map_v[%src_ok, %j_ok] : view<[%max_d]x3xi32> -> i32
+          view.store %mw, %map_v[%dst_ok, %j_ok] : i32, view<[%max_d]x3xi32>
+        }
+        %tw = view.load %id_v[%src_ok] : view<[%max_d]xi32> -> i32
+        view.store %tw, %id_v[%dst_ok] : i32, view<[%max_d]xi32>
+      }
+      %n1 = index.add %dst_ok, %c1 : index
+      scf.yield %n1 : index
+    } else {
+      scf.yield %dst : index
+    }
+    scf.yield %nd : index
+  }
+  %na_i = index.cast %n_act : index to i32
+  view.store %na_i, %hdr[0] : i32, view<3xi32>
+  view.store %na_i, %hdr[1] : i32, view<3xi32>
+  view.store %na_i, %hdr[2] : i32, view<3xi32>
+  kernel.return
+}

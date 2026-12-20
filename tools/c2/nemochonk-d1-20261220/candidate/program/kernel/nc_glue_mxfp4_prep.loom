@@ -1,0 +1,756 @@
+// =========================================================================
+// D1 decode-side MXFP4 requantization: CPU-side prep kernels + staged roots.
+// Campaign: nemochonk-d1-20261220 (Bundle A / TODO_CAMPAIGN 8d90ed3f A4).
+// Base package: d7abdb56 (programs_sha256 09779afa...ed38), staged per
+//   tools/stage_tree.sh; this file is the ONLY new program file, the policy
+//   patch lands in nc_weights.loom, view<> regeneration in nc_verify.loom /
+//   nc_epoch.loom (patched by tools/patch_d1.py). No pinned file edited in place.
+//
+// Scope (PLAN-ARCHITECT-v2 D1): shared/latent/router always-on glue weights
+// only; D2' (prefill routed-expert operand decode) untouched; blk.40 (MTP)
+// and dense blocks untouched; routed experts untouched.
+//
+// Dual-format residency contract (per glue tensor):
+//   binding layout = [ original Q8_0 bytes, IN bytes | MXFP4 replica, OUT-IN bytes ]
+//     - replica data plane at binding offset IN,   N rows x (K/2) bytes
+//       (16 B packed e2m1 per 32-elem block, ggml split16: byte j = code[j] | code[j+16]<<4)
+//     - replica scale plane at binding offset IN + data_plane, N rows x (K/32) bytes
+//       (1 B E8M0 per block; value = kvalues[n] * 2^(e-128), kvalues = 2*E2M1)
+//   Sizes (Q8_0 source: 34 B per 32-elem block = [f16 d][32 x i8 q]):
+//     su ffn_up_shexp   K=3072 N=4096: IN=13,369,344  data=6,291,456 scale=393,216 OUT=20,054,016
+//     sd ffn_down_shexp K=4096 N=3072: IN=13,369,344  data=6,291,456 scale=393,216 OUT=20,054,016
+//     lu ffn_latent_up  K=768  N=3072: IN= 2,506,752  data=1,179,648 scale= 73,728 OUT= 3,760,128
+//     ld ffn_latent_down K=3072 N=768: IN= 2,506,752  data=1,179,648 scale= 73,728 OUT= 3,760,128
+//   Delta per block: 15,876,096 B; x28 MoE blocks = +444,530,688 B/step (~+444 MB decimal).
+//
+// Quantization algorithm: byte-identical to gguf.quants.MXFP4.quantize_blocks
+// (GGML type 39, 17 B blocks = [E8M0][16 B nibbles], argmin-first-minimum ties),
+// proven on 201,527 blocks by tools/selftest_quant_algo.py (random glue-domain
+// f16xint8 blocks, all tie thresholds +- nextafter, signed zeros, subnormal/
+// f16-max extremes, every E8M0 class e in [101,147]). All kernel steps are
+// exact in f32: x = f32(d)*q exact (<=18-bit mantissa product), inv = 2^(3-f)
+// built from exponent bits, t = x*inv exact (power-of-two multiply, normal
+// result), magnitude selection by unsigned-int compare on |t| bits (monotone
+// for non-negative f32) against exact thresholds {0.5,1.5,2.5,3.5,5,7,10},
+// ties to the smaller index, sign adds 8 iff t < 0 and |t| > 0.5 (so -0.0 -> 0).
+//
+// Domain: glue tensors are Q8_0 (d is f16, q is int8 in [-127,127]) so m = max|x|
+// is 0 or in [2^-24, 8,319,008] -> normal f32; e = floor(log2 m) - 2 + 127 is in
+// [101,147] (never wraps; asserted per block in the reference). NOTE: this range
+// is OUTSIDE the routed-expert decode LUT window [105,134] (nc_moe_mxfp4_dec.loom
+// header); stage-2 decode variants must use an exact f32-scale decode (like the
+// q8_0 path) or widen the window -- recorded as a stage-2 gap, not solved here.
+// =========================================================================
+
+amdgpu.target<gfx11-generic> @nc_glue_prep_wave32 {subgroup_size = 32}
+
+// Staged q8_0 source offset for the glue replica (set by the prepare policy in
+// nc_weights.loom via config_i64; mirrors the @nc.prep_input router precedent,
+// including the rodata-key/decl spelling "nc.glue_prep_input").
+config.decl @nc.glue_prep_input : i64
+
+// ---------------------------------------------------------------------------
+// e2m1 code for one element: t = x * inv (exact); magnitude index by exact
+// threshold chain on |t| bits; sign adds 8 iff t < 0 and |t| > 0.5.
+// Threshold bits: 0.5=0x3f000000 1.5=0x3fc00000 2.5=0x40200000 3.5=0x40600000
+//                 5.0=0x40a00000 7.0=0x40e00000 10.0=0x41200000
+// ---------------------------------------------------------------------------
+func.def inline @nc_glue_quant_code(%x: f32, %inv: f32) -> (i32) {
+  %t = scalar.mulf %x, %inv : f32
+  %tb = scalar.bitcast %t : f32 to i32
+  %c31 = scalar.constant 31 : i32
+  %mask7f = scalar.constant 2147483647 : i32
+  %z = scalar.constant 0 : i32
+  %c1v = scalar.constant 1 : i32
+  %c8v = scalar.constant 8 : i32
+  %sneg = scalar.shrui %tb, %c31 : i32
+  %ab = scalar.andi %tb, %mask7f : i32
+  %t05 = scalar.constant 1056964608 : i32
+  %t15 = scalar.constant 1069547520 : i32
+  %t25 = scalar.constant 1075838976 : i32
+  %t35 = scalar.constant 1080033280 : i32
+  %t50 = scalar.constant 1084227584 : i32
+  %t70 = scalar.constant 1088421888 : i32
+  %t100 = scalar.constant 1092616192 : i32
+  %c0 = scalar.cmpi ule, %ab, %t05 : i32
+  %c1 = scalar.cmpi ule, %ab, %t15 : i32
+  %c2 = scalar.cmpi ule, %ab, %t25 : i32
+  %c3 = scalar.cmpi ule, %ab, %t35 : i32
+  %c4 = scalar.cmpi ule, %ab, %t50 : i32
+  %c5 = scalar.cmpi ule, %ab, %t70 : i32
+  %c6 = scalar.cmpi ule, %ab, %t100 : i32
+  %i1 = scalar.constant 1 : i32
+  %i2 = scalar.constant 2 : i32
+  %i3 = scalar.constant 3 : i32
+  %i4 = scalar.constant 4 : i32
+  %i5 = scalar.constant 5 : i32
+  %i6 = scalar.constant 6 : i32
+  %i7 = scalar.constant 7 : i32
+  %s6 = scf.select %c6, %i6, %i7 : i32
+  %s5 = scf.select %c5, %i5, %s6 : i32
+  %s4 = scf.select %c4, %i4, %s5 : i32
+  %s3 = scf.select %c3, %i3, %s4 : i32
+  %s2 = scf.select %c2, %i2, %s3 : i32
+  %s1 = scf.select %c1, %i1, %s2 : i32
+  %idx = scf.select %c0, %z, %s1 : i32
+  %sneg_i1 = scalar.cmpi ne, %sneg, %z : i32
+  %abig = scalar.cmpi ugt, %ab, %t05 : i32
+  %negbig = scalar.andi %sneg_i1, %abig : i1
+  %idx8 = scalar.addi %idx, %c8v : i32
+  %code = scf.select %negbig, %idx8, %idx : i32
+  func.return %code : i32
+}
+
+// x_j = f32(d) * f32(q_j) for one element of a fetched Q8_0 block (exact).
+func.def inline @nc_glue_q8_elem(%qi: vector<32xi8>, %j: index, %d32: f32) -> (f32) {
+  %q8 = vector.extract %qi[%j] : vector<32xi8> -> i8
+  %q32 = scalar.extsi %q8 : i8 to i32
+  %qf = scalar.sitofp %q32 : i32 to f32
+  %x = scalar.mulf %qf, %d32 : f32
+  func.return %x : f32
+}
+
+// ---------------------------------------------------------------------------
+// Verbatim prefix copy (original Q8_0 bytes -> replica binding prefix).
+// Grid fixed at 3,264 workgroups x 256 threads x 16 B = 13,369,344 B max
+// coverage; threads past size/16 exit via the guard. Both source sizes are
+// multiples of 16 (13,369,344 and 2,506,752), so no partial-vector tail.
+// ---------------------------------------------------------------------------
+kernel.def target(@nc_glue_prep_wave32) export("nc_glue_copy_kern") @nc_glue_copy_kern() {
+  %cwg = index.constant 3264 : index
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%cwg, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%size: i64, %dst: buffer, %src: buffer) {
+  %c256 = index.constant 256 : index
+  %c16 = index.constant 16 : offset
+  %c16i = scalar.constant 16 : i64
+  %wg = kernel.workgroup.id<x> : index
+  %tid = kernel.workitem.id<x> : index
+  %g = index.madd %wg, %c256, %tid : index
+  %g64 = index.cast %g : index to i64
+  %lim = scalar.divui %size, %c16i : i64
+  %lim_i = index.cast %lim : i64 to index
+  %ok = index.cmp ult, %g, %lim_i : index
+  scf.if %ok {
+    %o = index.scale %g, %c16 : index, offset -> offset
+    %sv = buffer.view %src[%o] : buffer -> view<4xi32>
+    %dv = buffer.view %dst[%o] : buffer -> view<4xi32>
+    %v = vector.load %sv[0] : view<4xi32> -> vector<4xi32>
+    vector.store %v, %dv[0] : vector<4xi32>, view<4xi32>
+  }
+  kernel.return
+}
+
+// ---------------------------------------------------------------------------
+// Quantize kernels: one workgroup per output row n, one thread per 32-elem
+// block b (threads >= NB idle). Two passes over the fetched block:
+//   pass 1  m_bits = max |f32(d) * f32(q_j)|  (bit-pattern max; abs values)
+//   pass 2  e = floor(log2 m) + 125; inv = 2^(3-f); 16 packed bytes + scale.
+// m == 0 (all-zero block or d == 0): e = 0 and all codes 0 (gguf where-branch).
+// ---------------------------------------------------------------------------
+
+// ffn_up_shexp: K=3072 (NB=96), N=4096, row_in=3264, data_row=1536, sc_row=96
+kernel.def target(@nc_glue_prep_wave32) export("nc_glue_quant_su_kern") @nc_glue_quant_su_kern() {
+  %cwg = index.constant 4096 : index
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%cwg, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%in_off: i64, %output: buffer, %input: buffer) {
+  %in_b = scalar.assume %in_off [range(%in_off, 0, 9223372036854775807)] : i64
+  %in_org = index.cast %in_b : i64 to offset
+  %wg = kernel.workgroup.id<x> : index
+  %tid = kernel.workitem.id<x> : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c1o = index.constant 1 : offset
+  %c2o = index.constant 2 : offset
+  %c3i = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c16j = index.constant 16 : index
+  %c32 = index.constant 32 : index
+  %c34 = index.constant 34 : offset
+  %c16 = index.constant 16 : offset
+  %rb_in = index.constant 3264 : offset
+  %rb_data = index.constant 1536 : offset
+  %rb_sc = index.constant 96 : offset
+  %dp = index.constant 6291456 : offset
+  %rep_off = index.constant 13369344 : offset
+  %nb_lim = index.constant 96 : index
+  %nb_ok = index.cmp ult, %tid, %nb_lim : index
+  scf.if %nb_ok {
+    %ro_in = index.scale %wg, %rb_in : index, offset -> offset
+    %bo_in = index.scale %tid, %c34 : index, offset -> offset
+    %ro_bo = index.add %ro_in, %bo_in : offset
+    %org = index.add %in_org, %ro_bo : offset
+    %dv = buffer.view %input[%org] : buffer -> view<1xf16>
+    %dh = view.load %dv[0] : view<1xf16> -> f16
+    %d32 = scalar.extf %dh : f16 to f32
+    %qo = index.add %org, %c2o : offset
+    %qv = buffer.view %input[%qo] : buffer -> view<32xi8>
+    %qi = vector.load %qv[0] : view<32xi8> -> vector<32xi8>
+    %z_i32 = scalar.constant 0 : i32
+    %mb = scf.for %jj = [%c0 to %c32 step %c1](%acc = %z_i32 : i32) -> (i32) {
+      %x = func.call @nc_glue_q8_elem(%qi, %jj, %d32) : (vector<32xi8>, index, f32) -> (f32)
+      %a = scalar.absf %x : f32
+      %ab = scalar.bitcast %a : f32 to i32
+      %acc2 = scalar.maxui %acc, %ab : i32
+      scf.yield %acc2 : i32
+    }
+    %is_zero = scalar.cmpi eq, %mb, %z_i32 : i32
+    %ro_data = index.scale %wg, %rb_data : index, offset -> offset
+    %bo_data = index.scale %tid, %c16 : index, offset -> offset
+    %in_dp = index.add %in_org, %rep_off : offset
+    %in_sc = index.add %in_dp, %dp : offset
+    %ro_bo_d = index.add %ro_data, %bo_data : offset
+    %data_org = index.add %in_dp, %ro_bo_d : offset
+    %ro_sc = index.scale %wg, %rb_sc : index, offset -> offset
+    %tid_off = index.scale %tid, %c1o : index, offset -> offset
+    %ro_bo_s = index.add %ro_sc, %tid_off : offset
+    %sc_org = index.add %in_sc, %ro_bo_s : offset
+    scf.if %is_zero {
+      %zv = buffer.view %output[%data_org] : buffer -> view<4xi32>
+      %zvec = vector.splati 0 : vector<4xi32>
+      vector.store %zvec, %zv[0] : vector<4xi32>, view<4xi32>
+      %sv = buffer.view %output[%sc_org] : buffer -> view<1xi8>
+      %z8 = scalar.constant 0 : i8
+      view.store %z8, %sv[0] : i8, view<1xi8>
+    } else {
+      %c23 = scalar.constant 23 : i32
+      %c255 = scalar.constant 255 : i32
+      %c127 = scalar.constant 127 : i32
+      %c125 = scalar.constant 125 : i32
+      %c130 = scalar.constant 130 : i32
+      %mshr = scalar.shrui %mb, %c23 : i32
+      %exp = scalar.andi %mshr, %c255 : i32
+      %f = scalar.subi %exp, %c127 : i32
+      %e = scalar.addi %f, %c125 : i32
+      %e8 = scalar.trunci %e : i32 to i8
+      %sev = buffer.view %output[%sc_org] : buffer -> view<1xi8>
+      view.store %e8, %sev[0] : i8, view<1xi8>
+      %f130 = scalar.subi %c130, %f : i32
+      %ibits = scalar.shli %f130, %c23 : i32
+      %inv = scalar.bitcast %ibits : i32 to f32
+      %c4s = scalar.constant 4 : i32
+      %c8 = scalar.constant 8 : i32
+      %c16i = scalar.constant 16 : i32
+      %c24 = scalar.constant 24 : i32
+      %c4o = index.constant 4 : offset
+      %c1i = index.constant 1 : index
+      %c17 = index.constant 17 : index
+      %c18 = index.constant 18 : index
+      %c19 = index.constant 19 : index
+      scf.for %ww = [%c0 to %c4 step %c1] {
+        %j0 = index.mul %ww, %c4 : index
+        %e0 = index.add %j0, %c0 : index
+        %e1 = index.add %j0, %c1i : index
+        %e2 = index.add %j0, %c2 : index
+        %e3 = index.add %j0, %c3i : index
+        %e16 = index.add %j0, %c16j : index
+        %e17 = index.add %j0, %c17 : index
+        %e18 = index.add %j0, %c18 : index
+        %e19 = index.add %j0, %c19 : index
+        %x0 = func.call @nc_glue_q8_elem(%qi, %e0, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x1 = func.call @nc_glue_q8_elem(%qi, %e1, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x2 = func.call @nc_glue_q8_elem(%qi, %e2, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x3 = func.call @nc_glue_q8_elem(%qi, %e3, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x16 = func.call @nc_glue_q8_elem(%qi, %e16, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x17 = func.call @nc_glue_q8_elem(%qi, %e17, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x18 = func.call @nc_glue_q8_elem(%qi, %e18, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x19 = func.call @nc_glue_q8_elem(%qi, %e19, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %k0 = func.call @nc_glue_quant_code(%x0, %inv) : (f32, f32) -> (i32)
+        %k1 = func.call @nc_glue_quant_code(%x1, %inv) : (f32, f32) -> (i32)
+        %k2 = func.call @nc_glue_quant_code(%x2, %inv) : (f32, f32) -> (i32)
+        %k3 = func.call @nc_glue_quant_code(%x3, %inv) : (f32, f32) -> (i32)
+        %k16 = func.call @nc_glue_quant_code(%x16, %inv) : (f32, f32) -> (i32)
+        %k17 = func.call @nc_glue_quant_code(%x17, %inv) : (f32, f32) -> (i32)
+        %k18 = func.call @nc_glue_quant_code(%x18, %inv) : (f32, f32) -> (i32)
+        %k19 = func.call @nc_glue_quant_code(%x19, %inv) : (f32, f32) -> (i32)
+        %sh4 = scalar.shli %k16, %c4s : i32
+        %sh4b = scalar.shli %k17, %c4s : i32
+        %sh4c = scalar.shli %k18, %c4s : i32
+        %sh4d = scalar.shli %k19, %c4s : i32
+        %b0 = scalar.ori %k0, %sh4 : i32
+        %b1 = scalar.ori %k1, %sh4b : i32
+        %b2 = scalar.ori %k2, %sh4c : i32
+        %b3 = scalar.ori %k3, %sh4d : i32
+        %w8 = scalar.shli %b1, %c8 : i32
+        %w16 = scalar.shli %b2, %c16i : i32
+        %w24 = scalar.shli %b3, %c24 : i32
+        %o1 = scalar.ori %b0, %w8 : i32
+        %o2 = scalar.ori %o1, %w16 : i32
+        %word = scalar.ori %o2, %w24 : i32
+        %woff = index.scale %ww, %c4o : index, offset -> offset
+        %wso = index.add %data_org, %woff : offset
+        %wv = buffer.view %output[%wso] : buffer -> view<1xi32>
+        view.store %word, %wv[0] : i32, view<1xi32>
+      }
+    }
+  }
+  kernel.return
+}
+
+// ffn_down_shexp: K=4096 (NB=128), N=3072, row_in=4352, data_row=2048, sc_row=128
+kernel.def target(@nc_glue_prep_wave32) export("nc_glue_quant_sd_kern") @nc_glue_quant_sd_kern() {
+  %cwg = index.constant 3072 : index
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%cwg, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%in_off: i64, %output: buffer, %input: buffer) {
+  %in_b = scalar.assume %in_off [range(%in_off, 0, 9223372036854775807)] : i64
+  %in_org = index.cast %in_b : i64 to offset
+  %wg = kernel.workgroup.id<x> : index
+  %tid = kernel.workitem.id<x> : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c1o = index.constant 1 : offset
+  %c2o = index.constant 2 : offset
+  %c3i = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c16j = index.constant 16 : index
+  %c32 = index.constant 32 : index
+  %c34 = index.constant 34 : offset
+  %c16 = index.constant 16 : offset
+  %rb_in = index.constant 4352 : offset
+  %rb_data = index.constant 2048 : offset
+  %rb_sc = index.constant 128 : offset
+  %dp = index.constant 6291456 : offset
+  %rep_off = index.constant 13369344 : offset
+  %nb_lim = index.constant 128 : index
+  %nb_ok = index.cmp ult, %tid, %nb_lim : index
+  scf.if %nb_ok {
+    %ro_in = index.scale %wg, %rb_in : index, offset -> offset
+    %bo_in = index.scale %tid, %c34 : index, offset -> offset
+    %ro_bo = index.add %ro_in, %bo_in : offset
+    %org = index.add %in_org, %ro_bo : offset
+    %dv = buffer.view %input[%org] : buffer -> view<1xf16>
+    %dh = view.load %dv[0] : view<1xf16> -> f16
+    %d32 = scalar.extf %dh : f16 to f32
+    %qo = index.add %org, %c2o : offset
+    %qv = buffer.view %input[%qo] : buffer -> view<32xi8>
+    %qi = vector.load %qv[0] : view<32xi8> -> vector<32xi8>
+    %z_i32 = scalar.constant 0 : i32
+    %mb = scf.for %jj = [%c0 to %c32 step %c1](%acc = %z_i32 : i32) -> (i32) {
+      %x = func.call @nc_glue_q8_elem(%qi, %jj, %d32) : (vector<32xi8>, index, f32) -> (f32)
+      %a = scalar.absf %x : f32
+      %ab = scalar.bitcast %a : f32 to i32
+      %acc2 = scalar.maxui %acc, %ab : i32
+      scf.yield %acc2 : i32
+    }
+    %is_zero = scalar.cmpi eq, %mb, %z_i32 : i32
+    %ro_data = index.scale %wg, %rb_data : index, offset -> offset
+    %bo_data = index.scale %tid, %c16 : index, offset -> offset
+    %in_dp = index.add %in_org, %rep_off : offset
+    %in_sc = index.add %in_dp, %dp : offset
+    %ro_bo_d = index.add %ro_data, %bo_data : offset
+    %data_org = index.add %in_dp, %ro_bo_d : offset
+    %ro_sc = index.scale %wg, %rb_sc : index, offset -> offset
+    %tid_off = index.scale %tid, %c1o : index, offset -> offset
+    %ro_bo_s = index.add %ro_sc, %tid_off : offset
+    %sc_org = index.add %in_sc, %ro_bo_s : offset
+    scf.if %is_zero {
+      %zv = buffer.view %output[%data_org] : buffer -> view<4xi32>
+      %zvec = vector.splati 0 : vector<4xi32>
+      vector.store %zvec, %zv[0] : vector<4xi32>, view<4xi32>
+      %sv = buffer.view %output[%sc_org] : buffer -> view<1xi8>
+      %z8 = scalar.constant 0 : i8
+      view.store %z8, %sv[0] : i8, view<1xi8>
+    } else {
+      %c23 = scalar.constant 23 : i32
+      %c255 = scalar.constant 255 : i32
+      %c127 = scalar.constant 127 : i32
+      %c125 = scalar.constant 125 : i32
+      %c130 = scalar.constant 130 : i32
+      %mshr = scalar.shrui %mb, %c23 : i32
+      %exp = scalar.andi %mshr, %c255 : i32
+      %f = scalar.subi %exp, %c127 : i32
+      %e = scalar.addi %f, %c125 : i32
+      %e8 = scalar.trunci %e : i32 to i8
+      %sev = buffer.view %output[%sc_org] : buffer -> view<1xi8>
+      view.store %e8, %sev[0] : i8, view<1xi8>
+      %f130 = scalar.subi %c130, %f : i32
+      %ibits = scalar.shli %f130, %c23 : i32
+      %inv = scalar.bitcast %ibits : i32 to f32
+      %c4s = scalar.constant 4 : i32
+      %c8 = scalar.constant 8 : i32
+      %c16i = scalar.constant 16 : i32
+      %c24 = scalar.constant 24 : i32
+      %c4o = index.constant 4 : offset
+      %c1i = index.constant 1 : index
+      %c17 = index.constant 17 : index
+      %c18 = index.constant 18 : index
+      %c19 = index.constant 19 : index
+      scf.for %ww = [%c0 to %c4 step %c1] {
+        %j0 = index.mul %ww, %c4 : index
+        %e0 = index.add %j0, %c0 : index
+        %e1 = index.add %j0, %c1i : index
+        %e2 = index.add %j0, %c2 : index
+        %e3 = index.add %j0, %c3i : index
+        %e16 = index.add %j0, %c16j : index
+        %e17 = index.add %j0, %c17 : index
+        %e18 = index.add %j0, %c18 : index
+        %e19 = index.add %j0, %c19 : index
+        %x0 = func.call @nc_glue_q8_elem(%qi, %e0, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x1 = func.call @nc_glue_q8_elem(%qi, %e1, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x2 = func.call @nc_glue_q8_elem(%qi, %e2, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x3 = func.call @nc_glue_q8_elem(%qi, %e3, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x16 = func.call @nc_glue_q8_elem(%qi, %e16, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x17 = func.call @nc_glue_q8_elem(%qi, %e17, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x18 = func.call @nc_glue_q8_elem(%qi, %e18, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x19 = func.call @nc_glue_q8_elem(%qi, %e19, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %k0 = func.call @nc_glue_quant_code(%x0, %inv) : (f32, f32) -> (i32)
+        %k1 = func.call @nc_glue_quant_code(%x1, %inv) : (f32, f32) -> (i32)
+        %k2 = func.call @nc_glue_quant_code(%x2, %inv) : (f32, f32) -> (i32)
+        %k3 = func.call @nc_glue_quant_code(%x3, %inv) : (f32, f32) -> (i32)
+        %k16 = func.call @nc_glue_quant_code(%x16, %inv) : (f32, f32) -> (i32)
+        %k17 = func.call @nc_glue_quant_code(%x17, %inv) : (f32, f32) -> (i32)
+        %k18 = func.call @nc_glue_quant_code(%x18, %inv) : (f32, f32) -> (i32)
+        %k19 = func.call @nc_glue_quant_code(%x19, %inv) : (f32, f32) -> (i32)
+        %sh4 = scalar.shli %k16, %c4s : i32
+        %sh4b = scalar.shli %k17, %c4s : i32
+        %sh4c = scalar.shli %k18, %c4s : i32
+        %sh4d = scalar.shli %k19, %c4s : i32
+        %b0 = scalar.ori %k0, %sh4 : i32
+        %b1 = scalar.ori %k1, %sh4b : i32
+        %b2 = scalar.ori %k2, %sh4c : i32
+        %b3 = scalar.ori %k3, %sh4d : i32
+        %w8 = scalar.shli %b1, %c8 : i32
+        %w16 = scalar.shli %b2, %c16i : i32
+        %w24 = scalar.shli %b3, %c24 : i32
+        %o1 = scalar.ori %b0, %w8 : i32
+        %o2 = scalar.ori %o1, %w16 : i32
+        %word = scalar.ori %o2, %w24 : i32
+        %woff = index.scale %ww, %c4o : index, offset -> offset
+        %wso = index.add %data_org, %woff : offset
+        %wv = buffer.view %output[%wso] : buffer -> view<1xi32>
+        view.store %word, %wv[0] : i32, view<1xi32>
+      }
+    }
+  }
+  kernel.return
+}
+
+// ffn_latent_up: K=768 (NB=24), N=3072, row_in=816, data_row=384, sc_row=24
+kernel.def target(@nc_glue_prep_wave32) export("nc_glue_quant_lu_kern") @nc_glue_quant_lu_kern() {
+  %cwg = index.constant 3072 : index
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%cwg, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%in_off: i64, %output: buffer, %input: buffer) {
+  %in_b = scalar.assume %in_off [range(%in_off, 0, 9223372036854775807)] : i64
+  %in_org = index.cast %in_b : i64 to offset
+  %wg = kernel.workgroup.id<x> : index
+  %tid = kernel.workitem.id<x> : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c1o = index.constant 1 : offset
+  %c2o = index.constant 2 : offset
+  %c3i = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c16j = index.constant 16 : index
+  %c32 = index.constant 32 : index
+  %c34 = index.constant 34 : offset
+  %c16 = index.constant 16 : offset
+  %rb_in = index.constant 816 : offset
+  %rb_data = index.constant 384 : offset
+  %rb_sc = index.constant 24 : offset
+  %dp = index.constant 1179648 : offset
+  %rep_off = index.constant 2506752 : offset
+  %nb_lim = index.constant 24 : index
+  %nb_ok = index.cmp ult, %tid, %nb_lim : index
+  scf.if %nb_ok {
+    %ro_in = index.scale %wg, %rb_in : index, offset -> offset
+    %bo_in = index.scale %tid, %c34 : index, offset -> offset
+    %ro_bo = index.add %ro_in, %bo_in : offset
+    %org = index.add %in_org, %ro_bo : offset
+    %dv = buffer.view %input[%org] : buffer -> view<1xf16>
+    %dh = view.load %dv[0] : view<1xf16> -> f16
+    %d32 = scalar.extf %dh : f16 to f32
+    %qo = index.add %org, %c2o : offset
+    %qv = buffer.view %input[%qo] : buffer -> view<32xi8>
+    %qi = vector.load %qv[0] : view<32xi8> -> vector<32xi8>
+    %z_i32 = scalar.constant 0 : i32
+    %mb = scf.for %jj = [%c0 to %c32 step %c1](%acc = %z_i32 : i32) -> (i32) {
+      %x = func.call @nc_glue_q8_elem(%qi, %jj, %d32) : (vector<32xi8>, index, f32) -> (f32)
+      %a = scalar.absf %x : f32
+      %ab = scalar.bitcast %a : f32 to i32
+      %acc2 = scalar.maxui %acc, %ab : i32
+      scf.yield %acc2 : i32
+    }
+    %is_zero = scalar.cmpi eq, %mb, %z_i32 : i32
+    %ro_data = index.scale %wg, %rb_data : index, offset -> offset
+    %bo_data = index.scale %tid, %c16 : index, offset -> offset
+    %in_dp = index.add %in_org, %rep_off : offset
+    %in_sc = index.add %in_dp, %dp : offset
+    %ro_bo_d = index.add %ro_data, %bo_data : offset
+    %data_org = index.add %in_dp, %ro_bo_d : offset
+    %ro_sc = index.scale %wg, %rb_sc : index, offset -> offset
+    %tid_off = index.scale %tid, %c1o : index, offset -> offset
+    %ro_bo_s = index.add %ro_sc, %tid_off : offset
+    %sc_org = index.add %in_sc, %ro_bo_s : offset
+    scf.if %is_zero {
+      %zv = buffer.view %output[%data_org] : buffer -> view<4xi32>
+      %zvec = vector.splati 0 : vector<4xi32>
+      vector.store %zvec, %zv[0] : vector<4xi32>, view<4xi32>
+      %sv = buffer.view %output[%sc_org] : buffer -> view<1xi8>
+      %z8 = scalar.constant 0 : i8
+      view.store %z8, %sv[0] : i8, view<1xi8>
+    } else {
+      %c23 = scalar.constant 23 : i32
+      %c255 = scalar.constant 255 : i32
+      %c127 = scalar.constant 127 : i32
+      %c125 = scalar.constant 125 : i32
+      %c130 = scalar.constant 130 : i32
+      %mshr = scalar.shrui %mb, %c23 : i32
+      %exp = scalar.andi %mshr, %c255 : i32
+      %f = scalar.subi %exp, %c127 : i32
+      %e = scalar.addi %f, %c125 : i32
+      %e8 = scalar.trunci %e : i32 to i8
+      %sev = buffer.view %output[%sc_org] : buffer -> view<1xi8>
+      view.store %e8, %sev[0] : i8, view<1xi8>
+      %f130 = scalar.subi %c130, %f : i32
+      %ibits = scalar.shli %f130, %c23 : i32
+      %inv = scalar.bitcast %ibits : i32 to f32
+      %c4s = scalar.constant 4 : i32
+      %c8 = scalar.constant 8 : i32
+      %c16i = scalar.constant 16 : i32
+      %c24 = scalar.constant 24 : i32
+      %c4o = index.constant 4 : offset
+      %c1i = index.constant 1 : index
+      %c17 = index.constant 17 : index
+      %c18 = index.constant 18 : index
+      %c19 = index.constant 19 : index
+      scf.for %ww = [%c0 to %c4 step %c1] {
+        %j0 = index.mul %ww, %c4 : index
+        %e0 = index.add %j0, %c0 : index
+        %e1 = index.add %j0, %c1i : index
+        %e2 = index.add %j0, %c2 : index
+        %e3 = index.add %j0, %c3i : index
+        %e16 = index.add %j0, %c16j : index
+        %e17 = index.add %j0, %c17 : index
+        %e18 = index.add %j0, %c18 : index
+        %e19 = index.add %j0, %c19 : index
+        %x0 = func.call @nc_glue_q8_elem(%qi, %e0, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x1 = func.call @nc_glue_q8_elem(%qi, %e1, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x2 = func.call @nc_glue_q8_elem(%qi, %e2, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x3 = func.call @nc_glue_q8_elem(%qi, %e3, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x16 = func.call @nc_glue_q8_elem(%qi, %e16, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x17 = func.call @nc_glue_q8_elem(%qi, %e17, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x18 = func.call @nc_glue_q8_elem(%qi, %e18, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x19 = func.call @nc_glue_q8_elem(%qi, %e19, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %k0 = func.call @nc_glue_quant_code(%x0, %inv) : (f32, f32) -> (i32)
+        %k1 = func.call @nc_glue_quant_code(%x1, %inv) : (f32, f32) -> (i32)
+        %k2 = func.call @nc_glue_quant_code(%x2, %inv) : (f32, f32) -> (i32)
+        %k3 = func.call @nc_glue_quant_code(%x3, %inv) : (f32, f32) -> (i32)
+        %k16 = func.call @nc_glue_quant_code(%x16, %inv) : (f32, f32) -> (i32)
+        %k17 = func.call @nc_glue_quant_code(%x17, %inv) : (f32, f32) -> (i32)
+        %k18 = func.call @nc_glue_quant_code(%x18, %inv) : (f32, f32) -> (i32)
+        %k19 = func.call @nc_glue_quant_code(%x19, %inv) : (f32, f32) -> (i32)
+        %sh4 = scalar.shli %k16, %c4s : i32
+        %sh4b = scalar.shli %k17, %c4s : i32
+        %sh4c = scalar.shli %k18, %c4s : i32
+        %sh4d = scalar.shli %k19, %c4s : i32
+        %b0 = scalar.ori %k0, %sh4 : i32
+        %b1 = scalar.ori %k1, %sh4b : i32
+        %b2 = scalar.ori %k2, %sh4c : i32
+        %b3 = scalar.ori %k3, %sh4d : i32
+        %w8 = scalar.shli %b1, %c8 : i32
+        %w16 = scalar.shli %b2, %c16i : i32
+        %w24 = scalar.shli %b3, %c24 : i32
+        %o1 = scalar.ori %b0, %w8 : i32
+        %o2 = scalar.ori %o1, %w16 : i32
+        %word = scalar.ori %o2, %w24 : i32
+        %woff = index.scale %ww, %c4o : index, offset -> offset
+        %wso = index.add %data_org, %woff : offset
+        %wv = buffer.view %output[%wso] : buffer -> view<1xi32>
+        view.store %word, %wv[0] : i32, view<1xi32>
+      }
+    }
+  }
+  kernel.return
+}
+
+// ffn_latent_down: K=3072 (NB=96), N=768, row_in=3264, data_row=1536, sc_row=96
+kernel.def target(@nc_glue_prep_wave32) export("nc_glue_quant_ld_kern") @nc_glue_quant_ld_kern() {
+  %cwg = index.constant 768 : index
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%cwg, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%in_off: i64, %output: buffer, %input: buffer) {
+  %in_b = scalar.assume %in_off [range(%in_off, 0, 9223372036854775807)] : i64
+  %in_org = index.cast %in_b : i64 to offset
+  %wg = kernel.workgroup.id<x> : index
+  %tid = kernel.workitem.id<x> : index
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c1o = index.constant 1 : offset
+  %c2o = index.constant 2 : offset
+  %c3i = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c16j = index.constant 16 : index
+  %c32 = index.constant 32 : index
+  %c34 = index.constant 34 : offset
+  %c16 = index.constant 16 : offset
+  %rb_in = index.constant 3264 : offset
+  %rb_data = index.constant 1536 : offset
+  %rb_sc = index.constant 96 : offset
+  %dp = index.constant 1179648 : offset
+  %rep_off = index.constant 2506752 : offset
+  %nb_lim = index.constant 96 : index
+  %nb_ok = index.cmp ult, %tid, %nb_lim : index
+  scf.if %nb_ok {
+    %ro_in = index.scale %wg, %rb_in : index, offset -> offset
+    %bo_in = index.scale %tid, %c34 : index, offset -> offset
+    %ro_bo = index.add %ro_in, %bo_in : offset
+    %org = index.add %in_org, %ro_bo : offset
+    %dv = buffer.view %input[%org] : buffer -> view<1xf16>
+    %dh = view.load %dv[0] : view<1xf16> -> f16
+    %d32 = scalar.extf %dh : f16 to f32
+    %qo = index.add %org, %c2o : offset
+    %qv = buffer.view %input[%qo] : buffer -> view<32xi8>
+    %qi = vector.load %qv[0] : view<32xi8> -> vector<32xi8>
+    %z_i32 = scalar.constant 0 : i32
+    %mb = scf.for %jj = [%c0 to %c32 step %c1](%acc = %z_i32 : i32) -> (i32) {
+      %x = func.call @nc_glue_q8_elem(%qi, %jj, %d32) : (vector<32xi8>, index, f32) -> (f32)
+      %a = scalar.absf %x : f32
+      %ab = scalar.bitcast %a : f32 to i32
+      %acc2 = scalar.maxui %acc, %ab : i32
+      scf.yield %acc2 : i32
+    }
+    %is_zero = scalar.cmpi eq, %mb, %z_i32 : i32
+    %ro_data = index.scale %wg, %rb_data : index, offset -> offset
+    %bo_data = index.scale %tid, %c16 : index, offset -> offset
+    %in_dp = index.add %in_org, %rep_off : offset
+    %in_sc = index.add %in_dp, %dp : offset
+    %ro_bo_d = index.add %ro_data, %bo_data : offset
+    %data_org = index.add %in_dp, %ro_bo_d : offset
+    %ro_sc = index.scale %wg, %rb_sc : index, offset -> offset
+    %tid_off = index.scale %tid, %c1o : index, offset -> offset
+    %ro_bo_s = index.add %ro_sc, %tid_off : offset
+    %sc_org = index.add %in_sc, %ro_bo_s : offset
+    scf.if %is_zero {
+      %zv = buffer.view %output[%data_org] : buffer -> view<4xi32>
+      %zvec = vector.splati 0 : vector<4xi32>
+      vector.store %zvec, %zv[0] : vector<4xi32>, view<4xi32>
+      %sv = buffer.view %output[%sc_org] : buffer -> view<1xi8>
+      %z8 = scalar.constant 0 : i8
+      view.store %z8, %sv[0] : i8, view<1xi8>
+    } else {
+      %c23 = scalar.constant 23 : i32
+      %c255 = scalar.constant 255 : i32
+      %c127 = scalar.constant 127 : i32
+      %c125 = scalar.constant 125 : i32
+      %c130 = scalar.constant 130 : i32
+      %mshr = scalar.shrui %mb, %c23 : i32
+      %exp = scalar.andi %mshr, %c255 : i32
+      %f = scalar.subi %exp, %c127 : i32
+      %e = scalar.addi %f, %c125 : i32
+      %e8 = scalar.trunci %e : i32 to i8
+      %sev = buffer.view %output[%sc_org] : buffer -> view<1xi8>
+      view.store %e8, %sev[0] : i8, view<1xi8>
+      %f130 = scalar.subi %c130, %f : i32
+      %ibits = scalar.shli %f130, %c23 : i32
+      %inv = scalar.bitcast %ibits : i32 to f32
+      %c4s = scalar.constant 4 : i32
+      %c8 = scalar.constant 8 : i32
+      %c16i = scalar.constant 16 : i32
+      %c24 = scalar.constant 24 : i32
+      %c4o = index.constant 4 : offset
+      %c1i = index.constant 1 : index
+      %c17 = index.constant 17 : index
+      %c18 = index.constant 18 : index
+      %c19 = index.constant 19 : index
+      scf.for %ww = [%c0 to %c4 step %c1] {
+        %j0 = index.mul %ww, %c4 : index
+        %e0 = index.add %j0, %c0 : index
+        %e1 = index.add %j0, %c1i : index
+        %e2 = index.add %j0, %c2 : index
+        %e3 = index.add %j0, %c3i : index
+        %e16 = index.add %j0, %c16j : index
+        %e17 = index.add %j0, %c17 : index
+        %e18 = index.add %j0, %c18 : index
+        %e19 = index.add %j0, %c19 : index
+        %x0 = func.call @nc_glue_q8_elem(%qi, %e0, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x1 = func.call @nc_glue_q8_elem(%qi, %e1, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x2 = func.call @nc_glue_q8_elem(%qi, %e2, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x3 = func.call @nc_glue_q8_elem(%qi, %e3, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x16 = func.call @nc_glue_q8_elem(%qi, %e16, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x17 = func.call @nc_glue_q8_elem(%qi, %e17, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x18 = func.call @nc_glue_q8_elem(%qi, %e18, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %x19 = func.call @nc_glue_q8_elem(%qi, %e19, %d32) : (vector<32xi8>, index, f32) -> (f32)
+        %k0 = func.call @nc_glue_quant_code(%x0, %inv) : (f32, f32) -> (i32)
+        %k1 = func.call @nc_glue_quant_code(%x1, %inv) : (f32, f32) -> (i32)
+        %k2 = func.call @nc_glue_quant_code(%x2, %inv) : (f32, f32) -> (i32)
+        %k3 = func.call @nc_glue_quant_code(%x3, %inv) : (f32, f32) -> (i32)
+        %k16 = func.call @nc_glue_quant_code(%x16, %inv) : (f32, f32) -> (i32)
+        %k17 = func.call @nc_glue_quant_code(%x17, %inv) : (f32, f32) -> (i32)
+        %k18 = func.call @nc_glue_quant_code(%x18, %inv) : (f32, f32) -> (i32)
+        %k19 = func.call @nc_glue_quant_code(%x19, %inv) : (f32, f32) -> (i32)
+        %sh4 = scalar.shli %k16, %c4s : i32
+        %sh4b = scalar.shli %k17, %c4s : i32
+        %sh4c = scalar.shli %k18, %c4s : i32
+        %sh4d = scalar.shli %k19, %c4s : i32
+        %b0 = scalar.ori %k0, %sh4 : i32
+        %b1 = scalar.ori %k1, %sh4b : i32
+        %b2 = scalar.ori %k2, %sh4c : i32
+        %b3 = scalar.ori %k3, %sh4d : i32
+        %w8 = scalar.shli %b1, %c8 : i32
+        %w16 = scalar.shli %b2, %c16i : i32
+        %w24 = scalar.shli %b3, %c24 : i32
+        %o1 = scalar.ori %b0, %w8 : i32
+        %o2 = scalar.ori %o1, %w16 : i32
+        %word = scalar.ori %o2, %w24 : i32
+        %woff = index.scale %ww, %c4o : index, offset -> offset
+        %wso = index.add %data_org, %woff : offset
+        %wv = buffer.view %output[%wso] : buffer -> view<1xi32>
+        view.store %word, %wv[0] : i32, view<1xi32>
+      }
+    }
+  }
+  kernel.return
+}
+
+// ---------------------------------------------------------------------------
+// Staged root commands (policy stages them with @input, like the router root
+// @nc_prep_f32_bf16): %output = the enlarged dual-format binding, %input =
+// the staged Q8_0 source at offset config @nc.glue_prep_input. Prefix copy
+// keeps the original Q8_0 bytes verbatim; the quantize kernel writes the
+// replica. Decode paths keep reading the Q8_0 prefix until stage 2 switches
+// them to the replica.
+// ---------------------------------------------------------------------------
+
+command.def public @nc_prep_glue_su_mxfp4() launch(%output: buffer, %input: buffer) {
+  %in64 = config.get @nc.glue_prep_input : i64
+  %sz = scalar.constant 13369344 : i64
+  kernel.launch @nc_glue_copy_kern[](%sz, %output, %input) : [](i64, buffer, buffer)
+  kernel.launch @nc_glue_quant_su_kern[](%in64, %output, %input) : [](i64, buffer, buffer)
+  command.return
+}
+
+command.def public @nc_prep_glue_sd_mxfp4() launch(%output: buffer, %input: buffer) {
+  %in64 = config.get @nc.glue_prep_input : i64
+  %sz = scalar.constant 13369344 : i64
+  kernel.launch @nc_glue_copy_kern[](%sz, %output, %input) : [](i64, buffer, buffer)
+  kernel.launch @nc_glue_quant_sd_kern[](%in64, %output, %input) : [](i64, buffer, buffer)
+  command.return
+}
+
+command.def public @nc_prep_glue_lu_mxfp4() launch(%output: buffer, %input: buffer) {
+  %in64 = config.get @nc.glue_prep_input : i64
+  %sz = scalar.constant 2506752 : i64
+  kernel.launch @nc_glue_copy_kern[](%sz, %output, %input) : [](i64, buffer, buffer)
+  kernel.launch @nc_glue_quant_lu_kern[](%in64, %output, %input) : [](i64, buffer, buffer)
+  command.return
+}
+
+command.def public @nc_prep_glue_ld_mxfp4() launch(%output: buffer, %input: buffer) {
+  %in64 = config.get @nc.glue_prep_input : i64
+  %sz = scalar.constant 2506752 : i64
+  kernel.launch @nc_glue_copy_kern[](%sz, %output, %input) : [](i64, buffer, buffer)
+  kernel.launch @nc_glue_quant_ld_kern[](%in64, %output, %input) : [](i64, buffer, buffer)
+  command.return
+}

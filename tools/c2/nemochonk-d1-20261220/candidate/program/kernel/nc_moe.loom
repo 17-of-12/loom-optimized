@@ -1,0 +1,254 @@
+// NemoChonk-Nano-95B-A7B-Preview Shortcut Latent MXFP4 MoE Kernels (28 E layers).
+// E=512 experts, K_act=10, D_lat=768, D_ff_exp=4096, routed_scale=3.16.
+// Score-space router bias: probs = sigmoid(logits), sel = probs + exp_probs_b,
+// top-10 (tie-break: lower expert index wins), w_k = 3.16 * probs[e_k] / max(sum, 6.103515625e-5).
+// Routed experts are non-gated 2-matrix MXFP4 with clamped squared ReLU (clamp 16).
+
+amdgpu.target<gfx11-generic> @nc_moe_wave32 {subgroup_size = 32}
+
+func.decl @nc_mxfp4_values32(%w: buffer, %block_origin: offset) -> (vector<32xf32>)
+func.decl @nc_sigmoid_f32(%x: f32) -> (f32)
+func.decl @nc_relu_sqr_clamp16_f32(%x: f32) -> (f32)
+
+// 1. Router top-10 selection over 512 experts (1 wave32 per token; 16 experts/lane).
+//    Exact top-10 via 10 passes of wave max-reduction (lower index wins ties!).
+kernel.def target(@nc_moe_wave32) @nc_moe_route(%n_tokens: index) {
+  %c32 = index.constant 32 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c32, %c1, %c1) : index
+} launch(%logits_arg: buffer, %bias_arg: buffer, %top_ids_arg: buffer, %top_w_arg: buffer) {
+  %logits, %bias, %top_ids, %top_w = buffer.assume.noalias %logits_arg, %bias_arg, %top_ids_arg, %top_w_arg : buffer, buffer, buffer, buffer
+  %tok_raw = kernel.workgroup.id<x> : index
+  %n_tokens = kernel.workgroup.count<x> : index
+  %lane_raw = kernel.subgroup.lane.id : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c10 = index.constant 10 : index
+  %c16 = index.constant 16 : index
+  %c32 = index.constant 32 : index
+  %o0 = index.constant 0 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+
+  %lg_v = buffer.view %logits[%o0] : buffer -> view<[%n_tokens]x512xf32>
+  %b_v = buffer.view %bias[%o0] : buffer -> view<512xf32>
+  %id_v = buffer.view %top_ids[%o0] : buffer -> view<[%n_tokens]x10xi32>
+  %w_v = buffer.view %top_w[%o0] : buffer -> view<[%n_tokens]x10xf32>
+
+  // LDS for 512 probs + 512 biased selection scores + 10 raw selected weights.
+  %b2048 = index.constant 2048 : offset
+  %b64 = index.constant 64 : offset
+  %lp_buf = buffer.alloca<workgroup> align(16) %b2048 : buffer
+  %ls_buf = buffer.alloca<workgroup> align(16) %b2048 : buffer
+  %lw_buf = buffer.alloca<workgroup> align(16) %b64 : buffer
+  %lp = buffer.view %lp_buf[%o0] : buffer -> view<512xf32>
+  %ls = buffer.view %ls_buf[%o0] : buffer -> view<512xf32>
+  %lw = buffer.view %lw_buf[%o0] : buffer -> view<16xf32>
+
+  scf.for %m = [%c0 to %c16 step %c1] {
+    %e_raw = index.madd %m, %c32, %lane : index
+    %e = index.assume %e_raw [range(%e_raw, 0, 511)] : index
+    %lg = view.load %lg_v[%tok, %e] : view<[%n_tokens]x512xf32> -> f32
+    %bi = view.load %b_v[%e] : view<512xf32> -> f32
+    %pr = func.call @nc_sigmoid_f32(%lg) : (f32) -> (f32)
+    %sel = scalar.addf %pr, %bi : f32
+    view.store %pr, %lp[%e] : f32, view<512xf32>
+    view.store %sel, %ls[%e] : f32, view<512xf32>
+  }
+
+  %neg_inf = scalar.constant -3.40282347e+38 : f32
+  %big_id = scalar.constant 999999 : i32
+  %z0f = scalar.constant 0.0 : f32
+  %is_l0 = index.cmp eq, %lane, %c0 : index
+
+  %w_sum = scf.for %k = [%c0 to %c10 step %c1](%sum_acc = %z0f : f32) -> (f32) {
+    %k_ok = index.assume %k [range(%k, 0, 9)] : index
+    // Local max across this lane's 16 experts (strictly > so lower index wins ties).
+    %loc_v, %loc_i = scf.for %m = [%c0 to %c16 step %c1](%bv = %neg_inf : f32, %bi = %big_id : i32) -> (f32, i32) {
+      %e_raw = index.madd %m, %c32, %lane : index
+      %e = index.assume %e_raw [range(%e_raw, 0, 511)] : index
+      %e32 = index.cast %e : index to i32
+      %sv = view.load %ls[%e] : view<512xf32> -> f32
+      %gt = scalar.cmpf ogt, %sv, %bv : f32
+      %eq = scalar.cmpf oeq, %sv, %bv : f32
+      %lt_id = scalar.cmpi slt, %e32, %bi : i32
+      %tie_win = scalar.andi %eq, %lt_id : i1
+      %better = scalar.ori %gt, %tie_win : i1
+      %nv = scf.select %better, %sv, %bv : f32
+      %ni = scf.select %better, %e32, %bi : i32
+      scf.yield %nv, %ni : f32, i32
+    }
+    %best_v = kernel.subgroup.reduce<maxnumf> %loc_v : f32
+    %is_cand = scalar.cmpf oeq, %loc_v, %best_v : f32
+    %cand_i = scf.select %is_cand, %loc_i, %big_id : i32
+    %win_i = kernel.subgroup.reduce<minsi> %cand_i : i32
+    %win_idx_raw = index.cast %win_i : i32 to index
+    %win_idx = index.assume %win_idx_raw [range(%win_idx_raw, 0, 511)] : index
+    %win_p = view.load %lp[%win_idx] : view<512xf32> -> f32
+    scf.if %is_l0 {
+      view.store %neg_inf, %ls[%win_idx] : f32, view<512xf32>
+      view.store %win_i, %id_v[%tok, %k_ok] : i32, view<[%n_tokens]x10xi32>
+      view.store %win_p, %lw[%k_ok] : f32, view<16xf32>
+    }
+    %nsum = scalar.addf %sum_acc, %win_p : f32
+    scf.yield %nsum : f32
+  }
+
+  // Normalize + scale by routed_scale = 3.16 (clamp sum >= 6.103515625e-5 matching llama.cpp).
+  %min_sum = scalar.constant 6.103515625e-5 : f32
+  %clamped_sum = scalar.maxnumf %w_sum, %min_sum : f32
+  %scale = scalar.constant 3.16 : f32
+  %factor = scalar.divf %scale, %clamped_sum : f32
+  %is_k = index.cmp ult, %lane, %c10 : index
+  scf.if %is_k {
+    %k_ok = index.assume %lane [range(%lane, 0, 9)] : index
+    %raw_w = view.load %lw[%k_ok] : view<16xf32> -> f32
+    %nw = scalar.mulf %raw_w, %factor : f32
+    view.store %nw, %w_v[%tok, %k_ok] : f32, view<[%n_tokens]x10xf32>
+  }
+  kernel.return
+}
+
+// 2. Routed MXFP4 Expert Up-Projection + Fused Clamped ReLU^2:
+//    W1 = blk.{L}.ffn_up_exps.weight [768, 4096, 512] MXFP4.
+//    768 = 24 blocks of 32 -> row_bytes = 24 * 17 = 408 B; expert_bytes = 4096 * 408 = 1,671,168 B.
+//    Grid: (4096/4 = 1024, 10, n_tokens), block: 128 threads (4 waves).
+//    Each wave owns 1 output row n; lanes 0..23 each decode 1 MXFP4 block (NO K-loop!).
+kernel.def target(@nc_moe_wave32) @nc_moe_mxfp4_up_act(%n_tokens: index) {
+  %c1024 = index.constant 1024 : index
+  %c10 = index.constant 10 : index
+  %c128 = index.constant 128 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c1024, %c10, %n_tokens) workgroup_size(%c128, %c1, %c1) : index
+} launch(%lat_in_arg: buffer, %top_ids_arg: buffer, %w_up_arg: buffer, %h_out_arg: buffer) {
+  %lat_in, %top_ids, %w_up, %h_out = buffer.assume.noalias %lat_in_arg, %top_ids_arg, %w_up_arg, %h_out_arg : buffer, buffer, buffer, buffer
+  %wg_x = kernel.workgroup.id<x> : index
+  %slot_raw = kernel.workgroup.id<y> : index
+  %tok_raw = kernel.workgroup.id<z> : index
+  %n_tokens = kernel.workgroup.count<z> : index
+  %wave_raw = kernel.subgroup.id : index
+  %lane_raw = kernel.subgroup.lane.id : index
+
+  %c0 = index.constant 0 : index
+  %c4 = index.constant 4 : index
+  %c24 = index.constant 24 : index
+  %o0 = index.constant 0 : offset
+  %blk_bytes = index.constant 17 : offset
+  %row_bytes = index.constant 408 : offset
+  %exp_bytes = index.constant 1671168 : offset
+
+  %slot = index.assume %slot_raw [range(%slot_raw, 0, 9)] : index
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %wave = index.assume %wave_raw [range(%wave_raw, 0, 3)] : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+  %row_raw = index.madd %wg_x, %c4, %wave : index
+  %row = index.assume %row_raw [range(%row_raw, 0, 4095)] : index
+
+  %id_v = buffer.view %top_ids[%o0] : buffer -> view<[%n_tokens]x10xi32>
+  %eid_i = view.load %id_v[%tok, %slot] : view<[%n_tokens]x10xi32> -> i32
+  %eid_u = index.cast %eid_i : i32 to index
+  %eid = index.assume %eid_u [range(%eid_u, 0, 511)] : index
+
+  %z0f = scalar.constant 0.0 : f32
+  %active = index.cmp ult, %lane, %c24 : index
+  %partial = scf.if %active -> (f32) {
+    %b = index.assume %lane [range(%lane, 0, 23)] : index
+    %x_v = buffer.view %lat_in[%o0] : buffer -> view<[%n_tokens]x24x32xf32>
+    %xv = vector.load %x_v[%tok, %b, %c0] : view<[%n_tokens]x24x32xf32> -> vector<32xf32>
+    %e_off = index.scale %eid, %exp_bytes : index, offset -> offset
+    %r_off = index.scale %row, %row_bytes : index, offset -> offset
+    %b_off = index.scale %b, %blk_bytes : index, offset -> offset
+    %er_off = index.add %e_off, %r_off : offset
+    %orig = index.add %er_off, %b_off : offset
+    %wv = func.call @nc_mxfp4_values32(%w_up, %orig) : (buffer, offset) -> (vector<32xf32>)
+    %prod = vector.mulf %wv, %xv : vector<32xf32>
+    %dot = vector.reduce<addf> %prod, %z0f : vector<32xf32>, f32
+    scf.yield %dot : f32
+  } else {
+    scf.yield %z0f : f32
+  }
+  %sum = kernel.subgroup.reduce<addf> %partial : f32
+  %is_l0 = index.cmp eq, %lane, %c0 : index
+  scf.if %is_l0 {
+    %act = func.call @nc_relu_sqr_clamp16_f32(%sum) : (f32) -> (f32)
+    %h_v = buffer.view %h_out[%o0] : buffer -> view<[%n_tokens]x10x4096xf32>
+    view.store %act, %h_v[%tok, %slot, %row] : f32, view<[%n_tokens]x10x4096xf32>
+  }
+  kernel.return
+}
+
+// 3. Routed MXFP4 Expert Down-Projection + Weighted Combine across k=0..9:
+//    W2 = blk.{L}.ffn_down_exps.weight [4096, 768, 512] MXFP4.
+//    4096 = 128 blocks of 32 -> row_bytes = 128 * 17 = 2176 B; expert_bytes = 768 * 2176 = 1,671,168 B.
+//    Grid: (768/4 = 192, n_tokens, 1), block: 128 threads (4 waves).
+//    Each wave owns 1 output row n in 0..767, sums weighted dot across all 10 selected experts (zero atomics!).
+kernel.def target(@nc_moe_wave32) @nc_moe_mxfp4_down_combine(%n_tokens: index) {
+  %c192 = index.constant 192 : index
+  %c128 = index.constant 128 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c192, %n_tokens, %c1) workgroup_size(%c128, %c1, %c1) : index
+} launch(%h_in_arg: buffer, %top_ids_arg: buffer, %top_w_arg: buffer, %w_down_arg: buffer, %lat_out_arg: buffer) {
+  %h_in, %top_ids, %top_w, %w_down, %lat_out = buffer.assume.noalias %h_in_arg, %top_ids_arg, %top_w_arg, %w_down_arg, %lat_out_arg : buffer, buffer, buffer, buffer, buffer
+  %wg_x = kernel.workgroup.id<x> : index
+  %tok_raw = kernel.workgroup.id<y> : index
+  %n_tokens = kernel.workgroup.count<y> : index
+  %wave_raw = kernel.subgroup.id : index
+  %lane_raw = kernel.subgroup.lane.id : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c4 = index.constant 4 : index
+  %c10 = index.constant 10 : index
+  %c32 = index.constant 32 : index
+  %c128 = index.constant 128 : index
+  %o0 = index.constant 0 : offset
+  %blk_bytes = index.constant 17 : offset
+  %row_bytes = index.constant 2176 : offset
+  %exp_bytes = index.constant 1671168 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %wave = index.assume %wave_raw [range(%wave_raw, 0, 3)] : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+  %row_raw = index.madd %wg_x, %c4, %wave : index
+  %row = index.assume %row_raw [range(%row_raw, 0, 767)] : index
+
+  %id_v = buffer.view %top_ids[%o0] : buffer -> view<[%n_tokens]x10xi32>
+  %w_v = buffer.view %top_w[%o0] : buffer -> view<[%n_tokens]x10xf32>
+  %h_v = buffer.view %h_in[%o0] : buffer -> view<[%n_tokens]x10x128x32xf32>
+  %o_v = buffer.view %lat_out[%o0] : buffer -> view<[%n_tokens]x768xf32>
+
+  %r_off = index.scale %row, %row_bytes : index, offset -> offset
+  %z0f = scalar.constant 0.0 : f32
+
+  %total = scf.for %k = [%c0 to %c10 step %c1](%acc_k = %z0f : f32) -> (f32) {
+    %k_ok = index.assume %k [range(%k, 0, 9)] : index
+    %eid_i = view.load %id_v[%tok, %k_ok] : view<[%n_tokens]x10xi32> -> i32
+    %wt = view.load %w_v[%tok, %k_ok] : view<[%n_tokens]x10xf32> -> f32
+    %eid_u = index.cast %eid_i : i32 to index
+    %eid = index.assume %eid_u [range(%eid_u, 0, 511)] : index
+    %e_off = index.scale %eid, %exp_bytes : index, offset -> offset
+    %er_off = index.add %e_off, %r_off : offset
+
+    %partial = scf.for %b = [%lane to %c128 step %c32](%acc_b = %z0f : f32) -> (f32) {
+      %b_ok = index.assume %b [range(%b, 0, 127)] : index
+      %hv = vector.load %h_v[%tok, %k_ok, %b_ok, %c0] : view<[%n_tokens]x10x128x32xf32> -> vector<32xf32>
+      %b_off = index.scale %b_ok, %blk_bytes : index, offset -> offset
+      %orig = index.add %er_off, %b_off : offset
+      %wv = func.call @nc_mxfp4_values32(%w_down, %orig) : (buffer, offset) -> (vector<32xf32>)
+      %prod = vector.mulf %wv, %hv : vector<32xf32>
+      %next_b = vector.reduce<addf> %prod, %acc_b : vector<32xf32>, f32
+      scf.yield %next_b : f32
+    }
+    %dot = kernel.subgroup.reduce<addf> %partial : f32
+    %next_k = scalar.fmaf %wt, %dot, %acc_k : f32
+    scf.yield %next_k : f32
+  }
+
+  %is_l0 = index.cmp eq, %lane, %c0 : index
+  scf.if %is_l0 {
+    view.store %total, %o_v[%tok, %row] : f32, view<[%n_tokens]x768xf32>
+  }
+  kernel.return
+}

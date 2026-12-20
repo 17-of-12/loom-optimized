@@ -1,0 +1,301 @@
+
+amdgpu.target<gfx11-generic> @nc_vis_trunk_gfx11 {subgroup_size = 32}
+
+// 1. Fused RMSNorm (F32 -> BF16) for dim=2048: 256 threads x 8 elems = 2048 in 1 pass, 0 cast launch!
+kernel.def export("nc_vis_rmsnorm_bf16") @nc_vis_rmsnorm_bf16(%n_tokens: index) {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%eps: f32, %x_arg: buffer, %w_arg: buffer, %out_arg: buffer) {
+  %x, %w, %out = buffer.assume.noalias %x_arg, %w_arg, %out_arg : buffer, buffer, buffer
+  %tok_r = kernel.workgroup.id<x> : index
+  %n_tok = kernel.workgroup.count<x> : index
+  %tid_r = kernel.workitem.id<x> : index
+  %sg_r = kernel.subgroup.id : index
+  %lane_r = kernel.subgroup.lane.id : index
+
+  %c0 = index.constant 0 : index
+  %c8 = index.constant 8 : index
+  %o0 = index.constant 0 : offset
+  %o32 = index.constant 32 : offset
+
+  %tok = index.assume %tok_r [ge(%tok_r, 0), lt(%tok_r, %n_tok)] : index
+  %tid = index.assume %tid_r [range(%tid_r, 0, 255)] : index
+  %sg = index.assume %sg_r [range(%sg_r, 0, 7)] : index
+  %lane = index.assume %lane_r [range(%lane_r, 0, 31)] : index
+
+  %col_r = index.mul %tid, %c8 : index
+  %col = index.assume %col_r [range(%col_r, 0, 2040)] : index
+
+  %xv = buffer.view %x[%o0] : buffer -> view<[%n_tok]x2048xf32>
+  %wv = buffer.view %w[%o0] : buffer -> view<2048xf32>
+  %ov = buffer.view %out[%o0] : buffer -> view<[%n_tok]x2048xbf16>
+
+  %vx = vector.load %xv[%tok, %col] : view<[%n_tok]x2048xf32> -> vector<8xf32>
+  %vw = vector.load %wv[%col] : view<2048xf32> -> vector<8xf32>
+  %sq = vector.mulf %vx, %vx : vector<8xf32>
+  %z0 = scalar.constant 0.0 : f32
+  %lsum = vector.reduce<addf> %sq, %z0 : vector<8xf32>, f32
+  %wsum = kernel.subgroup.reduce<addf> %lsum : f32
+
+  %lds = buffer.alloca<workgroup> align(16) %o32 : buffer
+  %ldsv = buffer.view %lds[%o0] : buffer -> view<8xf32>
+  %is_l0 = index.cmp eq, %lane, %c0 : index
+  scf.if %is_l0 {
+    view.store %wsum, %ldsv[%sg] : f32, view<8xf32>
+  }
+  kernel.barrier<workgroup> scope(workgroup) ordering(acq_rel)
+  %s8 = vector.load %ldsv[%c0] : view<8xf32> -> vector<8xf32>
+  %tot = vector.reduce<addf> %s8, %z0 : vector<8xf32>, f32
+  %inv_d = scalar.constant 0.00048828125 : f32
+  %mean = scalar.mulf %tot, %inv_d : f32
+  %me = scalar.addf %mean, %eps : f32
+  %rrms = scalar.rsqrtf<afn> %me : f32
+  %rv = vector.splat %rrms : vector<8xf32>
+  %xn = vector.mulf %vx, %rv : vector<8xf32>
+  %yo = vector.mulf %xn, %vw : vector<8xf32>
+  %yb = vector.fptrunc %yo : vector<8xf32> to vector<8xbf16>
+  vector.store %yb, %ov[%tok, %col] : vector<8xbf16>, view<[%n_tok]x2048xbf16>
+  kernel.return
+}
+
+// 2. Fused Q+K BF16 2D RoPE: 1 WG per patch (64 threads), computes cos/sin ONCE for all 16 heads x (Q, K)!
+kernel.def export("nc_vis_rope2d_qk_bf16") @nc_vis_rope2d_qk_bf16(%n_patches: index) {
+  %c64 = index.constant 64 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_patches, %c1, %c1) workgroup_size(%c64, %c1, %c1) : index
+} launch(%n_px_a: index, %q_arg: buffer, %k_arg: buffer) {
+  %q, %k = buffer.assume.noalias %q_arg, %k_arg : buffer, buffer
+  %tok_r = kernel.workgroup.id<x> : index
+  %n_patches = kernel.workgroup.count<x> : index
+  %p_r = kernel.workitem.id<x> : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c16 = index.constant 16 : index
+  %c32 = index.constant 32 : index
+  %o0 = index.constant 0 : offset
+
+  %tok = index.assume %tok_r [ge(%tok_r, 0), lt(%tok_r, %n_patches)] : index
+  %p = index.assume %p_r [range(%p_r, 0, 63)] : index
+  %n_px = index.assume %n_px_a [range(%n_px_a, 1, 256)] : index
+
+  %py = index.div %tok, %n_px : index
+  %px = index.rem %tok, %n_px : index
+  %is_w = index.cmp uge, %p, %c32 : index
+  %pos = scf.select %is_w, %px, %py : index
+  %k_w = index.sub %p, %c32 : index
+  %k_pair = scf.select %is_w, %k_w, %p : index
+  %two_k = index.mul %k_pair, %c2 : index
+  %odd_k = index.add %two_k, %c1 : index
+  %exp_idx = scf.select %is_w, %odd_k, %two_k : index
+
+  %exp_i = index.cast %exp_idx : index to i32
+  %exp_f = scalar.sitofp %exp_i : i32 to f32
+  %c_step = scalar.constant -0.143911568352 : f32
+  %lg = scalar.mulf %exp_f, %c_step : f32
+  %freq = scalar.expf<afn> %lg : f32
+  %pos_i = index.cast %pos : index to i32
+  %pos_f = scalar.sitofp %pos_i : i32 to f32
+  %ang = scalar.mulf %pos_f, %freq : f32
+  %cs = scalar.cosf<afn> %ang : f32
+  %sn = scalar.sinf<afn> %ang : f32
+
+  %d0_r = index.mul %p, %c2 : index
+  %d0 = index.assume %d0_r [range(%d0_r, 0, 126)] : index
+  %qv = buffer.view %q[%o0] : buffer -> view<[%n_patches]x16x128xbf16>
+  %kv = buffer.view %k[%o0] : buffer -> view<[%n_patches]x16x128xbf16>
+
+  scf.for %h = [%c0 to %c16 step %c1] unroll {
+    %qb2 = vector.load %qv[%tok, %h, %d0] : view<[%n_patches]x16x128xbf16> -> vector<2xbf16>
+    %qf2 = vector.extf %qb2 : vector<2xbf16> to vector<2xf32>
+    %qx0 = vector.extract %qf2[%c0] : vector<2xf32> -> f32
+    %qx1 = vector.extract %qf2[%c1] : vector<2xf32> -> f32
+    %q0c = scalar.mulf %qx0, %cs : f32
+    %q1s = scalar.mulf %qx1, %sn : f32
+    %nq0 = scalar.subf %q0c, %q1s : f32
+    %q0s = scalar.mulf %qx0, %sn : f32
+    %nq1 = scalar.fmaf %qx1, %cs, %q0s : f32
+    %nqf = vector.from_elements %nq0, %nq1 : vector<2xf32>
+    %nqb = vector.fptrunc %nqf : vector<2xf32> to vector<2xbf16>
+    vector.store %nqb, %qv[%tok, %h, %d0] : vector<2xbf16>, view<[%n_patches]x16x128xbf16>
+
+    %kb2 = vector.load %kv[%tok, %h, %d0] : view<[%n_patches]x16x128xbf16> -> vector<2xbf16>
+    %kf2 = vector.extf %kb2 : vector<2xbf16> to vector<2xf32>
+    %kx0 = vector.extract %kf2[%c0] : vector<2xf32> -> f32
+    %kx1 = vector.extract %kf2[%c1] : vector<2xf32> -> f32
+    %k0c = scalar.mulf %kx0, %cs : f32
+    %k1s = scalar.mulf %kx1, %sn : f32
+    %nk0 = scalar.subf %k0c, %k1s : f32
+    %k0s = scalar.mulf %kx0, %sn : f32
+    %nk1 = scalar.fmaf %kx1, %cs, %k0s : f32
+    %nkf = vector.from_elements %nk0, %nk1 : vector<2xf32>
+    %nkb = vector.fptrunc %nkf : vector<2xf32> to vector<2xbf16>
+    vector.store %nkb, %kv[%tok, %h, %d0] : vector<2xbf16>, view<[%n_patches]x16x128xbf16>
+  }
+  kernel.return
+}
+
+// 3. Fused SwiGLU (F32 gate, up -> BF16 out) for [N_p, 6144]: vector<4xf32> coalesced!
+kernel.def export("nc_vis_swiglu_bf16") @nc_vis_swiglu_bf16(%n_patches: index) {
+  %c6 = index.constant 6 : index
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c6, %n_patches, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%gate_arg: buffer, %up_arg: buffer, %out_arg: buffer) {
+  %gate, %up, %out = buffer.assume.noalias %gate_arg, %up_arg, %out_arg : buffer, buffer, buffer
+  %wg_x = kernel.workgroup.id<x> : index
+  %tok_r = kernel.workgroup.id<y> : index
+  %n_p = kernel.workgroup.count<y> : index
+  %tid_r = kernel.workitem.id<x> : index
+  %c4 = index.constant 4 : index
+  %c1024 = index.constant 1024 : index
+  %o0 = index.constant 0 : offset
+  %tok = index.assume %tok_r [ge(%tok_r, 0), lt(%tok_r, %n_p)] : index
+  %tid = index.assume %tid_r [range(%tid_r, 0, 255)] : index
+  %t4 = index.mul %tid, %c4 : index
+  %d_r = index.madd %wg_x, %c1024, %t4 : index
+  %d = index.assume %d_r [range(%d_r, 0, 6140)] : index
+  %gv = buffer.view %gate[%o0] : buffer -> view<[%n_p]x6144xf32>
+  %uv = buffer.view %up[%o0] : buffer -> view<[%n_p]x6144xf32>
+  %ov = buffer.view %out[%o0] : buffer -> view<[%n_p]x6144xbf16>
+  %g = vector.load %gv[%tok, %d] : view<[%n_p]x6144xf32> -> vector<4xf32>
+  %u = vector.load %uv[%tok, %d] : view<[%n_p]x6144xf32> -> vector<4xf32>
+  %v1 = vector.splatf 1.0 : vector<4xf32>
+  %ng = vector.negf %g : vector<4xf32>
+  %eg = vector.expf<afn> %ng : vector<4xf32>
+  %den = vector.addf %v1, %eg : vector<4xf32>
+  %sg = vector.divf %g, %den : vector<4xf32>
+  %y = vector.mulf %sg, %u : vector<4xf32>
+  %yb = vector.fptrunc %y : vector<4xf32> to vector<4xbf16>
+  vector.store %yb, %ov[%tok, %d] : vector<4xbf16>, view<[%n_p]x6144xbf16>
+  kernel.return
+}
+
+// 4. 2x2 Patch Merge Unfold (BF16 -> BF16): [n_py, n_px, 2048] -> [p_tot, 8192] bf16!
+kernel.def export("nc_vis_unfold_2x2_bf16") @nc_vis_unfold_2x2_bf16(%p_total: index) {
+  %c8 = index.constant 8 : index
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c8, %p_total, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%p_x_a: index, %n_px_a: index, %in_arg: buffer, %out_arg: buffer) {
+  %in, %out = buffer.assume.noalias %in_arg, %out_arg : buffer, buffer
+  %wg_x = kernel.workgroup.id<x> : index
+  %m_r = kernel.workgroup.id<y> : index
+  %p_tot = kernel.workgroup.count<y> : index
+  %tid_r = kernel.workitem.id<x> : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c4 = index.constant 4 : index
+  %c256 = index.constant 256 : index
+  %o0 = index.constant 0 : offset
+  %m = index.assume %m_r [ge(%m_r, 0), lt(%m_r, %p_tot)] : index
+  %tid = index.assume %tid_r [range(%tid_r, 0, 255)] : index
+  %p_x = index.assume %p_x_a [range(%p_x_a, 1, 128)] : index
+  %n_px = index.assume %n_px_a [range(%n_px_a, 2, 256)] : index
+  %d_r = index.madd %wg_x, %c256, %tid : index
+  %d = index.assume %d_r [range(%d_r, 0, 2047)] : index
+  %my = index.div %m, %p_x : index
+  %mx = index.rem %m, %p_x : index
+  %y0 = index.mul %my, %c2 : index
+  %x0 = index.mul %mx, %c2 : index
+  %y1 = index.add %y0, %c1 : index
+  %x1 = index.add %x0, %c1 : index
+  %t00 = index.madd %y0, %n_px, %x0 : index
+  %t01 = index.madd %y0, %n_px, %x1 : index
+  %t10 = index.madd %y1, %n_px, %x0 : index
+  %t11 = index.madd %y1, %n_px, %x1 : index
+  %n_p = index.mul %p_tot, %c4 : index
+  %t00_ok = index.assume %t00 [ge(%t00, 0), lt(%t00, %n_p)] : index
+  %t01_ok = index.assume %t01 [ge(%t01, 0), lt(%t01, %n_p)] : index
+  %t10_ok = index.assume %t10 [ge(%t10, 0), lt(%t10, %n_p)] : index
+  %t11_ok = index.assume %t11 [ge(%t11, 0), lt(%t11, %n_p)] : index
+  %iv = buffer.view %in[%o0] : buffer -> view<[%n_p]x2048xbf16>
+  %ov = buffer.view %out[%o0] : buffer -> view<[%p_tot]x8192xbf16>
+  %v00 = view.load %iv[%t00_ok, %d] : view<[%n_p]x2048xbf16> -> bf16
+  %v01 = view.load %iv[%t01_ok, %d] : view<[%n_p]x2048xbf16> -> bf16
+  %v10 = view.load %iv[%t10_ok, %d] : view<[%n_p]x2048xbf16> -> bf16
+  %v11 = view.load %iv[%t11_ok, %d] : view<[%n_p]x2048xbf16> -> bf16
+  %v4 = vector.from_elements %v00, %v01, %v10, %v11 : vector<4xbf16>
+  %col0 = index.mul %d, %c4 : index
+  %c0_ok = index.assume %col0 [range(%col0, 0, 8188)] : index
+  vector.store %v4, %ov[%m, %c0_ok] : vector<4xbf16>, view<[%p_tot]x8192xbf16>
+  kernel.return
+}
+
+// 5. Fused GELU-tanh (F32 -> BF16) on [p_tot, 3072]: vector<4xf32> coalesced!
+kernel.def export("nc_vis_gelu_tanh_bf16") @nc_vis_gelu_tanh_bf16(%p_total: index) {
+  %c3 = index.constant 3 : index
+  %c256 = index.constant 256 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%c3, %p_total, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%in_arg: buffer, %out_arg: buffer) {
+  %in, %out = buffer.assume.noalias %in_arg, %out_arg : buffer, buffer
+  %wg_x = kernel.workgroup.id<x> : index
+  %m_r = kernel.workgroup.id<y> : index
+  %p_tot = kernel.workgroup.count<y> : index
+  %tid_r = kernel.workitem.id<x> : index
+  %c4 = index.constant 4 : index
+  %c1024 = index.constant 1024 : index
+  %o0 = index.constant 0 : offset
+  %m = index.assume %m_r [ge(%m_r, 0), lt(%m_r, %p_tot)] : index
+  %tid = index.assume %tid_r [range(%tid_r, 0, 255)] : index
+  %t4 = index.mul %tid, %c4 : index
+  %d_r = index.madd %wg_x, %c1024, %t4 : index
+  %d = index.assume %d_r [range(%d_r, 0, 3068)] : index
+  %iv = buffer.view %in[%o0] : buffer -> view<[%p_tot]x3072xf32>
+  %ov = buffer.view %out[%o0] : buffer -> view<[%p_tot]x3072xbf16>
+  %v = vector.load %iv[%m, %d] : view<[%p_tot]x3072xf32> -> vector<4xf32>
+  %k_a = vector.splatf 0.044715 : vector<4xf32>
+  %k_s = vector.splatf 0.7978845608 : vector<4xf32>
+  %half = vector.splatf 0.5 : vector<4xf32>
+  %v1 = vector.splatf 1.0 : vector<4xf32>
+  %v2 = vector.mulf %v, %v : vector<4xf32>
+  %v3 = vector.mulf %v2, %v : vector<4xf32>
+  %inner = vector.fmaf %k_a, %v3, %v : vector<4xf32>
+  %arg = vector.mulf %k_s, %inner : vector<4xf32>
+  %th = vector.tanhf<afn> %arg : vector<4xf32>
+  %p1 = vector.addf %v1, %th : vector<4xf32>
+  %hv = vector.mulf %half, %v : vector<4xf32>
+  %y = vector.mulf %hv, %p1 : vector<4xf32>
+  %yb = vector.fptrunc %y : vector<4xf32> to vector<4xbf16>
+  vector.store %yb, %ov[%m, %d] : vector<4xbf16>, view<[%p_tot]x3072xbf16>
+  kernel.return
+}
+
+// 6. Coalesced F32 -> BF16 cast helper (4 elems/thread, multiple of 4)
+kernel.def export("nc_vis_f32_to_bf16") @nc_vis_f32_to_bf16(%n_elems: index) {
+  %c1 = index.constant 1 : index
+  %c256 = index.constant 256 : index
+  %c1024 = index.constant 1024 : index
+  %c1023 = index.constant 1023 : index
+  %p = index.add %n_elems, %c1023 : index
+  %g = index.div %p, %c1024 : index
+  kernel.launch.config workgroups(%g, %c1, %c1) workgroup_size(%c256, %c1, %c1) : index
+} launch(%n_arg: index, %in_a: buffer, %out_a: buffer) {
+  %in, %out = buffer.assume.noalias %in_a, %out_a : buffer, buffer
+  %gid = kernel.workgroup.id<x> : index
+  %lid = kernel.workitem.id<x> : index
+  %c4 = index.constant 4 : index
+  %c1024 = index.constant 1024 : index
+  %o0 = index.constant 0 : offset
+  %o4 = index.constant 4 : offset
+  %o2 = index.constant 2 : offset
+  %n = index.assume %n_arg [range(%n_arg, 4, 67108864), multiple_of(%n_arg, 4)] : index
+  %l4 = index.mul %lid, %c4 : index
+  %idx = index.madd %gid, %c1024, %l4 : index
+  %ok = index.cmp ult, %idx, %n : index
+  scf.if %ok {
+    %i = index.assume %idx [ge(%idx, 0), lt(%idx, %n)] : index
+    %io = index.scale %i, %o4 : index, offset -> offset
+    %oo = index.scale %i, %o2 : index, offset -> offset
+    %iv = buffer.view %in[%io] : buffer -> view<4xf32>
+    %ov = buffer.view %out[%oo] : buffer -> view<4xbf16>
+    %c0 = index.constant 0 : index
+    %v4 = vector.load %iv[%c0] : view<4xf32> -> vector<4xf32>
+    %b4 = vector.fptrunc %v4 : vector<4xf32> to vector<4xbf16>
+    vector.store %b4, %ov[%c0] : vector<4xbf16>, view<4xbf16>
+  }
+  kernel.return
+}

@@ -1,0 +1,801 @@
+// NemoChonk-Nano-95B-A7B-Preview Unified Single-Device text-v2 Preparation & Storage Geometry.
+// Supports target-only (draft_depth=0) AND lossless adaptive MTP speculative decoding (draft_depth=1..7),
+// 8-stage 2.1K t/s WMMA/GDP prefill + Pixtral Vision (mixed_inputs=0/1) + 1M native context on Strix Halo.
+
+type.decl import("hal", "buffer") @HalBuffer
+
+func.decl import("input") @require(%condition: i32, %diagnostic: buffer)
+func.decl import("prepare") @stage(%root: buffer, %tag: i64) -> (i32)
+func.decl import("prepare") @dispatch(%root: buffer, %tag: i64) -> (i32)
+func.decl import("prepare") @config_i64(%stage: i32, %key: buffer, %value: i64)
+func.decl import("prepare") @source_scope(%scope: buffer) -> (i32)
+func.decl import("prepare") @parameter(%stage: i32, %binding: i32, %input: i32, %source: i32, %policy: buffer)
+func.decl import("runner") @execute_6(%stage: i32, %b0: ptr<@HalBuffer>, %b1: ptr<@HalBuffer>, %b2: ptr<@HalBuffer>, %b3: ptr<@HalBuffer>, %b4: ptr<@HalBuffer>, %b5: ptr<@HalBuffer>) -> (i64)
+func.decl import("runner") @execute_7(%stage: i32, %b0: ptr<@HalBuffer>, %b1: ptr<@HalBuffer>, %b2: ptr<@HalBuffer>, %b3: ptr<@HalBuffer>, %b4: ptr<@HalBuffer>, %b5: ptr<@HalBuffer>, %b6: ptr<@HalBuffer>) -> (i64)
+
+func.decl pure @qwen38.padded_tokens(%tokens: i64) -> (i64)
+func.decl readonly @nc_carry_flag_off() -> (offset)
+func.decl readonly @nc_carry_q1s_extra_bytes() -> (i64)
+func.decl @qwen38.allocation(%records: buffer, %slot: index, %bytes: i64, %initial_zero_bytes: i64)
+func.decl @qwen38.row_view(%records: buffer, %row_count: index, %row: index, %slot: index, %offset: i64, %length: i64)
+func.decl @qwen38_packet_bytes(%capacity: index) -> (offset)
+func.decl @qwen38_feedback_bytes(%capacity: index) -> (offset)
+func.decl @qwen38_feedback_bank_bytes(%capacity: index) -> (offset)
+func.decl @qwen38.control_create(%packet_capacity: i64, %feedback_capacity: i64, %context: i64, %pool: i64, %rows: i64, %pins: i64, %packed: i1, %enabled: i1, %dflash: i1, %provider_bytes: offset) -> (buffer)
+func.decl @qwen38.control_context(%state: buffer) -> (i64, offset)
+func.decl readonly @qwen38.control_has_draft(%state: buffer) -> (i1)
+func.decl @qwen38.speculation_configure(%state: buffer, %verification_width: i32, %proposal_capacity: i32)
+func.decl @qwen38.speculation_register(%state: buffer, %level: index, %width: i32, %proposal: i32, %verifier: i32)
+func.decl @qwen38.speculation_stages(%state: buffer) -> (i32, i32, i32)
+func.decl @qwen38.control_resize(%state: buffer, %rows: i64) -> (buffer, i64, i64, i64, i64, i64, i1, i1, i1)
+
+// Scopes & roots
+global.rodata.def @nc_model_scope = bytes("6d6f64656c")                                          // "model"
+global.rodata.def @nc_draft_scope = bytes("6472616674")                                          // "draft"
+global.rodata.def @nc_epoch_root  = bytes("6e635f65706f6368")                                    // "nc_epoch"
+global.rodata.def @nc_verify_root = bytes("6e635f766572696679")                                  // "nc_verify"
+global.rodata.def @nc_warm_root   = bytes("6e635f6d74705f7761726d")                              // "nc_mtp_warm"
+global.rodata.def @nc_prop_root   = bytes("6e635f6d74705f70726f706f7365")                        // "nc_mtp_propose"
+global.rodata.def @nc_cont_root   = bytes("6e635f636f6e74696e7565")                              // "nc_continue"
+global.rodata.def @nc_policy      = bytes("6e635f776569676874732e6c6f6f6d")                      // "nc_weights.loom"
+global.rodata.def @nc_q1s_policy  = bytes("6e635f6d74705f686561645f7131735f776569676874732e6c6f6f6d") // "nc_mtp_head_q1s_weights.loom"
+global.rodata.def @nc_terminal    = bytes("3c2f733e")                                            // "</s>"
+
+// Config keys
+global.rodata.def @nc_packet_cap_key  = bytes("7177656e33382e7061636b65745f6361706163697479")     // "qwen38.packet_capacity"
+global.rodata.def @nc_max_tokens_key  = bytes("6e632e6d61785f746f6b656e73")                       // "nc.max_tokens"
+global.rodata.def @nc_pool_cap_key    = bytes("6e632e706f6f6c5f6361706163697479")                 // "nc.pool_capacity"
+global.rodata.def @nc_ctx_cap_key     = bytes("6e632e636f6e746578745f6361706163697479")           // "nc.context_capacity"
+global.rodata.def @nc_moe_mode_key    = bytes("6e632e6d6f655f6d6f6465")                           // "nc.moe_mode"
+global.rodata.def @nc_linear_mode_key = bytes("6e632e6c696e6561725f6d6f6465")                     // "nc.linear_mode"
+global.rodata.def @nc_decode_mode_key = bytes("6e632e6465636f64655f6d6f6465")                     // "nc.decode_mode"
+global.rodata.def @nc_mixed_in_key    = bytes("6e632e6d697865645f696e70757473")                   // "nc.mixed_inputs"
+global.rodata.def @nc_gdp_pf_key      = bytes("6e632e7573655f6764705f70726566696c6c")             // "nc.use_gdp_prefill"
+global.rodata.def @nc_span_cap_key    = bytes("6e632e7370616e5f6361706163697479")                 // "nc.span_capacity"
+global.rodata.def @nc_verif_w_key     = bytes("6e632e766572696669636174696f6e5f7769647468")       // "nc.verification_width"
+global.rodata.def @nc_epoch_cap_key   = bytes("6e632e65706f63685f6361706163697479")               // "nc.epoch_capacity"
+global.rodata.def @nc_draft_d_key     = bytes("6e632e64726166745f6465707468")                     // "nc.draft_depth"
+global.rodata.def @nc_draft_mp_key    = bytes("6e632e64726166745f6d696e5f70726f625f6d696c6c69")   // "nc.draft_min_prob_milli"
+global.rodata.def @q38_fb_cap_key     = bytes("7177656e33382e666565646261636b5f6361706163697479") // "qwen38.feedback_capacity"
+
+template.decl @qwen38.epoch.stages(%state: buffer, %mixed: i1, %token_count: i32, %span_count: i32) -> (i32, i32, i32, i32, i32)
+template.decl @qwen38.epoch.target(%control_state: buffer, %verify: i1, %has_verifies: i1, %mixed: i1, %target_stage: i32, %verify_stage: i32, %residual: ptr<@HalBuffer>, %metadata: ptr<@HalBuffer>, %origins: ptr<@HalBuffer>, %state: ptr<@HalBuffer>, %tokens: ptr<@HalBuffer>, %outputs: ptr<@HalBuffer>, %committed: ptr<@HalBuffer>, %results: ptr<@HalBuffer>) -> (i64)
+template.decl @qwen38.epoch.feedback_bank(%state: buffer, %requested: i32) -> (i1)
+
+template.def<@qwen38.epoch.feedback_bank> @nc_feedback_bank(%state: buffer, %requested: i32) -> (i1) {
+  %enabled = func.call readonly @qwen38.control_has_draft(%state) : (buffer) -> (i1)
+  template.return %enabled : i1
+}
+
+// Host-side stage selection from live (token_count, mixed):
+//   words[0..5]   = text-only stages (s_dec, s_pf16, s_tm32m, s_tm32w, s_tm64, s_tm128)
+//   words[6..7]   = mixed media prefill stages (s_mix_s, s_mix_l)
+//   words[8..10]  = text MTP stages (prop_txt, warm_txt, cont_txt)
+//   words[11..13] = mixed MTP stages (prop_mix, warm_mix, cont_mix)
+//   words[14]     = has_draft (0 or 1)
+template.def<@qwen38.epoch.stages> @nc_phase_stages(%state: buffer, %mixed: i1, %token_count: i32, %span_count: i32) -> (i32, i32, i32, i32, i32) {
+  %pkt, %provider = func.call @qwen38.control_context(%state) : (buffer) -> (i64, offset)
+  %words = buffer.view %state[%provider] : buffer -> view<30xi32>
+  %s_dec    = view.load %words[0]  : view<30xi32> -> i32
+  %s_pf16   = view.load %words[1]  : view<30xi32> -> i32
+  %s_tm32m  = view.load %words[2]  : view<30xi32> -> i32
+  %s_tm32w  = view.load %words[3]  : view<30xi32> -> i32
+  %s_tm64   = view.load %words[4]  : view<30xi32> -> i32
+  %s_tm128  = view.load %words[5]  : view<30xi32> -> i32
+  %s_mix_s  = view.load %words[6]  : view<30xi32> -> i32
+  %s_mix_l  = view.load %words[7]  : view<30xi32> -> i32
+  %prop_txt = view.load %words[8]  : view<30xi32> -> i32
+  %warm_txt = view.load %words[9]  : view<30xi32> -> i32
+  %cont_txt = view.load %words[10] : view<30xi32> -> i32
+  %prop_mix = view.load %words[11] : view<30xi32> -> i32
+  %warm_mix = view.load %words[12] : view<30xi32> -> i32
+  %cont_mix = view.load %words[13] : view<30xi32> -> i32
+  %has_d    = view.load %words[14] : view<30xi32> -> i32
+  %s_dec1   = view.load %words[15] : view<30xi32> -> i32
+  %s_dec4   = view.load %words[16] : view<30xi32> -> i32
+  %s_dec4_nd = view.load %words[17] : view<30xi32> -> i32
+  %wpf_txt  = view.load %words[18] : view<30xi32> -> i32
+  %wpf_mix  = view.load %words[19] : view<30xi32> -> i32
+  %pc1_txt  = view.load %words[20] : view<30xi32> -> i32
+  %pc1_mix  = view.load %words[21] : view<30xi32> -> i32
+  %s_multi_pf  = view.load %words[22] : view<30xi32> -> i32
+  %s_multi_mix = view.load %words[23] : view<30xi32> -> i32
+  %s_f2k       = view.load %words[24] : view<30xi32> -> i32
+  %s_dec8      = view.load %words[25] : view<30xi32> -> i32
+  %vw_max      = view.load %words[26] : view<30xi32> -> i32
+  %s_mpf_wide  = view.load %words[27] : view<30xi32> -> i32
+  %s_mmx_wide  = view.load %words[28] : view<30xi32> -> i32
+  %m_sp_cap_w  = view.load %words[29] : view<30xi32> -> i32
+
+  %c0    = scalar.constant 0 : i32
+  %c1    = scalar.constant 1 : i32
+  %c4    = scalar.constant 4 : i32
+  %c16   = scalar.constant 16 : i32
+  %c32   = scalar.constant 32 : i32
+  %c128  = scalar.constant 128 : i32
+  %c1024 = scalar.constant 384 : i32
+  %c3072 = scalar.constant 1536 : i32
+  %c2560 = scalar.constant 2560 : i32
+
+  %ge16   = scalar.cmpi sge, %token_count, %c16 : i32
+  %ge32   = scalar.cmpi sge, %token_count, %c32 : i32
+  %ge128  = scalar.cmpi sge, %token_count, %c128 : i32
+  %ge1024 = scalar.cmpi sge, %token_count, %c1024 : i32
+  %ge3072 = scalar.cmpi sge, %token_count, %c3072 : i32
+  %ge2560 = scalar.cmpi sge, %token_count, %c2560 : i32
+
+  %is_t1  = scalar.cmpi eq, %token_count, %c1 : i32
+  %gt1    = scalar.cmpi sgt, %token_count, %c1 : i32
+  %le4    = scalar.cmpi sle, %token_count, %c4 : i32
+  %eq_sp  = scalar.cmpi eq, %token_count, %span_count : i32
+  %is_sp1 = scalar.cmpi eq, %span_count, %c1 : i32
+  %is_draft = scalar.cmpi ne, %has_d, %c0 : i32
+  %true_d = scalar.constant true : i1
+  %eq_ok  = scf.select %is_draft, %true_d, %eq_sp : i1
+  %d4a    = scalar.andi %gt1, %le4 : i1
+  %is_d4  = scalar.andi %d4a, %eq_ok : i1
+  %is_d4_nd = scalar.andi %d4a, %eq_sp : i1
+  %c8_p   = scalar.constant 8 : i32
+  %gt4    = scalar.cmpi sgt, %token_count, %c4 : i32
+  %le8    = scalar.cmpi sle, %token_count, %c8_p : i32
+  %d8a    = scalar.andi %gt4, %le8 : i1
+  %d8b    = scalar.andi %d8a, %is_draft : i1
+  %is_d8  = scalar.andi %d8b, %is_sp1 : i1
+  %d4_pick = scf.select %is_d4_nd, %s_dec4_nd, %s_dec4 : i32
+  %d0_a   = scf.select %is_d8, %s_dec8, %s_dec : i32
+  %d0     = scf.select %is_d4, %d4_pick, %d0_a : i32
+  %d1     = scf.select %is_t1, %s_dec1, %d0 : i32
+  %t0 = scf.select %ge16,   %s_pf16,  %d1 : i32
+  %t1 = scf.select %ge32,   %s_tm32m, %t0 : i32
+  %t2 = scf.select %ge128,  %s_tm32w, %t1 : i32
+  %t3 = scf.select %ge1024, %s_tm64,  %t2 : i32
+  %c4096_p     = scalar.constant 4096 : i32
+  %gt4096      = scalar.cmpi sgt, %token_count, %c4096_p : i32
+  %t4          = scf.select %ge2560, %s_tm128, %t3 : i32
+  %text_base   = scf.select %gt4096, %s_f2k,   %t4 : i32
+  %mix_base    = scf.select %ge1024, %s_mix_l, %s_mix_s : i32
+  %is_multi_sp = scalar.cmpi sgt, %span_count, %c1 : i32
+  %need_mpf0   = scalar.andi %is_draft, %is_multi_sp : i1
+  %use_mpf     = scalar.andi %need_mpf0, %ge16 : i1
+  %is_wide_mpf = scalar.cmpi sgt, %span_count, %m_sp_cap_w : i32
+  %mpf_t_pick  = scf.select %is_wide_mpf, %s_mpf_wide, %s_multi_pf : i32
+  %mpf_m_pick  = scf.select %is_wide_mpf, %s_mmx_wide, %s_multi_mix : i32
+  %text_picked = scf.select %use_mpf, %mpf_t_pick, %text_base : i32
+  %mix_picked  = scf.select %need_mpf0, %mpf_m_pick, %mix_base : i32
+  %picked      = scf.select %mixed, %mix_picked, %text_picked : i32
+
+  %p_txt_sel = scf.select %is_sp1, %pc1_txt, %prop_txt : i32
+  %p_mix_sel = scf.select %is_sp1, %pc1_mix, %prop_mix : i32
+  %prop = scf.select %mixed, %p_mix_sel, %p_txt_sel : i32
+  %w_txt_sel = scf.select %ge32, %wpf_txt, %warm_txt : i32
+  %w_mix_sel = scf.select %ge32, %wpf_mix, %warm_mix : i32
+  %warm = scf.select %mixed, %w_mix_sel, %w_txt_sel : i32
+  %cont = scf.select %mixed, %cont_mix, %cont_txt : i32
+
+  %sw, %sp_ov, %sv_ov = func.call @qwen38.speculation_stages(%state) : (buffer) -> (i32, i32, i32)
+  %has_ov    = scalar.cmpi sgt, %sw, %c0 : i32
+  %not_mix   = scalar.xori %mixed, %true_d : i1
+  %ok_ov_0   = scalar.andi %has_ov, %not_mix : i1
+  %eff_tok   = scalar.muli %sw, %span_count : i32
+  %eff_le8   = scalar.cmpi sle, %eff_tok, %c8_p : i32
+  %max_dec_t = scalar.muli %vw_max, %span_count : i32
+  %no_pf_tok = scalar.cmpi sle, %token_count, %max_dec_t : i32
+  %le4_both  = scalar.andi %eff_le8, %no_pf_tok : i1
+  %ok_sv_ov  = scalar.andi %ok_ov_0, %le4_both : i1
+  %prop_f    = scf.select %ok_ov_0, %sp_ov, %prop : i32
+  %pick_f    = scf.select %ok_sv_ov, %sv_ov, %picked : i32
+  %target = scf.select %is_draft, %c0, %picked : i32
+  %verify = scf.select %is_draft, %pick_f, %c0 : i32
+  template.return %target, %prop_f, %warm, %verify, %cont : i32, i32, i32, i32, i32
+}
+
+template.def<@qwen38.epoch.target> @nc_target_dispatch(%control_state: buffer, %verify: i1, %has_verifies: i1, %mixed: i1, %target_stage: i32, %verify_stage: i32, %residual: ptr<@HalBuffer>, %metadata: ptr<@HalBuffer>, %origins: ptr<@HalBuffer>, %state: ptr<@HalBuffer>, %tokens: ptr<@HalBuffer>, %outputs: ptr<@HalBuffer>, %committed: ptr<@HalBuffer>, %results: ptr<@HalBuffer>) -> (i64) {
+  %done = scf.if %verify -> (i64) {
+    %d = func.call @execute_7(%verify_stage, %residual, %metadata, %origins, %state, %tokens, %committed, %results) : (i32, ptr<@HalBuffer>, ptr<@HalBuffer>, ptr<@HalBuffer>, ptr<@HalBuffer>, ptr<@HalBuffer>, ptr<@HalBuffer>, ptr<@HalBuffer>) -> (i64)
+    scf.yield %d : i64
+  } else {
+    %d = func.call @execute_6(%target_stage, %residual, %metadata, %origins, %state, %tokens, %outputs) : (i32, ptr<@HalBuffer>, ptr<@HalBuffer>, ptr<@HalBuffer>, ptr<@HalBuffer>, ptr<@HalBuffer>, ptr<@HalBuffer>) -> (i64)
+    scf.yield %d : i64
+  }
+  template.return %done : i64
+}
+
+func.def @nc_declare_stage(%root: buffer, %tag: i64, %packet_capacity: i64, %max_tokens: i64, %pool: i64, %context: i64, %moe_mode: i64, %linear_mode: i64, %decode_mode: i64, %mixed_inputs: i64, %is_verify: i1, %use_gdp_pf: i64, %span_budget: i64, %verif_w: i64, %model_source: i32) -> (i32) {
+  %c0_i32 = scalar.constant 0 : i32
+  %c1_i32 = scalar.constant 1 : i32
+  %c2_i32 = scalar.constant 2 : i32
+  %stage = func.call @stage(%root, %tag) : (buffer, i64) -> (i32)
+  %pkt_key = global.load @nc_packet_cap_key : buffer
+  %max_tok_key = global.load @nc_max_tokens_key : buffer
+  %pool_key = global.load @nc_pool_cap_key : buffer
+  %ctx_key = global.load @nc_ctx_cap_key : buffer
+  %moe_key = global.load @nc_moe_mode_key : buffer
+  %lin_key = global.load @nc_linear_mode_key : buffer
+  %mix_key = global.load @nc_mixed_in_key : buffer
+  func.call @config_i64(%stage, %pkt_key, %packet_capacity) : (i32, buffer, i64)
+  func.call @config_i64(%stage, %max_tok_key, %max_tokens) : (i32, buffer, i64)
+  func.call @config_i64(%stage, %pool_key, %pool) : (i32, buffer, i64)
+  func.call @config_i64(%stage, %ctx_key, %context) : (i32, buffer, i64)
+  func.call @config_i64(%stage, %moe_key, %moe_mode) : (i32, buffer, i64)
+  func.call @config_i64(%stage, %lin_key, %linear_mode) : (i32, buffer, i64)
+  func.call @config_i64(%stage, %mix_key, %mixed_inputs) : (i32, buffer, i64)
+  %dec_key = global.load @nc_decode_mode_key : buffer
+  func.call @config_i64(%stage, %dec_key, %decode_mode) : (i32, buffer, i64)
+  scf.if %is_verify {
+    %gpf_key = global.load @nc_gdp_pf_key : buffer
+    %span_key = global.load @nc_span_cap_key : buffer
+    %vw_key = global.load @nc_verif_w_key : buffer
+    func.call @config_i64(%stage, %gpf_key, %use_gdp_pf) : (i32, buffer, i64)
+    func.call @config_i64(%stage, %span_key, %span_budget) : (i32, buffer, i64)
+    func.call @config_i64(%stage, %vw_key, %verif_w) : (i32, buffer, i64)
+  }
+  %policy = global.load @nc_policy : buffer
+  func.call @parameter(%stage, %c0_i32, %c0_i32, %model_source, %policy) : (i32, i32, i32, i32, buffer)
+  scf.if %is_verify {
+    func.call @parameter(%stage, %c1_i32, %c0_i32, %model_source, %policy) : (i32, i32, i32, i32, buffer)
+    func.call @parameter(%stage, %c2_i32, %c0_i32, %model_source, %policy) : (i32, i32, i32, i32, buffer)
+  }
+  func.return %stage : i32
+}
+
+func.def @nc_declare_mtp_trio(%mixed_inputs: i64, %tag_off: i64, %prefill: i64, %packet_capacity: i64, %span_budget: i64, %prop_cap: i64, %pool: i64, %context: i64, %draft_depth_i64: i64, %min_p_val: i64, %model_source: i32, %draft_source: i32) -> (i32, i32, i32, i32, i32) {
+  %c0_i64 = scalar.constant 0 : i64
+  %c1_i64 = scalar.constant 1 : i64
+  %c2_i64 = scalar.constant 2 : i64
+  %c32_i64 = scalar.constant 32 : i64
+  %c5000_i64 = scalar.constant 5000 : i64
+  %c6000_i64 = scalar.constant 6000 : i64
+  %c0_i32 = scalar.constant 0 : i32
+  %c1_i32 = scalar.constant 1 : i32
+  %c2_i32 = scalar.constant 2 : i32
+  %c3_i32 = scalar.constant 3 : i32
+  %c4_i32 = scalar.constant 4 : i32
+  %policy = global.load @nc_policy : buffer
+  %max_tok_key = global.load @nc_max_tokens_key : buffer
+  %pool_key = global.load @nc_pool_cap_key : buffer
+  %ctx_key = global.load @nc_ctx_cap_key : buffer
+  %span_key = global.load @nc_span_cap_key : buffer
+  %ep_key = global.load @nc_epoch_cap_key : buffer
+  %dd_key = global.load @nc_draft_d_key : buffer
+  %dmp_key = global.load @nc_draft_mp_key : buffer
+  %moe_key = global.load @nc_moe_mode_key : buffer
+  %lin_key = global.load @nc_linear_mode_key : buffer
+  %dec_key = global.load @nc_decode_mode_key : buffer
+  %mix_key = global.load @nc_mixed_in_key : buffer
+  %pkt_key = global.load @nc_packet_cap_key : buffer
+  %fb_key = global.load @q38_fb_cap_key : buffer
+
+  %w_root = global.load @nc_warm_root : buffer
+  %w_dec_max = scalar.minui %packet_capacity, %c32_i64 : i64
+  %w_tag = scalar.addi %w_dec_max, %tag_off : i64
+  %ws = func.call @stage(%w_root, %w_tag) : (buffer, i64) -> (i32)
+  func.call @config_i64(%ws, %pkt_key, %packet_capacity) : (i32, buffer, i64)
+  func.call @config_i64(%ws, %max_tok_key, %w_dec_max) : (i32, buffer, i64)
+  func.call @config_i64(%ws, %span_key, %span_budget) : (i32, buffer, i64)
+  func.call @config_i64(%ws, %pool_key, %pool) : (i32, buffer, i64)
+  func.call @config_i64(%ws, %lin_key, %c0_i64) : (i32, buffer, i64)
+  func.call @config_i64(%ws, %mix_key, %mixed_inputs) : (i32, buffer, i64)
+  func.call @parameter(%ws, %c0_i32, %c0_i32, %draft_source, %policy) : (i32, i32, i32, i32, buffer)
+  func.call @parameter(%ws, %c1_i32, %c0_i32, %model_source, %policy) : (i32, i32, i32, i32, buffer)
+
+  %wpf_base = scalar.addi %prefill, %c5000_i64 : i64
+  %wpf_tag = scalar.addi %wpf_base, %tag_off : i64
+  %ws_pf = func.call @stage(%w_root, %wpf_tag) : (buffer, i64) -> (i32)
+  func.call @config_i64(%ws_pf, %pkt_key, %packet_capacity) : (i32, buffer, i64)
+  func.call @config_i64(%ws_pf, %max_tok_key, %packet_capacity) : (i32, buffer, i64)
+  func.call @config_i64(%ws_pf, %span_key, %span_budget) : (i32, buffer, i64)
+  func.call @config_i64(%ws_pf, %pool_key, %pool) : (i32, buffer, i64)
+  func.call @config_i64(%ws_pf, %lin_key, %c2_i64) : (i32, buffer, i64)
+  func.call @config_i64(%ws_pf, %mix_key, %mixed_inputs) : (i32, buffer, i64)
+  func.call @parameter(%ws_pf, %c0_i32, %c0_i32, %draft_source, %policy) : (i32, i32, i32, i32, buffer)
+  func.call @parameter(%ws_pf, %c1_i32, %c0_i32, %model_source, %policy) : (i32, i32, i32, i32, buffer)
+
+  %p_root = global.load @nc_prop_root : buffer
+  %p_tag = scalar.addi %prop_cap, %tag_off : i64
+  %ps = func.call @stage(%p_root, %p_tag) : (buffer, i64) -> (i32)
+  func.call @config_i64(%ps, %pkt_key, %packet_capacity) : (i32, buffer, i64)
+  func.call @config_i64(%ps, %max_tok_key, %prop_cap) : (i32, buffer, i64)
+  func.call @config_i64(%ps, %span_key, %span_budget) : (i32, buffer, i64)
+  func.call @config_i64(%ps, %ep_key, %packet_capacity) : (i32, buffer, i64)
+  func.call @config_i64(%ps, %pool_key, %pool) : (i32, buffer, i64)
+  func.call @config_i64(%ps, %ctx_key, %context) : (i32, buffer, i64)
+  func.call @config_i64(%ps, %dd_key, %draft_depth_i64) : (i32, buffer, i64)
+  func.call @config_i64(%ps, %dmp_key, %min_p_val) : (i32, buffer, i64)
+  func.call @config_i64(%ps, %moe_key, %c0_i64) : (i32, buffer, i64)
+  func.call @config_i64(%ps, %dec_key, %c0_i64) : (i32, buffer, i64)
+  func.call @config_i64(%ps, %mix_key, %mixed_inputs) : (i32, buffer, i64)
+  func.call @parameter(%ps, %c0_i32, %c0_i32, %draft_source, %policy) : (i32, i32, i32, i32, buffer)
+  func.call @parameter(%ps, %c1_i32, %c0_i32, %model_source, %policy) : (i32, i32, i32, i32, buffer)
+  func.call @parameter(%ps, %c2_i32, %c0_i32, %model_source, %policy) : (i32, i32, i32, i32, buffer)
+
+  %pc1_base = scalar.addi %c1_i64, %c6000_i64 : i64
+  %pc1_tag = scalar.addi %pc1_base, %tag_off : i64
+  %ps_c1 = func.call @stage(%p_root, %pc1_tag) : (buffer, i64) -> (i32)
+  func.call @config_i64(%ps_c1, %pkt_key, %packet_capacity) : (i32, buffer, i64)
+  func.call @config_i64(%ps_c1, %max_tok_key, %c1_i64) : (i32, buffer, i64)
+  func.call @config_i64(%ps_c1, %span_key, %span_budget) : (i32, buffer, i64)
+  func.call @config_i64(%ps_c1, %ep_key, %packet_capacity) : (i32, buffer, i64)
+  func.call @config_i64(%ps_c1, %pool_key, %pool) : (i32, buffer, i64)
+  func.call @config_i64(%ps_c1, %ctx_key, %context) : (i32, buffer, i64)
+  func.call @config_i64(%ps_c1, %dd_key, %draft_depth_i64) : (i32, buffer, i64)
+  func.call @config_i64(%ps_c1, %dmp_key, %min_p_val) : (i32, buffer, i64)
+  func.call @config_i64(%ps_c1, %moe_key, %c0_i64) : (i32, buffer, i64)
+  func.call @config_i64(%ps_c1, %dec_key, %c0_i64) : (i32, buffer, i64)
+  func.call @config_i64(%ps_c1, %mix_key, %mixed_inputs) : (i32, buffer, i64)
+  func.call @parameter(%ps_c1, %c0_i32, %c0_i32, %draft_source, %policy) : (i32, i32, i32, i32, buffer)
+  func.call @parameter(%ps_c1, %c1_i32, %c0_i32, %model_source, %policy) : (i32, i32, i32, i32, buffer)
+  func.call @parameter(%ps_c1, %c2_i32, %c0_i32, %model_source, %policy) : (i32, i32, i32, i32, buffer)
+
+  %c_root = global.load @nc_cont_root : buffer
+  %cs = func.call @dispatch(%c_root, %mixed_inputs) : (buffer, i64) -> (i32)
+  func.call @config_i64(%cs, %pkt_key, %packet_capacity) : (i32, buffer, i64)
+  func.call @config_i64(%cs, %fb_key, %span_budget) : (i32, buffer, i64)
+  func.call @config_i64(%cs, %ep_key, %packet_capacity) : (i32, buffer, i64)
+  func.call @config_i64(%cs, %ctx_key, %context) : (i32, buffer, i64)
+  func.call @config_i64(%cs, %mix_key, %mixed_inputs) : (i32, buffer, i64)
+
+  func.return %ps, %ws, %cs, %ws_pf, %ps_c1 : i32, i32, i32, i32, i32
+}
+
+func.def @nc_storage(%tokens: i64, %feedback_capacity: i64, %context: i64, %pool: i64, %rows_arg: i64, %pins: i64, %draft_enabled: i1) -> (buffer, buffer, buffer, buffer, buffer) {
+  %rows = scalar.assume %rows_arg [range(%rows_arg, 1, 2147483647)] : i64
+  %packet_capacity = scalar.assume %tokens [range(%tokens, 2, 2147483646)] : i64
+  %origin = index.constant 0 : offset
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c5 = index.constant 5 : index
+  %c6 = index.constant 6 : index
+  %c7 = index.constant 7 : index
+  %c8 = index.constant 8 : index
+  %c9 = index.constant 9 : index
+  %c10 = index.constant 10 : index
+  %c11 = index.constant 11 : index
+  %c0_i64 = scalar.constant 0 : i64
+  %c1_i64 = scalar.constant 1 : i64
+  %c9_i64 = scalar.constant 9 : i64
+  %c0_i32 = scalar.constant 0 : i32
+  %block_tokens = scalar.constant 64 : i64
+  %word_bytes = scalar.constant 4 : i64
+  %origin_stride = scalar.constant 40 : i64
+  %map_origin = scalar.muli %rows, %origin_stride : i64
+
+  %recurrent_origin = scalar.constant 256 : i64
+  %recurrent_bytes = scalar.constant 31653888 : i64
+  %control_bytes = scalar.constant 12 : i64
+  %input_bytes = scalar.constant 2048 : i64
+  %progress_bytes = scalar.constant 32 : i64
+  %progress_extent = scalar.constant 256 : i64
+  %input_origin = scalar.addi %recurrent_origin, %recurrent_bytes : i64
+  %progress_origin = scalar.addi %input_origin, %input_bytes : i64
+  %slot_stride = scalar.addi %progress_origin, %progress_extent : i64
+
+  %has_pins = scalar.cmpi ne, %pins, %c0_i64 : i64
+  %owners = scalar.addi %rows, %pins : i64
+  %with_writers = scalar.addi %owners, %rows : i64
+  %slot_count = scf.select %has_pins, %with_writers, %rows : i64
+  %private_bytes = scalar.muli %slot_stride, %slot_count : i64
+
+  %cache_token_bytes = scalar.constant 10240 : i64
+  %cache_bytes = scalar.muli %pool, %cache_token_bytes : i64
+  %arena_bytes = scalar.addi %private_bytes, %cache_bytes : i64
+
+  %blocks_per_row = scalar.divui %context, %block_tokens : i64
+  %map_entries = scalar.muli %blocks_per_row, %rows : i64
+  %map_bytes = scalar.muli %map_entries, %word_bytes : i64
+  %table_bytes = scalar.addi %map_origin, %map_bytes : i64
+
+  %stream_row_bytes = scalar.constant 36864 : i64
+  %residual_base = scalar.muli %packet_capacity, %stream_row_bytes : i64
+  // T1 exact WMMA Q4_G32 head screen table (+434.0 MiB single lazy in-VRAM copy: 256B flag + 455,081,984B Q4_G32+radii)
+  %q4_head_tail = scalar.constant 455082240 : i64
+  %residual_bytes = scalar.addi %residual_base, %q4_head_tail : i64
+
+  %packet_count = index.cast %packet_capacity : i64 to index
+  %packet_extent = func.call @qwen38_packet_bytes(%packet_count) : (index) -> (offset)
+  %metadata_bytes = index.cast %packet_extent : offset to i64
+  %two_plane_token_bytes = scalar.constant 8 : i64
+  %cohort_input_bytes = scalar.muli %tokens, %two_plane_token_bytes : i64
+  %output_bytes = scalar.muli %packet_capacity, %word_bytes : i64
+
+  %carry_rec = scalar.constant 12288 : i64
+  %carry_stride = scf.select %draft_enabled, %carry_rec, %c0_i64 : i64
+  %carry_base = scalar.muli %owners, %carry_stride : i64
+  // Reserve 1 MiB (1,048,576 B, up to 85 owners; keeps prefix-cache carry[row] at row*12288 untouched!)
+  // + 256 B ready-flag + 97.0 MiB (101,711,872 B) lazy in-VRAM Q1S table in non-paged %carry (allocations[6], elastic-safe!).
+  %carry_flag_off = func.call readonly @nc_carry_flag_off() : () -> (offset)
+  %carry_min_q1s = index.cast %carry_flag_off : offset to i64
+  %carry_head = scalar.maxui %carry_base, %carry_min_q1s : i64
+  %q1s_extra_raw = func.call readonly @nc_carry_q1s_extra_bytes() : () -> (i64)
+  %carry_with_q1s = scalar.addi %carry_head, %q1s_extra_raw : i64
+  %carry_bytes = scf.select %draft_enabled, %carry_with_q1s, %c0_i64 : i64
+  %bank_cap = index.cast %feedback_capacity : i64 to index
+  %bank_ext = func.call @qwen38_feedback_bank_bytes(%bank_cap) : (index) -> (offset)
+  %feedback_split = index.cast %bank_ext : offset to i64
+  %fb_ext = func.call @qwen38_feedback_bytes(%bank_cap) : (index) -> (offset)
+  %results_bytes = index.cast %fb_ext : offset to i64
+  %desc_stride = scalar.constant 24 : i64
+  %desc_hdr = scalar.constant 12 : i64
+  %desc_bytes = scalar.muli %packet_capacity, %desc_stride : i64
+  %committed_bytes = scalar.addi %desc_bytes, %desc_hdr : i64
+  %draft_tok_bytes = scalar.constant 1280 : i64
+  %draft_cache_bytes = scalar.muli %pool, %draft_tok_bytes : i64
+
+  %allocation_bytes = index.constant 264 : offset
+  %allocations = buffer.alloca<private> align(8) %allocation_bytes : buffer
+  scf.for %slot = [%c0 to %c11 step %c1] {
+    func.call @qwen38.allocation(%allocations, %slot, %c0_i64, %c0_i64) : (buffer, index, i64, i64)
+  }
+  func.call @qwen38.allocation(%allocations, %c0, %residual_bytes, %c0_i64) : (buffer, index, i64, i64)
+  func.call @qwen38.allocation(%allocations, %c1, %arena_bytes, %c0_i64) : (buffer, index, i64, i64)
+  func.call @qwen38.allocation(%allocations, %c2, %metadata_bytes, %c0_i64) : (buffer, index, i64, i64)
+  func.call @qwen38.allocation(%allocations, %c3, %table_bytes, %c0_i64) : (buffer, index, i64, i64)
+  func.call @qwen38.allocation(%allocations, %c4, %cohort_input_bytes, %c0_i64) : (buffer, index, i64, i64)
+  func.call @qwen38.allocation(%allocations, %c5, %output_bytes, %c0_i64) : (buffer, index, i64, i64)
+  func.call @qwen38.allocation(%allocations, %c6, %carry_bytes, %c0_i64) : (buffer, index, i64, i64)
+  scf.if %draft_enabled {
+    func.call @qwen38.allocation(%allocations, %c7, %committed_bytes, %c0_i64) : (buffer, index, i64, i64)
+    func.call @qwen38.allocation(%allocations, %c8, %results_bytes, %c0_i64) : (buffer, index, i64, i64)
+    func.call @qwen38.allocation(%allocations, %c9, %draft_cache_bytes, %c0_i64) : (buffer, index, i64, i64)
+    func.call @qwen38.allocation(%allocations, %c10, %table_bytes, %c0_i64) : (buffer, index, i64, i64)
+  }
+
+  %row_count = index.cast %rows : i64 to index
+  %view_stride = index.constant 64 : offset
+  %view_bytes = index.scale %row_count, %view_stride : index, offset -> offset
+  %views = buffer.alloca<private> align(8) %view_bytes : buffer
+  %origin_bytes = index.cast %map_origin : i64 to offset
+  %target_origins = buffer.alloca<private> align(8) %origin_bytes : buffer
+  %draft_origins = buffer.alloca<private> align(8) %origin_bytes : buffer
+  buffer.fill %c0_i32, %target_origins[%origin], %origin_bytes : i32
+  buffer.fill %c0_i32, %draft_origins[%origin], %origin_bytes : i32
+  %target = buffer.view %target_origins[%origin] : buffer -> view<[%row_count]x5xi64>
+  %draft = buffer.view %draft_origins[%origin] : buffer -> view<[%row_count]x5xi64>
+
+  scf.for %i = [%c0 to %row_count step %c1] {
+    %row = index.cast %i : index to i64
+    %relative = scalar.muli %row, %slot_stride : i64
+    %base = scalar.addi %cache_bytes, %relative : i64
+    %recurrent_base = scalar.addi %base, %recurrent_origin : i64
+    %input_base = scalar.addi %base, %input_origin : i64
+    %progress_base = scalar.addi %base, %progress_origin : i64
+    func.call @qwen38.row_view(%views, %row_count, %i, %c0, %base, %control_bytes) : (buffer, index, index, index, i64, i64)
+    func.call @qwen38.row_view(%views, %row_count, %i, %c1, %input_base, %c0_i64) : (buffer, index, index, index, i64, i64)
+    func.call @qwen38.row_view(%views, %row_count, %i, %c2, %input_base, %input_bytes) : (buffer, index, index, index, i64, i64)
+    func.call @qwen38.row_view(%views, %row_count, %i, %c3, %progress_base, %progress_bytes) : (buffer, index, index, index, i64, i64)
+    view.store %recurrent_base, %target[%i, 0] : i64, view<[%row_count]x5xi64>
+    view.store %recurrent_base, %target[%i, 1] : i64, view<[%row_count]x5xi64>
+    view.store %c0_i64, %target[%i, 2] : i64, view<[%row_count]x5xi64>
+    %map_stride = scalar.muli %blocks_per_row, %word_bytes : i64
+    %map_relative = scalar.muli %row, %map_stride : i64
+    %map_base = scalar.addi %map_origin, %map_relative : i64
+    view.store %map_base, %target[%i, 4] : i64, view<[%row_count]x5xi64>
+    view.store %map_base, %draft[%i, 4] : i64, view<[%row_count]x5xi64>
+  }
+
+  %g_bytes_2 = index.constant 144 : offset
+  %g_bytes_4 = index.constant 224 : offset
+  %geometry_bytes = scf.select %draft_enabled, %g_bytes_4, %g_bytes_2 : offset
+  %geometry = buffer.alloca<private> align(8) %geometry_bytes : buffer
+  %g_hdr = buffer.view %geometry[%origin] : buffer -> view<8xi64>
+  view.store %block_tokens, %g_hdr[0] : i64, view<8xi64>
+  view.store %map_origin, %g_hdr[1] : i64, view<8xi64>
+  view.store %carry_stride, %g_hdr[2] : i64, view<8xi64>
+  view.store %feedback_split, %g_hdr[3] : i64, view<8xi64>
+  %abs_rec = scalar.addi %cache_bytes, %recurrent_origin : i64
+  view.store %abs_rec, %g_hdr[4] : i64, view<8xi64>
+  view.store %slot_stride, %g_hdr[5] : i64, view<8xi64>
+  view.store %recurrent_bytes, %g_hdr[6] : i64, view<8xi64>
+  view.store %slot_count, %g_hdr[7] : i64, view<8xi64>
+
+  %regions_origin = index.constant 64 : offset
+  %regions = buffer.view %geometry[%regions_origin] : buffer -> view<2x5xi64>
+  %c8_i64 = scalar.constant 8 : i64
+  %kv_tok_b = scalar.constant 1024 : i64
+  %kv_plane_b = scalar.muli %pool, %kv_tok_b : i64
+  %kv_page_b = scalar.constant 65536 : i64
+  view.store %c1_i64, %regions[0, 0] : i64, view<2x5xi64>
+  view.store %c0_i64, %regions[0, 1] : i64, view<2x5xi64>
+  view.store %c8_i64, %regions[0, 2] : i64, view<2x5xi64>
+  view.store %kv_plane_b, %regions[0, 3] : i64, view<2x5xi64>
+  view.store %kv_page_b, %regions[0, 4] : i64, view<2x5xi64>
+
+  %kv_total_b = scalar.muli %c8_i64, %kv_plane_b : i64
+  %idx_tok_b = scalar.constant 256 : i64
+  %idx_plane_b = scalar.muli %pool, %idx_tok_b : i64
+  %idx_page_b = scalar.constant 16384 : i64
+  view.store %c1_i64, %regions[1, 0] : i64, view<2x5xi64>
+  view.store %kv_total_b, %regions[1, 1] : i64, view<2x5xi64>
+  view.store %c8_i64, %regions[1, 2] : i64, view<2x5xi64>
+  view.store %idx_plane_b, %regions[1, 3] : i64, view<2x5xi64>
+  view.store %idx_page_b, %regions[1, 4] : i64, view<2x5xi64>
+
+  scf.if %draft_enabled {
+    %d_regions_origin = index.constant 144 : offset
+    %d_regions = buffer.view %geometry[%d_regions_origin] : buffer -> view<2x5xi64>
+    view.store %c9_i64, %d_regions[0, 0] : i64, view<2x5xi64>
+    view.store %c0_i64, %d_regions[0, 1] : i64, view<2x5xi64>
+    view.store %c1_i64, %d_regions[0, 2] : i64, view<2x5xi64>
+    view.store %kv_plane_b, %d_regions[0, 3] : i64, view<2x5xi64>
+    view.store %kv_page_b, %d_regions[0, 4] : i64, view<2x5xi64>
+
+    view.store %c9_i64, %d_regions[1, 0] : i64, view<2x5xi64>
+    view.store %kv_plane_b, %d_regions[1, 1] : i64, view<2x5xi64>
+    view.store %c1_i64, %d_regions[1, 2] : i64, view<2x5xi64>
+    view.store %idx_plane_b, %d_regions[1, 3] : i64, view<2x5xi64>
+    view.store %idx_page_b, %d_regions[1, 4] : i64, view<2x5xi64>
+  }
+
+  func.return %allocations, %views, %target_origins, %draft_origins, %geometry : buffer, buffer, buffer, buffer, buffer
+}
+
+func.def public @text_resize_state_v2(%state: buffer, %rows: i64) -> (buffer, buffer, buffer, buffer, buffer, buffer) {
+  %grown, %pkt_cap, %fb_cap, %ctx, %pool, %pins, %packed, %enabled, %dflash = func.call @qwen38.control_resize(%state, %rows) : (buffer, i64) -> (buffer, i64, i64, i64, i64, i64, i1, i1, i1)
+  %allocs, %views, %target, %draft, %geom = func.call @nc_storage(%pkt_cap, %fb_cap, %ctx, %pool, %rows, %pins, %enabled) : (i64, i64, i64, i64, i64, i64, i1) -> (buffer, buffer, buffer, buffer, buffer)
+  func.return %grown, %allocs, %views, %target, %draft, %geom : buffer, buffer, buffer, buffer, buffer, buffer
+}
+
+func.def public @text_prepare_v2(%prefill: i64, %context: i64, %pool: i64, %rows: i64, %pins: i64, %draft_depth: i32, %span_budget: i64, %weights: buffer, %options: buffer) -> (i64, i32, buffer, buffer, buffer, buffer, buffer, buffer, buffer) {
+  %c0_i64 = scalar.constant 0 : i64
+  %c1_i64 = scalar.constant 1 : i64
+  %c2_i64 = scalar.constant 2 : i64
+  %c3_i64 = scalar.constant 3 : i64
+  %c0_i32 = scalar.constant 0 : i32
+  %c1_i32 = scalar.constant 1 : i32
+  %c7_i32 = scalar.constant 7 : i32
+  %c16_i64 = scalar.constant 16 : i64
+  %c32_i64 = scalar.constant 32 : i64
+  %c64 = scalar.constant 64 : i64
+  %c128_i64 = scalar.constant 128 : i64
+  %c1024_i64 = scalar.constant 1024 : i64
+  %c3072_i64 = scalar.constant 1536 : i64
+  %limit = scalar.constant 5632 : i64
+
+  %packet_capacity = func.call pure @qwen38.padded_tokens(%prefill) : (i64) -> (i64)
+  %has_spans = scalar.cmpi ugt, %span_budget, %c0_i64 : i64
+  %has_pool = scalar.cmpi ugt, %pool, %c0_i64 : i64
+  %d_ge0 = scalar.cmpi sge, %draft_depth, %c0_i32 : i32
+  %d_le7 = scalar.cmpi sle, %draft_depth, %c7_i32 : i32
+  %d_ok = scalar.andi %d_ge0, %d_le7 : i1
+  %ctx_rem = scalar.remui %context, %c64 : i64
+  %ctx_ok = scalar.cmpi eq, %ctx_rem, %c0_i64 : i64
+  %cap_ok = scalar.cmpi ule, %packet_capacity, %limit : i64
+  %v0 = scalar.andi %has_spans, %has_pool : i1
+  %v1 = scalar.andi %d_ok, %ctx_ok : i1
+  %v2 = scalar.andi %v0, %v1 : i1
+  %valid = scalar.andi %v2, %cap_ok : i1
+  %valid32 = scalar.extui %valid : i1 to i32
+  %diag = buffer.constant utf8("NemoChonk requires draft_depth in [0,7], pooled packed epochs, context multiple of 64, prefill <= 5632.") : buffer
+  func.call @require(%valid32, %diag) : (i32, buffer)
+
+  %draft_enabled = scalar.cmpi sgt, %draft_depth, %c0_i32 : i32
+  %draft_depth_i64 = scalar.extsi %draft_depth : i32 to i64
+  %verif_w = scalar.addi %draft_depth_i64, %c1_i64 : i64
+  // Dynamic span_count==1 gating (ece3da7): single-span prefill stages ALWAYS get use_gdp_pf=1
+  // WY-WMMA GDP prefill even on rows>1 presets; multi-span T>=16 falls back to s_multi_pf/s_multi_mix.
+  %is_multi_rows = scalar.cmpi ugt, %rows, %c1_i64 : i64
+  %pf_gdp_flag = scalar.constant 1 : i64
+
+  %scope_name = global.load @nc_model_scope : buffer
+  %model_source = func.call @source_scope(%scope_name) : (buffer) -> (i32)
+  %ep_root = global.load @nc_epoch_root : buffer
+  %vf_root = global.load @nc_verify_root : buffer
+  %root = scf.if %draft_enabled -> (buffer) {
+    scf.yield %vf_root : buffer
+  } else {
+    scf.yield %ep_root : buffer
+  }
+
+  // Stage 0: Decode/Verify (T < 16), moe_mode=0, linear_mode=0, mixed=0, use_gdp_pf=0
+  %dec_max = scalar.minui %packet_capacity, %c16_i64 : i64
+  %s_dec = func.call @nc_declare_stage(%root, %dec_max, %packet_capacity, %dec_max, %pool, %context, %c0_i64, %c0_i64, %c0_i64, %c0_i64, %draft_enabled, %c0_i64, %span_budget, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+
+  // Stage 1: Small prefill (16 <= T < 32), moe_mode=0, linear_mode=1
+  %need_pf16 = scalar.cmpi uge, %packet_capacity, %c16_i64 : i64
+  %s_pf16 = scf.if %need_pf16 -> (i32) {
+    %m16 = scalar.minui %packet_capacity, %c32_i64 : i64
+    %st = func.call @nc_declare_stage(%root, %m16, %packet_capacity, %m16, %pool, %context, %c0_i64, %c1_i64, %c0_i64, %c0_i64, %draft_enabled, %pf_gdp_flag, %c1_i64, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+    scf.yield %st : i32
+  } else {
+    scf.yield %s_dec : i32
+  }
+
+  // Stage 2: Prefill Fused TM64 med (32 <= T < 128, moe_mode=2, 0 B h_mid!)
+  %need_tm32m = scalar.cmpi uge, %packet_capacity, %c32_i64 : i64
+  %s_tm32m = scf.if %need_tm32m -> (i32) {
+    %m32m = scalar.minui %packet_capacity, %c128_i64 : i64
+    %st = func.call @nc_declare_stage(%root, %m32m, %packet_capacity, %m32m, %pool, %context, %c2_i64, %c1_i64, %c0_i64, %c0_i64, %draft_enabled, %pf_gdp_flag, %c1_i64, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+    scf.yield %st : i32
+  } else {
+    scf.yield %s_pf16 : i32
+  }
+
+  // Unified Stage 3/4/4b: Prefill Fused TM64 wide (128 <= T < 2560, moe_mode=2, linear_mode=2, 0 B h_mid!)
+  // Consolidates 3 kernel-identical stages (s_tm32w/s_tm64/s_f2k) into 1 stage: -2.5 GiB worst-case VRAM, -2 cold-stage stalls, 0.0-ULP!
+  %c2560_u64 = scalar.constant 2560 : i64
+  %need_tm32w = scalar.cmpi uge, %packet_capacity, %c128_i64 : i64
+  %need_tm64 = scalar.cmpi uge, %packet_capacity, %c1024_i64 : i64
+  %s_tm64 = scf.if %need_tm32w -> (i32) {
+    %m64 = scalar.minui %packet_capacity, %c2560_u64 : i64
+    %st = func.call @nc_declare_stage(%root, %m64, %packet_capacity, %m64, %pool, %context, %c2_i64, %c2_i64, %c0_i64, %c0_i64, %draft_enabled, %pf_gdp_flag, %c1_i64, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+    scf.yield %st : i32
+  } else {
+    scf.yield %s_tm32m : i32
+  }
+  %s_tm32w = scf.select %need_tm32w, %s_tm64, %s_tm32m : i32
+
+  // Stage 5a: Prefill TM128 4K (2560 <= T <= 4096) — exact same stage & sub-batching for all prompts <= 4096t!
+  %c4096_u64 = scalar.constant 4096 : i64
+  %need_tm128 = scalar.cmpi uge, %packet_capacity, %c3072_i64 : i64
+  %s_tm128 = scf.if %need_tm128 -> (i32) {
+    %m128_4k = scalar.minui %packet_capacity, %c4096_u64 : i64
+    %st = func.call @nc_declare_stage(%root, %m128_4k, %packet_capacity, %m128_4k, %pool, %context, %c3_i64, %c2_i64, %c0_i64, %c0_i64, %draft_enabled, %pf_gdp_flag, %c1_i64, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+    scf.yield %st : i32
+  } else {
+    scf.yield %s_tm64 : i32
+  }
+
+  // Stage 5b: Prefill TM128 5K (4097 <= T <= 5632, prov[24]) — ONLY dispatched for > 4096t chunks!
+  %need_tm128_hi = scalar.cmpi ugt, %packet_capacity, %c4096_u64 : i64
+  %s_f2k = scf.if %need_tm128_hi -> (i32) {
+    %st = func.call @nc_declare_stage(%root, %packet_capacity, %packet_capacity, %packet_capacity, %pool, %context, %c3_i64, %c2_i64, %c0_i64, %c0_i64, %draft_enabled, %pf_gdp_flag, %c1_i64, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+    scf.yield %st : i32
+  } else {
+    scf.yield %s_tm128 : i32
+  }
+
+  // Stages 6-7: Mixed text + media prefill (nc.mixed_inputs=1)
+  %mix_tag_s = scalar.constant 10001 : i64
+  %mix_max_s = scalar.minui %packet_capacity, %c1024_i64 : i64
+  %s_mix_s = func.call @nc_declare_stage(%root, %mix_tag_s, %packet_capacity, %mix_max_s, %pool, %context, %c2_i64, %c2_i64, %c0_i64, %c1_i64, %draft_enabled, %pf_gdp_flag, %c1_i64, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+  %s_mix_l = scf.if %need_tm64 -> (i32) {
+    %mix_tag_l = scalar.constant 10002 : i64
+    %st = func.call @nc_declare_stage(%root, %mix_tag_l, %packet_capacity, %packet_capacity, %pool, %context, %c2_i64, %c2_i64, %c0_i64, %c1_i64, %draft_enabled, %pf_gdp_flag, %c1_i64, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+    scf.yield %st : i32
+  } else {
+    scf.yield %s_mix_s : i32
+  }
+
+  // Multi-span T>=16 fallback stages (use_gdp_pf=2) for ALL drafted presets with span_budget>1 (Incident #23):
+  // loom-serve elastically grows rows via @text_resize_state_v2 without re-running @text_prepare_v2.
+  // Tier 1 (s_multi_pf): m_sp_cap = min(span_budget, max(rows, 4)) -> +0 B VRAM on c1..c4.
+  // Tier 2 (s_multi_pf_wide): full unclamped span_budget, lazily materialized ONLY if span_count > m_sp_cap (>=5).
+  %has_multi_sb = scalar.cmpi ugt, %span_budget, %c1_i64 : i64
+  %need_multi = scalar.andi %draft_enabled, %has_multi_sb : i1
+  %s_multi_pf, %s_multi_mix, %s_mpf_wide, %s_mmx_wide, %m_sp_cap_i64 = scf.if %need_multi -> (i32, i32, i32, i32, i64) {
+    %m_moe = scalar.constant 2 : i64
+    %m_tag_t = scalar.constant 20001 : i64
+    %m_tag_m = scalar.constant 20002 : i64
+    %c4_ms = scalar.constant 4 : i64
+    %m_sp_lim = scalar.maxui %rows, %c4_ms : i64
+    %m_sp_cap = scalar.minui %span_budget, %m_sp_lim : i64
+    %smt = func.call @nc_declare_stage(%root, %m_tag_t, %packet_capacity, %packet_capacity, %pool, %context, %m_moe, %c2_i64, %c0_i64, %c0_i64, %draft_enabled, %c2_i64, %m_sp_cap, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+    %smm = func.call @nc_declare_stage(%root, %m_tag_m, %packet_capacity, %packet_capacity, %pool, %context, %m_moe, %c2_i64, %c0_i64, %c1_i64, %draft_enabled, %c2_i64, %m_sp_cap, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+    %need_wide = scalar.cmpi ugt, %span_budget, %m_sp_cap : i64
+    %smtw, %smmw = scf.if %need_wide -> (i32, i32) {
+      %mw_tag_t = scalar.constant 20003 : i64
+      %mw_tag_m = scalar.constant 20004 : i64
+      %c16_mw = scalar.constant 16 : i64
+      %m_sp_wide = scalar.minui %span_budget, %c16_mw : i64
+      %wt = func.call @nc_declare_stage(%root, %mw_tag_t, %packet_capacity, %packet_capacity, %pool, %context, %m_moe, %c2_i64, %c0_i64, %c0_i64, %draft_enabled, %c2_i64, %m_sp_wide, %c1_i64, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+      %wm = func.call @nc_declare_stage(%root, %mw_tag_m, %packet_capacity, %packet_capacity, %pool, %context, %m_moe, %c2_i64, %c0_i64, %c1_i64, %draft_enabled, %c2_i64, %m_sp_wide, %c1_i64, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+      scf.yield %wt, %wm : i32, i32
+    } else {
+      scf.yield %smt, %smm : i32, i32
+    }
+    scf.yield %smt, %smm, %smtw, %smmw, %m_sp_cap : i32, i32, i32, i32, i64
+  } else {
+    scf.yield %s_tm64, %s_mix_l, %s_tm64, %s_mix_l, %c1_i64 : i32, i32, i32, i32, i64
+  }
+
+  // Specialized T==1 (decode_mode=1), 2<=T<=4 (decode_mode=2), and 2<=T<=4 nodraft (decode_mode=3) stages
+  %c4_i64 = scalar.constant 4 : i64
+  %tag_d1 = scalar.constant 101 : i64
+  %tag_d4 = scalar.constant 104 : i64
+  %tag_d4_nd = scalar.constant 105 : i64
+  %d4_max = scalar.minui %packet_capacity, %c4_i64 : i64
+  %s_dec1 = func.call @nc_declare_stage(%root, %tag_d1, %packet_capacity, %c1_i64, %pool, %context, %c0_i64, %c0_i64, %c1_i64, %c0_i64, %draft_enabled, %c0_i64, %span_budget, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+  %s_dec4 = func.call @nc_declare_stage(%root, %tag_d4, %packet_capacity, %d4_max, %pool, %context, %c0_i64, %c0_i64, %c2_i64, %c0_i64, %draft_enabled, %c0_i64, %span_budget, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+  %s_dec4_nd = scf.if %draft_enabled -> (i32) {
+    %st = func.call @nc_declare_stage(%root, %tag_d4_nd, %packet_capacity, %d4_max, %pool, %context, %c0_i64, %c0_i64, %c3_i64, %c0_i64, %draft_enabled, %c0_i64, %span_budget, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+    scf.yield %st : i32
+  } else {
+    scf.yield %s_dec4 : i32
+  }
+  %c8_d_i64 = scalar.constant 8 : i64
+  %tag_d8 = scalar.constant 108 : i64
+  %d8_max = scalar.minui %packet_capacity, %c8_d_i64 : i64
+  %s_dec8 = scf.if %draft_enabled -> (i32) {
+    %st = func.call @nc_declare_stage(%root, %tag_d8, %packet_capacity, %d8_max, %pool, %context, %c0_i64, %c0_i64, %c4_i64, %c0_i64, %draft_enabled, %c0_i64, %span_budget, %verif_w, %model_source) : (buffer, i64, i64, i64, i64, i64, i64, i64, i64, i64, i1, i64, i64, i64, i32) -> (i32)
+    scf.yield %st : i32
+  } else {
+    scf.yield %s_dec : i32
+  }
+
+  // Optional MTP stages (text + mixed variants for propose, warm_dec, warm_pf, prop_c1, continue)
+  %prop_txt, %warm_txt, %cont_txt, %wpf_txt, %pc1_txt, %prop_mix, %warm_mix, %cont_mix, %wpf_mix, %pc1_mix = scf.if %draft_enabled -> (i32, i32, i32, i32, i32, i32, i32, i32, i32, i32) {
+    %d_scope_name = global.load @nc_draft_scope : buffer
+    %draft_source = func.call @source_scope(%d_scope_name) : (buffer) -> (i32)
+    %fit = scalar.divui %prefill, %verif_w : i64
+    %prop_lim = scalar.maxui %rows, %c16_i64 : i64
+    %bnd0 = scalar.minui %fit, %span_budget : i64
+    %bnd = scalar.minui %bnd0, %prop_lim : i64
+    %prop_cap = scalar.maxui %bnd, %c1_i64 : i64
+    %is_multi_d = scalar.cmpi ugt, %draft_depth_i64, %c1_i64 : i64
+    %c780_i64 = scalar.constant 780 : i64
+    %min_p_val = scf.select %is_multi_d, %c780_i64, %c0_i64 : i64
+    %c10000_i64 = scalar.constant 10000 : i64
+
+    %pt, %wt, %ct, %wpt, %p1t = func.call @nc_declare_mtp_trio(%c0_i64, %c0_i64, %prefill, %packet_capacity, %span_budget, %prop_cap, %pool, %context, %draft_depth_i64, %min_p_val, %model_source, %draft_source) : (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i32, i32) -> (i32, i32, i32, i32, i32)
+    %pm, %wm, %cm, %wpm, %p1m = func.call @nc_declare_mtp_trio(%c1_i64, %c10000_i64, %prefill, %packet_capacity, %span_budget, %prop_cap, %pool, %context, %draft_depth_i64, %min_p_val, %model_source, %draft_source) : (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i32, i32) -> (i32, i32, i32, i32, i32)
+    scf.yield %pt, %wt, %ct, %wpt, %p1t, %pm, %wm, %cm, %wpm, %p1m : i32, i32, i32, i32, i32, i32, i32, i32, i32, i32
+  } else {
+    scf.yield %c0_i32, %c0_i32, %c0_i32, %c0_i32, %c0_i32, %c0_i32, %c0_i32, %c0_i32, %c0_i32, %c0_i32 : i32, i32, i32, i32, i32, i32, i32, i32, i32, i32
+  }
+
+  %true = scalar.constant true : i1
+  %false = scalar.constant false : i1
+  %prov_bytes = index.constant 120 : offset
+  %state = func.call @qwen38.control_create(%packet_capacity, %span_budget, %context, %pool, %rows, %pins, %true, %draft_enabled, %false, %prov_bytes) : (i64, i64, i64, i64, i64, i64, i1, i1, i1, offset) -> (buffer)
+  scf.if %draft_enabled {
+    %fit2 = scalar.divui %prefill, %verif_w : i64
+    %bnd2 = scalar.minui %fit2, %span_budget : i64
+    %pcap2 = scalar.maxui %bnd2, %c1_i64 : i64
+    %ver32 = scalar.trunci %verif_w : i64 to i32
+    %pcap32 = scalar.trunci %pcap2 : i64 to i32
+    func.call @qwen38.speculation_configure(%state, %ver32, %pcap32) : (buffer, i32, i32)
+    // Per-active-stream MTP policy:
+    //   c1 (1 stream): full adaptive D=2, tau_joint=0.78 (53.2+ t/s)
+    //   c2 (level 1, 2 streams): width=2 (D=1, T=4 -> hits %s_dec4 weight-sharing!)
+    //   c3/c4 (level 2, 3-4 streams): width=1 (D=0, T=4 -> 0 propose + %s_dec4_nd fused GDP!)
+    // lvl1 (c2, 2 streams): width=2 (D=1 MTP, 2*2=4 tokens) -> %prop_txt (clamped at reserved=2) + %s_dec4 (max_tok=4).
+    // lvl2 (c3/c4, 3-4 streams): width=1 -> 0 draft slots (actual_tokens==span_count<=4) -> %s_dec4_nd.
+    %c2_lvl_i32 = scalar.constant 2 : i32
+    %lvl1 = index.constant 1 : index
+    %lvl2 = index.constant 2 : index
+    func.call @qwen38.speculation_register(%state, %lvl1, %c2_lvl_i32, %prop_txt, %s_dec4) : (buffer, index, i32, i32, i32)
+    func.call @qwen38.speculation_register(%state, %lvl2, %c2_lvl_i32, %prop_txt, %s_dec8) : (buffer, index, i32, i32, i32)
+  }
+  %pkt_ignored, %prov_orig = func.call @qwen38.control_context(%state) : (buffer) -> (i64, offset)
+  %prov = buffer.view %state[%prov_orig] : buffer -> view<30xi32>
+  %has_d_i32 = scf.select %draft_enabled, %c1_i32, %c0_i32 : i32
+  view.store %s_dec,     %prov[0]  : i32, view<30xi32>
+  view.store %s_pf16,    %prov[1]  : i32, view<30xi32>
+  view.store %s_tm32m,   %prov[2]  : i32, view<30xi32>
+  view.store %s_tm32w,   %prov[3]  : i32, view<30xi32>
+  view.store %s_tm64,    %prov[4]  : i32, view<30xi32>
+  view.store %s_tm128,   %prov[5]  : i32, view<30xi32>
+  view.store %s_mix_s,   %prov[6]  : i32, view<30xi32>
+  view.store %s_mix_l,   %prov[7]  : i32, view<30xi32>
+  view.store %prop_txt,  %prov[8]  : i32, view<30xi32>
+  view.store %warm_txt,  %prov[9]  : i32, view<30xi32>
+  view.store %cont_txt,  %prov[10] : i32, view<30xi32>
+  view.store %prop_mix,  %prov[11] : i32, view<30xi32>
+  view.store %warm_mix,  %prov[12] : i32, view<30xi32>
+  view.store %cont_mix,  %prov[13] : i32, view<30xi32>
+  view.store %has_d_i32, %prov[14] : i32, view<30xi32>
+  view.store %s_dec1,    %prov[15] : i32, view<30xi32>
+  view.store %s_dec4,    %prov[16] : i32, view<30xi32>
+  view.store %s_dec4_nd, %prov[17] : i32, view<30xi32>
+  view.store %wpf_txt,   %prov[18] : i32, view<30xi32>
+  view.store %wpf_mix,   %prov[19] : i32, view<30xi32>
+  view.store %pc1_txt,     %prov[20] : i32, view<30xi32>
+  view.store %pc1_mix,     %prov[21] : i32, view<30xi32>
+  view.store %s_multi_pf,  %prov[22] : i32, view<30xi32>
+  view.store %s_multi_mix, %prov[23] : i32, view<30xi32>
+  view.store %s_f2k,       %prov[24] : i32, view<30xi32>
+  view.store %s_dec8,      %prov[25] : i32, view<30xi32>
+  %vw_i32 = scalar.trunci %verif_w : i64 to i32
+  view.store %vw_i32,      %prov[26] : i32, view<30xi32>
+  view.store %s_mpf_wide,  %prov[27] : i32, view<30xi32>
+  view.store %s_mmx_wide,  %prov[28] : i32, view<30xi32>
+  %m_sp_cap_i32 = scalar.trunci %m_sp_cap_i64 : i64 to i32
+  view.store %m_sp_cap_i32,%prov[29] : i32, view<30xi32>
+
+  %shared = scf.select %draft_enabled, %c0_i32, %c1_i32 : i32
+  %terminal = global.load @nc_terminal : buffer
+  %allocs, %views, %target, %draft, %geom = func.call @nc_storage(%packet_capacity, %span_budget, %context, %pool, %rows, %pins, %draft_enabled) : (i64, i64, i64, i64, i64, i64, i1) -> (buffer, buffer, buffer, buffer, buffer)
+  func.return %prefill, %shared, %state, %terminal, %allocs, %views, %target, %draft, %geom : i64, i32, buffer, buffer, buffer, buffer, buffer, buffer, buffer
+}

@@ -1,0 +1,372 @@
+// NemoChonk-Nano-95B-A7B-Preview linear projections & embedding kernels.
+// Supports Q8_0, BF16, and F32 weight tensors (GGUF row-major [N, K]).
+//
+// Layout:
+//   - Embedding: token_ids[T] -> streams[T, 3, 3072] F32 (replicated across 3 streams)
+//   - Linear:    Y[T, N] = (add ? Y[T, N] : 0) + X[T, K] @ W[N, K]^T  (F32 activations)
+//                Works for any K multiple of 32 (768, 1536, 3072, 4096, 12288)
+//                and any N >= 1 (4, 24, 72, 128, 256, 512, 768, 1536, 3072, 4096, 4608, 9216, 12288, 262144).
+
+amdgpu.target<gfx11-generic> @nc_lin_wave32 {subgroup_size = 32}
+
+func.decl @nc_q8_0_values32(%w: buffer, %block_origin: offset) -> (vector<32xf32>)
+func.decl @nc_bf16_values32(%w: buffer, %block_origin: offset) -> (vector<32xf32>)
+func.decl @nc_f32_values32(%w: buffer, %block_origin: offset) -> (vector<32xf32>)
+
+// ---------------------------------------------------------------------------
+// 1. Token Embedding -> 3-stream Wide Residual [T, 3, 3072] F32
+// ---------------------------------------------------------------------------
+
+// Q8_0 embedding: 3072 = 96 blocks of 32 (row_bytes = 96 * 34 = 3264).
+// 96 threads (3 waves) per token: thread b decodes block b (32 floats) -> 3 streams.
+kernel.def @nc_embed_q8_0(%n_tokens: index) {
+  %c96 = index.constant 96 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c96, %c1, %c1) : index
+} launch(%tok_ids_arg: buffer, %weight_arg: buffer, %streams_arg: buffer) {
+  %tok_ids, %weight, %streams = buffer.assume.noalias %tok_ids_arg, %weight_arg, %streams_arg : buffer, buffer, buffer
+  %tok_raw = kernel.workgroup.id<x> : index
+  %n_tokens = kernel.workgroup.count<x> : index
+  %blk_raw = kernel.workitem.id<x> : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c32 = index.constant 32 : index
+  %o0 = index.constant 0 : offset
+  %row_stride = index.constant 3264 : offset
+  %blk_stride = index.constant 34 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %blk = index.assume %blk_raw [range(%blk_raw, 0, 95)] : index
+
+  %id_v = buffer.view %tok_ids[%o0] : buffer -> view<[%n_tokens]xi32>
+  %tid_i32 = view.load %id_v[%tok] : view<[%n_tokens]xi32> -> i32
+  %c0_i = scalar.constant 0 : i32
+  %cmax_i = scalar.constant 262143 : i32
+  %tid_clamped = scalar.maxsi %tid_i32, %c0_i : i32
+  %tid_bounded = scalar.minsi %tid_clamped, %cmax_i : i32
+  %tid_idx = index.cast %tid_bounded : i32 to index
+  %tid_ok = index.assume %tid_idx [range(%tid_idx, 0, 262143)] : index
+
+  %row_off = index.scale %tid_ok, %row_stride : index, offset -> offset
+  %blk_off = index.scale %blk, %blk_stride : index, offset -> offset
+  %orig = index.add %row_off, %blk_off : offset
+  %vals = func.call @nc_q8_0_values32(%weight, %orig) : (buffer, offset) -> (vector<32xf32>)
+
+  %col = index.mul %blk, %c32 : index
+  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf32>
+  vector.store %vals, %s_v[%tok, %c0, %col] : vector<32xf32>, view<[%n_tokens]x3x3072xf32>
+  vector.store %vals, %s_v[%tok, %c1, %col] : vector<32xf32>, view<[%n_tokens]x3x3072xf32>
+  vector.store %vals, %s_v[%tok, %c2, %col] : vector<32xf32>, view<[%n_tokens]x3x3072xf32>
+  kernel.return
+}
+
+// Mixed text + media Q8_0 embedding: reads 8-word mixed records [tok_id, feat_byte_off, ...].
+// feat_byte_off == 0 -> Q8_0 vocabulary lookup; feat_byte_off != 0 -> F32 feature row at %tok_ids[feat_byte_off].
+// Both broadcast identically to all 3 Wide-Residual streams [T, 3, 3072].
+kernel.def @nc_embed_media_q8_0(%n_tokens: index) {
+  %c96 = index.constant 96 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c96, %c1, %c1) : index
+} launch(%tok_ids_arg: buffer, %weight_arg: buffer, %streams_arg: buffer) {
+  %tok_ids, %weight, %streams = buffer.assume.noalias %tok_ids_arg, %weight_arg, %streams_arg : buffer, buffer, buffer
+  %tok_raw = kernel.workgroup.id<x> : index
+  %n_tokens = kernel.workgroup.count<x> : index
+  %blk_raw = kernel.workitem.id<x> : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c32 = index.constant 32 : index
+  %o0 = index.constant 0 : offset
+  %row_stride = index.constant 3264 : offset
+  %blk_stride = index.constant 34 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %blk = index.assume %blk_raw [range(%blk_raw, 0, 95)] : index
+  %col = index.mul %blk, %c32 : index
+
+  %rec_v = buffer.view %tok_ids[%o0] : buffer -> view<[%n_tokens]x8xi32>
+  %tid_i32 = view.load %rec_v[%tok, 0] : view<[%n_tokens]x8xi32> -> i32
+  %feat_i32 = view.load %rec_v[%tok, 1] : view<[%n_tokens]x8xi32> -> i32
+  %c0_i = scalar.constant 0 : i32
+  %is_media = scalar.cmpi ne, %feat_i32, %c0_i : i32
+
+  %vals = scf.if %is_media -> (vector<32xf32>) {
+    %feat_u64 = scalar.extui %feat_i32 : i32 to i64
+    %feat_ok = scalar.assume %feat_u64 [range(%feat_u64, 0, 4294967295)] : i64
+    %feat_off = index.cast %feat_ok : i64 to offset
+    %fv = buffer.view %tok_ids[%feat_off] : buffer -> view<3072xf32>
+    %v = vector.load %fv[%col] : view<3072xf32> -> vector<32xf32>
+    scf.yield %v : vector<32xf32>
+  } else {
+    %cmax_i = scalar.constant 262143 : i32
+    %tid_clamped = scalar.maxsi %tid_i32, %c0_i : i32
+    %tid_bounded = scalar.minsi %tid_clamped, %cmax_i : i32
+    %tid_idx = index.cast %tid_bounded : i32 to index
+    %tid_ok = index.assume %tid_idx [range(%tid_idx, 0, 262143)] : index
+    %row_off = index.scale %tid_ok, %row_stride : index, offset -> offset
+    %blk_off = index.scale %blk, %blk_stride : index, offset -> offset
+    %orig = index.add %row_off, %blk_off : offset
+    %v = func.call @nc_q8_0_values32(%weight, %orig) : (buffer, offset) -> (vector<32xf32>)
+    scf.yield %v : vector<32xf32>
+  }
+
+  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf32>
+  vector.store %vals, %s_v[%tok, %c0, %col] : vector<32xf32>, view<[%n_tokens]x3x3072xf32>
+  vector.store %vals, %s_v[%tok, %c1, %col] : vector<32xf32>, view<[%n_tokens]x3x3072xf32>
+  vector.store %vals, %s_v[%tok, %c2, %col] : vector<32xf32>, view<[%n_tokens]x3x3072xf32>
+  kernel.return
+}
+
+// BF16 embedding: 3072 = 96 blocks of 32 (row_bytes = 3072 * 2 = 6144).
+kernel.def @nc_embed_bf16(%n_tokens: index) {
+  %c96 = index.constant 96 : index
+  %c1 = index.constant 1 : index
+  kernel.launch.config workgroups(%n_tokens, %c1, %c1) workgroup_size(%c96, %c1, %c1) : index
+} launch(%tok_ids_arg: buffer, %weight_arg: buffer, %streams_arg: buffer) {
+  %tok_ids, %weight, %streams = buffer.assume.noalias %tok_ids_arg, %weight_arg, %streams_arg : buffer, buffer, buffer
+  %tok_raw = kernel.workgroup.id<x> : index
+  %n_tokens = kernel.workgroup.count<x> : index
+  %blk_raw = kernel.workitem.id<x> : index
+
+  %c0 = index.constant 0 : index
+  %c1 = index.constant 1 : index
+  %c2 = index.constant 2 : index
+  %c32 = index.constant 32 : index
+  %o0 = index.constant 0 : offset
+  %row_stride = index.constant 6144 : offset
+  %blk_stride = index.constant 64 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %blk = index.assume %blk_raw [range(%blk_raw, 0, 95)] : index
+
+  %id_v = buffer.view %tok_ids[%o0] : buffer -> view<[%n_tokens]xi32>
+  %tid_i32 = view.load %id_v[%tok] : view<[%n_tokens]xi32> -> i32
+  %c0_i = scalar.constant 0 : i32
+  %cmax_i = scalar.constant 262143 : i32
+  %tid_clamped = scalar.maxsi %tid_i32, %c0_i : i32
+  %tid_bounded = scalar.minsi %tid_clamped, %cmax_i : i32
+  %tid_idx = index.cast %tid_bounded : i32 to index
+  %tid_ok = index.assume %tid_idx [range(%tid_idx, 0, 262143)] : index
+
+  %row_off = index.scale %tid_ok, %row_stride : index, offset -> offset
+  %blk_off = index.scale %blk, %blk_stride : index, offset -> offset
+  %orig = index.add %row_off, %blk_off : offset
+  %vals = func.call @nc_bf16_values32(%weight, %orig) : (buffer, offset) -> (vector<32xf32>)
+
+  %col = index.mul %blk, %c32 : index
+  %s_v = buffer.view %streams[%o0] : buffer -> view<[%n_tokens]x3x3072xf32>
+  vector.store %vals, %s_v[%tok, %c0, %col] : vector<32xf32>, view<[%n_tokens]x3x3072xf32>
+  vector.store %vals, %s_v[%tok, %c1, %col] : vector<32xf32>, view<[%n_tokens]x3x3072xf32>
+  vector.store %vals, %s_v[%tok, %c2, %col] : vector<32xf32>, view<[%n_tokens]x3x3072xf32>
+  kernel.return
+}
+
+// ---------------------------------------------------------------------------
+// 2. Generic Wave32 Linear Projections: Y[T, N] = (add ? Y : 0) + X[T, K] @ W[N, K]^T
+//    4 waves (128 threads) per workgroup; each wave computes 1 output row n.
+//    Each lane accumulates K/32 blocks (stride 32), then subgroup reduce<addf>.
+// ---------------------------------------------------------------------------
+
+kernel.def target(@nc_lin_wave32) @nc_linear_q8_0(%n_out: index, %n_tokens: index) {
+  %c1 = index.constant 1 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c128 = index.constant 128 : index
+  %n_p3 = index.add %n_out, %c3 : index
+  %wg_x = index.div %n_p3, %c4 : index
+  kernel.launch.config workgroups(%wg_x, %n_tokens, %c1) workgroup_size(%c128, %c1, %c1) : index
+} launch(%k_arg: index, %n_arg: index, %add_flag: i32, %x_arg: buffer, %w_arg: buffer, %y_arg: buffer) {
+  %x, %w, %y = buffer.assume.noalias %x_arg, %w_arg, %y_arg : buffer, buffer, buffer
+  %wg_x = kernel.workgroup.id<x> : index
+  %tok_raw = kernel.workgroup.id<y> : index
+  %n_tokens = kernel.workgroup.count<y> : index
+  %wave_raw = kernel.subgroup.id : index
+  %lane_raw = kernel.subgroup.lane.id : index
+
+  %c0 = index.constant 0 : index
+  %c4 = index.constant 4 : index
+  %c32 = index.constant 32 : index
+  %o0 = index.constant 0 : offset
+  %blk_bytes = index.constant 34 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %wave = index.assume %wave_raw [range(%wave_raw, 0, 3)] : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+  %k_dim = index.assume %k_arg [range(%k_arg, 32, 32768)] : index
+  %n_dim = index.assume %n_arg [range(%n_arg, 1, 262144)] : index
+
+  %row = index.madd %wg_x, %c4, %wave : index
+  %in_bounds = index.cmp ult, %row, %n_dim : index
+  scf.if %in_bounds {
+    %row_ok = index.assume %row [ge(%row, 0), lt(%row, %n_dim)] : index
+    %n_blocks = index.div %k_dim, %c32 : index
+    %row_bytes = index.scale %n_blocks, %blk_bytes : index, offset -> offset
+    %row_origin = index.scale %row_ok, %row_bytes : index, offset -> offset
+    %x_v = buffer.view %x[%o0] : buffer -> view<[%n_tokens]x[%n_blocks]x32xf32>
+
+    %z0f = scalar.constant 0.0 : f32
+    %partial = scf.for %b = [%lane to %n_blocks step %c32](%acc = %z0f : f32) -> (f32) {
+      %b_ok = index.assume %b [ge(%b, 0), lt(%b, %n_blocks)] : index
+      %xv = vector.load %x_v[%tok, %b_ok, %c0] : view<[%n_tokens]x[%n_blocks]x32xf32> -> vector<32xf32>
+      %b_off = index.scale %b_ok, %blk_bytes : index, offset -> offset
+      %orig = index.add %row_origin, %b_off : offset
+      %wv = func.call @nc_q8_0_values32(%w, %orig) : (buffer, offset) -> (vector<32xf32>)
+      %prod = vector.mulf %wv, %xv : vector<32xf32>
+      %next = vector.reduce<addf> %prod, %acc : vector<32xf32>, f32
+      scf.yield %next : f32
+    }
+    %sum = kernel.subgroup.reduce<addf> %partial : f32
+    %is_l0 = index.cmp eq, %lane, %c0 : index
+    scf.if %is_l0 {
+      %y_v = buffer.view %y[%o0] : buffer -> view<[%n_tokens]x[%n_dim]xf32>
+      %c0_i = scalar.constant 0 : i32
+      %do_add = scalar.cmpi ne, %add_flag, %c0_i : i32
+      %val = scf.if %do_add -> (f32) {
+        %prev = view.load %y_v[%tok, %row_ok] : view<[%n_tokens]x[%n_dim]xf32> -> f32
+        %s = scalar.addf %prev, %sum : f32
+        scf.yield %s : f32
+      } else {
+        scf.yield %sum : f32
+      }
+      view.store %val, %y_v[%tok, %row_ok] : f32, view<[%n_tokens]x[%n_dim]xf32>
+    }
+  }
+  kernel.return
+}
+
+kernel.def target(@nc_lin_wave32) @nc_linear_bf16(%n_out: index, %n_tokens: index) {
+  %c1 = index.constant 1 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c128 = index.constant 128 : index
+  %n_p3 = index.add %n_out, %c3 : index
+  %wg_x = index.div %n_p3, %c4 : index
+  kernel.launch.config workgroups(%wg_x, %n_tokens, %c1) workgroup_size(%c128, %c1, %c1) : index
+} launch(%k_arg: index, %n_arg: index, %add_flag: i32, %x_arg: buffer, %w_arg: buffer, %y_arg: buffer) {
+  %x, %w, %y = buffer.assume.noalias %x_arg, %w_arg, %y_arg : buffer, buffer, buffer
+  %wg_x = kernel.workgroup.id<x> : index
+  %tok_raw = kernel.workgroup.id<y> : index
+  %n_tokens = kernel.workgroup.count<y> : index
+  %wave_raw = kernel.subgroup.id : index
+  %lane_raw = kernel.subgroup.lane.id : index
+
+  %c0 = index.constant 0 : index
+  %c4 = index.constant 4 : index
+  %c32 = index.constant 32 : index
+  %o0 = index.constant 0 : offset
+  %blk_bytes = index.constant 64 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %wave = index.assume %wave_raw [range(%wave_raw, 0, 3)] : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+  %k_dim = index.assume %k_arg [range(%k_arg, 32, 32768)] : index
+  %n_dim = index.assume %n_arg [range(%n_arg, 1, 262144)] : index
+
+  %row = index.madd %wg_x, %c4, %wave : index
+  %in_bounds = index.cmp ult, %row, %n_dim : index
+  scf.if %in_bounds {
+    %row_ok = index.assume %row [ge(%row, 0), lt(%row, %n_dim)] : index
+    %n_blocks = index.div %k_dim, %c32 : index
+    %row_bytes = index.scale %n_blocks, %blk_bytes : index, offset -> offset
+    %row_origin = index.scale %row_ok, %row_bytes : index, offset -> offset
+    %x_v = buffer.view %x[%o0] : buffer -> view<[%n_tokens]x[%n_blocks]x32xf32>
+
+    %z0f = scalar.constant 0.0 : f32
+    %partial = scf.for %b = [%lane to %n_blocks step %c32](%acc = %z0f : f32) -> (f32) {
+      %b_ok = index.assume %b [ge(%b, 0), lt(%b, %n_blocks)] : index
+      %xv = vector.load %x_v[%tok, %b_ok, %c0] : view<[%n_tokens]x[%n_blocks]x32xf32> -> vector<32xf32>
+      %b_off = index.scale %b_ok, %blk_bytes : index, offset -> offset
+      %orig = index.add %row_origin, %b_off : offset
+      %wv = func.call @nc_bf16_values32(%w, %orig) : (buffer, offset) -> (vector<32xf32>)
+      %prod = vector.mulf %wv, %xv : vector<32xf32>
+      %next = vector.reduce<addf> %prod, %acc : vector<32xf32>, f32
+      scf.yield %next : f32
+    }
+    %sum = kernel.subgroup.reduce<addf> %partial : f32
+    %is_l0 = index.cmp eq, %lane, %c0 : index
+    scf.if %is_l0 {
+      %y_v = buffer.view %y[%o0] : buffer -> view<[%n_tokens]x[%n_dim]xf32>
+      %c0_i = scalar.constant 0 : i32
+      %do_add = scalar.cmpi ne, %add_flag, %c0_i : i32
+      %val = scf.if %do_add -> (f32) {
+        %prev = view.load %y_v[%tok, %row_ok] : view<[%n_tokens]x[%n_dim]xf32> -> f32
+        %s = scalar.addf %prev, %sum : f32
+        scf.yield %s : f32
+      } else {
+        scf.yield %sum : f32
+      }
+      view.store %val, %y_v[%tok, %row_ok] : f32, view<[%n_tokens]x[%n_dim]xf32>
+    }
+  }
+  kernel.return
+}
+
+kernel.def target(@nc_lin_wave32) @nc_linear_f32(%n_out: index, %n_tokens: index) {
+  %c1 = index.constant 1 : index
+  %c3 = index.constant 3 : index
+  %c4 = index.constant 4 : index
+  %c128 = index.constant 128 : index
+  %n_p3 = index.add %n_out, %c3 : index
+  %wg_x = index.div %n_p3, %c4 : index
+  kernel.launch.config workgroups(%wg_x, %n_tokens, %c1) workgroup_size(%c128, %c1, %c1) : index
+} launch(%k_arg: index, %n_arg: index, %add_flag: i32, %x_arg: buffer, %w_arg: buffer, %y_arg: buffer) {
+  %x, %w, %y = buffer.assume.noalias %x_arg, %w_arg, %y_arg : buffer, buffer, buffer
+  %wg_x = kernel.workgroup.id<x> : index
+  %tok_raw = kernel.workgroup.id<y> : index
+  %n_tokens = kernel.workgroup.count<y> : index
+  %wave_raw = kernel.subgroup.id : index
+  %lane_raw = kernel.subgroup.lane.id : index
+
+  %c0 = index.constant 0 : index
+  %c4 = index.constant 4 : index
+  %c32 = index.constant 32 : index
+  %o0 = index.constant 0 : offset
+  %blk_bytes = index.constant 128 : offset
+
+  %tok = index.assume %tok_raw [ge(%tok_raw, 0), lt(%tok_raw, %n_tokens)] : index
+  %wave = index.assume %wave_raw [range(%wave_raw, 0, 3)] : index
+  %lane = index.assume %lane_raw [range(%lane_raw, 0, 31)] : index
+  %k_dim = index.assume %k_arg [range(%k_arg, 32, 32768)] : index
+  %n_dim = index.assume %n_arg [range(%n_arg, 1, 262144)] : index
+
+  %row = index.madd %wg_x, %c4, %wave : index
+  %in_bounds = index.cmp ult, %row, %n_dim : index
+  scf.if %in_bounds {
+    %row_ok = index.assume %row [ge(%row, 0), lt(%row, %n_dim)] : index
+    %n_blocks = index.div %k_dim, %c32 : index
+    %row_bytes = index.scale %n_blocks, %blk_bytes : index, offset -> offset
+    %row_origin = index.scale %row_ok, %row_bytes : index, offset -> offset
+    %x_v = buffer.view %x[%o0] : buffer -> view<[%n_tokens]x[%n_blocks]x32xf32>
+
+    %z0f = scalar.constant 0.0 : f32
+    %partial = scf.for %b = [%lane to %n_blocks step %c32](%acc = %z0f : f32) -> (f32) {
+      %b_ok = index.assume %b [ge(%b, 0), lt(%b, %n_blocks)] : index
+      %xv = vector.load %x_v[%tok, %b_ok, %c0] : view<[%n_tokens]x[%n_blocks]x32xf32> -> vector<32xf32>
+      %b_off = index.scale %b_ok, %blk_bytes : index, offset -> offset
+      %orig = index.add %row_origin, %b_off : offset
+      %wv = func.call @nc_f32_values32(%w, %orig) : (buffer, offset) -> (vector<32xf32>)
+      %prod = vector.mulf %wv, %xv : vector<32xf32>
+      %next = vector.reduce<addf> %prod, %acc : vector<32xf32>, f32
+      scf.yield %next : f32
+    }
+    %sum = kernel.subgroup.reduce<addf> %partial : f32
+    %is_l0 = index.cmp eq, %lane, %c0 : index
+    scf.if %is_l0 {
+      %y_v = buffer.view %y[%o0] : buffer -> view<[%n_tokens]x[%n_dim]xf32>
+      %c0_i = scalar.constant 0 : i32
+      %do_add = scalar.cmpi ne, %add_flag, %c0_i : i32
+      %val = scf.if %do_add -> (f32) {
+        %prev = view.load %y_v[%tok, %row_ok] : view<[%n_tokens]x[%n_dim]xf32> -> f32
+        %s = scalar.addf %prev, %sum : f32
+        scf.yield %s : f32
+      } else {
+        scf.yield %sum : f32
+      }
+      view.store %val, %y_v[%tok, %row_ok] : f32, view<[%n_tokens]x[%n_dim]xf32>
+    }
+  }
+  kernel.return
+}
