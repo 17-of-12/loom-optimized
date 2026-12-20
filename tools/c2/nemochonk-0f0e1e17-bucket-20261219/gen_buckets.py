@@ -65,6 +65,20 @@ OUT = f"{BASE}/tools/c2/nemochonk-0f0e1e17-bucket-20261219/records/buckets.json"
 
 # Pinned identities (from the campaign pin; fail closed if the inputs disagree).
 REVISION = "0f0e1e17a6775a23f017228aa5f7d59e50ced9f1"
+# 2026-12-20 rebase: the campaign pin moved 0f0e1e17 -> d7abdb56 (Main #10c; record:
+# tools/c2/nemochonk-d7abdb56-rebase-20261219/REPORT.md). bench/roofline-nemochonk.json
+# is the campaign's CURRENT-pin record and now carries the d7abdb56 revision. The
+# floors it holds are metadata-derived from the checkpoint GGUF header + config, and
+# that checkpoint is unchanged across the two revisions (model.json / model.json.lock /
+# llm_config.json / config.json byte-identical; all 4 shard shas re-hashed equal to the
+# lock origins), so this 0f0e1e17 bucket record's floors remain valid under the rebased
+# roofline file. This record's MEASUREMENTS remain valid for the 0f0e1e17 artifact only
+# (trap 47b): the emitted record keeps "revision": REVISION, and the 0f0e1e17 profile
+# must be re-measured on d7abdb56 before A5. Any other roofline revision still fails closed.
+ROOFLINE_REVISIONS = {
+    "0f0e1e17a6775a23f017228aa5f7d59e50ced9f1",
+    "d7abdb56b95e6f542b46dfe6c354befefad24495",
+}
 TOK = {"2k": 64, "32k": 16}            # completion tokens (analysis.json completion_tokens)
 PROMPT_32K = 48016                      # prompt tokens, 32k capture
 KV_BYTES_PER_TOKEN = 8192               # roofline full-f16 KV model: 8 layers x 1,024 B
@@ -152,8 +166,8 @@ def r4(x):
 def build():
     analysis = json.load(open(ANALYSIS))
     roof = json.load(open(ROOFLINE))
-    if roof.get("revision") != REVISION:
-        raise SystemExit(f"FAIL_CLOSED: roofline revision {roof.get('revision')} != pin {REVISION}")
+    if roof.get("revision") not in ROOFLINE_REVISIONS:
+        raise SystemExit(f"FAIL_CLOSED: roofline revision {roof.get('revision')} not in {sorted(ROOFLINE_REVISIONS)}")
 
     floors2 = roof["metrics"]
     by_name = {m["metric"]: m for m in floors2}

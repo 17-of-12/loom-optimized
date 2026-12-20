@@ -197,3 +197,21 @@ Next lane: `loom-fetch huggingface:loom-fun/NemoChonk-Nano-95B-A7B-Preview-loom@
 read back model.json/program hashes, rebase the pin (tracker rule 2), re-measure A3 on the new revision,
 then the D1 card window (CPU prep is already complete under `ab4/`: ab1 layout PASS, quant-error runs
 on the host holding the sha-verified shards, ab2/ab2p are GPU microbench/A/B arms — all card-facing phases).
+
+## Stale-record note (2026-12-20, rebase day)
+
+The rebase above is DONE (record: `tools/c2/nemochonk-d7abdb56-rebase-20261219/REPORT.md`):
+parity is CURRENT at `d7abdb56`, the package is staged and fully read back on strix-play at
+`/home/austinsr/models/NemoChonk-Nano-95B-A7B-Preview-loom-d7abdb56`, and the campaign pin has
+been rebased per tracker rule 2. **This directory remains a 0f0e1e17 record** (trap 47b):
+every number in it — profile, buckets, price, static reports, plan numbers — is valid for the
+`0f0e1e17` artifact only and must not be cited as `d7abdb56`. Before the A5/D1 card window:
+
+1. **A3 re-profile on d7abdb56** and refresh the bucket/price records for the new pin (the 6
+   changed program files include the MTP/spec/verify/continuation/encode programs — the decode
+   and drafting paths this campaign measures).
+2. **ab1 Q8_0 gate re-run with the fixed gate**: the 2026-12-19 ab1 quant-error run was VACUOUS —
+   the tensor regex matched zero Q8_0 tensors and the gate reported `ok`/`pass True`/exit 0.
+   The script now refuses a zero-tensor match (rc 1; selftest case 5 guards it; record:
+   `records/ab4-cpu-status.json`, `zero_tensor_vacuous_gate_fix_2026_12_20`). On the card host,
+   first check the tensor-name pattern against the shard's actual Q8_0 tensor list.

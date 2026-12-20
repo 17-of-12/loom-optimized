@@ -1,0 +1,795 @@
+{
+ "card": {
+  "acknowledgments": [
+   {
+    "credits": [
+     {
+      "name": "Mistral AI & NVIDIA Nemotron Coalition (mistralai/NemoChonk-Nano-95B-A7B-Preview)",
+      "url": "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview"
+     }
+    ],
+    "technique": "NemoChonk-Nano-95B-A7B-Preview base model architecture (32 GDP + 8 DSA + 28 Latent MoE + 3-stream Wide Residual + Pixtral Vision + MTP, rev 9cd610c3)"
+   },
+   {
+    "credits": [
+     {
+      "name": "Unsloth (unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF)",
+      "url": "https://huggingface.co/unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF"
+     }
+    ],
+    "technique": "UD-Q4_K_XL 2-shard GGUF quantization (MXFP4 routed experts + Q8_0 rest + F32 indexer.proj), mtp-NemoChonk-Nano-95B-A7B-Preview-Q8_0.gguf, and mmproj-BF16.gguf (rev 25d0e957)"
+   },
+   {
+    "credits": [
+     {
+      "name": "Xuan-Son Nguyen / ngxson (ggml-org/llama.cpp#35028, MIT)",
+      "url": "https://github.com/ggml-org/llama.cpp/pull/35028"
+     }
+    ],
+    "technique": "NemoChonk-Nano GGUF conversion, CPU & Vulkan reference runtime, and draft-mtp reference (commit 14e7c7ad)"
+   },
+   {
+    "credits": [
+     {
+      "name": "Mistral AI / vLLM contributors (Mistral5-NemoChonk-Preview, Apache-2.0)",
+      "url": "https://github.com/mistral/Mistral5-NemoChonk-Preview"
+     }
+    ],
+    "technique": "Reference NemoChonk-Nano forward-pass specification and MXFP8 weight-grid loader"
+   },
+   {
+    "credits": [
+     {
+      "name": "Songlin Yang & Yu Zhang (Flash Linear Attention, MIT)",
+      "url": "https://github.com/fla-org/flash-linear-attention"
+     }
+    ],
+    "technique": "Chunked WY blocked-triangular structure for Gated Delta-Product (GDP) prefill"
+   },
+   {
+    "credits": [
+     {
+      "name": "Nick Markovic / boomskats (boomskats/gufochonk, MIT)",
+      "url": "https://github.com/boomskats/gufochonk"
+     }
+    ],
+    "technique": "Mistral v15 [CALL_ID] stripping, quote/escape-aware JSON tool-call scanner, and Vision cache-isolation gate (commit 928944dd)"
+   },
+   {
+    "credits": [
+     {
+      "name": "Cheblan/fastasfuck (1dac124a; clean-room observation only, zero code copied)",
+      "url": "https://github.com/Cheblan/fastasfuck"
+     }
+    ],
+    "technique": "Lossless load-time F32-to-BF16 MoE router preparation observation (0/44M nonzero lo16 bits across 28 trunk routers, -88 MB VRAM & bandwidth)"
+   },
+   {
+    "credits": [
+     {
+      "name": "AMD Loom skills & starter kit (loom-fun/loom-skills, Apache-2.0)",
+      "url": "https://github.com/loom-fun/loom-skills"
+     }
+    ],
+    "technique": "gfx1151 WMMA/Flash2/GDN/MoE starter patterns, roofline model, and loom-card/3 benchmark & card generation workflow"
+   },
+   {
+    "credits": [
+     {
+      "name": "jaedync/crucible-strix-halo (Apache-2.0, d7ab941b)",
+      "url": "https://github.com/jaedync/crucible-strix-halo"
+     }
+    ],
+    "technique": "Panel-A K=64 prefill GEMM, ITL-bounded mixed prefill/decode scheduling, and speculative decode throughput techniques"
+   },
+   {
+    "credits": [
+     {
+      "name": "pscTheOne & benvanik (ROCm/hrx-system#4101)",
+      "url": "https://github.com/ROCm/hrx-system/issues/4101"
+     }
+    ],
+    "technique": "Multi-turn assistant tool-call history byte-length fix (@text_render_tool_v2 in nc_chat.loom)"
+   },
+   {
+    "credits": [
+     {
+      "name": "ikwihad & benvanik (ROCm/hrx-system#4116)",
+      "url": "https://github.com/ROCm/hrx-system/issues/4116"
+     }
+    ],
+    "technique": "ikwihad reported and root-caused the UTF-8 streaming split with a proposed package diff (our Main #4 fix addressed the same root cause); benvanik reported and fixed direct [TOOL_CALLS] inside unclosed [THINK] (@text_output_next_v2, program/nc_chat.loom:858)"
+   },
+   {
+    "credits": [
+     {
+      "name": "ilintar & Astra (ReLU^2 zero-skipping idea, 2026-12-18)",
+      "url": "https://arxiv.org/abs/2402.13516"
+     },
+     {
+      "name": "Song et al. (ProSparse, arXiv:2402.13516)",
+      "url": "https://arxiv.org/abs/2402.13516"
+     }
+    ],
+    "technique": "Predictor-free exact ReLU^2 zero-skipping routed-expert W2 decode on unified K-major MXFP4 layout (program/kernel/nc_moe_mxfp4_dn_km.loom)"
+   },
+   {
+    "credits": [
+     {
+      "name": "Catanzaro, Keller, & Garland (PPoPP 2014, arXiv:1401.7662)",
+      "url": "https://arxiv.org/abs/1401.7662"
+     }
+    ],
+    "technique": "Zero-scratch in-place (6x128)x128 block-square + cycle-following load-time K-major MXFP4 W2 transpose (program/nc_weights.loom)"
+   },
+   {
+    "credits": [
+     {
+      "name": "jaedync/crucible-strix-halo (Apache-2.0, d7ab941b, Technique T6)",
+      "url": "https://github.com/jaedync/crucible-strix-halo"
+     }
+    ],
+    "technique": "Lossless in-place 2-bit delta-encoded UE8M0 expert-scale packing on trunk ffn_up_exps + blocked-16 decode grid swizzle (program/kernel/nc_moe_mxfp4_{dec,pf}.loom, program/nc_weights.loom)"
+   },
+   {
+    "credits": [
+     {
+      "name": "jaedync/crucible-strix-halo (Apache-2.0, d7ab941b, Technique T2)",
+      "url": "https://github.com/jaedync/crucible-strix-halo"
+     }
+    ],
+    "technique": "Dynamic 4-row depth-first speculative decoding tree (Modes 1/2/3, 1-snapshot GDP rollback, greedy + T>0 coupled verification)"
+   }
+  ],
+  "features": {
+   "api": {
+    "status": "yes",
+    "value": {
+     "endpoint": "/v1/chat/completions",
+     "style": "openai"
+    }
+   },
+   "audio": {
+    "status": "n/a",
+    "value": null
+   },
+   "concurrency": {
+    "status": "yes",
+    "value": {
+     "pending_requests": null,
+     "rows": 4
+    }
+   },
+   "context": {
+    "status": "yes",
+    "value": {
+     "native": 1048576,
+     "tokens": 1048576
+    }
+   },
+   "image_input": {
+    "status": "yes",
+    "value": {
+     "projector": "mmproj-BF16.gguf"
+    }
+   },
+   "max_output_tokens": {
+    "status": "yes",
+    "value": {
+     "max_tokens": 65536
+    }
+   },
+   "reasoning_effort": {
+    "status": "yes",
+    "value": {
+     "default": "high",
+     "levels": [
+      "high",
+      "low",
+      "max"
+     ]
+    }
+   },
+   "sampling": {
+    "status": "yes",
+    "value": {
+     "default": {
+      "min_p": 0.005,
+      "temperature": 1.0,
+      "top_k": 0,
+      "top_p": 1.0
+     }
+    }
+   },
+   "speculative_decoding": {
+    "status": "yes",
+    "value": {
+     "depth": 7,
+     "drafter": "unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF",
+     "method": "mtp"
+    }
+   },
+   "thinking": {
+    "status": "yes",
+    "value": {
+     "default": true,
+     "mode": "always"
+    }
+   },
+   "tool_calling": {
+    "status": "yes",
+    "value": null
+   }
+  },
+  "license": "other",
+  "memory_bytes": 68340748288,
+  "output": "NemoChonk-Nano-95B-A7B-Preview-loom"
+ },
+ "devices": {
+  "strix-halo": {
+   "bench_setup": {
+    "machine": "GMKtec EVO-X2",
+    "notes": "Measured locally at 123 W sustained on Strix Halo (GMKtec EVO-X2, gfx1151).",
+    "power_mode": "123w",
+    "where": "local"
+   },
+   "gates": {
+    "agent": {
+     "date": "2026-12-19",
+     "detail": "3-turn tools, T1 NEAR_TIE",
+     "level": "full",
+     "programs_sha256": "09779afaed38dacfdfcae49a3e0d0cc873075b643a9616206900961e25b640d1",
+     "source": "local-evox2-123w-nemochonk-386e74b-20261219-gates",
+     "status": "pass"
+    },
+    "compare": {
+     "date": "2026-12-19",
+     "detail": "0/10 bad, 10/10 pos0, 12 stage-bands PASS",
+     "level": "full",
+     "programs_sha256": "09779afaed38dacfdfcae49a3e0d0cc873075b643a9616206900961e25b640d1",
+     "source": "local-evox2-123w-nemochonk-386e74b-20261219-gates",
+     "status": "pass"
+    },
+    "consistency": {
+     "date": "2026-12-19",
+     "detail": "concurrent differs from solo only at logged near-ties",
+     "level": "full",
+     "programs_sha256": "09779afaed38dacfdfcae49a3e0d0cc873075b643a9616206900961e25b640d1",
+     "source": "local-evox2-123w-nemochonk-386e74b-20261219-gates",
+     "status": "pass"
+    },
+    "context_admit": {
+     "date": "2026-12-19",
+     "detail": "1M (1048495) admitted",
+     "level": "full",
+     "programs_sha256": "09779afaed38dacfdfcae49a3e0d0cc873075b643a9616206900961e25b640d1",
+     "source": "local-evox2-123w-nemochonk-386e74b-20261219-gates",
+     "status": "pass"
+    },
+    "golden": {
+     "date": "2026-12-19",
+     "detail": "llama.cpp CPU 14e7c7ad on Unsloth UD-Q4_K_XL",
+     "level": "full",
+     "programs_sha256": "09779afaed38dacfdfcae49a3e0d0cc873075b643a9616206900961e25b640d1",
+     "source": "local-evox2-123w-nemochonk-386e74b-20261219-gates",
+     "status": "pass"
+    },
+    "kernel_tests": {
+     "date": "2026-12-19",
+     "detail": "16/16 GPU + 25/25 num3 (0 page faults)",
+     "level": "full",
+     "programs_sha256": "09779afaed38dacfdfcae49a3e0d0cc873075b643a9616206900961e25b640d1",
+     "source": "local-evox2-123w-nemochonk-386e74b-20261219-gates",
+     "status": "pass"
+    },
+    "sampling": {
+     "date": "2026-12-19",
+     "detail": "sampling_check + min_p 0.005",
+     "level": "full",
+     "programs_sha256": "09779afaed38dacfdfcae49a3e0d0cc873075b643a9616206900961e25b640d1",
+     "source": "local-evox2-123w-nemochonk-386e74b-20261219-gates",
+     "status": "pass"
+    },
+    "spec": {
+     "date": "2026-12-19",
+     "detail": "chat-1m 26/26 exact",
+     "level": "full",
+     "programs_sha256": "09779afaed38dacfdfcae49a3e0d0cc873075b643a9616206900961e25b640d1",
+     "source": "local-evox2-123w-nemochonk-386e74b-20261219-gates",
+     "status": "pass"
+    },
+    "vision": {
+     "date": "2026-12-19",
+     "detail": "220&640 exact + 4K/1540p + cache iso",
+     "level": "full",
+     "programs_sha256": "09779afaed38dacfdfcae49a3e0d0cc873075b643a9616206900961e25b640d1",
+     "source": "local-evox2-123w-nemochonk-386e74b-20261219-gates",
+     "status": "pass"
+    }
+   },
+   "performance": {
+    "baseline": {
+     "args": "-m UD-Q4_K_XL -md mtp-Q8_0 --spec-type draft-mtp --spec-draft-n-max 3 -fa on -ctk f16 -ctv f16 -ngl 999 -c 49152 (c4: -np 4 -c 32768)",
+     "differs": [
+      "llama.cpp ROCm/HIP commit 14e7c7ad built with ROCm 7.13.0 (AMD Clang 23.0.0) on Strix Halo (123 W) on Unsloth UD-Q4_K_XL",
+      "Weights: unsloth/NemoChonk-Nano-95B-A7B-Preview-GGUF @ 25d0e957 (2-shard UD-Q4_K_XL + MTP Q8_0 + Pixtral mmproj-BF16); default chat-1m (--pool_backing=elastic)",
+      "Windows 128 GB (64/64 WDDM): chat-1m runs with default elastic pool (52.2 GiB, 11.8 GiB headroom); --pool_backing=fixed leaves 0.2 GiB and is not supported for chat-1m on Windows",
+      "Includes hrx-system#4101 fix (nc_chat.loom @text_render_tool_v2 multi-turn assistant tool-call history rendering; thanks to reporter)"
+     ],
+     "name": "llama.cpp",
+     "version": "llamacpp-rocm/pr35028-14e7c7ad (ROCm 7.13.0)"
+    },
+    "baselines": {
+     "vulkan": {
+      "baseline": {
+       "args": "-m UD-Q4_K_XL -md mtp-Q8_0 --spec-type draft-mtp --spec-draft-n-max 3 -fa on -ctk f16 -ctv f16 -ngl 999 -c 49152 (c4: -np 4 -c 32768)",
+       "differs": [
+        "llama.cpp Vulkan commit 14e7c7ad on Strix Halo (123 W) on Unsloth UD-Q4_K_XL (perf.py p4 + c4_steady.py)"
+       ],
+       "name": "llama.cpp",
+       "version": "llamacpp-vulkan/pr35028-14e7c7ad"
+      },
+      "session": {
+       "aggregate": "median",
+       "date": "2026-12-18",
+       "metrics": {
+        "decode": {
+         "baseline": 28.5,
+         "baseline_runs": [
+          28.5
+         ],
+         "loom": null
+        },
+        "decode_2k": {
+         "baseline": 36.5,
+         "baseline_runs": [
+          36.5
+         ],
+         "loom": null
+        },
+        "decode_2k_sampled": {
+         "baseline": 29.0,
+         "baseline_runs": [
+          29.0
+         ],
+         "loom": null
+        },
+        "decode_32k": {
+         "baseline": 28.4,
+         "baseline_runs": [
+          28.4
+         ],
+         "loom": null
+        },
+        "decode_32k_sampled": {
+         "baseline": 27.4,
+         "baseline_runs": [
+          27.4
+         ],
+         "loom": null
+        },
+        "decode_sampled": {
+         "baseline": 28.9,
+         "baseline_runs": [
+          28.9
+         ],
+         "loom": null
+        },
+        "prefill_16k": {
+         "baseline": 447.4,
+         "baseline_runs": [
+          447.4
+         ],
+         "loom": null
+        },
+        "prefill_1k": {
+         "baseline": 434.9,
+         "baseline_runs": [
+          434.9
+         ],
+         "loom": null
+        },
+        "prefill_2k": {
+         "baseline": 447.9,
+         "baseline_runs": [
+          447.9
+         ],
+         "loom": null
+        },
+        "prefill_32k": {
+         "baseline": 427.0,
+         "baseline_runs": [
+          427.0
+         ],
+         "loom": null
+        },
+        "prefill_8k": {
+         "baseline": 459.2,
+         "baseline_runs": [
+          459.2
+         ],
+         "loom": null
+        },
+        "streams4": {
+         "baseline": 82.7,
+         "baseline_runs": [
+          82.7
+         ],
+         "loom": null
+        },
+        "streams4_sampled": {
+         "baseline": 79.9,
+         "baseline_runs": [
+          79.9
+         ],
+         "loom": null
+        }
+       },
+       "programs_sha256": null,
+       "prompt_set": "p4",
+       "runs": {
+        "decode_prefill": 1,
+        "samples": {
+         "decode_2k": 4,
+         "decode_32k": 3,
+         "decode_code": 4,
+         "decode_code_sampled": 4,
+         "decode_math": 4,
+         "decode_math_sampled": 4,
+         "decode_tool": 4,
+         "decode_tool_sampled": 4,
+         "prefill_2k": 3,
+         "prefill_32k": 3
+        },
+        "streams4": null
+       },
+       "sampling": "t1_p1_k0_m0.005",
+       "source": "local-evox2-123w-nemochonk-386e74b-20261219-2"
+      }
+     }
+    },
+    "sessions": [
+     {
+      "aggregate": "median",
+      "commands": [
+       "loom-serve --model=NemoChonk-Nano-95B-A7B-Preview-loom --preset=chat-1m '--device=amdgpu://?completion_spin_ns=4294967295' --pool_backing=elastic"
+      ],
+      "date": "2026-12-19",
+      "metrics": {
+       "decode": {
+        "acceptance": 0.401,
+        "baseline": 30.2,
+        "baseline_runs": [
+         30.2
+        ],
+        "loom": 67.9,
+        "loom_runs": [
+         67.9
+        ]
+       },
+       "decode_2k": {
+        "acceptance": 0.576,
+        "baseline": 37.2,
+        "baseline_runs": [
+         37.2
+        ],
+        "loom": 78.9,
+        "loom_runs": [
+         78.9
+        ]
+       },
+       "decode_2k_sampled": {
+        "acceptance": 0.413,
+        "baseline": 30.6,
+        "baseline_runs": [
+         30.6
+        ],
+        "loom": 70.8,
+        "loom_runs": [
+         70.8
+        ]
+       },
+       "decode_32k": {
+        "acceptance": 0.525,
+        "baseline": 30.4,
+        "baseline_runs": [
+         30.4
+        ],
+        "loom": 77.4,
+        "loom_runs": [
+         77.4
+        ]
+       },
+       "decode_32k_sampled": {
+        "acceptance": 0.382,
+        "baseline": 31.6,
+        "baseline_runs": [
+         31.6
+        ],
+        "loom": 67.2,
+        "loom_runs": [
+         67.2
+        ]
+       },
+       "decode_sampled": {
+        "acceptance": 0.317,
+        "baseline": 31.6,
+        "baseline_runs": [
+         31.6
+        ],
+        "loom": 60.8,
+        "loom_runs": [
+         60.8
+        ]
+       },
+       "prefill_16k": {
+        "baseline": 604.1,
+        "baseline_runs": [
+         604.1
+        ],
+        "loom": 2718.3,
+        "loom_runs": [
+         2718.3
+        ]
+       },
+       "prefill_1k": {
+        "baseline": 613.6,
+        "baseline_runs": [
+         613.6
+        ],
+        "loom": 2166.2,
+        "loom_runs": [
+         2166.2
+        ]
+       },
+       "prefill_2k": {
+        "baseline": 628.6,
+        "baseline_runs": [
+         628.6
+        ],
+        "loom": 2496.8,
+        "loom_runs": [
+         2496.8
+        ]
+       },
+       "prefill_32k": {
+        "baseline": 554.1,
+        "baseline_runs": [
+         554.1
+        ],
+        "loom": 2676.0,
+        "loom_runs": [
+         2676.0
+        ]
+       },
+       "prefill_8k": {
+        "baseline": 629.2,
+        "baseline_runs": [
+         629.2
+        ],
+        "loom": 2621.1,
+        "loom_runs": [
+         2621.1
+        ]
+       },
+       "spec_acceptance": {
+        "loom": 0.56
+       },
+       "streams4": {
+        "baseline": 88.8,
+        "baseline_runs": [
+         88.8
+        ],
+        "loom": 161.4,
+        "loom_runs": [
+         161.4,
+         166.9,
+         161.2
+        ]
+       },
+       "streams4_sampled": {
+        "baseline": 87.0,
+        "baseline_runs": [
+         87.0
+        ],
+        "loom": 138.4,
+        "loom_runs": [
+         141.5,
+         136.4,
+         138.4
+        ]
+       }
+      },
+      "programs_sha256": "09779afaed38dacfdfcae49a3e0d0cc873075b643a9616206900961e25b640d1",
+      "prompt_set": "p4",
+      "runs": {
+       "decode_prefill": 1,
+       "streams4": 3
+      },
+      "sampling": "t1_p1_k0_m0.005",
+      "source": "local-evox2-123w-nemochonk-386e74b-20261219"
+     }
+    ]
+   },
+   "quick_start": {
+    "args": [
+     "--pool_backing=fixed"
+    ],
+    "device": "amdgpu://?completion_spin_ns=4294967295",
+    "preset": "chat-1m"
+   },
+   "roofline": {
+    "checkpoint": "NemoChonk-Nano-95B-A7B-Preview-UD-Q4_K_XL-00001-of-00002.gguf",
+    "device": {
+     "bandwidth_bytes_per_s": 228000000000.0,
+     "name": "AMD Ryzen AI Max+ 395 \"Strix Halo\" (gfx1151)",
+     "peak_flops": 48400000000000.0,
+     "power_mode": "123 W",
+     "spec_peak_flops": 59000000000000.0
+    },
+    "drafting": {
+     "acceptance": 0.56,
+     "depth": 3,
+     "method": "mtp",
+     "tokens_per_pass": null
+    },
+    "metrics": {
+     "decode": {
+      "acceptance": 0.401,
+      "acceptance_from": "session",
+      "ceiling": 58.1,
+      "efficiency": 0.78,
+      "single_pass": 35.7,
+      "tokens_per_pass": 1.626
+     },
+     "decode_2k": {
+      "acceptance": 0.576,
+      "acceptance_from": "session",
+      "ceiling": 74.7,
+      "efficiency": 0.78,
+      "single_pass": 35.6,
+      "tokens_per_pass": 2.099
+     },
+     "decode_32k": {
+      "acceptance": 0.525,
+      "acceptance_from": "session",
+      "ceiling": 66.7,
+      "efficiency": 0.786,
+      "single_pass": 34.3,
+      "tokens_per_pass": 1.945
+     },
+     "prefill_16k": {
+      "ceiling": 4265.5,
+      "efficiency": 0.445
+     },
+     "prefill_1k": {
+      "ceiling": 4670.2,
+      "efficiency": 0.445
+     },
+     "prefill_2k": {
+      "ceiling": 4640.8,
+      "efficiency": 0.445
+     },
+     "prefill_32k": {
+      "ceiling": 3904.7,
+      "efficiency": 0.445
+     },
+     "prefill_8k": {
+      "ceiling": 4472.1,
+      "efficiency": 0.445
+     },
+     "streams4": {
+      "basis": "shared-experts",
+      "ceiling": 142.7,
+      "efficiency": 0.85
+     }
+    },
+    "tool": {
+     "script": "skills/loom-roofline/roofline.py",
+     "sha256": "542fa5961598586463081bb6438d93d44e0644066e765bb025ada1ec592bf6ec",
+     "skills_commit": "0d4b46eb1ec91477be25438f0aa30f3ba0910169"
+    }
+   }
+  }
+ },
+ "repo": "loom-fun/NemoChonk-Nano-95B-A7B-Preview-loom",
+ "report": "generated",
+ "schema": "loom-card/3",
+ "sources": {
+  "local-evox2-123w-nemochonk-386e74b-20261219": {
+   "device": {
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S (GMKtec EVO-X2, 123 W)",
+    "gpu": "AMD Radeon 8060S Graphics (gfx1151)",
+    "host": "strix-halo-evox2",
+    "os": "Ubuntu 24.04"
+   },
+   "hrx_loom": {
+    "hrx_loom": "0.3.0",
+    "hrx_system_sha": "e2c41a720363911c04606ce0f4417e2d55630352"
+   },
+   "kind": "local",
+   "power": {
+    "band": [
+     120.0,
+     125.0
+    ],
+    "busy_w": 40.0,
+    "engines": {
+     "llama.cpp ROCm": {
+      "busy": 2823,
+      "median_ghz": 2.856,
+      "median_w": 111.8,
+      "p95_w": 122.9
+     },
+     "loom": {
+      "busy": 4310,
+      "median_ghz": 2.56,
+      "median_w": 120.0,
+      "p95_w": 121.0
+     }
+    },
+    "mode": "123w",
+    "sampler": "amdgpu hwmon power1_input / freq1_input, 0.2 s samples"
+   },
+   "power_mode": "123w",
+   "run": "evox2-123w-nemochonk-386e74b-20261219",
+   "url": null
+  },
+  "local-evox2-123w-nemochonk-386e74b-20261219-2": {
+   "device": {
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S (GMKtec EVO-X2, 123 W)",
+    "gpu": "AMD Radeon 8060S Graphics (gfx1151)",
+    "host": "strix-halo-evox2",
+    "os": "Ubuntu 24.04"
+   },
+   "hrx_loom": null,
+   "kind": "local",
+   "power": {
+    "band": [
+     120.0,
+     125.0
+    ],
+    "busy_w": 40.0,
+    "engines": {
+     "llama.cpp ROCm": {
+      "busy": 2823,
+      "median_ghz": 2.856,
+      "median_w": 111.8,
+      "p95_w": 122.9
+     },
+     "loom": {
+      "busy": 4310,
+      "median_ghz": 2.56,
+      "median_w": 120.0,
+      "p95_w": 121.0
+     }
+    },
+    "mode": "123w",
+    "sampler": "amdgpu hwmon power1_input / freq1_input, 0.2 s samples"
+   },
+   "power_mode": "123w",
+   "run": "evox2-123w-nemochonk-386e74b-20261219",
+   "url": null
+  },
+  "local-evox2-123w-nemochonk-386e74b-20261219-gates": {
+   "device": {
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S (GMKtec EVO-X2, 123 W)",
+    "gpu": "AMD Radeon 8060S Graphics (gfx1151)",
+    "host": "strix-halo-evox2",
+    "os": "Ubuntu 24.04"
+   },
+   "hrx_loom": {
+    "hrx_loom": "0.3.0",
+    "hrx_system_sha": "e2c41a720363911c04606ce0f4417e2d55630352"
+   },
+   "kind": "local",
+   "power_mode": "123w",
+   "run": "evox2-123w-nemochonk-386e74b-20261219-gates",
+   "url": null
+  }
+ },
+ "versions": {
+  "card_generator": "f47044f9",
+  "loom_skills": "0d4b46eb1ec91477be25438f0aa30f3ba0910169"
+ }
+}
