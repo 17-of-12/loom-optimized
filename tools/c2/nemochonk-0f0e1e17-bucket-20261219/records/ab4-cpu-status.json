@@ -1,10 +1,11 @@
 {
  "kind": "ab4-cpu-status",
  "campaign": "nemochonk@0f0e1e17 bundle A",
- "generated_utc": "2026-12-19T21:10:01+00:00",
+ "generated_utc": "2026-12-20T02:30:00+00:00",
  "scope": "CPU/venus only; no card, no loom-serve, no ssh to strix",
  "recheck_2026_12_19": "qwen-reviewer fix pass (re-dispatch): the e4m3 oracle claim and the 0.2.0/0.3.0 agreement claim are struck (not retained — no committed test/reports substantiate them); ab4/PLAN.md workgroup line and t8e/t8d peak-live values corrected to match records/d2p-static.json (raw 0.3.0 reports: t8e peak_live 98, t8d 95); q8_0_dequant now refuses cols % 256 != 0; artifact shas below refreshed for this edit",
  "q8_0_layout_fix_2026_12_19": "qwen-reviewer recheck fix: q8_0_dequant rewritten to the actual GGML Q8_0 layout — 32-element blocks, scale-first, 2 B little-endian ggml_half d + 32 int8 = 34 B/block (verified against the local gguf module, gguf.quants.Q8_0 block_size 32 / dequantize_blocks bit-exact, and the pinned 0f0e1e17 views which close exactly: 13,369,344 = 16,384 rows x (768/32) x 34, 2,506,752 = 6,144 rows x (384/32) x 34). The old 256-element data-first 260 B/f32-d assumption closed on no pinned view (would be 12,779,520 B for the shared view) and is removed. Fail-closed guards: cols % 32 == 0 and raw length == rows*(cols//32)*34 (a 36 B/block f32-d length is named and refused too; ValueError with exact numbers). main() now exits 1 on a quant-error 'refused' status (docstring contract; 'not_attempted' still exits 0). --selftest added (synthetic 32-elem roundtrip + multi-block + pinned-view arithmetic + 4 refusal cases + not_attempted behavior); committed output records/ab1-selftest-20261219.txt, PASS, rc 0. PLAN-ARCHITECT-v2.md:5 stale path ab4/d2p-static.json -> records/d2p-static.json; pre-move v1 goal numbers qualified. Artifact shas below refreshed for this edit.",
+ "zero_tensor_vacuous_gate_fix_2026_12_20": "Bundle A finding fixed: ab1's Q8_0 gate was vacuous. The tensor regex 'ffn_up_exps|ffn_down_exps|ffn_up_shexp|ffn_down_shexp|ffn_latent' matched ZERO Q8_0 tensors in the run, and the empty match fell through to status 'ok', tensors_measured 0, worst_rel_rms null, pass True (all() over the empty list), exit 0 — the 2026-12-19 ab1 record therefore certified nothing (the 'pass' was vacuous). Fix: the measurement loop is extracted to measure_tensors(tensors, tensor_regex), which refuses (status 'refused', pass False, rc 1 via the existing main() mapping) when the match set is empty, naming the zero-tensor condition in the reason. --selftest gains case 5 proving fail-closed (empty match -> refused with the exact numbers) plus a positive-path check through measure_tensors with a synthetic bit-exactly-requantizable Q8_0 tensor (d=1.0f16, powers-of-two int8 codes -> worst rel_rms 0.0, worst GEMV 0.0, status ok, 1 tensor). Selftest rerun: PASS, rc 0 (14 checks); --layout-only still rc 0. records/ab1-selftest-20261219.txt refreshed in place; artifact shas below refreshed. The D1 card window must re-run ab1 with the corrected gate: if the regex still matches zero Q8_0 tensors it now fails loudly instead of passing, and the tensor-name pattern itself must be checked against the shard's actual Q8_0 tensor list.",
  "d2p_static": {
   "script": "ab4/static_d2p.sh",
   "loom_compile": "/home/austinsr/loom-0.3.0/.venv/bin/loom-compile",
@@ -125,8 +126,8 @@
    "status": "PASS",
    "exit": 0,
    "record": "records/ab1-selftest-20261219.txt",
-   "record_sha256": "18bcc30dae5d773bd57f3f4da6418fb7099d97cf876a970bbad3bceaef376008",
-   "covers": "synthetic 32-elem Q8_0 block roundtrip (exact) + 2x64 multi-block + pinned-view 34 B closing arithmetic + refusals (cols%32, truncated length, short block, 36 B f32-d) + not_attempted behavior"
+   "record_sha256": "e4be118322e4b43177a1d57b754777436674b4e4b0926420fa31e897403dbb2a",
+   "covers": "synthetic 32-elem Q8_0 block roundtrip (exact) + 2x64 multi-block + pinned-view 34 B closing arithmetic + refusals (cols%32, truncated length, short block, 36 B f32-d) + not_attempted behavior + zero-tensor vacuous-pass refusal (2026-12-19 fix) + measure_tensors positive path (synthetic exact-requant tensor)"
   },
   "quant_error_required_inputs": [
    {
@@ -147,8 +148,8 @@
   "router_selection_agreement": "not_run (no x_shortcut capture or calibrated reference yet; design in script docstring)"
  },
  "next_card_facing_commands": [
-  "0) /home/user/projects/lean-kernel/scripts/opt-preflight.sh --package nemochonk --card --owner <lane> --deck-sha <sha>   # currently REFUSES: upstream moved to d7abdb56 (Main #10c); rebase first",
-  "1) fetch rebased package: loom-fetch huggingface:<repo>:<preset>@<newrev> --output=<newdir>; read back model.json + program hashes",
+  "0) A3 re-profile on d7abdb56 (trap 47b — the 0f0e1e17 profile/bucket/price records are stale for the new pin)",
+  "1) /home/user/projects/lean-kernel/scripts/opt-preflight.sh --package nemochonk --card --owner <lane> --deck-sha <sha>   # parity CURRENT since the 2026-12-20 rebase; the rebased package is already staged at /home/austinsr/models/NemoChonk-Nano-95B-A7B-Preview-loom-d7abdb56 (hardlink clone + 6 program-file swap; full read-back in tools/c2/nemochonk-d7abdb56-rebase-20261219/REPORT.md)",
   "2) window-lease.py for the D1 block (D1 is the A5/A6 first window; D2' is a separately leased block)",
   "3) D1: ab_kernel.py G1 kernel tests (T=1/T=8, all glue, s_dec1/s_dec4/s_dec4_nd/s_dec8 stage shapes) vs f32/numpy reference",
   "4) D1: ab1_quant_error.py on the host holding the sha-verified GGUF shards (gate rel_rms<=0.05, GEMV<=0.03 pre-registered)",
@@ -157,13 +158,13 @@
   "7) router (optional, later): instrumented x_shortcut capture on the card, then top-10 selection-agreement test; fix thresholds before any router deployment"
  ],
  "parity_state": {
-  "pin": "0f0e1e17",
+  "pin": "d7abdb56b95e6f542b46dfe6c354befefad24495 (rebased 2026-12-20; record tools/c2/nemochonk-d7abdb56-rebase-20261219/REPORT.md)",
   "upstream_head": "d7abdb56 (Main #10c, 2026-12-19T20:15:33Z)",
-  "preflight": "REFUSED (STALE) \u2014 see /home/user/projects/loom-optimized/tmp/preflight-stale-20261219.log"
+  "preflight": "CURRENT (2026-12-20): parity CURRENT, opt-preflight no longer STALE-refuses; the 2026-12-19 REFUSED state is preserved in /home/user/projects/loom-optimized/tmp/preflight-stale-20261219.log (historical)"
  },
  "artifacts": {
   "ab4/static_d2p.sh": "650ef9a461d137d74c27a7854687eab309867a13c035bc620681cda6d21f9309",
-  "ab4/ab1_quant_error.py": "042e52d12869e04211710d0aca2ed35c87bf63a0603461a9d7fe7ca30f38ce10",
+  "ab4/ab1_quant_error.py": "899e6552422ac3f2d430f6e0b9cb156f9eb100017309012d859a45e7efe5cc47",
   "ab4/PLAN.md": "85f1287dced755faff5713f31a228dd361aefb7ba578212602079c1f89d025dc",
   "records/d2p-static.json": "122b5e632e9bc66310e434b58a7c5c9333928755a1a53524ae3824ed555750ef"
  }

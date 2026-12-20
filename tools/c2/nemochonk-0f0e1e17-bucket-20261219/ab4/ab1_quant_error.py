@@ -30,6 +30,11 @@ Two parts, deliberately separated:
    ValueError with exact numbers); see --selftest.
    PRE-REGISTERED thresholds (PLAN-ARCHITECT-v2.md, D1 ab1 line):
      per-tensor rel_rms <= 0.05 and GEMV relative error <= 0.03.
+   FAIL-CLOSED (2026-12-19 fix): a tensor regex that matches ZERO Q8_0 tensors
+   is a refusal with exit code 1 (status 'refused'). Before the fix the empty
+   match reported status 'ok', tensors_measured 0, worst_rel_rms null, pass True
+   -- a vacuous pass, which is how the 2026-12-19 ab1 record came to certify
+   nothing (selftest case 5 guards this).
    NOTE: the shipped variant uses 2-bit E8M0 deltas over a per-row E8M0 base
    (dec.loom:1068,1172-1190), which is a refinement of the plain per-32 E8M0
    scheme measured here, so its error is <= this measurement.
@@ -46,6 +51,7 @@ Two parts, deliberately separated:
 Usage:
   ab1_quant_error.py --selftest                    # CPU self-test: Q8_0 34 B/32-elem roundtrip
                                                    # + fail-closed refusals + not_attempted check
+                                                   # + zero-tensor vacuous-pass refusal
   ab1_quant_error.py --layout-only                 # layout verification (runs everywhere)
   ab1_quant_error.py --layout-only --write-json P  # + machine-readable record
   ab1_quant_error.py --gguf-dir DIR --tensor-regex 'ffn_up_exps|ffn_down_exps|ffn_up_shexp|ffn_down_shexp|ffn_latent'
@@ -264,7 +270,30 @@ def run_quant_error(gguf_dir, tensor_regex, max_tensors):
         for name in rd.get_tensor_names():
             if re.search(tensor_regex, name) and rd.get_tensor(name).dtype.name == "Q8_0":
                 tensors.append((rd, name))
-    tensors = tensors[:max_tensors]
+    return measure_tensors(tensors[:max_tensors], tensor_regex)
+
+
+def measure_tensors(tensors, tensor_regex):
+    """Measure Q8_0 -> MXFP4 error for matched (reader, name) pairs; returns the
+    quant_error result dict.
+
+    Fail-closed on ZERO matches (2026-12-19 fix): a gate over zero tensors is
+    vacuous. Before the fix, an empty match fell through to status 'ok' with
+    tensors_measured 0, worst_rel_rms None and pass True (all() over the empty
+    list) -- the vacuous pass that made the 2026-12-19 ab1 record a no-op gate.
+    A refused result maps to exit code 1 in main().
+    """
+    import numpy as np
+    if not tensors:
+        return {"status": "refused",
+                "reason": f"tensor regex {tensor_regex!r} matched 0 Q8_0 tensors; a gate "
+                          "over zero tensors is vacuous (fail closed)",
+                "tensor_regex": tensor_regex,
+                "tensors_measured": 0, "worst_rel_rms": None, "worst_gemv_rel_error": None,
+                "pass": False, "per_tensor": [],
+                "required_inputs": REQUIRED_GGUF,
+                "gate": {"rel_rms_max": GATE_REL_RMS, "gemv_rel_error_max": GATE_GEMV_REL,
+                         "source": "PLAN-ARCHITECT-v2.md D1 ab1 line (pre-registered)"}}
     rng = np.random.default_rng(20261219)
     results = []
     for rd, name in tensors:
@@ -308,6 +337,9 @@ def selftest():
     2. pinned-view closing arithmetic (34 B form closes; the removed 260 B form does not)
     3. fail-closed refusals (cols % 32 != 0; truncated/short raw length; 36 B f32-d form)
     4. not_attempted behavior of run_quant_error when the pinned shards are absent
+    5. zero-tensor fail-closed (the 2026-12-19 vacuous-pass fix): an empty match
+       must refuse (rc 1 via main()), and the positive path is exercised through
+       measure_tensors with a synthetic exactly-requantizable Q8_0 tensor
 
     Returns (ok, lines). No inputs, no network, no card.
     """
@@ -399,6 +431,68 @@ def selftest():
         lines.append(f"[skip] not_attempted check: pinned shards present on this host "
                      f"(status={res['status']}; the absent-shard path is not exercised here)")
 
+    # 5) zero-tensor fail-closed (the 2026-12-19 vacuous-pass fix). Before the fix,
+    #    measurement over an empty match returned status 'ok', tensors_measured 0,
+    #    worst_rel_rms None, pass True (all() over []); main() then exited 0.
+    res0 = measure_tensors([], "zz_no_such_tensor_zz")
+    check("zero-tensor: empty match -> refused, 0 tensors, pass False (vacuous-pass fix)",
+          res0.get("status") == "refused" and res0.get("tensors_measured") == 0
+          and res0.get("pass") is False,
+          f"status={res0.get('status')} n={res0.get('tensors_measured')} pass={res0.get('pass')}")
+    check("zero-tensor: refusal reason names the zero-tensor condition",
+          "0 Q8_0 tensors" in res0.get("reason", "") and "vacuous" in res0.get("reason", ""),
+          res0.get("reason", ""))
+
+    # positive path through measure_tensors with a synthetic Q8_0 tensor (duck-typed
+    # reader; no gguf module needed): d = 1.0f16 and powers-of-two int8 codes are
+    # exactly representable in e4m3 at any E8M0 power-of-two scale, so the
+    # requantization is bit-exact and both gate metrics must be exactly 0.0.
+    class _Raw:
+        def __init__(self, b):
+            self._b = b
+        def tobytes(self):
+            return self._b
+
+    class _Dtype:
+        name = "Q8_0"
+
+    class _Tensor:
+        def __init__(self, shape, raw):
+            self.shape = shape   # gguf convention: (cols, rows)
+            self.dtype = _Dtype()
+            self.data = _Raw(raw)
+
+    class _Reader:
+        def __init__(self, t):
+            self._t = t
+        def get_tensor_names(self):
+            return ["synthetic_q8_0"]
+        def get_tensor(self, name):
+            return self._t
+
+    d1 = np.float16(1.0)
+    # all values in {0, +-2^k} -> exactly representable in e4m3 at any E8M0 scale
+    half_a = np.array([1, 2, 4, 8, 16, 32, 64, 1, 0, -1, -2, -4, -8, -16, -32, -64,
+                       2, 4, 8, 16, 32, 64, 1, -2, -4, -8, -16, -32, -64, 1, 2, 4],
+                      dtype=np.int8)
+    half_b = np.array([-4, 64, -32, 8, -16, 1, -64, 4, -8, 16, -2, 32, -1, 0, 2, -4,
+                       8, -16, 32, -64, 1, -2, 4, -8, 16, -32, 64, -1, 2, -4, 8, -16],
+                      dtype=np.int8)
+    assert half_a.size == 32 and half_b.size == 32
+    db = d1.view(np.uint16).tobytes()
+    # rows=2, cols=64 -> 2 blocks/row, 4 blocks total, 136 B (row-major block order)
+    raw3 = (db + half_a.tobytes() + db + half_b.tobytes()            # row 0
+            + db + half_a.tobytes() + db + half_b.tobytes())         # row 1
+    rd3 = _Reader(_Tensor((64, 2), raw3))
+    res1 = measure_tensors([(rd3, "synthetic_q8_0")], "synthetic_q8_0")
+    check("measure_tensors positive path: synthetic Q8_0 (exact requant) -> ok, 1 tensor, "
+          "worst rel_rms 0.0, worst gemv 0.0",
+          res1.get("status") == "ok" and res1.get("tensors_measured") == 1
+          and res1.get("pass") is True and res1.get("worst_rel_rms") == 0.0
+          and res1.get("worst_gemv_rel_error") == 0.0,
+          f"status={res1.get('status')} n={res1.get('tensors_measured')} "
+          f"worst={res1.get('worst_rel_rms')} gemv={res1.get('worst_gemv_rel_error')}")
+
     return ok, lines
 
 
@@ -431,7 +525,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--selftest", action="store_true",
                     help="CPU self-test: Q8_0 34 B/32-elem roundtrip + fail-closed refusals "
-                         "+ not_attempted behavior (no inputs needed)")
+                         "+ not_attempted behavior + zero-tensor vacuous-pass refusal "
+                         "(no inputs needed)")
     ap.add_argument("--layout-only", action="store_true",
                     help="run only the layout verification (no GGUF inputs needed)")
     ap.add_argument("--gguf-dir", default=None,

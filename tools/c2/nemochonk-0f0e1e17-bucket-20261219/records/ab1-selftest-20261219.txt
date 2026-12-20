@@ -1,8 +1,3 @@
-# ab1 selftest output (committed record)
-# command: python3 /home/user/projects/loom-optimized/tools/c2/nemochonk-0f0e1e17-bucket-20261219/ab4/ab1_quant_error.py --selftest
-# run: 2026-12-19 (UTC), host venus, CPU-only, no card, no ssh
-# exit: 0
----
 [ok] roundtrip: one 32-elem block, d=0.25f16, 32 codes (exact) -- got[0..2]=[-32.0, -31.75, -16.0] want[0..2]=[-32.0, -31.75, -16.0]
 [ok] roundtrip: 2x64 tensor, 4 blocks, scales {-0.1875, 2.0, 2**-10, 0.0} (exact) -- max|got-want|=0.000e+00
 [ok] pinned views close on 34 B/32-elem layout: shared 13,369,344 = 16,384 x (768/32) x 34
@@ -13,5 +8,7 @@
 [ok] refusal: one short block in 1x64 (raw 34 != expected 68) -- refused as expected
 [ok] refusal: 36 B/block f32-d form (named, refused) -- refused as expected
 [ok] not_attempted with required inputs named (shards absent on this host) -- real GGUF weight shards absent on this host (strix-play paths; no ssh, no copy per boundaries)
+[ok] zero-tensor: empty match -> refused, 0 tensors, pass False (vacuous-pass fix) -- status=refused n=0 pass=False
+[ok] zero-tensor: refusal reason names the zero-tensor condition -- tensor regex 'zz_no_such_tensor_zz' matched 0 Q8_0 tensors; a gate over zero tensors is vacuous (fail closed)
+[ok] measure_tensors positive path: synthetic Q8_0 (exact requant) -> ok, 1 tensor, worst rel_rms 0.0, worst gemv 0.0 -- status=ok n=1 worst=0.0 gemv=0.0
 SELFTEST PASS
-rc=0
