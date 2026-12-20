@@ -8,7 +8,28 @@
 [ok] refusal: one short block in 1x64 (raw 34 != expected 68) -- refused as expected
 [ok] refusal: 36 B/block f32-d form (named, refused) -- refused as expected
 [ok] not_attempted with required inputs named (shards absent on this host) -- real GGUF weight shards absent on this host (strix-play paths; no ssh, no copy per boundaries)
-[ok] zero-tensor: empty match -> refused, 0 tensors, pass False (vacuous-pass fix) -- status=refused n=0 pass=False
-[ok] zero-tensor: refusal reason names the zero-tensor condition -- tensor regex 'zz_no_such_tensor_zz' matched 0 Q8_0 tensors; a gate over zero tensors is vacuous (fail closed)
-[ok] measure_tensors positive path: synthetic Q8_0 (exact requant) -> ok, 1 tensor, worst rel_rms 0.0, worst gemv 0.0 -- status=ok n=1 worst=0.0 gemv=0.0
+[ok] zero-match direct: empty list -> refused, 0 tensors, worst_rel_rms None, pass False -- status=refused n=0 pass=False
+[ok] installed gguf module: GGML_QUANT_SIZES[Q8_0] == (32, 34) -- got (32, 34)
+[ok] installed gguf module: Reader API surface (rd.tensors, ReaderTensor.name/.tensor_type/.shape/.data, index-based get_tensor) -- ReaderTensor._fields=['data', 'data_offset', 'field', 'n_bytes', 'n_elements', 'name', 'shape', 'tensor_type']
+[ok] real Reader: rd.tensors iterates the written tensors with the real API -- tensors=[('blk.0.ffn_up_exps.weight', 'Q8_0'), ('blk.0.ffn_up_exps.f32noise', 'F32'), ('blk.0.ffn_other_q8.weight', 'Q8_0')]
+[ok] real Reader matching: exactly the matching Q8_0 tensor (F32 filtered by type, non-matching Q8_0 filtered by regex) -- matched=['blk.0.ffn_up_exps.weight'] all_q8=['blk.0.ffn_up_exps.weight', 'blk.0.ffn_other_q8.weight']
+[ok] real Reader: raw uint8 handoff byte-exact (t.data.tobytes() == written) -- raw dims=[64, 2] data dtype=uint8 n_bytes=136
+[ok] real Reader: dequant of the read tensor gives the planted values (each row = block 0 half_a + block 1 half_b) -- row0[:4]=[1.0, 2.0, 4.0, 8.0] row0[32:36]=[-4.0, 64.0, -32.0, 8.0] row1[:4]=[1.0, 2.0, 4.0, 8.0] row1[32:36]=[-4.0, 64.0, -32.0, 8.0]
+[ok] real Reader positive path: exact-requant Q8_0 -> ok, 1 tensor, worst rel_rms 0.0, worst gemv 0.0, pass True, counts recorded -- status=ok n=1 worst=0.0 gemv=0.0 matched=1/2
+[ok] real Reader zero-match: 0 of 2 Q8_0 tensors -> refused, pass False, record names pattern + count + actual Q8_0 names -- tensor regex 'ffn_up_exps|ffn_down_exps|ffn_up_shexp|ffn_down_shexp|ffn_latent' matched 0 of 2 Q8_0 tensors; a gate over zero tensors is vacuous (fail closed). Actual Q8_0 tensor name sample (2 of 2): ['blk.0.other_a.weight', 'blk.0.other_b.weight']
+[ok] failed pass: gate-violating Q8_0 tensor (d=0.25, 31 x code 17 + 1 x code 8 -> rel_rms ~0.0586 > 0.05) -> status ok, pass False -- status=ok pass=False worst=0.058614540845155716
+[ok] failed pass: exit_code_for maps the completed gate failure to rc 1 (2026-12-20 fail-closed contract) -- got rc=1
+[ok] streaming hash: default 8 MiB chunking == hashlib.sha256 on a 300,000 B file -- got 5045bc9c7c031fe2... want 5045bc9c7c031fe2...
+[ok] streaming hash: 1 KiB chunking (293 reads) == same digest
+[ok] streaming hash: empty file digest == hashlib.sha256(b'')
+[ok] exit contract 1/8: layout miss wins even under --layout-only -> rc 1 -- got rc=1
+[ok] exit contract 2/8: layout miss + not_attempted -> 1 -> rc 1 -- got rc=1
+[ok] exit contract 3/8: layout-only (no quant_error) -> 0 -> rc 0 -- got rc=0
+[ok] exit contract 4/8: not_attempted (named reason) -> 0 -> rc 0 -- got rc=0
+[ok] exit contract 5/8: refused -> 1 -> rc 1 -- got rc=1
+[ok] exit contract 6/8: ok + pass True -> 0 -> rc 0 -- got rc=0
+[ok] exit contract 7/8: ok + pass False -> 1 (failed pre-registered gate, 2026-12-20) -> rc 1 -- got rc=1
+[ok] exit contract 8/8: unknown status -> 1 (fail closed) -> rc 1 -- got rc=1
+[ok] formatting: _fmt_num(None) == 'null' (worst_rel_rms=None must not crash :.5f) -- _fmt_num(None)='null' _fmt_num(0.0586154)='0.05862'
+[ok] formatting: summary line for the zero-match refusal (worst_rel_rms None) does not crash -- layout ok; quant_error refused (exit 1) -- tensor regex 'zz_no_such_tensor_zz' matched 0 of 0 Q8_0 t
 SELFTEST PASS
