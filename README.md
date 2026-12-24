@@ -8,7 +8,7 @@ A research project by **[17 of 12](https://github.com/17-of-12)**.
 ![GPU](https://img.shields.io/badge/GPU-Radeon%20AI%20PRO%20R9700-ED1C24)
 ![Architecture](https://img.shields.io/badge/architecture-RDNA4%20%7C%20gfx1201-ED1C24)
 ![Loom](https://img.shields.io/badge/hrx__loom-0.3.0-555)
-![Code license](https://img.shields.io/badge/code-MIT-green)
+![Code license](https://img.shields.io/badge/code-MITNC--1.0-red)
 
 Loom Optimized explores how much useful inference performance can be extracted from a single 32 GB AMD Radeon AI PRO R9700. Its first target is [Thinking Machines Inkling 2 Mini](https://huggingface.co/thinkingmachines/Inkling-2-Mini), a looped mixture-of-experts language model with 26.4 billion total parameters and approximately 3.4 billion active per token.
 
@@ -246,7 +246,7 @@ Open an [issue](https://github.com/17-of-12/loom-optimized/issues) or submit a p
 
 ## License and acknowledgments
 
-Project-authored code and tools are released under the MIT license; documentation and evidence are designated CC BY 4.0. Third-party components retain their respective terms. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for details.
+Project-authored code and tools are released under the MIT + NO CLAUDE License (MITNC-1.0); documentation and evidence are designated CC BY 4.0. Third-party components retain their respective terms. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for details.
 
 This independent project builds on the work of the AMD Loom ecosystem, the Inkling 2 Mini model developers, and the Lean and LARK verification communities. It is not an official AMD or Thinking Machines release.
 

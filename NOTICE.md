@@ -7,7 +7,7 @@ must not be merged when redistributing.
 
 The ablation transforms under `tools/ablation/`, the patcher chain `tools/reproduce_program.sh`, the
 gates (`fixture_program.py`, `serve-variant.sh`), the measurement harnesses, the evidence documents
-under `docs/` and `evidence/`, and every number in them. MIT for code, CC BY 4.0 for documents.
+under `docs/` and `evidence/`, and every number in them. MITNC-1.0 for code, CC BY 4.0 for documents.
 
 ## 2. Upstream material, not redistributed here
 
